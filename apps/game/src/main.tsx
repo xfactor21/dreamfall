@@ -150,5 +150,32 @@ function PwaChrome(){
   </>);
 }
 
+
+/** Splash video (brand/splash.mp4): base operator + epic Card Knight
+ *  back-to-back, shard icon drop, DREAMFALL ARENA logo reveal, planet.X
+ *  sign-off, 120 BPM synth. Skippable (tap/click/any key), muted autoplay
+ *  (browser policy), reduced-motion skips it, never blocks the menu. */
+function Splash(){
+  const [gone,setGone]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [fading,setFading]=useState(false);
+  useEffect(()=>{
+    if(gone)return;
+    const end=()=>{setFading(true);setTimeout(()=>setGone(true),450)};
+    const timer=setTimeout(end,6800);
+    const skip=()=>{clearTimeout(timer);end()};
+    addEventListener('keydown',skip);addEventListener('pointerdown',skip);
+    return()=>{clearTimeout(timer);removeEventListener('keydown',skip);
+      removeEventListener('pointerdown',skip)};
+  },[gone]);
+  if(gone)return null;
+  return(<div className={'splash'+(fading?' splash-fade':'')} role="presentation">
+    <video src="/brand/splash.mp4" poster="/brand/splash-poster.jpg"
+      autoPlay muted playsInline preload="auto"
+      onEnded={()=>{setFading(true);setTimeout(()=>setGone(true),450)}}
+      onError={()=>setGone(true)}/>
+    <span className="splash-skip">TAP TO SKIP</span>
+  </div>);
+}
+
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><App/><PwaChrome/></StrictMode>);
+  <StrictMode><App/><PwaChrome/><Splash/></StrictMode>);

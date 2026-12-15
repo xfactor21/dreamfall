@@ -1,5 +1,8 @@
 import {deflateSync} from 'node:zlib';import {mkdirSync,writeFileSync} from 'node:fs';import {dirname,join} from 'node:path';import {fileURLToPath} from 'node:url';
+import {existsSync,statSync} from 'node:fs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');const out=join(root,'apps/game/public/icons');mkdirSync(out,{recursive:true});
+const brandIcon=join(root,'apps/game/public/icons/icon-512.png');
+if(existsSync(brandIcon)&&statSync(brandIcon).size>10000){console.log('brand PWA icons present — keeping');process.exit(0)}
 const crcTable=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0});
 const crc=b=>{let c=0xffffffff;for(const x of b)c=crcTable[(c^x)&255]^(c>>>8);return (c^0xffffffff)>>>0};
 const chunk=(t,d)=>{const l=Buffer.alloc(4);l.writeUInt32BE(d.length);const body=Buffer.concat([Buffer.from(t),d]);const c=Buffer.alloc(4);c.writeUInt32BE(crc(body));return Buffer.concat([l,body,c])};

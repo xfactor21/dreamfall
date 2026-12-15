@@ -15,7 +15,7 @@
  * an "update ready" prompt and posts SKIP_WAITING on the player's tap. */
 'use strict';
 
-var VERSION = 'dreamfall-v1';
+var VERSION = 'dreamfall-v2';
 var SHELL = VERSION + '-shell';
 var RUNTIME = VERSION + '-runtime';
 var MODELS = VERSION + '-models';
@@ -28,6 +28,8 @@ var CORE = [
   '/icons/icon-maskable-192.png',
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
+  '/brand/logo-transparent.png',
+  '/brand/splash-poster.jpg',
 ];
 
 function addAll(cache, urls) {
@@ -171,7 +173,8 @@ self.addEventListener('fetch', function (event) {
   // Hashed bundles + icons/screenshots: cache-first.
   if (url.pathname.indexOf('/assets/') === 0 ||
       url.pathname.indexOf('/icons/') === 0 ||
-      url.pathname.indexOf('/screenshots/') === 0) {
+      url.pathname.indexOf('/screenshots/') === 0 ||
+      url.pathname.indexOf('/brand/') === 0) {
     event.respondWith(
       caches.match(request).then(function (cached) {
         return cached || fetch(request).then(function (res) {

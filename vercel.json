@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node tools/generate-assets.mjs && node tools/generate-pwa-icons.mjs && pnpm --filter @dreamfall/game build",
+  "buildCommand": "node tools/generate-assets.mjs && node tools/generate-brand-assets.mjs && node tools/generate-pwa-icons.mjs && pnpm --filter @dreamfall/game build",
   "devCommand": "pnpm --filter @dreamfall/game dev",
   "framework": "vite",
   "headers": [
@@ -28,7 +28,7 @@
   "rewrites": [
     {
       "destination": "/index.html",
-      "source": "/((?!assets/|models/|icons/|manifest.webmanifest|sw.js).*)"
+      "source": "/((?!assets/|models/|icons/|brand/|manifest.webmanifest|sw.js).*)"
     }
   ]
 }

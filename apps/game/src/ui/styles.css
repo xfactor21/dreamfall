@@ -449,3 +449,12 @@ button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
    scroller underneath. */
 .pwa-banner{pointer-events:none}
 .pwa-banner button{pointer-events:auto}
+
+/* Splash video overlay */
+.splash{position:fixed;inset:0;z-index:200;background:#07030f;
+  display:grid;place-items:center;transition:opacity .45s ease;cursor:pointer}
+.splash video{width:100%;height:100%;object-fit:cover}
+.splash-fade{opacity:0;pointer-events:none}
+.splash-skip{position:absolute;right:18px;bottom:16px;color:#9be9ff;
+  font:700 12px/1 system-ui;letter-spacing:2px;opacity:.75;
+  text-shadow:0 1px 8px #000}
