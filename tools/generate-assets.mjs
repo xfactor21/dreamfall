@@ -91,7 +91,7 @@ function box(w = 1, h = 1, d = 1, bevel) {
   const x = w / 2, y = h / 2, z = d / 2;
   const c = Math.max(0, Math.min(
     bevel ?? (Math.min(w, h, d) < 0.035 ? 0
-      : Math.min(0.035, 0.16 * Math.min(w, h, d))), 0.45 * Math.min(w, h, d)));
+      : Math.min(0.09, 0.32 * Math.min(w, h, d))), 0.45 * Math.min(w, h, d)));
   if (c < 1e-4) return polyGeo([
     [[-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]],
     [[x, -y, -z], [-x, -y, -z], [-x, y, -z], [x, y, -z]],
@@ -202,9 +202,9 @@ function suitGeo(suit, size = 0.2) {
 
 function sphere(r = 0.5, wSeg = 18, hSeg = 14, thetaLength = Math.PI) {
   // AAA-attempt tessellation, size-aware so rivet-sized spheres stay cheap.
-  const capW = r < 0.06 ? 14 : 36, capH = r < 0.06 ? 10 : 26;
-  wSeg = Math.min(capW, Math.max(12, Math.round(wSeg * 1.3)));
-  hSeg = Math.min(capH, Math.max(8, Math.round(hSeg * 1.3)));
+  const capW = r < 0.06 ? 12 : 26, capH = r < 0.06 ? 8 : 18;
+  wSeg = Math.min(capW, Math.max(10, Math.round(wSeg * 1.15)));
+  hSeg = Math.min(capH, Math.max(7, Math.round(hSeg * 1.15)));
   const P = [], N = [], I = [];
   for (let iy = 0; iy <= hSeg; iy++) {
     const theta = (iy / hSeg) * thetaLength;
@@ -225,8 +225,8 @@ function sphere(r = 0.5, wSeg = 18, hSeg = 14, thetaLength = Math.PI) {
 
 function cylinder(rTop = 0.5, rBot = 0.5, h = 1, seg = 18, capped = true) {
   // seg <= 4 is an intentional facet (diamond/crown points) — keep it.
-  if (seg > 4) seg = Math.min(Math.max(rTop, rBot) < 0.04 ? 16 : 34,
-    Math.max(12, Math.round(seg * 1.5)));
+  if (seg > 4) seg = Math.min(Math.max(rTop, rBot) < 0.04 ? 14 : 26,
+    Math.max(10, Math.round(seg * 1.3)));
   const P = [], N = [], I = [], slope = (rBot - rTop) / h;
   for (let i = 0; i <= seg; i++) {
     const a = (i / seg) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
@@ -256,7 +256,7 @@ const cone = (r, h, seg = 20) => cylinder(0, r, h, seg);
 
 function torus(R = 0.4, r = 0.1, tSeg = 10, rSeg = 24, arc = Math.PI * 2) {
   tSeg = Math.min(12, Math.max(8, Math.round(tSeg * 1.2)));
-  rSeg = Math.min(R < 0.08 ? 22 : 32, Math.max(20, Math.round(rSeg * 1.2)));
+  rSeg = Math.min(R < 0.08 ? 20 : 28, Math.max(16, Math.round(rSeg * 1.1)));
   const P = [], N = [], I = [];
   for (let j = 0; j <= rSeg; j++) {
     const u = (j / rSeg) * arc;
@@ -342,7 +342,7 @@ function addBatch(m, material, name, items) {
 /** Surface of revolution from a [[radius, y], ...] profile (bottom->top).
  *  Turned-wood/brass silhouettes for posts, pads, stems, muzzles. */
 function lathe(profile, seg = 30) {
-  seg = Math.min(36, Math.max(18, seg));
+  seg = Math.min(28, Math.max(16, seg));
   const P = [], N = [], I = [];
   const segN = profile.slice(1).map(([r1, y1], i) => {
     const [r0, y0] = profile[i], dr = r1 - r0, dy = y1 - y0;
@@ -506,6 +506,57 @@ function crystalGeo(r = 0.2, h = 1, seg = 6) {
   }
   return polyGeo(F, [0, h * 0.4, 0]);
 }
+
+/** Orient a +Y geometry so +Y runs a->b, centred on the midpoint
+ *  (Rodrigues rotation from (0,1,0) to the a->b direction). */
+function orientGeo(g, a, b) {
+  const d = sub3(b, a), l = Math.hypot(...d) || 1;
+  const dir = d.map((v) => v / l);
+  const axis = cross3([0, 1, 0], dir);
+  const al = Math.hypot(...axis);
+  const mid = a.map((v, i) => (v + b[i]) / 2);
+  const apply = (v) => {
+    if (al < 1e-6) return dir[1] < 0 ? [v[0], -v[1], v[2]] : [...v];
+    const k = axis.map((x) => x / al);
+    const cos = dir[1], sin = al;
+    const kxv = cross3(k, v), kdv = dot3(k, v);
+    return v.map((x, i) => x * cos + kxv[i] * sin + k[i] * kdv * (1 - cos));
+  };
+  const P = [], N = [];
+  for (let i = 0; i < g.positions.length; i += 3) {
+    const q = apply(g.positions.slice(i, i + 3));
+    P.push(q[0] + mid[0], q[1] + mid[1], q[2] + mid[2]);
+    const n = apply(g.normals.slice(i, i + 3));
+    const nl = Math.hypot(...n) || 1;
+    N.push(n[0] / nl, n[1] / nl, n[2] / nl);
+  }
+  return geo(P, N, [...g.indices]);
+}
+
+/** Tapered limb a->b with sphere joints at both ends — the sculpted
+ *  replacement for capsule-at-an-angle limbs. r0 at a, r1 at b. */
+function limbGeo(a, b, r0 = 0.1, r1 = 0.08, seg = 12) {
+  const len = Math.hypot(...sub3(b, a)) || 0.01;
+  return merge(
+    orientGeo(cylinder(r1, r0, len, seg, false), a, b),
+    translate(sphere(r0, seg, 8), ...a),
+    translate(sphere(r1, seg, 8), ...b));
+}
+
+/** Horizontal rotor: guard ring + 3 flattened blades + hub, one part so
+ *  the runtime can spin it around Y. Centred on origin. */
+function rotorGeo(r = 0.3) {
+  const parts = [xform(torus(r, 0.028, 6, 20), [0, 0, 0], [Math.PI / 2, 0, 0]),
+    sphere(0.055, 10, 8)];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    parts.push(xform(sphere(0.5, 10, 6),
+      [Math.cos(a) * r * 0.55, 0, Math.sin(a) * r * 0.55],
+      [0, -a, 0.35], [r * 1.05, 0.035, r * 0.34]));
+  }
+  return merge(...parts);
+}
+
 function rotateGeo(g, rx, ry, rz) {
   const P = [], N = [];
   for (let i = 0; i < g.positions.length; i += 3) {
@@ -967,15 +1018,15 @@ function buildOperator(op) {
     }
   } else for (const sx of [-1, 1]) {
     A(capsule(0.14 * W, 0.52), 'secondary', sx * 0.19 * W, 0.48, 0, 0, 0, 0, 1, 1, 1, 'leg');
-    A(box(0.2, 0.13, 0.34), 'dark', sx * 0.19 * W, 0.07, 0.05, 0, 0, 0, 1, 1, 1, 'boot');
-    A(box(0.24 * W, 0.09, 0.26), 'accent', sx * 0.19 * W, 0.86, 0, 0, 0, 0, 1, 1, 1, 'knee-band');
+    A(capsule(0.105, 0.2, 14), 'dark', sx * 0.19 * W, 0.09, 0.07, Math.PI / 2, 0, 0, 1, 1, 0.78, 'boot');
+    A(torus(0.155 * W, 0.04, 8, 20), 'accent', sx * 0.19 * W, 0.86, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'knee-band');
     if (kind === 'knight' || kind === 'royal')
-      A(box(0.26, 0.4, 0.08), 'trim', sx * 0.19 * W, 0.52, 0.15, 0, 0, 0, 1, 1, 1, 'greave');
+      A(sphere(0.5, 12, 9), 'trim', sx * 0.19 * W, 0.52, 0.1, 0, 0, 0, 0.28, 0.46, 0.2, 'greave');
   }
   m.group('torso');
   A(capsule(0.4 * W, 0.62, 16), 'primary', 0, 1.22, 0, 0, 0, 0, 1, 1, 0.82, 'torso');
   A(cylinder(0.41 * W, 0.44 * W, 0.16, 16), 'dark', 0, 0.94, 0, 0, 0, 0, 1, 1, 1, 'belt');
-  A(box(0.56 * W, 0.62, 0.14), 'secondary', 0, 1.32, 0.3 * W, 0, 0, 0, 1, 1, 1, 'chest-plate');
+  A(sphere(0.5, 16, 12), 'secondary', 0, 1.32, 0.22 * W, 0, 0, 0, 0.62 * W, 0.68, 0.34, 'chest-plate');
   const chest = op.skin?.chest ?? '✕', cz = 0.4 * W;
   if (chest === '✕' || chest === 'crack')
     for (const r of [Math.PI / 4, -Math.PI / 4])
@@ -1023,7 +1074,7 @@ function buildOperator(op) {
     A(sphere(0.11, 14, 12), 'accent', 0.34, 1.98, 0.4, 0, 0, 0, 1, 1, 1, 'mic');
     A(torus(0.13, 0.02, 8, 18), 'trim', 0.34, 1.98, 0.4, 0, 0, 0, 1, 1, 1, 'mic-ring');
   } else {
-    A(box(0.09, 0.13, 0.72), 'dark', 0.14, 1.28, 0.52, 0, 0, 0, 1, 1, 1, 'held-weapon');
+    A(capsule(0.075, 0.58, 14), 'dark', 0.14, 1.28, 0.52, Math.PI / 2, 0, 0, 0.85, 1, 1.15, 'held-weapon');
     A(box(0.1, 0.05, 0.2), 'accent', 0.14, 1.38, 0.44, 0, 0, 0, 1, 1, 1, 'weapon-cell');
     A(cylinder(0.03, 0.03, 0.24, 8), 'trim', 0.14, 1.3, 0.95, Math.PI / 2, 0, 0,
       1, 1, 1, 'weapon-barrel');
@@ -1033,8 +1084,8 @@ function buildOperator(op) {
   if (['beanie', 'monolith', 'royal', 'nightmare'].includes(kind) || chest === '✕')
     for (const sx of [-1, 1]) for (const r of [Math.PI / 4, -Math.PI / 4])
       A(box(0.15, 0.035, 0.03), 'accent', sx * 0.13, 1.9, 0.29, 0, 0, r, 1, 1, 1, 'x-eye');
-  else A(box(0.44, 0.13, 0.1), 'accent', 0, 1.9, kind === 'knight' ? 0.4 : 0.26,
-      0, 0, 0, 1, 1, 1, 'visor');
+  else A(capsule(0.07, 0.3, 12), 'accent', 0, 1.9, kind === 'knight' ? 0.4 : 0.26,
+      0, 0, Math.PI / 2, 1, 1, 0.72, 'visor');
 
   m.group('headgear');
   switch (kind) {
@@ -1070,12 +1121,12 @@ function buildOperator(op) {
       break;
     }
     case 'monolith':
-      A(box(0.52, 0.78, 0.42), 'dark', 0, 2.08, -0.03, 0, 0, 0, 1, 1, 1, 'slab-helm');
+      A(capsule(0.27, 0.34, 18), 'dark', 0, 2.08, -0.03, 0, 0, 0, 1, 1, 0.78, 'slab-helm');
       A(box(0.56, 0.08, 0.46), 'accent', 0, 2.42, -0.03, 0, 0, 0, 1, 1, 1, 'helm-crown');
       A(octahedron(0.16), 'accent', 0.42, 2.15, -0.2, 0, 0, 0, 1, 1.9, 1, 'float-shard');
       break;
     case 'keytar':
-      A(box(0.09, 0.42, 0.5), 'accent', 0, 2.24, -0.04, -0.25, 0, 0, 1, 1, 1, 'mohawk');
+      A(sphere(0.5, 12, 9), 'accent', 0, 2.26, -0.04, -0.25, 0, 0, 0.14, 0.52, 0.58, 'mohawk');
       A(box(0.62, 0.34, 0.1), 'primary', 0.05, 1.3, -0.46, 0, 0, 0.65, 1, 1, 1, 'back-keytar');
       for (let i = 0; i < 6; i++)
         A(box(0.07, 0.2, 0.04), i % 2 ? 'dark' : 'pale',
@@ -1122,7 +1173,7 @@ function buildOperator(op) {
   }
   m.group('back');
   if (!['knight', 'royal', 'keytar', 'surfer', 'host', 'mushroom'].includes(kind)) {
-    A(box(0.44 * W, 0.58, 0.18), 'dark', 0, 1.3, -0.42, 0, 0, 0, 1, 1, 1, 'backpack');
+    A(capsule(0.24 * W, 0.34, 16), 'dark', 0, 1.3, -0.44, 0, 0, 0, 1, 1, 0.55, 'backpack');
     A(box(0.3 * W, 0.4, 0.05), 'accent', 0, 1.3, -0.53, 0, 0, 0, 1, 1, 1, 'backpack-cell');
   }
   A(cylinder(0.016, 0.016, 0.42, 6), 'dark', 0.3 * W, 2.12, -0.08, 0, 0, -0.3,
@@ -1299,7 +1350,7 @@ function buildWeapon(weapon, palette, finish = 'standard', lookId = null) {
   m.mat('pale', '#f5f0ff', {metallic: 0.1, roughness: 0.4, clearcoat: 0.4});
   const A = (...a) => m.add(...a);
   const grip = (x = 0, z = 0.02) => {
-    A(box(0.07, 0.2, 0.09), 'dark', x, -0.13, z, 0.25, 0, 0, 1, 1, 1, 'grip');
+    A(capsule(0.042, 0.13, 12), 'dark', x, -0.13, z, 0.25, 0, 0, 0.9, 1, 1.15, 'grip');
     A(box(0.03, 0.1, 0.03), 'trim', x, -0.05, z - 0.07, 0, 0, 0, 1, 1, 1, 'trigger');
   };
   const gear = (x, y, z, r = 0.07) => {
@@ -1313,7 +1364,7 @@ function buildWeapon(weapon, palette, finish = 'standard', lookId = null) {
   m.group('body');
   switch (weapon.id) {
     case 'pulse-rifle':
-      A(box(0.11, 0.16, 0.52), 'body', 0, 0.02, -0.12, 0, 0, 0, 1, 1, 1, 'receiver');
+      A(capsule(0.082, 0.4, 16), 'body', 0, 0.02, -0.12, Math.PI / 2, 0, 0, 0.78, 1, 1.05, 'receiver');
       A(box(0.09, 0.13, 0.24), 'body', 0, 0, 0.24, 0, 0, 0, 1, 1, 1, 'stock');
       A(cylinder(0.032, 0.032, 0.34, 12), 'trim', 0, 0.05, -0.52, Math.PI / 2, 0, 0,
         1, 1, 1, 'barrel');
@@ -1325,7 +1376,7 @@ function buildWeapon(weapon, palette, finish = 'standard', lookId = null) {
       grip(); gear(0.075, 0.02, -0.05);
       break;
     case 'scattergun':
-      A(box(0.16, 0.15, 0.44), 'body', 0, 0.02, -0.08, 0, 0, 0, 1, 1, 1, 'receiver');
+      A(capsule(0.09, 0.34, 16), 'body', 0, 0.02, -0.08, Math.PI / 2, 0, 0, 1, 0.92, 1.05, 'receiver');
       A(box(0.11, 0.14, 0.26), 'body', 0, -0.01, 0.26, -0.08, 0, 0, 1, 1, 1, 'stock');
       for (const sx of [-1, 1]) {
         A(cylinder(0.045, 0.045, 0.42, 14), 'trim', sx * 0.055, 0.05, -0.48,
@@ -1352,7 +1403,7 @@ function buildWeapon(weapon, palette, finish = 'standard', lookId = null) {
       grip(-0.05, 0.16);
       break;
     case 'monolith-lance':
-      A(box(0.09, 0.13, 0.7), 'body', 0, 0.02, -0.1, 0, 0, 0, 1, 1, 1, 'receiver');
+      A(capsule(0.07, 0.58, 16), 'body', 0, 0.02, -0.1, Math.PI / 2, 0, 0, 0.78, 1, 1.02, 'receiver');
       A(box(0.08, 0.12, 0.3), 'body', 0, 0, 0.36, 0, 0, 0, 1, 1, 1, 'stock');
       A(cylinder(0.026, 0.034, 0.62, 12), 'trim', 0, 0.04, -0.72, Math.PI / 2, 0, 0,
         1, 1, 1, 'shaft');
@@ -1419,424 +1470,642 @@ function buildWeapon(weapon, palette, finish = 'standard', lookId = null) {
 /** Supplemental Wonderland / shared-Dreamworld enemies. Same feet-origin
  *  swap contract; kept out of the canonical 9 (manifest.extras). */
 export const WONDERLAND_ENEMIES = [
-  {id: 'cheshire-drone', level: 'wonderland', name: 'Cheshire Drone', role: 'floater',
+  {id: 'cheshire-drone', level: 'wonderland', name: 'Cheshire Drone', role: 'floater', motion: 'fly',
     palette: {block: '#5e2a7a', trim: ['#ff78dc', '#22d3ee']}},
-  {id: 'mad-hatter-brute', level: 'wonderland', name: 'Mad Hatter Brute', role: 'brute',
+  {id: 'mad-hatter-brute', level: 'wonderland', name: 'Mad Hatter Brute', role: 'brute', motion: 'ground',
     palette: {block: '#3a2a5e', trim: ['#ffc440', '#ff2d95']}},
-  {id: 'queen-of-hearts-eye', level: 'wonderland', name: 'Queen of Hearts Eye', role: 'floater',
+  {id: 'queen-of-hearts-eye', level: 'wonderland', name: 'Queen of Hearts Eye', role: 'floater', motion: 'hover',
     palette: {block: '#5e1226', trim: ['#ffc440', '#ff3355']}},
-  {id: 'card-knight-sentry', level: 'wonderland', name: 'Card Knight Sentry', role: 'grunt',
+  {id: 'card-knight-sentry', level: 'wonderland', name: 'Card Knight Sentry', role: 'grunt', motion: 'ground',
     palette: {block: '#4a2c5e', trim: ['#ffc440', '#ff2d95']}},
-  {id: 'dreamworld-wraith', level: 'dreamworld', name: 'Dreamworld Wraith', role: 'grunt',
+  {id: 'dreamworld-wraith', level: 'dreamworld', name: 'Dreamworld Wraith', role: 'grunt', motion: 'hover',
     palette: {block: '#3b2a6e', trim: ['#a855f7', '#22d3ee']}},
 ];
 
 export const ENEMIES = [
-  {id: 'cog-sentry', level: 'clock', name: 'Cog Sentry', role: 'grunt'},
-  {id: 'pendulum-brute', level: 'clock', name: 'Pendulum Brute', role: 'brute'},
-  {id: 'tick-drone', level: 'clock', name: 'Tick Drone', role: 'floater'},
-  {id: 'spore-husk', level: 'burrow', name: 'Spore Husk', role: 'grunt'},
-  {id: 'thorn-brute', level: 'burrow', name: 'Thorn Brute', role: 'brute'},
-  {id: 'firefly-wisp', level: 'burrow', name: 'Firefly Wisp', role: 'floater'},
-  {id: 'echo-wraith', level: 'void', name: 'Echo Wraith', role: 'grunt'},
-  {id: 'code-stalker', level: 'void', name: 'Code Stalker', role: 'brute'},
-  {id: 'void-eye', level: 'void', name: 'Void Eye', role: 'floater'},
+  {id: 'cog-sentry', level: 'clock', name: 'Cog Sentry', role: 'grunt', motion: 'ground'},
+  {id: 'pendulum-brute', level: 'clock', name: 'Pendulum Brute', role: 'brute', motion: 'ground'},
+  {id: 'tick-drone', level: 'clock', name: 'Tick Drone', role: 'floater', motion: 'fly'},
+  {id: 'spore-husk', level: 'burrow', name: 'Spore Husk', role: 'grunt', motion: 'ground'},
+  {id: 'thorn-brute', level: 'burrow', name: 'Thorn Brute', role: 'brute', motion: 'ground'},
+  {id: 'firefly-wisp', level: 'burrow', name: 'Firefly Wisp', role: 'floater', motion: 'fly'},
+  {id: 'echo-wraith', level: 'void', name: 'Echo Wraith', role: 'grunt', motion: 'hover'},
+  {id: 'code-stalker', level: 'void', name: 'Code Stalker', role: 'brute', motion: 'ground'},
+  {id: 'void-eye', level: 'void', name: 'Void Eye', role: 'floater', motion: 'fly'},
 ];
 
 function buildEnemy(enemy, world) {
   const m = new Model(`enemy:${enemy.id}`, {category: 'enemy', origin: 'feet', forward: '+Z'});
   const [trimHex, accentHex] = world.trim;
-  m.mat('body', shadeHex(world.block, 1.2), {metallic: 0.3, roughness: 0.58, clearcoat: 0.3,
-    sheen: accentHex, sheenRoughness: 0.7});
-  m.mat('body-dark', shadeHex(world.block, 0.52), {metallic: 0.35, roughness: 0.62});
+  m.mat('body', shadeHex(world.block, 1.25), {metallic: 0.3, roughness: 0.52,
+    clearcoat: 0.45, clearcoatRoughness: 0.3, sheen: accentHex, sheenRoughness: 0.7});
+  m.mat('body-dark', shadeHex(world.block, 0.5), {metallic: 0.35, roughness: 0.62});
   m.mat('dark', '#14101f', {metallic: 0.4, roughness: 0.52});
   m.mat('rubber', '#0d0a16', {metallic: 0.05, roughness: 0.92});
-  m.mat('metal', '#9aa3b8', {metallic: 0.92, roughness: 0.3});
-  m.mat('bone', '#e8dcc0', {metallic: 0.05, roughness: 0.7});
-  m.mat('pale', '#f5f0ff', {metallic: 0.1, roughness: 0.42, clearcoat: 0.4});
-  m.mat('trim', trimHex, {metallic: 0.85, roughness: 0.28, clearcoat: 0.5});
-  m.mat('accent', accentHex, {emissive: accentHex, emissiveIntensity: 1.7,
-    metallic: 0.2, roughness: 0.35, clearcoat: 0.6});
-  m.mat('eye', '#ff3355', {emissive: '#ff3355', emissiveIntensity: 2.4, roughness: 0.3});
-  m.mat('cloth', shadeHex(world.block, 0.7), {metallic: 0.05, roughness: 0.88,
-    sheen: accentHex, sheenRoughness: 0.55, doubleSided: true});
+  m.mat('metal', '#9aa3b8', {metallic: 0.92, roughness: 0.28});
+  m.mat('bone', '#e8dcc0', {metallic: 0.05, roughness: 0.68});
+  m.mat('pale', '#f5f0ff', {metallic: 0.08, roughness: 0.36, clearcoat: 0.65,
+    clearcoatRoughness: 0.2});
+  m.mat('trim', trimHex, {metallic: 0.88, roughness: 0.26, clearcoat: 0.55});
+  m.mat('accent', accentHex, {emissive: accentHex, emissiveIntensity: 1.8,
+    metallic: 0.2, roughness: 0.32, clearcoat: 0.65});
+  m.mat('eye', '#ff3355', {emissive: '#ff3355', emissiveIntensity: 2.6, roughness: 0.25,
+    clearcoat: 0.8});
+  m.mat('cloth', shadeHex(world.block, 0.68), {metallic: 0.04, roughness: 0.9,
+    sheen: accentHex, sheenRoughness: 0.5, doubleSided: true});
+  m.mat('bark', '#4a3620', {metallic: 0.03, roughness: 0.94, sheen: '#78ffaa',
+    sheenRoughness: 0.8});
+  m.mat('stem', '#e8dcc0', {metallic: 0.04, roughness: 0.84, sheen: '#78ffaa'});
+  m.mat('cap', '#2c8a5e', {metallic: 0.05, roughness: 0.66, clearcoat: 0.4,
+    sheen: '#78ffaa', sheenRoughness: 0.55});
+  m.mat('heart', '#c21847', {emissive: '#ff3355', emissiveIntensity: 0.5,
+    metallic: 0.18, roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.15});
+  m.mat('glass', accentHex, {emissive: accentHex, emissiveIntensity: 0.55,
+    metallic: 0.1, roughness: 0.12, alpha: 0.42, clearcoat: 1, doubleSided: true});
+  m.mat('wing', accentHex, {emissive: accentHex, emissiveIntensity: 0.8,
+    metallic: 0.05, roughness: 0.2, alpha: 0.38, clearcoat: 0.8, doubleSided: true});
   const A = (...a) => m.add(...a);
-  const lvl = enemy.level;
-
-  const humanoid = (W, hunched = 0) => {
-    for (const sx of [-1, 1]) {
-      A(capsule(0.15 * W, 0.5), 'dark', sx * 0.2 * W, 0.46, 0, 0, 0, 0, 1, 1, 1, 'leg');
-      A(box(0.22, 0.12, 0.36), 'dark', sx * 0.2 * W, 0.06, 0.06, 0, 0, 0, 1, 1, 1, 'foot');
-      A(sphere(0.24 * W, 14, 12), 'body', sx * 0.52 * W, 1.5 - hunched, hunched * 0.5,
-        0, 0, 0, 1, 1, 1, 'shoulder');
-      A(capsule(0.12 * W, 0.5), 'body', sx * 0.5 * W, 1.12 - hunched, 0.16 + hunched * 0.5,
-        0.8, 0, sx * 0.3, 1, 1, 1, 'arm');
-      A(sphere(0.11, 10, 10), 'dark', sx * 0.34 * W, 0.92 - hunched, 0.42 + hunched * 0.5,
-        0, 0, 0, 1, 1, 1, 'claw-hand');
+  /* Sculpt helpers — every body plan below is built from these rounded
+   * forms (ellipsoids, tapered limbs with sphere joints, lathes, tubes,
+   * torus rings). Boxes appear only where the thing IS flat (playing
+   * card) or as tiny machined detail. Named wing-/rotor-/orbit-/paw-
+   * parts are animated at runtime (bots/dummies.ts). */
+  const ell = (mat, x, y, z, rx, ry, rz, name, rot = [0, 0, 0]) =>
+    A(sphere(0.5, 14, 10), mat, x, y, z, ...rot, rx * 2, ry * 2, rz * 2, name);
+  const limb = (mat, a, b, r0, r1, name) =>
+    A(limbGeo(a, b, r0, r1), mat, 0, 0, 0, 0, 0, 0, 1, 1, 1, name);
+  const tubeP = (mat, pts, r, name) =>
+    A(tube(pts, r, 8, 20), mat, 0, 0, 0, 0, 0, 0, 1, 1, 1, name);
+  const eyeBall = (x, y, z, r, iris = 'accent', name = 'eye') => {
+    ell('pale', x, y, z, r, r, r * 0.72, `${name}-sclera`);
+    ell(iris, x, y, z + r * 0.62, r * 0.52, r * 0.52, r * 0.3, `${name}-iris`);
+    ell('dark', x, y, z + r * 0.82, r * 0.26, r * 0.3, r * 0.18, `${name}-pupil`);
+    ell('pale', x + r * 0.3, y + r * 0.34, z + r * 0.86, r * 0.11, r * 0.11,
+      r * 0.06, `${name}-glint`);
+  };
+  const clawHand = (mat, x, y, z, s = 1, spread = 0.09) => {
+    ell(mat, x, y, z, 0.1 * s, 0.09 * s, 0.11 * s, 'claw-palm');
+    const fingers = [];
+    for (let i = -1; i <= 1; i++)
+      fingers.push([cone(0.028 * s, 0.24 * s, 10), x + i * spread * s,
+        y - 0.08 * s, z + 0.14 * s, Math.PI / 2.4, 0, i * -0.3]);
+    addBatch(m, 'bone', 'claws', fingers);
+  };
+  const teeth = (x, y, z, n, w, s = 1, flip = false) => {
+    const t = [];
+    for (let i = 0; i < n; i++)
+      t.push([cone(0.024 * s, 0.1 * s, 8), x - w / 2 + (i / (n - 1)) * w,
+        y, z, flip ? 0 : Math.PI, 0, 0]);
+    addBatch(m, 'bone', 'teeth', t);
+  };
+  const tendrils = (mat, cx, topY, cz, n, r, len, name = 'tendril') => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + 0.4;
+      const x0 = cx + Math.cos(a) * r, z0 = cz + Math.sin(a) * r;
+      tubeP(mat, [[x0, topY, z0],
+        [x0 + Math.cos(a) * 0.12, topY - len * 0.55, z0 + Math.sin(a) * 0.12],
+        [x0 + Math.cos(a + 0.7) * 0.2, topY - len, z0 + Math.sin(a + 0.7) * 0.2]],
+        0.045, `${name}-${i}`);
     }
-    A(capsule(0.42 * W, 0.6, 16), 'body', 0, 1.2 - hunched * 0.4, hunched * 0.3,
-      hunched * 0.5, 0, 0, 1, 1, 0.85, 'torso');
-    A(sphere(0.3, 18, 16), 'dark', 0, 1.84 - hunched, hunched * 0.7, 0, 0, 0, 1, 1, 1, 'head');
-    for (const sx of [-1, 1])
-      A(sphere(0.045, 10, 8), 'eye', sx * 0.11, 1.88 - hunched, 0.27 + hunched * 0.7,
-        0, 0, 0, 1, 1, 1, 'eye');
-    // Layered enemy detail: jaw/teeth, armour, spikes, claws, cables.
-    m.group('detail');
-    const hz = hunched * 0.7;
-    A(box(0.36, 0.13, 0.28), 'body-dark', 0, 1.6 - hunched, 0.1 + hz, 0.12, 0, 0,
-      1, 1, 1, 'jaw');
-    A(box(0.44, 0.07, 0.1), 'body-dark', 0, 1.98 - hunched, 0.22 + hz, -0.15, 0, 0,
-      1, 1, 1, 'brow-ridge');
-    const teeth = [], spikes = [], claws = [], toeClaws = [];
-    for (let i = -2; i <= 2; i++) {
-      teeth.push([cone(0.024, 0.09, 8), i * 0.075, 1.64 - hunched, 0.26 + hz, Math.PI, 0, 0]);
-      teeth.push([cone(0.02, 0.07, 8), i * 0.075 + 0.035, 1.56 - hunched, 0.25 + hz]);
+  };
+  const orbitShards = (mat, cy, r, n, s = 0.06) => {
+    const shards = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      shards.push([octahedron(s), Math.cos(a) * r, cy + Math.sin(a * 2) * 0.14,
+        Math.sin(a) * r * 0.8, 0, a, 0, 0.7, 1.9, 0.7]);
     }
-    for (const sx of [-1, 1]) {
-      A(sphere(0.27 * W, 16, 12), 'body-dark', sx * 0.52 * W, 1.58 - hunched,
-        hunched * 0.5, 0, 0, sx * -0.2, 1, 0.55, 1, 'shoulder-plate');
-      A(capsule(0.14 * W, 0.32, 16), 'body-dark', sx * 0.42 * W, 1.02 - hunched,
-        0.3 + hunched * 0.5, 0.85, 0, sx * 0.28, 1, 1, 1, 'forearm-guard');
-      A(frustumBox(0.24 * W, 0.09, 0.19 * W, 0.07, 0.46), 'body-dark',
-        sx * 0.2 * W, 0.52, 0.15, 0, 0, 0, 1, 1, 1, 'shin-plate');
-      A(octahedron(0.1), 'trim', sx * 0.2 * W, 0.88, 0.17, 0, 0, 0, 1, 1.25, 0.55, 'knee-spike');
-      for (let i = 0; i < 3; i++) {
-        spikes.push([cone(0.045, 0.3 - i * 0.05, 8), sx * (0.46 + i * 0.09) * W,
-          1.72 - hunched - i * 0.05, hunched * 0.5 - 0.05, 0.3, 0, sx * -0.45]);
-        claws.push([cone(0.028, 0.2, 8), sx * 0.34 * W + (i - 1) * 0.07,
-          0.86 - hunched, 0.52 + hunched * 0.5, Math.PI / 2.2, 0, (i - 1) * 0.25]);
-        toeClaws.push([cone(0.03, 0.16, 8), sx * 0.2 * W + (i - 1) * 0.08, 0.05, 0.3,
-          Math.PI / 2.1, 0, 0]);
-      }
-    }
-    addBatch(m, 'bone', 'teeth', teeth);
-    addBatch(m, 'trim', 'shoulder-spikes', spikes);
-    addBatch(m, 'bone', 'claws', claws);
-    addBatch(m, 'bone', 'toe-claws', toeClaws);
-    for (const sx of [-1, 1])
-      A(frustumBox(0.34 * W, 0.11, 0.27 * W, 0.08, 0.44), 'body-dark',
-        sx * 0.19 * W, 1.36 - hunched * 0.4, 0.33 * W + hunched * 0.3,
-        hunched * 0.5 - 0.06, sx * -0.15, sx * 0.08, 1, 1, 1, 'pec-plate');
-    A(cylinder(0.44 * W, 0.47 * W, 0.15, 18), 'dark', 0, 0.92, 0, 0, 0, 0,
-      1, 1, 0.88, 'belt');
-    A(octahedron(0.06), 'accent', 0, 0.92, 0.42 * W, 0, 0, 0, 1, 1, 0.5, 'belt-core');
-    A(tube([[0.16 * W, 1.62 - hunched, -0.34], [0.4 * W, 1.3, -0.42],
-      [0.36 * W, 0.98, -0.2]], 0.026, 8, 22), 'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'spine-cable');
-    m.group('signature');
+    addBatch(m, mat, 'orbit-shards', shards);
   };
 
   m.group('body');
   switch (enemy.id) {
-    case 'cog-sentry': {
-      humanoid(1);
-      A(gearGeo(0.27, 10, 0.06), 'trim', 0, 1.32, 0.38, 0, 0, 0, 1, 1, 1, 'chest-gear');
-      A(cylinder(0.1, 0.1, 0.09, 18), 'dark', 0, 1.32, 0.38, Math.PI / 2, 0, 0,
-        1, 1, 1, 'chest-gear-hub');
-      A(octahedron(0.075), 'accent', 0, 1.32, 0.45, 0, 0, 0, 1, 1, 1, 'chest-core');
-      A(capsule(0.17, 0.42, 16), 'metal', -0.28, 1.34, -0.44, 0, 0, 0, 1, 1, 1, 'boiler');
-      A(tube([[-0.28, 1.66, -0.44], [-0.44, 1.86, -0.3], [-0.3, 2.0, -0.12]],
-        0.03, 8, 20), 'trim', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'steam-pipe');
-      A(cylinder(0.34, 0.37, 0.3, 16), 'trim', 0, 2.02, 0, 0, 0, 0, 1, 1, 1, 'helm');
-      A(box(0.42, 0.07, 0.05), 'eye', 0, 1.94, 0.36, 0, 0, 0, 1, 1, 1, 'visor-slit');
-      A(box(0.05, 0.05, 0.3), 'trim', 0, 1.4, -0.5, 0, 0, 0, 1, 1, 1, 'windup-shaft');
-      A(torus(0.16, 0.035, 8, 18), 'accent', 0, 1.4, -0.68, 0, 0, 0, 1, 1, 1, 'windup-key');
-      A(box(0.08, 0.1, 0.6), 'dark', 0.3, 1.05, 0.55, 0, 0, 0, 1, 1, 1, 'held-rifle');
-      break;
-    }
-    case 'pendulum-brute': {
-      humanoid(1.35);
-      A(cylinder(0.4, 0.44, 0.5, 8), 'trim', 0, 2.05, 0, 0, 0, 0, 1, 1, 1, 'helm');
-      A(box(0.5, 0.1, 0.06), 'eye', 0, 1.95, 0.34, 0, 0, 0, 1, 1, 1, 'visor-slit');
-      A(cylinder(0.035, 0.035, 1.1, 8), 'trim', 0.72, 1.15, 0.3, 0, 0, 0.5, 1, 1, 1, 'pendulum-rod');
-      A(cylinder(0.34, 0.34, 0.07, 20), 'trim', 0.98, 0.68, 0.3, 0, 0, Math.PI / 2,
-        1, 1, 1, 'pendulum-bob');
-      A(cone(0.12, 0.4, 4), 'accent', 0.98, 0.3, 0.3, Math.PI, 0, 0, 1, 1, 1, 'pendulum-blade');
-      A(gearGeo(0.38, 11, 0.07), 'accent', 0, 1.3, -0.56, 0, Math.PI, 0, 1, 1, 1, 'back-gear');
-      const chain = [];
-      for (let i = 0; i < 6; i++)
-        chain.push([torus(0.045, 0.012, 6, 14), 0.72 + i * 0.045, 1.62 - i * 0.09, 0.3,
-          0, i % 2 ? Math.PI / 2 : 0, 0.5]);
-      addBatch(m, 'metal', 'pendulum-chain', chain);
-      break;
-    }
-    case 'tick-drone': {
-      A(sphere(0.34, 20, 16), 'body', 0, 1.35, 0, 0, 0, 0, 1, 1, 1, 'orb');
-      A(torus(0.48, 0.06, 8, 24), 'trim', 0, 1.35, 0, Math.PI / 2.4, 0, 0, 1, 1, 1, 'gear-ring');
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2;
-        A(box(0.09, 0.12, 0.09), 'trim', Math.cos(a) * 0.55, 1.35 + Math.sin(a) * 0.2,
-          Math.sin(a) * 0.48, 0, -a, a, 1, 1, 1, 'ring-tooth');
-      }
-      A(sphere(0.11, 14, 12), 'eye', 0, 1.38, 0.3, 0, 0, 0, 1, 1, 1, 'eye');
-      A(cylinder(0.02, 0.02, 0.4, 6), 'trim', 0, 1.85, 0, 0, 0, 0.2, 1, 1, 1, 'antenna');
-      A(sphere(0.05, 10, 8), 'accent', 0.04, 2.06, 0, 0, 0, 0, 1, 1, 1, 'antenna-tip');
-      A(cone(0.09, 0.3, 8), 'dark', 0, 0.92, 0, Math.PI, 0, 0, 1, 1, 1, 'stinger');
-      m.group('detail');
-      A(torus(0.15, 0.028, 8, 20), 'trim', 0, 1.38, 0.34, 0, 0, 0, 1, 1, 1, 'eye-lens-ring');
-      const droneLegs = [];
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + 0.4;
-        droneLegs.push([cylinder(0.018, 0.024, 0.34, 8), Math.cos(a) * 0.26, 1.02,
-          Math.sin(a) * 0.26, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5]);
-      }
-      addBatch(m, 'dark', 'drone-legs', droneLegs);
-      break;
-    }
-    case 'spore-husk': {
-      humanoid(0.92, 0.22);
-      m.mat('cap', '#2c8a5e', {metallic: 0.05, roughness: 0.8});
-      A(sphere(0.46, 18, 12, Math.PI * 0.55), 'cap', 0, 1.78, 0.16, 0.25, 0, 0, 1, 1, 1, 'cap');
-      for (const a of [0.4, 1.6, 2.9, 4.2, 5.4])
-        A(sphere(0.06, 10, 8), 'accent', Math.cos(a) * 0.32, 2.02, 0.16 + Math.sin(a) * 0.32,
-          0, 0, 0, 1, 1, 1, 'cap-spot');
-      for (let i = 0; i < 3; i++)
-        A(sphere(0.09 - i * 0.015, 10, 8), 'accent', -0.3 + i * 0.3, 1.25 - i * 0.12, -0.38,
-          0, 0, 0, 1, 1, 1, 'spore-sac');
-      A(torus(0.4, 0.035, 8, 24), 'bone', 0, 1.72, 0.16, Math.PI / 2 + 0.25, 0, 0,
-        1, 1, 1, 'cap-gills');
-      for (const sx of [-1, 1])
-        A(tube([[sx * 0.3, 1.3, -0.3], [sx * 0.55, 1.05, -0.15], [sx * 0.48, 0.72, 0.1]],
-          0.024, 8, 22), 'cap', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'arm-vine');
-      break;
-    }
-    case 'thorn-brute': {
-      humanoid(1.4, 0.1);
-      m.mat('bark', '#4a3620', {metallic: 0.05, roughness: 0.9});
-      for (const sx of [-1, 1]) {
-        A(cone(0.09, 0.7, 7), 'bark', sx * 0.3, 2.2, 0, 0, 0, sx * -0.5, 1, 1, 1, 'root-horn');
-        A(cone(0.07, 0.45, 7), 'bark', sx * 0.48, 2.05, -0.05, 0, 0, sx * -0.9, 1, 1, 1, 'horn-branch');
+    case 'tick-drone': { // Gear Rusher — clockwork beetle drone, FLY
+      ell('body', 0, 1.42, -0.05, 0.42, 0.34, 0.5, 'shell');
+      ell('body-dark', 0, 1.58, -0.12, 0.36, 0.22, 0.42, 'shell-dome');
+      for (const [y, r] of [[1.3, 0.4], [1.46, 0.43], [1.6, 0.36]])
+        A(torus(r, 0.028, 8, 28), 'trim', 0, y, -0.06, Math.PI / 2, 0, 0,
+          1, 1.12, 1, 'shell-band');
+      eyeBall(0, 1.46, 0.38, 0.17, 'eye', 'main-eye');
+      A(torus(0.2, 0.035, 8, 24), 'trim', 0, 1.46, 0.42, 0, 0, 0, 1, 1, 1, 'lens-ring');
+      for (const sx of [-1, 1]) { // mandibles + side eyes
+        tubeP('trim', [[sx * 0.16, 1.28, 0.42], [sx * 0.34, 1.2, 0.58],
+          [sx * 0.3, 1.3, 0.74]], 0.035, 'mandible');
+        ell('eye', sx * 0.3, 1.56, 0.3, 0.05, 0.05, 0.05, 'side-eye');
+        // rotor arms curving out to spinning pods
+        for (const sz of [-1, 1]) {
+          tubeP('body-dark', [[sx * 0.3, 1.52, sz * 0.28],
+            [sx * 0.62, 1.66, sz * 0.42], [sx * 0.78, 1.62, sz * 0.5]],
+            0.04, 'rotor-arm');
+          A(rotorGeo(0.3), 'trim', sx * 0.8, 1.68, sz * 0.52, 0, 0, 0,
+            1, 1, 1, `rotor-${sx < 0 ? 'l' : 'r'}${sz < 0 ? 'b' : 'f'}`);
+          ell('accent', sx * 0.8, 1.6, sz * 0.52, 0.055, 0.04, 0.055, 'rotor-light');
+        }
+        // tucked dangling legs
         for (let i = 0; i < 3; i++)
-          A(cone(0.05, 0.34, 6), 'accent', sx * (0.55 + i * 0.06), 1.55 - i * 0.22, -0.15,
-            0.6, 0, sx * 0.4, 1, 1, 1, 'shoulder-thorn');
+          limb('dark', [sx * 0.3, 1.18, 0.28 - i * 0.28],
+            [sx * 0.48, 0.82, 0.34 - i * 0.3], 0.045, 0.025, 'dangle-leg');
       }
-      A(cylinder(0.5, 0.62, 0.5, 10), 'bark', 0, 0.95, 0, 0, 0, 0, 1, 1, 1, 'root-skirt');
-      A(octahedron(0.14), 'accent', 0, 1.42, 0.42, 0, 0, 0, 0.85, 1.3, 0.4, 'heart-seed');
-      for (const sx of [-1, 1])
-        A(tube([[sx * 0.28, 0.55, -0.1], [sx * 0.52, 0.28, 0.08], [sx * 0.62, 0.05, 0.3]],
-          0.045, 8, 20), 'bark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'root-foot');
+      A(gearGeo(0.34, 11, 0.06), 'accent', 0, 1.48, -0.62, 0, 0, 0, 1, 1, 1,
+        'orbit-gear');
+      A(cone(0.07, 0.34, 12), 'dark', 0, 1.02, -0.28, Math.PI / 1.25, 0, 0,
+        1, 1, 1, 'stinger');
+      tubeP('trim', [[0, 1.78, -0.2], [0.06, 2.02, -0.3], [0.16, 2.12, -0.36]],
+        0.018, 'antenna');
+      ell('accent', 0.17, 2.13, -0.37, 0.045, 0.045, 0.045, 'antenna-tip');
       break;
     }
-    case 'firefly-wisp': {
-      A(sphere(0.3, 18, 14), 'body', 0, 1.4, 0, 0, 0, 0, 1, 1, 1.25, 'abdomen');
-      A(sphere(0.2, 16, 12), 'accent', 0, 1.32, -0.28, 0, 0, 0, 1, 1, 1, 'glow-tail');
-      A(sphere(0.17, 14, 12), 'dark', 0, 1.5, 0.36, 0, 0, 0, 1, 1, 1, 'head');
+    case 'cog-sentry': { // Brass Lancer — tripod sentry turret, ground
+      for (let i = 0; i < 3; i++) { // digitigrade tripod legs
+        const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+        const hip = [Math.cos(a) * 0.26, 1.02, Math.sin(a) * 0.26];
+        const knee = [Math.cos(a) * 0.52, 0.58, Math.sin(a) * 0.52];
+        const foot = [Math.cos(a) * 0.44, 0.06, Math.sin(a) * 0.44];
+        limb('body-dark', hip, knee, 0.1, 0.075, 'thigh');
+        limb('trim', knee, foot, 0.065, 0.045, 'shin');
+        ell('dark', foot[0], 0.05, foot[2] + 0.05, 0.11, 0.05, 0.17, 'foot');
+        ell('accent', knee[0], knee[1], knee[2], 0.05, 0.05, 0.05, 'knee-light');
+      }
+      A(lathe([[0.3, 0], [0.38, 0.14], [0.3, 0.42], [0.34, 0.68], [0.24, 0.86],
+        [0.13, 0.98]], 28), 'body', 0, 0.92, 0, 0, 0, 0, 1, 1, 0.88, 'torso');
+      A(gearGeo(0.26, 10, 0.06), 'trim', 0, 1.42, 0.3, 0, 0, 0, 1, 1, 1, 'chest-gear');
+      ell('accent', 0, 1.42, 0.37, 0.07, 0.07, 0.05, 'chest-core');
+      ell('metal', -0.3, 1.5, -0.34, 0.17, 0.3, 0.17, 'boiler');
+      tubeP('trim', [[-0.3, 1.8, -0.34], [-0.46, 2.0, -0.24], [-0.34, 2.14, -0.08]],
+        0.03, 'steam-pipe');
+      ell('accent', -0.33, 2.16, -0.06, 0.04, 0.04, 0.04, 'steam-tip');
+      // head: domed helm, slit visor, crest fin
+      ell('dark', 0, 2.02, 0.02, 0.21, 0.24, 0.22, 'head');
+      A(lathe([[0.24, 0], [0.26, 0.1], [0.2, 0.26], [0.1, 0.38], [0.02, 0.44]], 24),
+        'trim', 0, 2.08, 0, 0, 0, 0, 1, 1, 1, 'helm');
+      ell('eye', 0, 2.04, 0.2, 0.15, 0.035, 0.05, 'visor-slit');
+      ell('accent', 0, 2.42, -0.08, 0.035, 0.14, 0.24, 'crest-fin', [-0.25, 0, 0]);
+      // lance arm (right) + gear shield (left)
+      limb('body', [0.3, 1.66, 0.05], [0.52, 1.42, 0.3], 0.11, 0.09, 'lance-arm');
+      ell('trim', 0.34, 1.72, 0.02, 0.19, 0.16, 0.19, 'pauldron');
+      limb('metal', [0.52, 1.42, 0.3], [0.58, 1.5, 1.35], 0.045, 0.03, 'lance-shaft');
+      A(cone(0.075, 0.42, 14), 'accent', 0.59, 1.51, 1.55, Math.PI / 2, 0, 0,
+        1, 1, 1, 'lance-tip');
+      A(torus(0.09, 0.02, 8, 20), 'trim', 0.58, 1.5, 1.28, 0, 0, 0, 1, 1, 1, 'lance-ring');
+      limb('body', [-0.3, 1.66, 0.05], [-0.5, 1.4, 0.28], 0.11, 0.09, 'shield-arm');
+      ell('trim', -0.34, 1.72, 0.02, 0.19, 0.16, 0.19, 'pauldron');
+      A(gearGeo(0.42, 12, 0.07), 'trim', -0.56, 1.42, 0.36, 0.1, 0.35, 0,
+        1, 1, 1, 'gear-shield');
+      ell('accent', -0.58, 1.42, 0.44, 0.08, 0.08, 0.05, 'shield-core');
+      break;
+    }
+    case 'pendulum-brute': { // Tower Warden — knuckle-walking clockwork ape
+      ell('body', 0, 1.18, -0.05, 0.62, 0.58, 0.52, 'belly');
+      ell('body-dark', 0, 1.62, 0.08, 0.58, 0.42, 0.46, 'chest');
+      ell('body', 0, 0.72, -0.18, 0.5, 0.4, 0.44, 'hips');
       for (const sx of [-1, 1]) {
-        A(sphere(0.04, 10, 8), 'eye', sx * 0.07, 1.54, 0.5, 0, 0, 0, 1, 1, 1, 'eye');
-        A(sphere(0.34, 14, 10), 'trim', sx * 0.42, 1.66, -0.05, 0, sx * 0.4, sx * -0.5,
-          1.3, 0.12, 0.55, 'wing');
-        A(cylinder(0.015, 0.015, 0.4, 6), 'dark', sx * 0.08, 1.78, 0.42, -0.5, 0, sx * 0.4,
-          1, 1, 1, 'antenna');
-        A(sphere(0.035, 10, 8), 'accent', sx * 0.16, 1.94, 0.52, 0, 0, 0, 1, 1, 1, 'antenna-light');
+        ell('body-dark', sx * 0.62, 1.78, 0.05, 0.3, 0.3, 0.3, 'shoulder-boulder');
+        A(gearGeo(0.2, 9, 0.06), 'trim', sx * 0.78, 1.86, 0.05, 0, Math.PI / 2, 0,
+          1, 1, 1, 'shoulder-gear');
+        // huge forearms, knuckles on the ground
+        limb('body', [sx * 0.62, 1.7, 0.08], [sx * 0.82, 1.0, 0.22], 0.2, 0.17, 'upper-arm');
+        limb('body-dark', [sx * 0.82, 1.0, 0.22], [sx * 0.86, 0.34, 0.4], 0.19, 0.22, 'forearm');
+        ell('dark', sx * 0.86, 0.2, 0.48, 0.24, 0.18, 0.28, 'knuckle-fist');
+        for (let i = -1; i <= 1; i++)
+          ell('trim', sx * 0.86 + i * 0.13, 0.3, 0.68, 0.055, 0.055, 0.07, 'knuckle-stud');
+        // short bent legs
+        limb('body-dark', [sx * 0.34, 0.78, -0.12], [sx * 0.46, 0.44, 0.1], 0.19, 0.15, 'thigh');
+        limb('dark', [sx * 0.46, 0.44, 0.1], [sx * 0.44, 0.13, -0.02], 0.14, 0.11, 'shin');
+        ell('dark', sx * 0.44, 0.07, 0.12, 0.16, 0.07, 0.26, 'foot');
       }
-      m.group('detail');
-      for (const [y, r] of [[1.28, 0.3], [1.42, 0.32], [1.56, 0.28]])
-        A(torus(r, 0.022, 8, 22), 'trim', 0, y, -0.02, Math.PI / 2, 0, 0, 1, 1.15, 1, 'abdomen-ring');
-      const wispLegs = [];
-      for (let i = 0; i < 6; i++) {
-        const sx = i % 2 ? 1 : -1, row = Math.floor(i / 2);
-        wispLegs.push([cylinder(0.012, 0.016, 0.3, 8), sx * 0.22, 1.12,
-          0.22 - row * 0.2, 0.3, 0, sx * 0.55]);
-      }
-      addBatch(m, 'dark', 'wisp-legs', wispLegs);
-      break;
-    }
-    case 'echo-wraith': {
-      humanoid(0.85);
-      A(cone(0.42, 0.9, 16), 'body', 0, 2.02, -0.06, -0.2, 0, 0, 1, 1, 1, 'hood');
-      A(box(0.4, 0.09, 0.06), 'eye', 0, 1.9, 0.28, 0, 0, 0, 1, 1, 1, 'visor-slit');
-      for (const sx of [-1, 1]) for (let i = 0; i < 2; i++)
-        A(cone(0.08, 0.6 - i * 0.15, 4), 'accent', sx * (0.3 + i * 0.12), 1.55 - i * 0.25,
-          -0.36, 0.7, 0, sx * 0.5, 1, 1, 1, 'echo-fin');
-      A(octahedron(0.1), 'accent', 0, 1.34, 0.38, 0, 0, 0, 0.8, 1.4, 0.4, 'core');
-      A(clothPanel(0.72, 1.15, 16, 12, 0.06), 'cloth', 0, 0.98, -0.46, 0.12, 0, 0,
-        1, 1, 1, 'tattered-cloak');
-      const wraithShards = [];
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        wraithShards.push([octahedron(0.055), Math.cos(a) * 0.58, 1.55 + Math.sin(a) * 0.3,
-          Math.sin(a) * 0.4 - 0.1, 0, a, 0, 0.7, 1.8, 0.7]);
-      }
-      addBatch(m, 'accent', 'orbit-shards', wraithShards);
-      break;
-    }
-    case 'code-stalker': {
-      humanoid(1.25, 0.34);
-      for (let i = 0; i < 4; i++)
-        A(cone(0.09, 0.55 - i * 0.07, 4), 'accent', 0, 1.72 - i * 0.3, -0.42 + i * 0.04,
-          0.65, 0, 0, 1, 1, 1, 'spine-shard');
-      for (const sx of [-1, 1]) {
-        A(cone(0.08, 0.6, 6), 'dark', sx * 0.28, 1.95, 0.2, 0, 0, sx * -0.45, 1, 1, 1, 'horn');
-        for (let i = 0; i < 3; i++)
-          A(cone(0.03, 0.22, 6), 'trim', sx * 0.34 + (i - 1) * 0.07, 0.62, 0.55,
-            Math.PI / 2.3, 0, 0, 1, 1, 1, 'claw');
-        A(box(0.03, 0.3, 0.03), 'accent', sx * 0.58, 1.35, 0.1, 0, 0, sx * 0.3,
-          1, 1, 1, 'code-strip');
-      }
-      A(box(0.44, 0.08, 0.06), 'eye', 0, 1.62, 0.48, 0, 0, 0, 1, 1, 1, 'visor-slit');
-      A(tube([[0, 1.0, -0.44], [0.24, 0.72, -0.72], [0.1, 0.38, -0.95],
-        [-0.14, 0.16, -1.05]], 0.05, 10, 30), 'body-dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'tail');
-      A(cone(0.09, 0.34, 8), 'accent', -0.16, 0.14, -1.08, Math.PI / 2.3, 0, 0.3,
-        1, 1, 1, 'tail-blade');
+      // sunk head, heavy brow, jaw + teeth
+      ell('dark', 0, 1.92, 0.34, 0.27, 0.25, 0.26, 'head');
+      ell('trim', 0, 2.06, 0.48, 0.28, 0.09, 0.14, 'brow-ridge');
       for (const sx of [-1, 1])
-        A(capsule(0.09, 0.36, 14), 'metal', sx * 0.3, 1.42, -0.48, 0.2, 0, 0,
-          1, 1, 1, 'back-tank');
+        ell('eye', sx * 0.11, 1.96, 0.56, 0.045, 0.045, 0.04, 'eye');
+      ell('body-dark', 0, 1.74, 0.46, 0.22, 0.1, 0.16, 'jaw');
+      teeth(0, 1.82, 0.58, 5, 0.26, 1.1);
+      teeth(0, 1.72, 0.58, 5, 0.24, 0.9, true);
+      A(lathe([[0.3, 0], [0.32, 0.1], [0.24, 0.3], [0.12, 0.42]], 22), 'trim',
+        0, 2.08, 0.28, -0.15, 0, 0, 1, 1, 1, 'helm');
+      // pendulum fist weapon on a chain (right side, named for swing)
+      tubeP('metal', [[0.86, 0.42, 0.5], [1.05, 0.3, 0.72], [1.12, 0.44, 0.92]],
+        0.028, 'pendulum-chain');
+      ell('trim', 1.14, 0.52, 1.0, 0.24, 0.24, 0.1, 'orbit-pendulum-bob');
+      A(cone(0.09, 0.36, 12), 'accent', 1.14, 0.2, 1.0, Math.PI, 0, 0, 1, 1, 1,
+        'pendulum-blade');
+      A(gearGeo(0.44, 12, 0.08), 'accent', 0, 1.5, -0.58, 0, Math.PI, 0, 1, 1, 1,
+        'back-gear');
+      ell('accent', 0, 1.28, 0.5, 0.11, 0.14, 0.06, 'belly-core');
       break;
     }
-    case 'void-eye': {
-      A(octahedron(0.42), 'body', 0, 1.4, 0, 0, Math.PI / 4, 0, 1, 1.35, 1, 'shard-body');
-      A(sphere(0.17, 18, 14), 'pale-eye', 0, 1.44, 0.3, 0, 0, 0, 1, 1, 0.6, 'sclera');
-      m.mat('pale-eye', '#e8e4ff', {metallic: 0.1, roughness: 0.3});
-      A(sphere(0.085, 14, 12), 'eye', 0, 1.44, 0.4, 0, 0, 0, 1, 1, 0.6, 'pupil');
-      A(torus(0.62, 0.035, 8, 28), 'accent', 0, 1.4, 0, Math.PI / 2.6, 0.3, 0, 1, 1, 1, 'orbit-ring');
-      A(torus(0.52, 0.025, 8, 28), 'trim', 0, 1.4, 0, Math.PI / 1.8, -0.4, 0, 1, 1, 1, 'orbit-ring-2');
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + 0.4;
-        A(octahedron(0.09), 'accent', Math.cos(a) * 0.68, 1.4 + Math.sin(a) * 0.22,
-          Math.sin(a) * 0.6, 0, a, 0, 1, 1.7, 1, 'orbit-shard');
+    case 'echo-wraith': { // Glyph Stalker — legless cloak wraith, HOVER
+      A(lathe([[0.06, 0], [0.3, 0.28], [0.44, 0.72], [0.42, 1.12], [0.3, 1.44],
+        [0.16, 1.62]], 30), 'cloth', 0, 0.42, -0.04, 0.06, 0, 0, 1, 1, 0.9, 'cloak');
+      tendrils('cloth', 0, 0.72, -0.04, 7, 0.34, 0.42);
+      ell('body', 0, 1.72, 0.06, 0.3, 0.34, 0.28, 'shoulders');
+      // hood: lathed cowl over a void face
+      A(lathe([[0.3, 0], [0.34, 0.16], [0.28, 0.42], [0.14, 0.62], [0.02, 0.72]], 26),
+        'body', 0, 1.78, -0.04, -0.18, 0, 0, 1, 1, 1, 'hood');
+      ell('dark', 0, 1.98, 0.16, 0.19, 0.24, 0.16, 'void-face');
+      ell('eye', 0, 2.04, 0.3, 0.14, 0.032, 0.04, 'eye-slit');
+      ell('accent', 0, 1.52, 0.34, 0.08, 0.13, 0.05, 'core');
+      for (const sx of [-1, 1]) { // very long thin arms
+        limb('cloth', [sx * 0.28, 1.76, 0.06], [sx * 0.56, 1.34, 0.2], 0.09, 0.06, 'upper-arm');
+        limb('body-dark', [sx * 0.56, 1.34, 0.2], [sx * 0.62, 0.92, 0.42], 0.055, 0.04, 'forearm');
+        clawHand('dark', sx * 0.63, 0.86, 0.48, 1.15);
+        for (let i = 0; i < 2; i++) // echo fins sweeping back
+          ell('accent', sx * (0.34 + i * 0.14), 1.62 - i * 0.28, -0.38,
+            0.05, 0.3 - i * 0.07, 0.14, 'echo-fin', [0.7, 0, sx * 0.45]);
       }
-      m.group('detail');
-      A(torus(0.2, 0.035, 8, 22, Math.PI), 'body-dark', 0, 1.5, 0.34, 0, 0, 0,
-        1, 1, 1, 'eyelid');
-      const lashes = [];
-      for (let i = -2; i <= 2; i++)
-        lashes.push([cone(0.02, 0.16, 8), i * 0.09, 1.72, 0.3, -0.5, 0, i * -0.28]);
-      addBatch(m, 'dark', 'lashes', lashes);
-      break;
-    }
-    case 'cheshire-drone': {
-      A(sphere(0.4, 22, 18), 'body', 0, 1.42, 0, 0, 0, 0, 1.08, 0.92, 0.95, 'head');
-      for (const sx of [-1, 1]) {
-        A(cone(0.13, 0.34, 12), 'body-dark', sx * 0.3, 1.82, -0.04, 0, 0, sx * -0.35,
-          1, 1, 1, 'ear');
-        A(cone(0.07, 0.2, 10), 'accent', sx * 0.3, 1.8, 0.02, 0, 0, sx * -0.35,
-          1, 1, 1, 'inner-ear');
-        A(sphere(0.085, 14, 12), 'accent', sx * 0.16, 1.56, 0.35, 0, 0, 0, 1, 1.25, 0.6, 'eye');
-        A(sphere(0.032, 10, 8), 'dark', sx * 0.16, 1.56, 0.41, 0, 0, 0, 0.55, 1.5, 0.5, 'pupil');
-        A(sphere(0.13, 14, 12), 'body', sx * 0.42, 1.12, 0.14, 0, 0, 0, 1, 0.8, 1.15, 'paw');
-      }
-      m.group('detail');
-      A(torus(0.24, 0.032, 8, 26, Math.PI), 'accent', 0, 1.38, 0.37, 0, 0, Math.PI,
-        1, 0.72, 1, 'grin');
-      const grinTeeth = [];
-      for (let i = -3; i <= 3; i++)
-        grinTeeth.push([cone(0.026, 0.085, 8), i * 0.062,
-          1.3 - Math.abs(i) * -0.012, 0.39, Math.PI, 0, 0]);
-      addBatch(m, 'bone', 'grin-teeth', grinTeeth);
-      for (const [y, r] of [[1.62, 0.4], [1.42, 0.44], [1.22, 0.4]])
-        A(torus(r, 0.03, 8, 26), 'trim', 0, y, -0.03, Math.PI / 2, 0, 0, 1.05, 0.95, 1, 'stripe-ring');
-      A(tube([[0.2, 1.1, -0.3], [0.58, 0.94, -0.5], [0.72, 1.22, -0.68],
-        [0.55, 1.48, -0.72]], 0.045, 10, 30), 'body', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'tail');
-      A(octahedron(0.07), 'accent', 0.55, 1.52, -0.72, 0, 0, 0, 0.8, 1.6, 0.8, 'tail-tip');
-      break;
-    }
-    case 'mad-hatter-brute': {
-      humanoid(1.3);
-      A(cylinder(0.52, 0.52, 0.06, 24), 'dark', 0, 2.12, 0, 0.06, 0, 0.05, 1, 1, 1, 'hat-brim');
-      A(cylinder(0.34, 0.3, 0.62, 22), 'body', 0, 2.44, 0, 0.06, 0, 0.05, 1, 1, 1, 'top-hat');
-      A(cylinder(0.325, 0.315, 0.14, 22), 'accent', 0, 2.22, 0, 0.06, 0, 0.05, 1, 1, 1, 'hat-band');
-      A(box(0.2, 0.28, 0.025), 'pale', 0.3, 2.42, 0.22, 0, 0.5, -0.12, 1, 1, 1, 'hat-card');
-      A(suitGeo('heart', 0.07), 'eye', 0.32, 2.44, 0.25, 0, 0.5, 0, 1, 1, 1, 'hat-card-heart');
-      for (const sx of [-1, 1])
-        A(cone(0.1, 0.22, 4), 'accent', sx * 0.13, 1.56, 0.42, 0, 0, sx * Math.PI / 2,
-          1, 1, 1, 'bowtie');
-      A(clothPanel(0.86, 1.25, 16, 12, 0.05), 'cloth', 0, 0.92, -0.56, 0.1, 0, 0,
-        1, 1, 1, 'coat-tails');
-      // Teapot mortar on the left shoulder.
-      A(sphere(0.3, 20, 14), 'metal', -0.7, 1.86, 0.22, 0, 0, 0, 1, 0.82, 1, 'teapot');
-      A(cone(0.09, 0.42, 14), 'metal', -0.7, 2.08, 0.52, -0.9, 0, 0, 1, 1, 1, 'teapot-spout');
-      A(torus(0.16, 0.032, 8, 20, Math.PI), 'trim', -0.7, 1.9, -0.1, 0, Math.PI / 2,
-        -Math.PI / 2, 1, 1, 1, 'teapot-handle');
-      A(cylinder(0.14, 0.17, 0.07, 18), 'trim', -0.7, 2.12, 0.22, 0, 0, 0, 1, 1, 1, 'teapot-lid');
-      A(sphere(0.05, 10, 8), 'accent', -0.7, 2.2, 0.22, 0, 0, 0, 1, 1, 1, 'teapot-knob');
-      A(cylinder(0.09, 0.065, 0.11, 16), 'pale', 0.46, 0.98, 0.52, 0, 0, 0, 1, 1, 1, 'teacup');
-      A(torus(0.05, 0.013, 6, 16, Math.PI), 'pale', 0.56, 0.98, 0.52, 0, 0, -Math.PI / 2,
-        1, 1, 1, 'teacup-handle');
-      break;
-    }
-    case 'queen-of-hearts-eye': {
-      m.mat('heart', '#c21847', {emissive: '#ff3355', emissiveIntensity: 0.55,
-        metallic: 0.2, roughness: 0.32, clearcoat: 0.8});
-      A(suitGeo('heart', 0.46), 'heart', 0, 1.42, 0, 0, 0, 0, 1, 1, 2.2, 'heart-body');
-      A(sphere(0.17, 18, 14), 'pale', 0, 1.48, 0.3, 0, 0, 0, 1, 1, 0.6, 'sclera');
-      A(sphere(0.085, 14, 12), 'eye', 0, 1.48, 0.4, 0, 0, 0, 1, 1, 0.6, 'pupil');
-      m.group('detail');
-      A(cylinder(0.3, 0.26, 0.2, 8), 'trim', 0, 1.94, 0, 0, 0, 0.06, 1, 1, 1, 'crown');
-      const crownPoints = [];
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        crownPoints.push([cone(0.055, 0.22, 4), Math.cos(a) * 0.26, 2.14,
-          Math.sin(a) * 0.26]);
-      }
-      addBatch(m, 'accent', 'crown-points', crownPoints);
-      A(suitGeo('heart', 0.11), 'heart', 0, 1.96, 0.3, 0, 0, 0, 1, 1, 1, 'crown-heart');
-      const suits = ['spade', 'heart', 'diamond', 'club'];
-      suits.forEach((suit, i) => {
-        const a = (i / 4) * Math.PI * 2 + 0.4;
-        const x = Math.cos(a) * 0.78, y = 1.42 + Math.sin(a) * 0.26, z = Math.sin(a) * 0.62;
-        A(box(0.3, 0.42, 0.03), 'pale', x, y, z, 0, -a + Math.PI / 2, 0.15, 1, 1, 1, 'orbit-card');
-        A(suitGeo(suit, 0.09), i % 2 ? 'eye' : 'dark',
-          x + Math.sin(-a + Math.PI / 2) * 0.03, y, z + Math.cos(-a + Math.PI / 2) * 0.03,
-          0, -a + Math.PI / 2, 0.15, 1, 1, 1, `orbit-${suit}`);
-      });
-      A(torus(0.66, 0.028, 8, 32), 'trim', 0, 1.42, 0, Math.PI / 2.5, 0.3, 0,
+      orbitShards('accent', 1.62, 0.66, 6, 0.055);
+      A(torus(0.52, 0.02, 8, 36), 'trim', 0, 1.1, 0, Math.PI / 2.3, 0.3, 0,
         1, 1, 1, 'orbit-ring');
       break;
     }
-    case 'card-knight-sentry': {
-      humanoid(1.05);
-      A(cylinder(0.35, 0.38, 0.4, 18), 'trim', 0, 2.0, 0, 0, 0, 0, 1, 1, 1, 'helm');
-      A(box(0.44, 0.07, 0.05), 'eye', 0, 1.92, 0.37, 0, 0, 0, 1, 1, 1, 'visor-slit');
-      A(box(0.07, 0.36, 0.52), 'accent', 0, 2.34, -0.04, -0.18, 0, 0, 1, 1, 1, 'helm-crest');
-      A(box(0.62, 0.92, 0.06), 'pale', -0.52, 1.18, 0.42, 0.05, 0.35, 0, 1, 1, 1, 'card-shield');
-      const shieldTrim = [];
-      for (const [x, y, w, h] of [[0, 0.44, 0.62, 0.05], [0, -0.44, 0.62, 0.05],
-        [-0.29, 0, 0.05, 0.92], [0.29, 0, 0.05, 0.92]])
-        shieldTrim.push([box(w, h, 0.03), -0.52 + x * Math.cos(0.35), 1.18 + y,
-          0.46 - x * Math.sin(0.35), 0.05, 0.35, 0]);
-      addBatch(m, 'trim', 'shield-border', shieldTrim);
-      A(suitGeo('spade', 0.21), 'eye', -0.52, 1.3, 0.48, 0.05, 0.35, 0, 1, 1, 1, 'shield-spade');
-      A(suitGeo('heart', 0.09), 'dark', -0.68, 0.88, 0.52, 0.05, 0.35, 0, 1, 1, 1, 'shield-heart');
-      A(cylinder(0.028, 0.034, 1.7, 14), 'metal', 0.48, 1.35, 0.55, Math.PI / 2.4, 0, -0.12,
-        1, 1, 1, 'lance');
-      A(cone(0.07, 0.34, 12), 'accent', 0.56, 1.72, 1.28, Math.PI / 2.4, 0, -0.12,
-        1, 1, 1, 'lance-tip');
-      A(clothPanel(0.3, 0.5, 12, 8, 0.03), 'cloth', 0.42, 1.62, 0.86, 0.4, 0.2, 0,
-        1, 1, 1, 'lance-pennant');
-      ['spade', 'heart', 'diamond', 'club'].forEach((suit, i) =>
-        A(suitGeo(suit, 0.065), i % 2 ? 'eye' : 'trim', -0.24 + i * 0.16, 1.06, 0.42,
-          0, 0, 0, 1, 1, 1, `chest-${suit}`));
+    case 'void-eye': { // Code Sniper — eyeball drone, FLY high
+      eyeBall(0, 1.52, 0.08, 0.42, 'eye', 'main-eye');
+      // heavy eyelid shells top/bottom + lashes
+      ell('body', 0, 1.78, 0.02, 0.44, 0.2, 0.4, 'upper-lid', [-0.35, 0, 0]);
+      ell('body-dark', 0, 1.28, 0.02, 0.4, 0.16, 0.36, 'lower-lid', [0.3, 0, 0]);
+      const lashes = [];
+      for (let i = -2; i <= 2; i++)
+        lashes.push([cone(0.022, 0.2, 8), i * 0.14, 1.92, 0.3, -0.6, 0, i * -0.3]);
+      addBatch(m, 'dark', 'lashes', lashes);
+      ell('body', 0, 1.52, -0.3, 0.34, 0.36, 0.26, 'eye-socket');
+      for (const sx of [-1, 1]) { // fin wings + side sensor eyes
+        ell('glass', sx * 0.58, 1.66, -0.18, 0.34, 0.045, 0.17,
+          sx < 0 ? 'wing-left' : 'wing-right', [0, sx * -0.35, sx * 0.3]);
+        ell('eye', sx * 0.42, 1.38, 0.22, 0.055, 0.055, 0.05, 'sensor-eye');
+        tubeP('body-dark', [[sx * 0.2, 1.86, -0.2], [sx * 0.42, 2.08, -0.34]],
+          0.022, 'antenna');
+        ell('accent', sx * 0.44, 2.1, -0.35, 0.04, 0.04, 0.04, 'antenna-tip');
+      }
+      // sniper barrel slung under the eye
+      limb('metal', [0, 1.16, -0.1], [0, 1.2, 0.85], 0.05, 0.035, 'sniper-barrel');
+      A(cone(0.06, 0.3, 12), 'accent', 0, 1.21, 1.0, Math.PI / 2, 0, 0, 1, 1, 1,
+        'muzzle');
+      A(torus(0.085, 0.02, 8, 20), 'trim', 0, 1.2, 0.78, 0, 0, 0, 1, 1, 1, 'barrel-ring');
+      ell('body-dark', 0, 1.08, -0.28, 0.16, 0.14, 0.24, 'receiver');
+      A(torus(0.66, 0.032, 8, 40), 'accent', 0, 1.52, -0.05, Math.PI / 2.6, 0.3, 0,
+        1, 1, 1, 'orbit-ring');
+      A(torus(0.56, 0.024, 8, 40), 'trim', 0, 1.52, -0.05, Math.PI / 1.8, -0.4, 0,
+        1, 1, 1, 'orbit-ring-2');
+      orbitShards('accent', 1.52, 0.74, 4, 0.07);
+      tendrils('body-dark', 0, 1.14, -0.3, 4, 0.2, 0.34, 'optic-nerve');
       break;
     }
-    case 'dreamworld-wraith': {
-      humanoid(0.9);
-      A(cone(0.46, 0.95, 20), 'body', 0, 2.04, -0.06, -0.2, 0, 0, 1, 1, 1, 'hood');
-      A(box(0.4, 0.48, 0.07), 'pale', 0, 1.84, 0.27, 0.06, 0, 0, 1, 1, 1, 'mask');
-      for (const sx of [-1, 1]) for (const r of [Math.PI / 4, -Math.PI / 4])
-        A(box(0.15, 0.035, 0.03), 'accent', sx * 0.11, 1.92, 0.32, 0, 0, r,
-          1, 1, 1, 'x-eye');
-      A(box(0.16, 0.03, 0.03), 'dark', 0, 1.7, 0.32, 0, 0, 0.15, 1, 1, 1, 'mask-mouth');
-      for (const sx of [-1, 1]) for (let i = 0; i < 2; i++)
-        A(cone(0.08, 0.62 - i * 0.16, 4), 'accent', sx * (0.32 + i * 0.13),
-          1.56 - i * 0.26, -0.38, 0.7, 0, sx * 0.5, 1, 1, 1, 'echo-fin');
-      A(clothPanel(0.76, 1.2, 16, 12, 0.065), 'cloth', 0, 0.96, -0.48, 0.12, 0, 0,
-        1, 1, 1, 'tattered-cloak');
-      A(box(0.26, 0.34, 0.26), 'dark', 0.48, 0.92, 0.5, 0, 0.3, 0, 1, 1, 1, 'lantern-cage');
-      A(sphere(0.11, 14, 12), 'accent', 0.48, 0.92, 0.5, 0, 0, 0, 1, 1.15, 1, 'lantern-glow');
-      A(torus(0.1, 0.018, 8, 18, Math.PI), 'trim', 0.48, 1.12, 0.5, 0, 0.3, 0,
-        1, 1, 1, 'lantern-handle');
-      const shards = [];
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        shards.push([octahedron(0.05), Math.cos(a) * 0.62, 1.7 + Math.sin(a) * 0.34,
-          Math.sin(a) * 0.42 - 0.08, 0, a, 0, 0.7, 1.9, 0.7]);
+    case 'code-stalker': { // Null Brute — quadruped deletion-beast
+      ell('body', 0, 1.02, -0.18, 0.52, 0.46, 0.78, 'body');
+      ell('body-dark', 0, 1.14, 0.34, 0.46, 0.42, 0.42, 'shoulders');
+      ell('body', 0, 0.92, -0.78, 0.44, 0.4, 0.4, 'hips');
+      // low head, long jaw
+      ell('dark', 0, 1.06, 0.86, 0.3, 0.27, 0.36, 'head');
+      ell('body-dark', 0, 0.9, 1.12, 0.24, 0.13, 0.3, 'jaw');
+      ell('body-dark', 0, 1.2, 1.04, 0.26, 0.1, 0.24, 'brow');
+      for (const sx of [-1, 1]) {
+        ell('eye', sx * 0.15, 1.14, 1.14, 0.05, 0.05, 0.04, 'eye');
+        A(cone(0.07, 0.52, 10), 'dark', sx * 0.26, 1.42, 0.68, -0.5, 0, sx * -0.4,
+          1, 1, 1, 'horn');
+        ell('accent', sx * 0.5, 1.06, 0.1, 0.04, 0.2, 0.3, 'code-strip', [0, 0, sx * 0.2]);
       }
-      addBatch(m, 'accent', 'orbit-shards', shards);
+      teeth(0, 0.98, 1.34, 6, 0.34, 1.2);
+      teeth(0, 0.88, 1.34, 6, 0.32, 1, true);
+      for (const sx of [-1, 1]) for (const sz of [0.42, -0.68]) {
+        const front = sz > 0;
+        limb('body-dark', [sx * 0.36, 0.92, sz], [sx * 0.48, 0.5, sz + (front ? 0.08 : -0.12)],
+          0.17, 0.13, 'leg-upper');
+        limb('dark', [sx * 0.48, 0.5, sz + (front ? 0.08 : -0.12)],
+          [sx * 0.46, 0.1, sz + (front ? 0.16 : -0.04)], 0.12, 0.09, 'leg-lower');
+        ell('dark', sx * 0.46, 0.07, sz + (front ? 0.26 : 0.06), 0.15, 0.07, 0.24, 'paw');
+        const toeClaws = [];
+        for (let i = -1; i <= 1; i++)
+          toeClaws.push([cone(0.03, 0.18, 8), sx * 0.46 + i * 0.09, 0.06,
+            sz + (front ? 0.48 : 0.28), Math.PI / 2.2, 0, 0]);
+        addBatch(m, 'bone', 'toe-claws', toeClaws);
+      }
+      for (let i = 0; i < 5; i++) // spine shards
+        ell('accent', 0, 1.48 - Math.abs(i - 2) * 0.06, 0.42 - i * 0.34,
+          0.05, 0.3 - Math.abs(i - 2) * 0.045, 0.12, 'spine-shard', [0.55, 0, 0]);
+      tubeP('body-dark', [[0, 1.0, -1.1], [0.24, 0.76, -1.5], [0.12, 0.44, -1.78],
+        [-0.12, 0.3, -1.95]], 0.075, 'tail');
+      ell('accent', -0.14, 0.3, -2.02, 0.05, 0.16, 0.2, 'tail-blade', [0.9, 0, 0.3]);
+      for (const sx of [-1, 1])
+        ell('metal', sx * 0.34, 1.34, -0.52, 0.13, 0.24, 0.13, 'back-tank', [0.25, 0, 0]);
+      ell('accent', 0, 0.94, 0.62, 0.1, 0.13, 0.06, 'throat-core');
+      break;
+    }
+    case 'firefly-wisp': { // Spore Runner — giant firefly, FLY, 4 wings
+      ell('body', 0, 1.42, -0.18, 0.3, 0.3, 0.46, 'abdomen');
+      for (const [z, r] of [[-0.02, 0.3], [-0.24, 0.31], [-0.46, 0.27]])
+        A(torus(r, 0.026, 8, 26), 'trim', 0, 1.42, z, 0, 0, 0, 1, 1, 1, 'abdomen-ring');
+      ell('accent', 0, 1.38, -0.66, 0.2, 0.2, 0.24, 'glow-tail');
+      ell('body-dark', 0, 1.5, 0.3, 0.26, 0.26, 0.26, 'thorax');
+      ell('dark', 0, 1.62, 0.62, 0.2, 0.19, 0.2, 'head');
+      for (const sx of [-1, 1]) {
+        ell('eye', sx * 0.12, 1.68, 0.76, 0.085, 0.1, 0.07, 'compound-eye');
+        tubeP('dark', [[sx * 0.08, 1.78, 0.68], [sx * 0.2, 2.0, 0.8],
+          [sx * 0.3, 2.08, 0.72]], 0.016, 'antenna');
+        ell('accent', sx * 0.31, 2.09, 0.71, 0.04, 0.04, 0.04, 'antenna-light');
+        // two wings per side, named for flap animation
+        ell('wing', sx * 0.62, 1.78, 0.08, 0.52, 0.035, 0.24,
+          sx < 0 ? 'wing-left' : 'wing-right', [0, sx * 0.3, sx * 0.42]);
+        ell('wing', sx * 0.52, 1.66, -0.34, 0.42, 0.03, 0.2,
+          sx < 0 ? 'wing-left-rear' : 'wing-right-rear', [0, sx * 0.55, sx * 0.3]);
+        for (let i = 0; i < 3; i++)
+          limb('dark', [sx * 0.2, 1.3, 0.42 - i * 0.3],
+            [sx * 0.4, 0.94, 0.5 - i * 0.32], 0.035, 0.02, 'dangle-leg');
+      }
+      teeth(0, 1.52, 0.8, 4, 0.16, 0.7);
+      break;
+    }
+    case 'spore-husk': { // Root Ambusher — mushroom golem
+      A(lathe([[0.44, 0], [0.5, 0.2], [0.4, 0.62], [0.38, 1.0], [0.46, 1.24]],
+        28), 'stem', 0, 0.06, 0, 0, 0, 0, 1, 1, 0.92, 'stem-body');
+      ell('stem', 0, 0.82, 0.3, 0.34, 0.4, 0.2, 'belly');
+      // huge cap dome + gills + spots
+      A(sphere(0.78, 26, 16, Math.PI * 0.56), 'cap', 0, 1.34, 0.02, 0.1, 0, 0,
+        1, 0.82, 1, 'cap');
+      A(torus(0.62, 0.05, 8, 32), 'bone', 0, 1.36, 0.04, Math.PI / 2 + 0.1, 0, 0,
+        1, 1, 1, 'gills');
+      const spots = [];
+      for (const [a, r] of [[0.3, 0.42], [1.5, 0.55], [2.7, 0.36], [3.9, 0.52],
+          [5.1, 0.44], [5.9, 0.28]])
+        spots.push([sphere(0.11, 12, 9), Math.cos(a) * r,
+          1.86 - r * r * 0.55, 0.02 + Math.sin(a) * r, 0, 0, 0, 1, 0.5, 1]);
+      addBatch(m, 'accent', 'cap-spots', spots);
+      // face in the shadow under the cap
+      ell('dark', 0, 1.14, 0.34, 0.24, 0.22, 0.18, 'face');
+      for (const sx of [-1, 1])
+        ell('eye', sx * 0.1, 1.2, 0.5, 0.045, 0.045, 0.04, 'eye');
+      teeth(0, 1.04, 0.5, 5, 0.22, 0.9);
+      for (const sx of [-1, 1]) { // stubby arms, root feet
+        limb('stem', [sx * 0.4, 1.02, 0.08], [sx * 0.66, 0.72, 0.24], 0.13, 0.1, 'arm');
+        clawHand('stem', sx * 0.7, 0.64, 0.32, 1.1);
+        tubeP('bark', [[sx * 0.24, 0.3, 0.1], [sx * 0.48, 0.12, 0.3],
+          [sx * 0.62, 0.1, 0.52]], 0.09, 'root-foot');
+        tubeP('bark', [[sx * 0.3, 0.24, -0.14], [sx * 0.56, 0.1, -0.3],
+          [sx * 0.72, 0.09, -0.42]], 0.075, 'root-foot');
+        // spore sacs on the back
+        ell('accent', sx * 0.3, 1.06, -0.4, 0.12, 0.14, 0.12, 'spore-sac');
+        ell('cap', sx * 0.44, 0.78, -0.34, 0.1, 0.1, 0.1, 'spore-sac');
+      }
+      ell('accent', 0, 1.24, -0.44, 0.13, 0.15, 0.13, 'spore-sac');
+      // baby mushrooms on shoulders
+      for (const sx of [-1, 1]) {
+        A(cylinder(0.045, 0.065, 0.22, 12), 'stem', sx * 0.48, 1.34, -0.1,
+          0, 0, sx * -0.3, 1, 1, 1, 'baby-stem');
+        A(sphere(0.15, 16, 10, Math.PI * 0.55), 'cap', sx * 0.54, 1.46, -0.1,
+          0, 0, sx * -0.3, 1, 0.75, 1, 'baby-cap');
+      }
+      break;
+    }
+    case 'thorn-brute': { // Mother Guardian — tree ent
+      A(lathe([[0.58, 0], [0.52, 0.4], [0.42, 1.0], [0.46, 1.5], [0.36, 1.92],
+        [0.22, 2.12]], 26), 'bark', 0, 0.12, 0, 0, 0, 0, 1, 1, 0.9, 'trunk');
+      for (let i = 0; i < 7; i++) { // bark ridges
+        const a = (i / 7) * Math.PI * 2;
+        tubeP('bark', [[Math.cos(a) * 0.5, 0.3, Math.sin(a) * 0.45],
+          [Math.cos(a + 0.3) * 0.44, 1.1, Math.sin(a + 0.3) * 0.4],
+          [Math.cos(a + 0.5) * 0.36, 1.85, Math.sin(a + 0.5) * 0.33]], 0.055, 'bark-ridge');
+      }
+      ell('accent', 0, 1.42, 0.42, 0.13, 0.18, 0.07, 'heart-seed');
+      // face carved in the trunk
+      ell('dark', 0, 1.98, 0.3, 0.24, 0.26, 0.18, 'face');
+      for (const sx of [-1, 1])
+        ell('eye', sx * 0.1, 2.06, 0.46, 0.045, 0.045, 0.04, 'eye');
+      teeth(0, 1.86, 0.46, 5, 0.24, 1);
+      for (const sx of [-1, 1]) {
+        // branch arms with twig fingers
+        tubeP('bark', [[sx * 0.4, 1.78, 0], [sx * 0.88, 1.56, 0.16],
+          [sx * 1.08, 1.14, 0.36]], 0.13, 'branch-arm');
+        for (let i = -1; i <= 1; i++)
+          tubeP('bark', [[sx * 1.08, 1.14, 0.36],
+            [sx * (1.14 + Math.abs(i) * 0.08), 0.92, 0.52 + i * 0.14],
+            [sx * 1.1, 0.76, 0.66 + i * 0.18]], 0.04, 'twig-finger');
+        ell('cap', sx * 0.72, 1.86, -0.08, 0.3, 0.22, 0.28, 'canopy-blob');
+        // antler branches
+        tubeP('bark', [[sx * 0.16, 2.24, 0], [sx * 0.42, 2.58, -0.06],
+          [sx * 0.52, 2.86, -0.12]], 0.055, 'antler');
+        tubeP('bark', [[sx * 0.36, 2.5, -0.04], [sx * 0.62, 2.66, 0.08]], 0.035, 'antler-tine');
+        // root legs
+        tubeP('bark', [[sx * 0.3, 0.5, 0.06], [sx * 0.52, 0.2, 0.3],
+          [sx * 0.66, 0.15, 0.58]], 0.14, 'root-leg');
+        tubeP('bark', [[sx * 0.34, 0.44, -0.2], [sx * 0.6, 0.16, -0.42],
+          [sx * 0.78, 0.12, -0.58]], 0.11, 'root-leg');
+        for (let i = 0; i < 3; i++)
+          A(cone(0.045, 0.32, 10), 'accent', sx * (0.5 + i * 0.07), 1.66 - i * 0.24,
+            -0.3, 0.65, 0, sx * 0.4, 1, 1, 1, 'shoulder-thorn');
+      }
+      ell('cap', 0, 2.52, -0.14, 0.52, 0.34, 0.46, 'canopy');
+      ell('cap', -0.44, 2.34, 0.1, 0.34, 0.26, 0.3, 'canopy-blob');
+      ell('cap', 0.46, 2.38, 0.06, 0.36, 0.27, 0.32, 'canopy-blob');
+      const fruit = [];
+      for (const [x, y, z] of [[-0.5, 2.3, 0.34], [0.3, 2.62, 0.3], [0.62, 2.24, 0.2],
+          [-0.2, 2.44, 0.42], [0.05, 2.78, 0.05]])
+        fruit.push([sphere(0.06, 12, 10), x, y, z]);
+      addBatch(m, 'accent', 'glow-fruit', fruit);
+      break;
+    }
+    case 'cheshire-drone': { // floating Cheshire head, FLY — no torso
+      ell('body', 0, 1.5, 0, 0.46, 0.4, 0.42, 'head');
+      ell('body-dark', 0, 1.34, 0.3, 0.34, 0.24, 0.2, 'muzzle');
+      for (const sx of [-1, 1]) {
+        A(cone(0.15, 0.4, 14), 'body', sx * 0.32, 1.94, -0.04, 0, 0, sx * -0.32,
+          1, 1, 1, 'ear');
+        A(cone(0.08, 0.24, 12), 'accent', sx * 0.33, 1.92, 0.03, 0, 0, sx * -0.32,
+          1, 1, 1, 'inner-ear');
+        ell('accent', sx * 0.18, 1.66, 0.38, 0.09, 0.12, 0.06, 'eye');
+        ell('dark', sx * 0.18, 1.66, 0.44, 0.03, 0.08, 0.03, 'pupil');
+        // detached orbiting paws
+        ell('body', sx * 0.66, 1.22, 0.24, 0.14, 0.11, 0.17,
+          sx < 0 ? 'paw-left' : 'paw-right');
+        const toes = [];
+        for (let i = -1; i <= 1; i++)
+          toes.push([cone(0.026, 0.14, 8), sx * 0.66 + i * 0.08, 1.18, 0.42,
+            Math.PI / 2.3, 0, 0]);
+        addBatch(m, 'bone', 'paw-claws', toes);
+        ell('accent', sx * 0.66, 1.16, 0.34, 0.06, 0.04, 0.05, 'paw-pad');
+      }
+      // the grin — arrives before the cat does
+      A(torus(0.27, 0.035, 8, 28, Math.PI), 'accent', 0, 1.44, 0.42, 0, 0, Math.PI,
+        1, 0.75, 1, 'grin');
+      teeth(0, 1.36, 0.46, 7, 0.4, 1.1);
+      teeth(0, 1.28, 0.45, 7, 0.36, 0.85, true);
+      ell('eye', 0, 1.52, 0.48, 0.055, 0.04, 0.04, 'nose');
+      for (const [y, r] of [[1.72, 0.44], [1.5, 0.48], [1.28, 0.42]])
+        A(torus(r, 0.032, 8, 30), 'trim', 0, y, -0.04, Math.PI / 2, 0, 0,
+          1.05, 0.95, 1, 'stripe-ring');
+      tubeP('body', [[0.24, 1.18, -0.32], [0.66, 1.0, -0.56], [0.84, 1.3, -0.76],
+        [0.66, 1.58, -0.8]], 0.055, 'tail');
+      ell('accent', 0.65, 1.64, -0.8, 0.07, 0.11, 0.07, 'tail-tip');
+      orbitShards('trim', 1.5, 0.78, 5, 0.045);
+      break;
+    }
+    case 'mad-hatter-brute': { // teapot-belly brute, giant top hat
+      ell('body', 0, 1.08, 0.02, 0.54, 0.52, 0.46, 'belly');
+      ell('body-dark', 0, 1.52, 0.06, 0.48, 0.36, 0.4, 'chest');
+      ell('cloth', 0, 0.62, -0.16, 0.5, 0.42, 0.42, 'coat-skirt');
+      A(clothPanel(0.9, 1.3, 18, 14, 0.06), 'cloth', 0, 0.98, -0.56, 0.12, 0, 0,
+        1, 1, 1, 'coat-tails');
+      for (const sx of [-1, 1]) {
+        limb('body-dark', [sx * 0.3, 0.66, 0], [sx * 0.36, 0.2, 0.04], 0.16, 0.12, 'leg');
+        ell('dark', sx * 0.36, 0.08, 0.16, 0.15, 0.08, 0.27, 'shoe');
+        ell('trim', sx * 0.36, 0.14, 0.38, 0.07, 0.05, 0.07, 'shoe-buckle');
+        limb('body', [sx * 0.5, 1.62, 0.05], [sx * 0.78, 1.24, 0.24], 0.15, 0.12, 'arm');
+        limb('body-dark', [sx * 0.78, 1.24, 0.24], [sx * 0.82, 0.92, 0.46], 0.11, 0.09, 'forearm');
+        ell('pale', sx * 0.83, 0.86, 0.52, 0.11, 0.1, 0.12, 'hand');
+        ell('trim', sx * 0.52, 1.72, 0.02, 0.2, 0.15, 0.2, 'pauldron');
+      }
+      // head + mad grin + bowtie
+      ell('pale', 0, 1.98, 0.1, 0.27, 0.29, 0.26, 'head');
+      for (const sx of [-1, 1]) {
+        ell('eye', sx * 0.11, 2.06, 0.33, 0.045, 0.055, 0.04, 'eye');
+        A(cone(0.1, 0.24, 12), 'accent', sx * 0.14, 1.68, 0.44, 0, 0, sx * Math.PI / 2,
+          1, 1, 1, 'bowtie');
+      }
+      A(torus(0.17, 0.028, 8, 24, Math.PI), 'dark', 0, 1.94, 0.34, 0, 0, Math.PI,
+        1, 0.7, 1, 'grin');
+      teeth(0, 1.88, 0.37, 6, 0.26, 0.85);
+      ell('accent', 0, 1.68, 0.46, 0.055, 0.055, 0.05, 'bowtie-knot');
+      // giant top hat, tilted
+      A(lathe([[0.56, 0], [0.58, 0.04], [0.4, 0.1], [0.34, 0.2]], 30), 'dark',
+        0, 2.24, 0.04, 0.08, 0, 0.07, 1, 1, 1, 'hat-brim');
+      A(lathe([[0.33, 0], [0.35, 0.3], [0.38, 0.62], [0.36, 0.72], [0.2, 0.78],
+        [0.02, 0.8]], 30), 'body', 0, 2.3, 0.02, 0.08, 0, 0.07, 1, 1, 1, 'top-hat');
+      A(cylinder(0.365, 0.35, 0.16, 30), 'accent', 0, 2.42, 0.03, 0.08, 0, 0.07,
+        1, 1, 1, 'hat-band');
+      A(box(0.2, 0.28, 0.025), 'pale', 0.32, 2.62, 0.24, 0, 0.5, -0.14, 1, 1, 1, 'hat-card');
+      A(suitGeo('heart', 0.07), 'eye', 0.34, 2.64, 0.27, 0, 0.5, 0, 1, 1, 1, 'hat-card-heart');
+      // teapot mortar on left shoulder, teacup in right hand
+      ell('metal', -0.78, 1.94, 0.2, 0.3, 0.25, 0.3, 'teapot');
+      A(cone(0.09, 0.44, 14), 'metal', -0.78, 2.14, 0.52, -0.95, 0, 0, 1, 1, 1, 'teapot-spout');
+      ell('accent', -0.78, 2.32, 0.72, 0.05, 0.05, 0.05, 'teapot-muzzle-glow');
+      A(torus(0.16, 0.032, 8, 22, Math.PI), 'trim', -0.78, 1.98, -0.14, 0, Math.PI / 2,
+        -Math.PI / 2, 1, 1, 1, 'teapot-handle');
+      A(lathe([[0.16, 0], [0.18, 0.05], [0.1, 0.12], [0.03, 0.16]], 20), 'trim',
+        -0.78, 2.16, 0.2, 0, 0, 0, 1, 1, 1, 'teapot-lid');
+      A(lathe([[0.05, 0], [0.1, 0.03], [0.11, 0.12]], 20), 'pale', 0.83, 0.96, 0.52,
+        0, 0, 0, 1, 1, 1, 'teacup');
+      A(torus(0.055, 0.014, 6, 18, Math.PI), 'pale', 0.95, 1.02, 0.52, 0, 0,
+        -Math.PI / 2, 1, 1, 1, 'teacup-handle');
+      break;
+    }
+    case 'queen-of-hearts-eye': { // The Red Queen — crowned heart, HOVER boss
+      A(suitGeo('heart', 0.52), 'heart', 0, 1.52, 0, 0, 0, 0, 1, 1, 2.4, 'heart-body');
+      ell('heart', 0, 1.36, -0.06, 0.44, 0.42, 0.3, 'heart-mass');
+      eyeBall(0, 1.62, 0.34, 0.19, 'eye', 'queen-eye');
+      ell('body-dark', 0, 1.86, 0.36, 0.22, 0.07, 0.1, 'angry-brow', [0, 0, 0.12]);
+      // gown-cloak below the heart
+      A(lathe([[0.08, 0], [0.34, 0.3], [0.48, 0.68], [0.4, 1.0], [0.24, 1.18]], 30),
+        'cloth', 0, 0.3, -0.1, 0.05, 0, 0, 1, 1, 0.9, 'gown');
+      tendrils('cloth', 0, 0.66, -0.1, 6, 0.36, 0.4);
+      // crown
+      A(lathe([[0.3, 0], [0.34, 0.12], [0.3, 0.26]], 24), 'trim', 0, 2.06, 0,
+        0, 0, 0.06, 1, 1, 1, 'crown');
+      const crownPoints = [];
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        crownPoints.push([cone(0.06, 0.28, 10), Math.cos(a) * 0.29, 2.44,
+          Math.sin(a) * 0.29, Math.sin(a) * 0.18, 0, -Math.cos(a) * 0.18]);
+      }
+      addBatch(m, 'accent', 'crown-points', crownPoints);
+      A(suitGeo('heart', 0.12), 'heart', 0, 2.2, 0.32, 0, 0, 0, 1, 1, 1, 'crown-heart');
+      for (const sx of [-1, 1]) { // sceptre arms
+        limb('heart', [sx * 0.42, 1.6, 0.1], [sx * 0.74, 1.34, 0.34], 0.1, 0.075, 'arm');
+        ell('pale', sx * 0.77, 1.3, 0.4, 0.1, 0.09, 0.11, 'hand');
+        limb('trim', [sx * 0.77, 1.06, 0.4], [sx * 0.8, 1.72, 0.44], 0.03, 0.03, 'sceptre');
+        A(suitGeo(sx < 0 ? 'spade' : 'heart', 0.11), sx < 0 ? 'dark' : 'eye',
+          sx * 0.81, 1.86, 0.45, 0, 0, 0, 1, 1, 1, 'sceptre-top');
+      }
+      // orbiting playing cards
+      const suits = ['spade', 'heart', 'diamond', 'club'];
+      suits.forEach((suit, i) => {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const x = Math.cos(a) * 0.92, y = 1.52 + Math.sin(a) * 0.3, z = Math.sin(a) * 0.7;
+        A(box(0.32, 0.46, 0.03), 'pale', x, y, z, 0, -a + Math.PI / 2, 0.15,
+          1, 1, 1, 'orbit-card');
+        A(suitGeo(suit, 0.1), i % 2 ? 'eye' : 'dark',
+          x + Math.sin(-a + Math.PI / 2) * 0.035, y,
+          z + Math.cos(-a + Math.PI / 2) * 0.035, 0, -a + Math.PI / 2, 0.15,
+          1, 1, 1, `orbit-${suit}`);
+      });
+      A(torus(0.8, 0.028, 8, 40), 'trim', 0, 1.52, 0, Math.PI / 2.5, 0.3, 0,
+        1, 1, 1, 'orbit-ring');
+      break;
+    }
+    case 'card-knight-sentry': { // living playing card in armour
+      // flat rounded card torso — flat IS the design, edges trimmed round
+      A(box(0.72, 1.06, 0.09), 'pale', 0, 1.32, 0, 0, 0, 0, 1, 1, 1, 'card-torso');
+      for (const [x, y, w, h] of [[0, 0.52, 0.74, 0.06], [0, -0.52, 0.74, 0.06],
+          [-0.36, 0, 0.06, 1.06], [0.36, 0, 0.06, 1.06]])
+        A(capsule(0.032, Math.max(w, h) - 0.06, 10), 'trim', x, 1.32 + y, 0.02,
+          0, 0, w > h ? Math.PI / 2 : 0, 1, 1, 1, 'card-border');
+      A(suitGeo('spade', 0.24), 'eye', 0, 1.48, 0.07, 0, 0, 0, 1, 1, 1, 'chest-spade');
+      ['heart', 'diamond', 'club'].forEach((suit, i) =>
+        A(suitGeo(suit, 0.08), i % 2 ? 'dark' : 'eye', -0.2 + i * 0.2, 1.02, 0.07,
+          0, 0, 0, 1, 1, 1, `chest-${suit}`));
+      ell('body-dark', 0, 0.74, 0, 0.34, 0.18, 0.2, 'hips');
+      for (const sx of [-1, 1]) {
+        limb('body', [sx * 0.18, 0.72, 0], [sx * 0.22, 0.38, 0.04], 0.11, 0.09, 'thigh');
+        limb('trim', [sx * 0.22, 0.38, 0.04], [sx * 0.22, 0.1, 0], 0.085, 0.07, 'greave');
+        ell('dark', sx * 0.22, 0.06, 0.12, 0.11, 0.06, 0.2, 'foot');
+        ell('accent', sx * 0.22, 0.4, 0.14, 0.07, 0.08, 0.05, 'knee-gem');
+        ell('trim', sx * 0.46, 1.78, 0, 0.21, 0.17, 0.21, 'pauldron');
+        A(suitGeo(sx < 0 ? 'heart' : 'diamond', 0.09), 'eye', sx * 0.48, 1.82, 0.18,
+          -0.3, sx * 0.3, 0, 1, 1, 1, 'pauldron-suit');
+      }
+      limb('body', [-0.46, 1.7, 0], [-0.64, 1.36, 0.26], 0.1, 0.085, 'shield-arm');
+      limb('body', [0.46, 1.7, 0], [0.62, 1.42, 0.34], 0.1, 0.085, 'lance-arm');
+      // card shield + lance with pennant
+      A(box(0.58, 0.88, 0.06), 'pale', -0.7, 1.24, 0.44, 0.05, 0.35, 0, 1, 1, 1, 'card-shield');
+      A(suitGeo('spade', 0.2), 'eye', -0.7, 1.36, 0.5, 0.05, 0.35, 0, 1, 1, 1, 'shield-spade');
+      A(suitGeo('heart', 0.09), 'dark', -0.86, 0.94, 0.54, 0.05, 0.35, 0, 1, 1, 1, 'shield-heart');
+      limb('metal', [0.62, 1.42, 0.34], [0.68, 1.56, 1.5], 0.035, 0.028, 'lance');
+      A(cone(0.07, 0.38, 14), 'accent', 0.69, 1.57, 1.68, Math.PI / 2, 0, 0, 1, 1, 1, 'lance-tip');
+      A(clothPanel(0.3, 0.52, 12, 10, 0.035), 'cloth', 0.6, 1.72, 1.0, 0.4, 0.2, 0,
+        1, 1, 1, 'lance-pennant');
+      // crested helm
+      ell('dark', 0, 2.04, 0.02, 0.22, 0.24, 0.23, 'head');
+      A(lathe([[0.26, 0], [0.28, 0.12], [0.22, 0.3], [0.1, 0.42]], 24), 'trim',
+        0, 2.1, 0, 0, 0, 0, 1, 1, 1, 'helm');
+      ell('eye', 0, 2.06, 0.22, 0.16, 0.035, 0.05, 'visor-slit');
+      ell('accent', 0, 2.5, -0.06, 0.04, 0.16, 0.3, 'helm-crest', [-0.2, 0, 0]);
+      A(clothPanel(0.72, 1.1, 16, 12, 0.05), 'cloth', 0, 1.24, -0.34, 0.12, 0, 0,
+        1, 1, 1, 'cape');
+      break;
+    }
+    case 'dreamworld-wraith': { // tall masked reaper, HOVER, lantern
+      A(lathe([[0.05, 0], [0.26, 0.34], [0.4, 0.86], [0.38, 1.3], [0.27, 1.62],
+        [0.15, 1.8]], 30), 'cloth', 0, 0.34, -0.05, 0.05, 0, 0, 1, 1, 0.9, 'cloak');
+      tendrils('cloth', 0, 0.68, -0.05, 7, 0.3, 0.44);
+      ell('body', 0, 1.88, 0.04, 0.28, 0.32, 0.26, 'shoulders');
+      A(lathe([[0.3, 0], [0.34, 0.18], [0.27, 0.46], [0.13, 0.66], [0.02, 0.76]], 26),
+        'body', 0, 1.96, -0.05, -0.16, 0, 0, 1, 1, 1, 'hood');
+      // white mask, X eyes
+      ell('pale', 0, 2.16, 0.18, 0.2, 0.26, 0.14, 'mask');
+      for (const sx of [-1, 1]) for (const r of [Math.PI / 4, -Math.PI / 4])
+        A(capsule(0.02, 0.11, 8), 'accent', sx * 0.09, 2.24, 0.31, 0, 0,
+          r + Math.PI / 2, 1, 1, 0.6, 'x-eye');
+      ell('dark', 0, 2.0, 0.31, 0.07, 0.018, 0.03, 'mask-mouth', [0, 0, 0.15]);
+      for (const sx of [-1, 1]) {
+        limb('cloth', [sx * 0.26, 1.92, 0.04], [sx * 0.52, 1.5, 0.18], 0.085, 0.06, 'upper-arm');
+        limb('body-dark', [sx * 0.52, 1.5, 0.18], [sx * 0.58, 1.08, 0.4], 0.055, 0.04, 'forearm');
+        clawHand('dark', sx * 0.59, 1.02, 0.46, 1.1);
+        for (let i = 0; i < 2; i++)
+          ell('accent', sx * (0.32 + i * 0.13), 1.78 - i * 0.3, -0.38,
+            0.05, 0.32 - i * 0.07, 0.14, 'echo-fin', [0.7, 0, sx * 0.45]);
+      }
+      // lantern in the right claw
+      A(torus(0.11, 0.018, 8, 20, Math.PI), 'trim', 0.59, 1.06, 0.52, 0, 0.3, 0,
+        1, 1, 1, 'lantern-handle');
+      A(lathe([[0.16, 0], [0.18, 0.06], [0.1, 0.14], [0.03, 0.18]], 18), 'dark',
+        0.59, 0.94, 0.52, 0, 0, 0, 1, 1, 1, 'lantern-cap');
+      ell('accent', 0.59, 0.8, 0.52, 0.12, 0.15, 0.12, 'lantern-glow');
+      A(lathe([[0.14, 0], [0.16, 0.05], [0.08, 0.1]], 18), 'dark', 0.59, 0.6, 0.52,
+        Math.PI, 0, 0, 1, 1, 1, 'lantern-base');
+      orbitShards('accent', 1.86, 0.68, 6, 0.05);
       break;
     }
     default:
-      humanoid(1);
+      ell('body', 0, 1.2, 0, 0.42, 0.55, 0.36, 'torso');
+      ell('dark', 0, 1.95, 0, 0.28, 0.28, 0.28, 'head');
   }
-  void lvl;
   return m;
 }
 
@@ -2454,7 +2723,7 @@ function main() {
   for (const enemy of ENEMIES) {
     const world = WORLDS.find((x) => x.id === enemy.level);
     manifest.enemies[enemy.id] = emit('enemies', enemy.id, buildEnemy(enemy, world),
-      {name: enemy.name, level: enemy.level, role: enemy.role,
+      {name: enemy.name, level: enemy.level, role: enemy.role, motion: enemy.motion,
         origin: 'feet', forward: '+Z'}, `enemy:${enemy.id}`);
   }
   for (const prop of PROPS)
@@ -2482,7 +2751,7 @@ function main() {
   for (const enemy of WONDERLAND_ENEMIES)
     manifest.extras.wonderlandEnemies[enemy.id] = emit('enemies', enemy.id,
       buildEnemy(enemy, enemy.palette),
-      {name: enemy.name, level: enemy.level, role: enemy.role,
+      {name: enemy.name, level: enemy.level, role: enemy.role, motion: enemy.motion,
         origin: 'feet', forward: '+Z'}, `enemy:${enemy.id}`);
 
   const canonical = Object.keys(manifest.operators).length +

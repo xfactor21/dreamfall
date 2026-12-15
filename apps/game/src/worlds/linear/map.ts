@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type {World} from '@dreamfall/content';
 import type {BuiltWorld} from '../buildWorld';
 import type {LinearLevel} from './levels';
@@ -18,7 +19,10 @@ import {assets,normalizeToHeight} from '../../assets/loader';
  *  checkerboard/cards/teacups/Alice's cage — each matching its BR arena
  *  theme (BR itself stays the arena structure).
  *  Physics: every blocking mesh registers a SolidBox; terrainHeight()
- *  both displaces the ground mesh and grounds player/bots. */
+ *  both displaces the ground mesh and grounds player/bots.
+ *  Beta 6 sculpt pass: box() builds rounded boxes, stems/trunks/cups are
+ *  lathed, bushes/ferns/canopies are displaced blobs — no Minecraft
+ *  blocks. SolidBox dims are unchanged. */
 export const LINEAR_BOUNDS={x:20.4,zMin:-74,zMax:60};
 const PINK='#ff2d95',CYAN='#22d3ee',VIOLET='#a855f7',BRASS='#c9973f',
   GOLD='#ffc440',GREEN='#78ffaa',RED='#e11d48';
@@ -157,7 +161,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   /** Box mesh + optional solid + raycast collider. y = centre. */
   const box=(w:number,h:number,d:number,m:THREE.Material,x=0,y=0,z=0,
       opts:{solid?:SolidBox['kind']|false;collide?:boolean;ry?:number}={})=>{
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+    const r=Math.min(0.16,Math.min(w,h,d)*0.3);
+    const mesh=new THREE.Mesh(
+      r>0.015?new RoundedBoxGeometry(w,h,d,2,r):new THREE.BoxGeometry(w,h,d),m);
     mesh.position.set(x,y,z);if(opts.ry)mesh.rotation.y=opts.ry;
     mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
     if(opts.collide!==false)colliders.push(mesh);
@@ -170,12 +176,40 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     return mesh;
   };
   const cyl=(rt:number,rb:number,h:number,m:THREE.Material,x=0,y=0,z=0,
-      seg=16,solidKind:SolidBox['kind']|false='prop')=>{
+      seg=24,solidKind:SolidBox['kind']|false='prop')=>{
     const mesh=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);
     mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;
     scene.add(mesh);colliders.push(mesh);
     if(solidKind)solids.push(solid(x,z,Math.max(rt,rb)*1.7,
       Math.max(rt,rb)*1.7,y-h/2,y+h/2,solidKind));
+    return mesh;
+  };
+
+  /** Displaced-icosahedron blob (bush/fern/canopy/rock), smooth normals. */
+  const blob=(r:number,m:THREE.Material,x:number,y:number,z:number,
+      seed=1,sy=0.75)=>{
+    const geo=new THREE.IcosahedronGeometry(r,3);
+    const pos=geo.attributes.position as THREE.BufferAttribute;
+    const v=new THREE.Vector3();
+    for(let i=0;i<pos.count;i++){
+      v.fromBufferAttribute(pos,i);
+      const n=1+0.15*Math.sin(v.x/r*3.1+seed*1.7)*Math.cos(v.z/r*2.6-seed)
+        +0.08*Math.sin(v.y/r*4.3+seed*2.9);
+      pos.setXYZ(i,v.x*n,v.y*n,v.z*n);
+    }
+    geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo,m);
+    mesh.position.set(x,y,z); mesh.scale.y=sy;
+    mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
+    return mesh;
+  };
+  /** Lathed profile mesh (stems, cups, dress, pillars). */
+  const latheMesh=(profile:[number,number][],m:THREE.Material,
+      x:number,y:number,z:number,seg=26)=>{
+    const mesh=new THREE.Mesh(new THREE.LatheGeometry(
+      profile.map(([r=0,h=0])=>new THREE.Vector2(r,h)),seg),m);
+    mesh.position.set(x,y,z);
+    mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
     return mesh;
   };
 
@@ -277,13 +311,16 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const stemMat=theme==='burrow'||theme==='wonderland'
       ?std({color:'#e8dcc8',roughness:0.85})
       :theme==='clock'?matBrass:std({color:'#2a1650',roughness:0.35,metalness:0.6});
-    const stem=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.62,3.6,12),stemMat);
-    stem.position.y=1.8;stem.castShadow=stem.receiveShadow=true;
+    const stem=new THREE.Mesh(new THREE.LatheGeometry(
+      [[0.62,0],[0.5,0.5],[0.42,1.6],[0.4,2.6],[0.5,3.4],[0.58,3.6]]
+        .map(([r=0,h=0])=>new THREE.Vector2(r,h)),24),stemMat);
+    stem.castShadow=stem.receiveShadow=true;
     stem.userData.destructibleId=id;pivot.add(stem);colliders.push(stem);
     solids.push(solid(x,z,1.1,1.1,baseY,baseY+3.6,'destructible',id));
     // glowing weak point band on the stem — shoot here
-    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.55,0.5,12),
+    const band=new THREE.Mesh(new THREE.TorusGeometry(0.48,0.16,10,26),
       glow(GOLD,1.9));
+    band.rotation.x=Math.PI/2;
     band.position.y=1.1;band.userData.destructibleId=id;
     pivot.add(band);colliders.push(band);
     let cap:THREE.Object3D;
@@ -292,7 +329,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       const rim=new THREE.Mesh(new THREE.TorusGeometry(2.1,0.42,10,26),matBrass);
       rim.castShadow=true;gear.add(rim);
       for(let k=0;k<4;k++){
-        const spoke=new THREE.Mesh(new THREE.BoxGeometry(0.34,3.9,0.34),matBrass);
+        const spoke=new THREE.Mesh(new THREE.CapsuleGeometry(0.17,3.5,5,14),matBrass);
         spoke.rotation.z=k*Math.PI/4;gear.add(spoke);
       }
       const hub=new THREE.Mesh(new THREE.SphereGeometry(0.55,14,12),glow(PINK,1.6));
@@ -303,7 +340,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
           emissiveIntensity:0.8}));
       cap.castShadow=true;spinners.push(cap);
     }else{
-      cap=new THREE.Mesh(new THREE.SphereGeometry(2.3,20,13,0,Math.PI*2,0,Math.PI/2),
+      cap=new THREE.Mesh(new THREE.SphereGeometry(2.3,28,17,0,Math.PI*2,0,Math.PI/2),
         std({color:theme==='wonderland'?RED:'#8b2d6e',roughness:0.65,
           emissive:PINK,emissiveIntensity:0.3}));
       cap.castShadow=true;
@@ -364,7 +401,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       box(3,top,run,matWall,cx,top/2,topZ+run*(steps-i)-run/2,
         {solid:'platform'});
     }
-    const slab=new THREE.Mesh(new THREE.BoxGeometry(3.1,0.18,run*steps+1),
+    const slab=new THREE.Mesh(new RoundedBoxGeometry(3.1,0.18,run*steps+1,2,0.08),
       matCover);
     slab.position.set(cx,topY/2+0.25,topZ+run*steps/2);
     slab.rotation.x=Math.atan2(topY,run*steps);
@@ -475,7 +512,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       const gateMat=std({color:kit.trimA,transparent:true,opacity:0.2,
         emissive:kit.trimA,emissiveIntensity:1.1,roughness:0.25,
         side:THREE.DoubleSide});
-      const gate=new THREE.Mesh(new THREE.BoxGeometry(gapHalf*2,5.2,0.3),gateMat);
+      const gate=new THREE.Mesh(new RoundedBoxGeometry(gapHalf*2,5.2,0.3,2,0.14),gateMat);
       gate.position.set(gapX,2.6,gateZ);scene.add(gate);colliders.push(gate);
       const gs=solid(gapX,gateZ,gapHalf*2,0.5,0,5.2,'gate');
       solids.push(gs);gates.push({mesh:gate,solidRef:gs});
@@ -492,7 +529,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         const rim=new THREE.Mesh(new THREE.TorusGeometry(2.7,0.5,10,26),matBrass);
         rim.castShadow=true;gear.add(rim);
         for(let k=0;k<4;k++){
-          const spoke=new THREE.Mesh(new THREE.BoxGeometry(0.36,4.8,0.36),matBrass);
+          const spoke=new THREE.Mesh(new THREE.CapsuleGeometry(0.18,4.4,5,14),matBrass);
           spoke.rotation.z=k*Math.PI/4;gear.add(spoke);
         }
         gear.position.set(gx,4.6,wp.z);gear.rotation.y=Math.PI/2;
@@ -527,8 +564,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       }
     }else if(th==='burrow'){
       for(const mx of[-16,16]){
-        cyl(0.8,1.25,3.8,std({color:'#e8dcc8',roughness:0.85}),mx,1.9,wp.z,14,'prop');
-        const cap=new THREE.Mesh(new THREE.SphereGeometry(2.6,18,12,0,Math.PI*2,0,Math.PI/2),
+        latheMesh([[1.25,0],[1.0,0.8],[0.82,2.2],[0.85,3.2],[1.1,3.8]],
+          std({color:'#e8dcc8',roughness:0.85}),mx,0,wp.z);
+        solids.push(solid(mx,wp.z,1.9,1.9,0,3.8,'prop'));
+        const cap=new THREE.Mesh(new THREE.SphereGeometry(2.6,28,17,0,Math.PI*2,0,Math.PI/2),
           std({color:'#7c2d5e',roughness:0.7,emissive:PINK,emissiveIntensity:0.3}));
         cap.position.set(mx,3.8,wp.z);cap.castShadow=true;scene.add(cap);
       }
@@ -543,10 +582,8 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
             cx,terrain(cx,cz)+0.45,cz,10,'cover');
           log.rotation.z=Math.PI/2;log.rotation.y=r()*3;
         }else{
-          const fern=new THREE.Mesh(new THREE.ConeGeometry(0.9,1.6,7),
-            std({color:'#1e6e3e',roughness:0.9,emissive:GREEN,emissiveIntensity:0.12}));
-          fern.position.set(cx,terrain(cx,cz)+0.8,cz);
-          fern.castShadow=true;scene.add(fern);
+          blob(0.95,std({color:'#1e6e3e',roughness:0.9,emissive:GREEN,
+            emissiveIntensity:0.12}),cx,terrain(cx,cz)+0.62,cz,cx-cz,0.85);
         }
       }
     }else{ // wonderland
@@ -560,8 +597,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       }
       // teacup (cover) + saucer
       const cupX=wp.x+(i%2?-11:11),cupZ=wp.z+4;
-      cyl(1.7,1.15,1.7,std({color:'#fdf6ec',roughness:0.35}),cupX,
-        terrain(cupX,cupZ)+0.85,cupZ,20,'cover');
+      latheMesh([[0.9,0],[1.15,0.15],[1.45,0.8],[1.7,1.6],[1.74,1.72]],
+        std({color:'#fdf6ec',roughness:0.35}),cupX,terrain(cupX,cupZ),cupZ,30);
+      solids.push(solid(cupX,cupZ,3.1,3.1,terrain(cupX,cupZ),
+        terrain(cupX,cupZ)+1.7,'cover'));
       const handle=new THREE.Mesh(new THREE.TorusGeometry(0.75,0.16,8,18),
         std({color:'#fdf6ec',roughness:0.35}));
       handle.position.set(cupX+1.8,terrain(cupX,cupZ)+0.95,cupZ);
@@ -575,10 +614,8 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       for(let k=0;k<6;k++){ // rose bushes
         const cx=wp.x+(r()-0.5)*30,cz=wp.z+(r()-0.5)*18;
         if(Math.abs(cx-wp.x)<5)continue;
-        const bush=new THREE.Mesh(new THREE.SphereGeometry(0.85,12,10),
-          std({color:'#14532d',roughness:0.95}));
-        bush.position.set(cx,terrain(cx,cz)+0.7,cz);
-        bush.castShadow=true;scene.add(bush);
+        blob(0.85,std({color:'#14532d',roughness:0.95}),
+          cx,terrain(cx,cz)+0.7,cz,cx+cz,0.85);
         for(let j=0;j<5;j++){
           const rose=new THREE.Mesh(new THREE.SphereGeometry(0.17,8,8),
             glow(RED,0.9));
@@ -598,7 +635,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const geo=theme==='clock'?new THREE.TorusGeometry(0.32,0.11,6,14)
       :theme==='void'?new THREE.OctahedronGeometry(0.34)
       :theme==='burrow'?new THREE.ConeGeometry(0.4,1.1,6)
-      :new THREE.BoxGeometry(0.55,0.8,0.06);
+      :new RoundedBoxGeometry(0.55,0.8,0.06,2,0.03);
     const scatterColor=theme==='clock'?BRASS:theme==='void'?VIOLET
       :theme==='burrow'?'#1e6e3e':'#f5d8e8';
     const mat=std({color:scatterColor,roughness:0.55,
@@ -684,7 +721,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     ringMesh.rotation.x=Math.PI/2;ringMesh.position.set(f.x,0.95,f.z+2);
     scene.add(ringMesh);spinners.push(ringMesh);
   }else if(theme==='burrow'){
-    cyl(2,3,10,std({color:'#e8dcc8',roughness:0.85}),0,5,f.z-6,16,'prop');
+    latheMesh([[3,0],[2.5,2],[2.05,6],[2.1,8.6],[2.7,10]],
+      std({color:'#e8dcc8',roughness:0.85}),0,0,f.z-6,30);
+    solids.push(solid(0,f.z-6,4.6,4.6,0,10,'prop'));
     const cap=new THREE.Mesh(new THREE.SphereGeometry(6.4,24,15,0,Math.PI*2,0,Math.PI/2),
       std({color:'#8b2d6e',roughness:0.65,emissive:PINK,emissiveIntensity:0.4}));
     cap.position.set(0,10,f.z-6);cap.castShadow=true;scene.add(cap);
@@ -723,32 +762,42 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     domeTop.position.y=4.35;cage.add(domeTop);
     const finial=new THREE.Mesh(new THREE.OctahedronGeometry(0.42),glow(RED,2));
     finial.position.y=6.9;cage.add(finial);spinners.push(finial);
-    // Alice: blue dress cone, head, blonde hair, white apron — waving
+    // Alice: lathed blue dress, head, blonde hair, white apron — waving
     alice=new THREE.Group();
-    const dress=new THREE.Mesh(new THREE.ConeGeometry(0.62,1.35,16),
+    const dress=new THREE.Mesh(new THREE.LatheGeometry(
+      [[0.62,0],[0.56,0.25],[0.38,0.75],[0.26,1.1],[0.2,1.35]]
+        .map(([r=0,h=0])=>new THREE.Vector2(r,h)),26),
       std({color:'#3a7bd5',roughness:0.7,emissive:'#1c3a6e',emissiveIntensity:0.35}));
-    dress.position.y=0.68;dress.castShadow=true;alice.add(dress);
-    const apron=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.8,0.08),
+    dress.castShadow=true;alice.add(dress);
+    const apron=new THREE.Mesh(new RoundedBoxGeometry(0.5,0.8,0.08,3,0.04),
       std({color:'#ffffff',roughness:0.8}));
-    apron.position.set(0,0.85,0.42);alice.add(apron);
-    const head=new THREE.Mesh(new THREE.SphereGeometry(0.3,16,14),
+    apron.position.set(0,0.85,0.4);apron.rotation.x=0.18;alice.add(apron);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(0.3,24,18),
       std({color:'#ffd9b8',roughness:0.65}));
     head.position.y=1.62;alice.add(head);
-    const hair=new THREE.Mesh(new THREE.SphereGeometry(0.34,16,12,0,Math.PI*2,0,Math.PI*0.62),
+    const hair=new THREE.Mesh(new THREE.SphereGeometry(0.34,24,16,0,Math.PI*2,0,Math.PI*0.62),
       std({color:'#f5d76e',roughness:0.75,emissive:'#8a6a1c',emissiveIntensity:0.3}));
     hair.position.y=1.7;alice.add(hair);
-    const bowMesh=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.16,0.1),glow('#3a7bd5',0.9));
-    bowMesh.position.y=1.98;alice.add(bowMesh);
-    const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.75,8),
-      std({color:'#ffd9b8',roughness:0.65}));
-    arm.position.set(0.48,1.45,0);arm.rotation.z=-2.4;alice.add(arm);
+    for(const sx of[-1,1]){ // bow loops + waving capsule arms
+      const loop=new THREE.Mesh(new THREE.SphereGeometry(0.5,16,12),glow('#3a7bd5',0.9));
+      loop.scale.set(0.3,0.16,0.1);loop.position.set(sx*0.16,1.98,0);
+      loop.rotation.z=sx*0.5;alice.add(loop);
+      const arm=new THREE.Mesh(new THREE.CapsuleGeometry(0.085,0.55,5,14),
+        std({color:'#ffd9b8',roughness:0.65}));
+      arm.position.set(sx*0.48,sx>0?1.45:1.05,0);
+      arm.rotation.z=sx>0?-2.4:0.7;alice.add(arm);
+      const hand=new THREE.Mesh(new THREE.SphereGeometry(0.1,14,11),
+        std({color:'#ffd9b8',roughness:0.65}));
+      hand.position.set(sx>0?0.82:-0.68,sx>0?1.78:0.78,0);alice.add(hand);
+    }
     alice.position.set(0,0.1,0);cage.add(alice);
     const aliceGlow=new THREE.PointLight('#8ecbff',18,12,1.8);
     aliceGlow.position.set(0,3.4,f.z+1);scene.add(aliceGlow);
     // Queen's throne backdrop + croquet hoops
     box(7,9,1.6,std({map:cardTex('♥',RED),roughness:0.6}),0,4.5,f.z-6);
-    const crown=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.9,1.4,8),
-      glow(GOLD,1.2));
+    const crown=new THREE.Mesh(new THREE.LatheGeometry(
+      [[1.9,0],[1.7,0.5],[1.55,1.1],[1.5,1.4]]
+        .map(([r=0,h=0])=>new THREE.Vector2(r,h)),24),glow(GOLD,1.2));
     crown.position.set(0,9.8,f.z-6);scene.add(crown);spinners.push(crown);
     for(const hx of[-6,6]){
       const hoop=new THREE.Mesh(new THREE.TorusGeometry(1.15,0.1,8,22,Math.PI),

@@ -136,6 +136,11 @@ export function VirtualGamepad({visible,rearrange,settings,onLayoutChange}:{
 
   const unitHandlers=(unit:Unit)=>({
     onPointerDown:(e:React.PointerEvent)=>{
+      // Gameplay pad is touch-only: a mouse/pen press means the player
+      // switched back to keyboard/mouse — hand the device back (pad
+      // hides) instead of firing touch buttons with the mouse.
+      // Rearrange mode still allows mouse drags on PC.
+      if(!rearrange&&e.pointerType!=='touch'){input.noteMouse();return}
       e.preventDefault();
       try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)}catch{/* ok */}
       if(rearrange){startHold(unit,e);return}
@@ -164,10 +169,12 @@ export function VirtualGamepad({visible,rearrange,settings,onLayoutChange}:{
     style={{'--vg-scale':settings.buttonScale,
       '--vg-opacity':rearrange?1:settings.buttonOpacity} as React.CSSProperties}>
     {!rearrange&&<div className="vg-look" aria-hidden="true"
-      onPointerDown={e=>{lookPointer.current={id:e.pointerId,x:e.clientX,y:e.clientY};
+      onPointerDown={e=>{
+        if(e.pointerType!=='touch'){input.noteMouse();return}
+        lookPointer.current={id:e.pointerId,x:e.clientX,y:e.clientY};
         try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)}catch{/* ok */}}}
       onPointerMove={e=>{const l=lookPointer.current;
-        if(!l||l.id!==e.pointerId)return;
+        if(e.pointerType!=='touch'||!l||l.id!==e.pointerId)return;
         input.touch.lookX+=clamp(e.clientX-l.x,-90,90);
         input.touch.lookY+=clamp(e.clientY-l.y,-90,90);
         lookPointer.current={id:e.pointerId,x:e.clientX,y:e.clientY}}}
@@ -193,7 +200,9 @@ export function VirtualGamepad({visible,rearrange,settings,onLayoutChange}:{
           <span className="vg-dpad-inner">{DPAD.map(d=>(
             <span key={d.dir} role="button" aria-label={d.label}
               className={`vg-dpad-btn ${d.dir}${pressed.has(`dpad-${d.dir}`)?' on':''}`}
-              onPointerDown={e=>{if(rearrange)return;e.stopPropagation();e.preventDefault();
+              onPointerDown={e=>{if(rearrange)return;e.stopPropagation();
+                if(e.pointerType!=='touch'){input.noteMouse();return}
+                e.preventDefault();
                 try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)}catch{/* ok */}
                 pressAction(d.action);setOn(`dpad-${d.dir}`,true);buzz(6)}}
               onPointerUp={e=>{if(rearrange)return;e.stopPropagation();

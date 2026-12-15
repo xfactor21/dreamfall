@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {operatorById,type Operator} from '@dreamfall/content';
 /** Procedural operator rigs — one designed silhouette per skin (content
  *  `skin.kind`): beanie+stripes, void hood, brass knight, mushroom cap,
  *  monolith slab, keytar-on-back, horned nightmare, rookie cap, card-knight
- *  shield, singer gown+mic, surfer board, host top-hat. Still stylized
- *  primitives (GLB pipeline later), but every operator reads differently in
+ *  shield, singer gown+mic, surfer board, host top-hat. Beta 6 sculpt
+ *  pass: lathed torso, capsule limbs with sphere joints, capsule boots,
+ *  ellipsoid chest plate, rounded helm/backpack/keytar — no raw boxes.
+ *  Still stylized primitives, but every operator reads differently in
  *  menu/store/in-game. Origin at feet, faces +z, ~1.95 m (gown/hat taller).
  *
  *  Preview API for menu/store (ui/Game integration):
@@ -39,24 +42,37 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
 
   // ---- legs / gown / boots ----
   if(gown){
-    add(new THREE.ConeGeometry(0.52,1.15,20,1,true),c1,0,0.58,0);
+    const gownMesh=add(new THREE.LatheGeometry(
+      [[0.52,0],[0.46,0.3],[0.34,0.7],[0.2,1.05],[0.16,1.15]]
+        .map(([r=0,y=0])=>new THREE.Vector2(r,y)),26),c1,0,0.02,0);
+    gownMesh.scale.z=0.92;
     add(new THREE.TorusGeometry(0.5,0.035,8,24),accent,0,0.06,0,Math.PI/2);
     for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
       add(new THREE.OctahedronGeometry(0.045),accent,Math.cos(a)*0.44,0.35,Math.sin(a)*0.44);}
   }else{
     for(const sx of[-1,1]){
-      add(new THREE.CapsuleGeometry(0.14*W,0.52,4,10),c2,sx*0.19*W,0.48,0);
-      add(new THREE.BoxGeometry(0.2,0.13,0.34),dark,sx*0.19*W,0.07,0.05);
-      add(new THREE.BoxGeometry(0.24*W,0.09,0.26),accent,sx*0.19*W,0.86,0); // knee band
-      if(kind==='knight'||kind==='royal')
-        add(new THREE.BoxGeometry(0.26,0.4,0.08),trim,sx*0.19*W,0.52,0.15); // greaves
+      add(new THREE.CapsuleGeometry(0.14*W,0.52,6,14),c2,sx*0.19*W,0.48,0);
+      const boot=add(new THREE.CapsuleGeometry(0.105,0.2,5,14),dark,
+        sx*0.19*W,0.09,0.07,Math.PI/2);
+      boot.scale.z=0.78;
+      add(new THREE.SphereGeometry(0.13*W,16,12),c2,sx*0.19*W,0.82,0.04); // knee joint
+      add(new THREE.TorusGeometry(0.155*W,0.04,8,20),accent,
+        sx*0.19*W,0.86,0,Math.PI/2); // knee band
+      if(kind==='knight'||kind==='royal'){
+        const greave=add(new THREE.SphereGeometry(0.5,16,12),trim,
+          sx*0.19*W,0.52,0.1);
+        greave.scale.set(0.28,0.46,0.2);
+      }
     }
   }
   // ---- torso, belt, chest plate + chest mark by design ----
-  const torso=add(new THREE.CapsuleGeometry(0.4*W,0.62,6,16),c1,0,1.22,0);
+  const torso=add(new THREE.LatheGeometry(
+    [[0.3,0],[0.42,0.18],[0.44,0.45],[0.4,0.72],[0.3,0.92],[0.16,1.02]]
+      .map(([r=0,y=0])=>new THREE.Vector2(r*W,y)),28),c1,0,0.78,0);
   torso.scale.z=0.82;
-  add(new THREE.CylinderGeometry(0.41*W,0.44*W,0.16,16),dark,0,0.94,0);
-  add(new THREE.BoxGeometry(0.56*W,0.62,0.14),c2,0,1.32,0.3*W);
+  add(new THREE.CylinderGeometry(0.41*W,0.44*W,0.16,24),dark,0,0.94,0);
+  const chestPlate=add(new THREE.SphereGeometry(0.5,22,17),c2,0,1.32,0.22*W);
+  chestPlate.scale.set(0.62*W,0.68,0.34);
   const chest=op.skin?.chest??'✕';
   if(chest==='✕'||chest==='crack'){
     for(const r of[Math.PI/4,-Math.PI/4]){
@@ -86,10 +102,11 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   }
   // ---- shoulders + arms to a stub rifle (or mic for singer) ----
   for(const sx of[-1,1]){
-    add(new THREE.SphereGeometry(0.21*W,14,12),bulky?trim:c2,sx*0.48*W,1.52,0);
-    if(bulky)add(new THREE.TorusGeometry(0.2*W,0.045,8,16),accent,sx*0.48*W,1.52,0,0,Math.PI/2);
-    add(new THREE.CapsuleGeometry(0.11,0.42,4,10),c1,sx*0.44*W,1.18,0.14,0.9,0,sx*0.35);
-    add(new THREE.SphereGeometry(0.1,10,10),dark,sx*0.3*W,1.02,0.38); // glove
+    add(new THREE.SphereGeometry(0.21*W,20,15),bulky?trim:c2,sx*0.48*W,1.52,0);
+    if(bulky)add(new THREE.TorusGeometry(0.2*W,0.045,8,20),accent,sx*0.48*W,1.52,0,0,Math.PI/2);
+    add(new THREE.CapsuleGeometry(0.11,0.42,6,14),c1,sx*0.44*W,1.18,0.14,0.9,0,sx*0.35);
+    add(new THREE.SphereGeometry(0.095,14,11),trim,sx*0.52*W,1.27,0); // elbow joint
+    add(new THREE.SphereGeometry(0.1,14,11),dark,sx*0.3*W,1.02,0.38); // glove
   }
   if(opts.weapon??true){
     if(kind==='singer'){ // mic-stand lance held upright
@@ -97,20 +114,23 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       add(new THREE.SphereGeometry(0.11,14,12),accent,0.34,1.98,0.4);
       add(new THREE.TorusGeometry(0.13,0.02,8,18),trim,0.34,1.98,0.4);
     }else{
-      add(new THREE.BoxGeometry(0.09,0.13,0.72),dark,0.14,1.28,0.52);
-      add(new THREE.BoxGeometry(0.1,0.05,0.2),accent,0.14,1.38,0.44);
-      add(new THREE.CylinderGeometry(0.03,0.03,0.24,8),trim,0.14,1.3,0.95,Math.PI/2);
+      const held=add(new THREE.CapsuleGeometry(0.075,0.58,5,14),dark,
+        0.14,1.28,0.52,Math.PI/2);
+      held.scale.set(0.85,1,1.15);
+      add(new RoundedBoxGeometry(0.1,0.05,0.2,2,0.02),accent,0.14,1.38,0.44);
+      add(new THREE.CylinderGeometry(0.03,0.03,0.24,14),trim,0.14,1.3,0.95,Math.PI/2);
     }
   }
   // ---- head + visor ----
-  add(new THREE.SphereGeometry(0.32,20,18),c2,0,1.86,0);
+  add(new THREE.SphereGeometry(0.32,26,20),c2,0,1.86,0);
   if(kind==='ego'||kind==='mono'||kind==='royal'||kind==='nightmare'){
     for(const sx of[-1,1])for(const r of[Math.PI/4,-Math.PI/4]){ // ✕ eyes
       const bar=add(new THREE.BoxGeometry(0.15,0.035,0.03),accent,sx*0.13,1.9,0.29);
       bar.rotation.z=r;
     }
   }else{
-    add(new THREE.BoxGeometry(0.44,0.13,0.1),accent,0,1.9,0.26);
+    const visor=add(new THREE.CapsuleGeometry(0.07,0.3,5,14),accent,0,1.9,0.26,0,0,Math.PI/2);
+    visor.scale.z=0.72;
   }
   // ---- headgear / back piece per skin kind (the silhouette read) ----
   switch(kind){
@@ -123,13 +143,14 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       break}
     case 'hood':{ // void hood + mask + echo fins
       add(new THREE.ConeGeometry(0.44,0.85,16,1,true),c1,0,2.05,-0.06,-0.18);
-      add(new THREE.BoxGeometry(0.34,0.2,0.08),dark,0,1.72,0.27);
+      add(new RoundedBoxGeometry(0.34,0.2,0.08,2,0.035),dark,0,1.72,0.27);
       for(const sx of[-1,1])
         add(new THREE.ConeGeometry(0.09,0.55,4),accent,sx*0.34,1.62,-0.34,0.7,0,sx*0.5);
       break}
     case 'knight':{ // brass helm, plume, gear shield on back
       add(new THREE.CylinderGeometry(0.35,0.38,0.42,16),trim,0,2.02,0);
-      add(new THREE.BoxGeometry(0.08,0.34,0.55),accent,0,2.36,-0.05,-0.2);
+      const plume=add(new THREE.SphereGeometry(0.5,16,12),accent,0,2.36,-0.05,-0.2);
+      plume.scale.set(0.12,0.42,0.62);
       const shield=add(new THREE.CylinderGeometry(0.42,0.42,0.07,20),trim,0,1.34,-0.46,Math.PI/2);
       shield.scale.y=1.15;
       add(new THREE.TorusGeometry(0.2,0.05,8,16),accent,0,1.34,-0.52);
@@ -140,17 +161,19 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       const r=[0.2,0.85,1.7,2.6,3.6,4.8,5.6];
       for(const a of r)
         add(new THREE.SphereGeometry(0.07,10,8),accent,Math.cos(a)*0.36,2.28,Math.sin(a)*0.36);
-      add(new THREE.BoxGeometry(0.36,0.3,0.16),mat('#8a6a3f',0.8,0.05),0.3,1.05,-0.38,0,0,0.2);
+      add(new RoundedBoxGeometry(0.36,0.3,0.16,3,0.06),mat('#8a6a3f',0.8,0.05),0.3,1.05,-0.38,0,0,0.2);
       break}
     case 'monolith':{ // obsidian slab helm + floating shard
-      add(new THREE.BoxGeometry(0.52,0.78,0.42),dark,0,2.08,-0.03);
-      add(new THREE.BoxGeometry(0.56,0.08,0.46),accent,0,2.42,-0.03);
+      const slab=add(new THREE.CapsuleGeometry(0.27,0.34,6,18),dark,0,2.08,-0.03);
+      slab.scale.z=0.78;
+      add(new THREE.TorusGeometry(0.28,0.04,8,22),accent,0,2.42,-0.03,Math.PI/2);
       const shard=add(new THREE.OctahedronGeometry(0.16),accent,0.42,2.15,-0.2);
       shard.scale.y=1.9; shard.name='float-shard';
       break}
     case 'keytar':{ // mohawk + keytar slung on back
-      add(new THREE.BoxGeometry(0.09,0.42,0.5),accent,0,2.24,-0.04,-0.25);
-      const body=add(new THREE.BoxGeometry(0.62,0.34,0.1),c1,0.05,1.3,-0.46,0,0,0.65);
+      const mohawk=add(new THREE.SphereGeometry(0.5,16,12),accent,0,2.26,-0.04,-0.25);
+      mohawk.scale.set(0.14,0.52,0.58);
+      const body=add(new RoundedBoxGeometry(0.62,0.34,0.1,3,0.045),c1,0.05,1.3,-0.46,0,0,0.65);
       body.name='back-keytar';
       for(let i=0;i<6;i++)
         add(new THREE.BoxGeometry(0.07,0.2,0.04),i%2?dark:pale,
@@ -167,7 +190,7 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       add(new THREE.CylinderGeometry(0.36,0.34,0.3,8),trim,0,2.12,0);
       for(let i=0;i<6;i++){const a=i/6*Math.PI*2;
         add(new THREE.ConeGeometry(0.06,0.2,4),accent,Math.cos(a)*0.3,2.36,Math.sin(a)*0.3);}
-      add(new THREE.BoxGeometry(0.62,0.88,0.06),pale,0,1.32,-0.46);
+      add(new RoundedBoxGeometry(0.62,0.88,0.06,3,0.03),pale,0,1.32,-0.46);
       const spade=add(new THREE.OctahedronGeometry(0.2),accent,0,1.42,-0.51);
       spade.scale.set(0.85,1.25,0.25);
       break}
@@ -186,18 +209,19 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       add(new THREE.CylinderGeometry(0.42,0.42,0.05,20),dark,0,2.12,0);
       add(new THREE.CylinderGeometry(0.27,0.29,0.42,20),dark,0,2.34,0);
       add(new THREE.CylinderGeometry(0.3,0.3,0.1,20),accent,0,2.18,0);
-      add(new THREE.BoxGeometry(0.3,0.4,0.2),dark,0,1.3,-0.44);
+      add(new RoundedBoxGeometry(0.3,0.4,0.2,3,0.07),dark,0,1.3,-0.44);
       add(new THREE.SphereGeometry(0.13,12,10),accent,0,1.3,-0.56);
       break}
     default:{ // rookie cap
       add(new THREE.SphereGeometry(0.35,20,12,0,Math.PI*2,0,Math.PI*0.5),c1,0,1.94,0);
-      add(new THREE.BoxGeometry(0.4,0.05,0.3),accent,0,2.02,0.36);
+      add(new RoundedBoxGeometry(0.4,0.05,0.3,2,0.025),accent,0,2.02,0.36);
     }
   }
   // backpack cell (skins with a signature back piece already have theirs)
   if(!['knight','royal','keytar','surfer','host','mushroom'].includes(kind)){
-    add(new THREE.BoxGeometry(0.44*W,0.58,0.18),dark,0,1.3,-0.42);
-    add(new THREE.BoxGeometry(0.3*W,0.4,0.05),accent,0,1.3,-0.53);
+    const pack=add(new THREE.CapsuleGeometry(0.24*W,0.34,6,16),dark,0,1.3,-0.44);
+    pack.scale.z=0.55;
+    add(new RoundedBoxGeometry(0.3*W,0.4,0.05,2,0.025),accent,0,1.3,-0.53);
   }
   // antenna with accent tip (comms read, all skins)
   add(new THREE.CylinderGeometry(0.016,0.016,0.42,6),dark,0.3*W,2.12,-0.08,0,0,-0.3);

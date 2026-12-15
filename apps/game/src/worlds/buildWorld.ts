@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {platformsFor,type CampaignLevel,type Platform,type World} from '@dreamfall/content';
 import type {SolidBox,DestructibleState,TerrainTheme} from './physics';
 
@@ -11,6 +12,10 @@ import type {SolidBox,DestructibleState,TerrainTheme} from './physics';
  *  so visuals == sim collision; Void/Burrow keep v5 block/pad collision
  *  under themed dressing. All procedural (canvas textures) — no external
  *  assets, honest stylized-not-AAA.
+ *  Beta 6 sculpt pass: every box() is a rounded box (radius proportional
+ *  to its smallest dimension), gears are bevel-extruded, canopies/mounds
+ *  are displaced blobs, mushroom stems are lathed — cast/machined/organic
+ *  masses instead of Minecraft blocks. Collision dims are unchanged.
  *  Campaign: buildWorld(world,{campaignLevel:BETA_LEVEL_1}) adds A/B gates,
  *  route ribbon + objective beacons; built.setObjective(i) highlights the
  *  active beacon. Perf: shared materials, instanced grass/windows/stars,
@@ -147,7 +152,7 @@ function gearGeometry(teeth=12,rOut=1,rIn=0.78,depth=0.22){
   shape.closePath();
   const hole=new THREE.Path(); hole.absarc(0,0,0.3,0,Math.PI*2,true);
   shape.holes.push(hole);
-  const geo=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false});
+  const geo=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelThickness:0.03,bevelSize:0.03,bevelSegments:2,curveSegments:6});
   geo.translate(0,0,-depth/2);
   return geo;
 }
@@ -186,17 +191,19 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
   const matLeaf=std({color:'#175c36',roughness:0.9,metalness:0,
     emissive:'#0b3520',emissiveIntensity:0.35});
   const box=(w:number,h:number,d:number,m:THREE.Material,x=0,y=0,z=0)=>{
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+    const r=Math.min(0.16,Math.min(w,h,d)*0.3);
+    const mesh=new THREE.Mesh(
+      r>0.015?new RoundedBoxGeometry(w,h,d,2,r):new THREE.BoxGeometry(w,h,d),m);
     mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true;
     scene.add(mesh); return mesh;
   };
-  const cyl=(rt:number,rb:number,h:number,m:THREE.Material,x=0,y=0,z=0,seg=18)=>{
+  const cyl=(rt:number,rb:number,h:number,m:THREE.Material,x=0,y=0,z=0,seg=24)=>{
     const mesh=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);
     mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true;
     scene.add(mesh); return mesh;
   };
   const edges=(mesh:THREE.Mesh,color:string,opacity=0.55)=>{
-    const e=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry),
+    const e=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry,42),
       new THREE.LineBasicMaterial({color,transparent:true,opacity}));
     e.position.copy(mesh.position); e.rotation.copy(mesh.rotation);
     scene.add(e); return e;
@@ -212,6 +219,46 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     hub.rotation.x=Math.PI/2+rx; hub.rotation.z=ry;
     return g;
   };
+
+  /** Displaced-icosahedron blob: organic canopy/mound/rock mass with
+   *  smooth normals (deterministic per seed). */
+  const blob=(r:number,m:THREE.Material,x:number,y:number,z:number,
+      seed=1,sy=0.72)=>{
+    const geo=new THREE.IcosahedronGeometry(r,3);
+    const pos=geo.attributes.position as THREE.BufferAttribute;
+    const v=new THREE.Vector3();
+    for(let i=0;i<pos.count;i++){
+      v.fromBufferAttribute(pos,i);
+      const n=1+0.14*Math.sin(v.x/r*3.1+seed*1.7)*Math.cos(v.z/r*2.6-seed)
+        +0.08*Math.sin(v.y/r*4.3+seed*2.9);
+      pos.setXYZ(i,v.x*n,v.y*n,v.z*n);
+    }
+    geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo,m);
+    mesh.position.set(x,y,z); mesh.scale.y=sy;
+    mesh.castShadow=true; mesh.receiveShadow=true; scene.add(mesh);
+    return mesh;
+  };
+  /** Lathed mushroom: tapered stem profile + domed cap + glow spots. */
+  const mushroom=(x:number,y:number,z:number,s:number,capColor:string)=>{
+    const stem=new THREE.Mesh(new THREE.LatheGeometry(
+      [[0.34,0],[0.28,0.3],[0.2,0.8],[0.19,1.25],[0.27,1.5]]
+        .map(([r=0,h=0])=>new THREE.Vector2(r*s,h*s)),22),matStone);
+    stem.position.set(x,y,z); stem.castShadow=true; scene.add(stem);
+    const cap=new THREE.Mesh(
+      new THREE.SphereGeometry(0.95*s,26,16,0,Math.PI*2,0,Math.PI*0.54),
+      glow(capColor,0.55));
+    cap.position.set(x,y+1.48*s,z); cap.scale.y=0.78; cap.castShadow=true;
+    scene.add(cap);
+    for(let i=0;i<5;i++){
+      const a=i*1.35+seedOf(x,z);
+      const spot=new THREE.Mesh(new THREE.SphereGeometry(0.11*s,12,9),matTrimB);
+      spot.position.set(x+Math.cos(a)*0.58*s,y+1.92*s,z+Math.sin(a)*0.58*s);
+      spot.scale.y=0.55; scene.add(spot);
+    }
+    return cap;
+  };
+  const seedOf=(x:number,z:number)=>Math.abs(Math.sin(x*12.9+z*78.2))*6.28;
 
   // ---- sky, stars, planet ----
   const sky=new THREE.Mesh(new THREE.SphereGeometry(240,24,16),new THREE.ShaderMaterial({
@@ -281,10 +328,11 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     std({color:isBurrow?'#06180e':isVoid?'#05020f':'#0a0518',roughness:1}));
   apron.rotation.x=-Math.PI/2; apron.position.y=-0.06; scene.add(apron);
   for(const [r,m,op] of [[12.5,matPink,0.8],[18,matCyan,0.55],[30,matViolet,0.5],[43.5,matTrimA,0.75]] as const){
-    const inlay=new THREE.Mesh(new THREE.RingGeometry(r-0.14,r+0.14,72),
+    const inlay=new THREE.Mesh(new THREE.TorusGeometry(r,0.09,8,80),
       new THREE.MeshBasicMaterial({color:(m as THREE.MeshStandardMaterial).color,
         transparent:true,opacity:op}));
-    inlay.rotation.x=-Math.PI/2; inlay.position.y=0.025; scene.add(inlay);
+    inlay.rotation.x=Math.PI/2; inlay.scale.z=0.35;
+    inlay.position.y=0.03; scene.add(inlay);
   }
 
   // ---- perimeter + distant landscape (themed per world) ----
@@ -368,40 +416,31 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     const r=rng(21);
     for(let i=0;i<26;i++){
       const a=i/26*Math.PI*2,rr=R-0.4;
-      const mound=new THREE.Mesh(new THREE.SphereGeometry(3.4,14,10),matMoss);
-      mound.scale.set(1.25,0.62,1);
-      mound.position.set(Math.cos(a)*rr,0.4,Math.sin(a)*rr);
-      mound.castShadow=false; mound.receiveShadow=true; scene.add(mound);
+      const mound=blob(3.4,matMoss,Math.cos(a)*rr,0.4,Math.sin(a)*rr,i+1,0.62);
+      mound.scale.x=1.25; mound.castShadow=false;
       if(i%2===0){ // root arch over the hedge
         const arch=new THREE.Mesh(new THREE.TorusGeometry(3.1,0.34,8,18,Math.PI),matBark);
         arch.position.set(Math.cos(a)*(rr-1.2),0.2,Math.sin(a)*(rr-1.2));
         arch.rotation.y=-a+Math.PI/2; arch.castShadow=true; scene.add(arch);
       }
-      if(i%3===0){ // glow mushroom on the mound
-        cyl(0.22,0.34,1.5,matStone,Math.cos(a)*(rr-2),1.4,Math.sin(a)*(rr-2),10);
-        const cap=new THREE.Mesh(new THREE.SphereGeometry(0.95,16,10,0,Math.PI*2,0,Math.PI/2),
-          glow('#2c8a5e',0.55));
-        cap.position.set(Math.cos(a)*(rr-2),2.1,Math.sin(a)*(rr-2)); scene.add(cap);
-      }
+      if(i%3===0) // lathed glow mushroom on the mound
+        mushroom(Math.cos(a)*(rr-2),0.65,Math.sin(a)*(rr-2),1,'#2c8a5e');
     }
     for(let i=0;i<30;i++){ // giant canopy trees beyond the hedge
       const a=r()*Math.PI*2,d=64+r()*52,h=16+r()*22;
-      const trunk=cyl(1.1,2.1,h,matBark,Math.cos(a)*d,h/2-1,Math.sin(a)*d,9);
+      const trunk=cyl(1.1,2.1,h,matBark,Math.cos(a)*d,h/2-1,Math.sin(a)*d,14);
       trunk.castShadow=false;
-      for(let j=0;j<3;j++){
-        const blob=new THREE.Mesh(new THREE.SphereGeometry(5+r()*5,14,10),matLeaf);
-        blob.position.set(Math.cos(a)*d+(r()-0.5)*7,h+2+j*2.6,Math.sin(a)*d+(r()-0.5)*7);
-        blob.scale.y=0.62; scene.add(blob);
-      }
+      for(let j=0;j<3;j++)
+        blob(5+r()*5,matLeaf,Math.cos(a)*d+(r()-0.5)*7,h+2+j*2.6,
+          Math.sin(a)*d+(r()-0.5)*7,i*3+j+1,0.62).castShadow=false;
       if(r()>0.6){const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.5,12,10),matTrimB);
         lamp.position.set(Math.cos(a)*(d-6),h*0.55,Math.sin(a)*(d-6)); scene.add(lamp);
         bobbers.push({o:lamp,y:h*0.55,phase:i,amp:0.4});}
     }
     for(let i=0;i<10;i++){ // rolling hills
       const a=r()*Math.PI*2,d=105+r()*45;
-      const hill=new THREE.Mesh(new THREE.SphereGeometry(22+r()*18,18,12),matMoss);
-      hill.scale.y=0.32; hill.position.set(Math.cos(a)*d,-2,Math.sin(a)*d);
-      scene.add(hill);
+      blob(22+r()*18,matMoss,Math.cos(a)*d,-2,Math.sin(a)*d,i+7,0.32)
+        .castShadow=false;
     }
   }
 
@@ -409,7 +448,9 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
   for(const [x,z,w,h,d] of world.blocks){
     const m=box(w,h,d,matBlock,x,h/2,z); edges(m,trimA,isBurrow?0.25:0.5); colliders.push(m);
     if(isBurrow){ // moss cap + roots gripping the stone + glow flowers
-      const cap=box(w+0.35,0.3,d+0.35,matMoss,x,h+0.12,z); cap.castShadow=false;
+      const cap=blob(Math.max(w,d)*0.58,matMoss,x,h+0.05,z,x-z,
+        0.3/Math.max(w,d)); cap.scale.x=w/Math.max(w,d);
+      cap.scale.z=d/Math.max(w,d); cap.castShadow=false;
       for(const sx of[-1,1]){
         const root=cyl(0.13,0.2,h*0.95,matBark,x+sx*(w/2+0.08),h*0.45,z+d/4,7);
         root.rotation.z=sx*0.16;
@@ -502,9 +543,8 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     }
     // burrow mounds with dark doorways (the burrow itself)
     for(const [x,z] of [[-30,26],[30,-28],[-32,-14]] as const){
-      const mound=new THREE.Mesh(new THREE.SphereGeometry(4.2,16,12),matMoss);
-      mound.scale.set(1.2,0.66,1); mound.position.set(x,0.3,z);
-      mound.castShadow=mound.receiveShadow=true; scene.add(mound);
+      const mound=blob(4.2,matMoss,x,0.3,z,x+z,0.66);
+      mound.scale.x=1.2;
       const door=new THREE.Mesh(new THREE.CircleGeometry(1.25,20),
         std({color:'#04120a',roughness:1}));
       door.position.set(x-Math.sign(x)*4.4,1.35,z); door.rotation.y=-Math.sign(x)*Math.PI/2;

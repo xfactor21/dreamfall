@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {WEAPONS,weaponById,weaponIndexById,weaponLookById,type WeaponLook} from '@dreamfall/content';
 
 /** Phase 1 weapon viewmodel: procedural per-weapon silhouette (pulse rifle /
@@ -101,35 +102,47 @@ export class WeaponView{
       this.inner.add(mesh); return mesh;
     };
     const len=w.id==='monolith-lance'?0.95:w.id==='scattergun'?0.52:0.62;
-    // receiver + shroud + barrel
-    add(new THREE.BoxGeometry(0.085,0.15,len*0.72),dark,0,0,-len*0.18);
-    add(new THREE.BoxGeometry(0.1,0.09,len*0.5),violet,0,0.055,-len*0.34);
-    add(new THREE.CylinderGeometry(0.021,0.021,len*0.42,10),brass,0,0.045,-len*0.72,Math.PI/2);
-    add(new THREE.CylinderGeometry(0.034,0.034,0.09,10),dark,0,0.045,-len*0.9,Math.PI/2);
+    // Beta 6 sculpt: capsule receiver/shroud, rounded furniture, glove
+    // hands — no raw boxes in the player's face.
+    const receiver=add(new THREE.CapsuleGeometry(0.075,len*0.55,6,18),dark,
+      0,0,-len*0.18,Math.PI/2);
+    receiver.scale.set(0.72,1,1.05);
+    const shroud=add(new THREE.CapsuleGeometry(0.055,len*0.36,6,16),violet,
+      0,0.055,-len*0.34,Math.PI/2);
+    shroud.scale.set(0.95,1,0.9);
+    add(new THREE.CylinderGeometry(0.021,0.021,len*0.42,16),brass,0,0.045,-len*0.72,Math.PI/2);
+    add(new THREE.CylinderGeometry(0.034,0.038,0.09,16),dark,0,0.045,-len*0.9,Math.PI/2);
     // glowing power cell + side strips
-    add(new THREE.BoxGeometry(0.096,0.045,0.24),glowM,0,0.115,-len*0.3);
-    add(new THREE.BoxGeometry(0.004,0.02,len*0.44),cyan,0.046,-0.01,-len*0.3);
-    add(new THREE.BoxGeometry(0.004,0.02,len*0.44),cyan,-0.046,-0.01,-len*0.3);
-    // grip, mag, stock, sight
-    add(new THREE.BoxGeometry(0.06,0.17,0.075),dark,0,-0.13,0.1,0.32);
-    add(new THREE.BoxGeometry(0.055,0.2,0.09),violet,0,-0.15,-len*0.28,0.18);
-    add(new THREE.BoxGeometry(0.07,0.11,0.2),dark,0,-0.02,0.24);
-    add(new THREE.BoxGeometry(0.02,0.07,0.02),brass,0,0.14,-len*0.78);
-    add(new THREE.BoxGeometry(0.055,0.055,0.1),dark,0,0.135,0.02);
-    add(new THREE.TorusGeometry(0.032,0.008,8,20),cyan,0,0.16,0.02);
+    add(new RoundedBoxGeometry(0.096,0.045,0.24,2,0.02),glowM,0,0.115,-len*0.3);
+    add(new THREE.CapsuleGeometry(0.011,len*0.4,4,10),cyan,0.052,-0.01,-len*0.3,Math.PI/2);
+    add(new THREE.CapsuleGeometry(0.011,len*0.4,4,10),cyan,-0.052,-0.01,-len*0.3,Math.PI/2);
+    // grip, mag, stock, sight — all rounded, glove hands wrapped on
+    add(new THREE.CapsuleGeometry(0.04,0.12,5,14),dark,0,-0.13,0.1,0.32);
+    add(new RoundedBoxGeometry(0.055,0.2,0.09,2,0.025),violet,0,-0.15,-len*0.28,0.18);
+    const stock=add(new THREE.CapsuleGeometry(0.06,0.14,5,14),dark,0,-0.02,0.24,Math.PI/2);
+    stock.scale.set(0.75,1,1);
+    add(new THREE.CapsuleGeometry(0.012,0.05,4,10),brass,0,0.14,-len*0.78);
+    add(new RoundedBoxGeometry(0.055,0.055,0.1,2,0.02),dark,0,0.135,0.02);
+    add(new THREE.TorusGeometry(0.032,0.008,8,22),cyan,0,0.16,0.02);
+    const gloveM=new THREE.MeshStandardMaterial({color:'#241640',roughness:0.85,metalness:0.05});
+    const gloveR=add(new THREE.SphereGeometry(0.055,16,12),gloveM,0.01,-0.14,0.11,0.32);
+    gloveR.scale.set(0.9,1.25,1.1);
+    const gloveL=add(new THREE.SphereGeometry(0.052,16,12),gloveM,-0.01,-0.045,-len*0.52);
+    gloveL.scale.set(1.05,0.85,1.3);
     // brass gear charm on the receiver — steampunk signature
     const charm=add(new THREE.TorusGeometry(0.045,0.016,8,18),brass,0.052,0.02,-0.05);
     charm.rotation.y=Math.PI/2;
     if(w.id==='scattergun'){
-      add(new THREE.CylinderGeometry(0.045,0.045,0.34,12),dark,0,-0.015,-len*0.62,Math.PI/2);
-      add(new THREE.BoxGeometry(0.11,0.13,0.3),brass,0,0.01,-len*0.42);
+      add(new THREE.CylinderGeometry(0.045,0.045,0.34,18),dark,0,-0.015,-len*0.62,Math.PI/2);
+      const pump=add(new THREE.CapsuleGeometry(0.07,0.2,5,16),brass,0,0.01,-len*0.42,Math.PI/2);
+      pump.scale.set(0.95,1,0.95);
     }
     if(w.keytar){ // piano keys along the top — it IS a keytar
       for(let i=0;i<7;i++)
-        add(new THREE.BoxGeometry(0.075,0.018,0.045),
+        add(new RoundedBoxGeometry(0.075,0.018,0.045,2,0.008),
           i%2?dark:new THREE.MeshStandardMaterial({color:'#f5f0ff',roughness:0.35}),
           0,0.108,-0.02-i*0.052);
-      add(new THREE.BoxGeometry(0.03,0.3,0.05),violet,0.02,-0.16,0.3,0,0.5); // neck
+      add(new RoundedBoxGeometry(0.03,0.3,0.05,2,0.014),violet,0.02,-0.16,0.3,0,0.5); // neck
     }
     if(w.id==='monolith-lance'){ // twin prongs + floating shard
       for(const sx of[-1,1])

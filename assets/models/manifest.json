@@ -11,26 +11,26 @@
       "forward": "+Z",
       "path": "operators/ego.glb",
       "url": "models/operators/ego.glb",
-      "bytes": 663048,
-      "triangles": 26644,
-      "vertices": 18927,
+      "bytes": 627660,
+      "triangles": 25288,
+      "vertices": 17697,
       "parts": 84,
       "materials": 11,
       "bounds": {
         "min": [
           -0.626,
           0,
-          -0.558
+          -0.557
         ],
         "max": [
-          0.624,
+          0.626,
           2.41,
           1.07
         ],
         "size": [
-          1.25,
+          1.252,
           2.41,
-          1.628
+          1.627
         ]
       }
     },
@@ -41,9 +41,9 @@
       "forward": "+Z",
       "path": "operators/void.glb",
       "url": "models/operators/void.glb",
-      "bytes": 600584,
-      "triangles": 23248,
-      "vertices": 17252,
+      "bytes": 578828,
+      "triangles": 22719,
+      "vertices": 16412,
       "parts": 79,
       "materials": 11,
       "bounds": {
@@ -53,12 +53,12 @@
           -0.564
         ],
         "max": [
-          0.624,
+          0.626,
           2.468,
           1.07
         ],
         "size": [
-          1.25,
+          1.252,
           2.468,
           1.634
         ]
@@ -71,9 +71,9 @@
       "forward": "+Z",
       "path": "operators/clock.glb",
       "url": "models/operators/clock.glb",
-      "bytes": 595840,
-      "triangles": 22120,
-      "vertices": 17394,
+      "bytes": 574000,
+      "triangles": 21738,
+      "vertices": 16505,
       "parts": 78,
       "materials": 11,
       "bounds": {
@@ -83,12 +83,12 @@
           -0.696
         ],
         "max": [
-          0.865,
+          0.868,
           2.581,
           1.07
         ],
         "size": [
-          1.733,
+          1.735,
           2.581,
           1.766
         ]
@@ -101,26 +101,26 @@
       "forward": "+Z",
       "path": "operators/burrow.glb",
       "url": "models/operators/burrow.glb",
-      "bytes": 569784,
-      "triangles": 22316,
-      "vertices": 16258,
+      "bytes": 539788,
+      "triangles": 21258,
+      "vertices": 15190,
       "parts": 75,
       "materials": 13,
       "bounds": {
         "min": [
           -0.626,
           0,
-          -0.516
+          -0.519
         ],
         "max": [
-          0.624,
+          0.626,
           2.5,
           1.07
         ],
         "size": [
-          1.25,
+          1.252,
           2.5,
-          1.586
+          1.589
         ]
       }
     },
@@ -131,26 +131,26 @@
       "forward": "+Z",
       "path": "operators/mono.glb",
       "url": "models/operators/mono.glb",
-      "bytes": 605724,
-      "triangles": 23072,
-      "vertices": 17361,
+      "bytes": 588680,
+      "triangles": 22778,
+      "vertices": 16666,
       "parts": 83,
       "materials": 11,
       "bounds": {
         "min": [
           -0.868,
           0,
-          -0.558
+          -0.599
         ],
         "max": [
-          0.865,
-          2.47,
+          0.868,
+          2.52,
           1.07
         ],
         "size": [
-          1.733,
-          2.47,
-          1.628
+          1.735,
+          2.52,
+          1.669
         ]
       }
     },
@@ -161,9 +161,9 @@
       "forward": "+Z",
       "path": "operators/keytar.glb",
       "url": "models/operators/keytar.glb",
-      "bytes": 559808,
-      "triangles": 20228,
-      "vertices": 16263,
+      "bytes": 540784,
+      "triangles": 19886,
+      "vertices": 15499,
       "parts": 78,
       "materials": 11,
       "bounds": {
@@ -173,13 +173,13 @@
           -0.55
         ],
         "max": [
-          0.624,
-          2.505,
+          0.626,
+          2.521,
           1.07
         ],
         "size": [
-          1.25,
-          2.505,
+          1.252,
+          2.521,
           1.62
         ]
       }
@@ -191,9 +191,9 @@
       "forward": "+Z",
       "path": "operators/nightmare.glb",
       "url": "models/operators/nightmare.glb",
-      "bytes": 631672,
-      "triangles": 24132,
-      "vertices": 17970,
+      "bytes": 602292,
+      "triangles": 23116,
+      "vertices": 16917,
       "parts": 89,
       "materials": 11,
       "bounds": {
@@ -203,12 +203,12 @@
           -0.708
         ],
         "max": [
-          0.865,
+          0.868,
           2.514,
           1.07
         ],
         "size": [
-          1.733,
+          1.735,
           2.514,
           1.778
         ]
@@ -221,26 +221,26 @@
       "forward": "+Z",
       "path": "operators/rookie.glb",
       "url": "models/operators/rookie.glb",
-      "bytes": 591048,
-      "triangles": 22892,
-      "vertices": 16918,
+      "bytes": 562612,
+      "triangles": 21916,
+      "vertices": 15896,
       "parts": 79,
       "materials": 11,
       "bounds": {
         "min": [
-          -0.712,
+          -0.711,
           0,
-          -0.558
+          -0.571
         ],
         "max": [
-          0.709,
+          0.711,
           2.37,
           1.07
         ],
         "size": [
-          1.421,
+          1.422,
           2.37,
-          1.628
+          1.641
         ]
       }
     },
@@ -251,9 +251,9 @@
       "forward": "+Z",
       "path": "operators/royal.glb",
       "url": "models/operators/royal.glb",
-      "bytes": 623224,
-      "triangles": 24227,
-      "vertices": 17745,
+      "bytes": 586464,
+      "triangles": 22957,
+      "vertices": 16422,
       "parts": 85,
       "materials": 11,
       "bounds": {
@@ -263,12 +263,12 @@
           -0.696
         ],
         "max": [
-          0.865,
+          0.868,
           2.46,
           1.07
         ],
         "size": [
-          1.733,
+          1.735,
           2.46,
           1.766
         ]
@@ -281,24 +281,24 @@
       "forward": "+Z",
       "path": "operators/singer.glb",
       "url": "models/operators/singer.glb",
-      "bytes": 603120,
-      "triangles": 25464,
-      "vertices": 16880,
+      "bytes": 546960,
+      "triangles": 22660,
+      "vertices": 15107,
       "parts": 76,
       "materials": 11,
       "bounds": {
         "min": [
-          -0.712,
+          -0.711,
           0.005,
           -0.583
         ],
         "max": [
-          0.709,
+          0.711,
           2.405,
           0.645
         ],
         "size": [
-          1.421,
+          1.422,
           2.4,
           1.228
         ]
@@ -311,9 +311,9 @@
       "forward": "+Z",
       "path": "operators/surfer.glb",
       "url": "models/operators/surfer.glb",
-      "bytes": 540040,
-      "triangles": 21052,
-      "vertices": 15496,
+      "bytes": 514604,
+      "triangles": 20261,
+      "vertices": 14562,
       "parts": 70,
       "materials": 11,
       "bounds": {
@@ -323,12 +323,12 @@
           -0.58
         ],
         "max": [
-          0.624,
+          0.626,
           2.37,
           1.07
         ],
         "size": [
-          1.25,
+          1.252,
           2.37,
           1.65
         ]
@@ -341,24 +341,24 @@
       "forward": "+Z",
       "path": "operators/host.glb",
       "url": "models/operators/host.glb",
-      "bytes": 559876,
-      "triangles": 21516,
-      "vertices": 16018,
+      "bytes": 532192,
+      "triangles": 20622,
+      "vertices": 15015,
       "parts": 76,
       "materials": 11,
       "bounds": {
         "min": [
-          -0.712,
+          -0.711,
           0,
           -0.696
         ],
         "max": [
-          0.709,
+          0.711,
           2.55,
           1.07
         ],
         "size": [
-          1.421,
+          1.422,
           2.55,
           1.766
         ]
@@ -373,25 +373,25 @@
       "forward": "-Z",
       "path": "weapons/pulse-rifle.glb",
       "url": "models/weapons/pulse-rifle.glb",
-      "bytes": 163968,
-      "triangles": 4352,
-      "vertices": 4637,
+      "bytes": 167500,
+      "triangles": 4694,
+      "vertices": 4704,
       "parts": 34,
       "materials": 8,
       "bounds": {
         "min": [
           -0.095,
-          -0.238,
+          -0.235,
           -0.77
         ],
         "max": [
-          0.138,
+          0.139,
           0.195,
           0.385
         ],
         "size": [
-          0.233,
-          0.433,
+          0.234,
+          0.43,
           1.155
         ]
       }
@@ -403,25 +403,25 @@
       "forward": "-Z",
       "path": "weapons/scattergun.glb",
       "url": "models/weapons/scattergun.glb",
-      "bytes": 155284,
-      "triangles": 4532,
-      "vertices": 4279,
+      "bytes": 156676,
+      "triangles": 4786,
+      "vertices": 4276,
       "parts": 32,
       "materials": 8,
       "bounds": {
         "min": [
           -0.119,
-          -0.238,
+          -0.235,
           -0.755
         ],
         "max": [
-          0.163,
+          0.164,
           0.15,
           0.421
         ],
         "size": [
-          0.282,
-          0.388,
+          0.283,
+          0.385,
           1.176
         ]
       }
@@ -433,16 +433,16 @@
       "forward": "-Z",
       "path": "weapons/keytar-blaster.glb",
       "url": "models/weapons/keytar-blaster.glb",
-      "bytes": 156252,
-      "triangles": 5472,
-      "vertices": 4144,
+      "bytes": 144888,
+      "triangles": 4944,
+      "vertices": 3771,
       "parts": 30,
       "materials": 8,
       "bounds": {
         "min": [
           -0.253,
-          -0.238,
-          -0.814
+          -0.235,
+          -0.815
         ],
         "max": [
           0.24,
@@ -451,8 +451,8 @@
         ],
         "size": [
           0.493,
-          0.516,
-          1.074
+          0.513,
+          1.075
         ]
       }
     },
@@ -463,9 +463,9 @@
       "forward": "-Z",
       "path": "weapons/monolith-lance.glb",
       "url": "models/weapons/monolith-lance.glb",
-      "bytes": 178816,
-      "triangles": 5760,
-      "vertices": 4788,
+      "bytes": 179116,
+      "triangles": 5934,
+      "vertices": 4754,
       "parts": 37,
       "materials": 8,
       "bounds": {
@@ -475,12 +475,12 @@
           -1.363
         ],
         "max": [
-          0.184,
+          0.185,
           0.195,
           0.535
         ],
         "size": [
-          0.369,
+          0.37,
           0.525,
           1.898
         ]
@@ -496,25 +496,25 @@
       "forward": "-Z",
       "path": "weapons/w-neonx.glb",
       "url": "models/weapons/w-neonx.glb",
-      "bytes": 170396,
-      "triangles": 4400,
-      "vertices": 4733,
+      "bytes": 173928,
+      "triangles": 4742,
+      "vertices": 4800,
       "parts": 38,
       "materials": 8,
       "bounds": {
         "min": [
           -0.095,
-          -0.238,
+          -0.235,
           -0.77
         ],
         "max": [
-          0.138,
+          0.139,
           0.195,
           0.385
         ],
         "size": [
-          0.233,
-          0.433,
+          0.234,
+          0.43,
           1.155
         ]
       }
@@ -527,25 +527,25 @@
       "forward": "-Z",
       "path": "weapons/w-gold.glb",
       "url": "models/weapons/w-gold.glb",
-      "bytes": 192168,
-      "triangles": 6292,
-      "vertices": 5291,
+      "bytes": 190568,
+      "triangles": 6386,
+      "vertices": 5200,
       "parts": 36,
       "materials": 8,
       "bounds": {
         "min": [
           -0.119,
-          -0.238,
+          -0.235,
           -0.755
         ],
         "max": [
-          0.163,
+          0.164,
           0.15,
           0.421
         ],
         "size": [
-          0.282,
-          0.388,
+          0.283,
+          0.385,
           1.176
         ]
       }
@@ -558,16 +558,16 @@
       "forward": "-Z",
       "path": "weapons/w-keytar.glb",
       "url": "models/weapons/w-keytar.glb",
-      "bytes": 185948,
-      "triangles": 6772,
-      "vertices": 4914,
+      "bytes": 168328,
+      "triangles": 5904,
+      "vertices": 4356,
       "parts": 35,
       "materials": 8,
       "bounds": {
         "min": [
           -0.253,
-          -0.238,
-          -0.814
+          -0.235,
+          -0.815
         ],
         "max": [
           0.24,
@@ -576,8 +576,8 @@
         ],
         "size": [
           0.493,
-          0.516,
-          1.074
+          0.513,
+          1.075
         ]
       }
     },
@@ -589,25 +589,25 @@
       "forward": "-Z",
       "path": "weapons/w-void.glb",
       "url": "models/weapons/w-void.glb",
-      "bytes": 175748,
-      "triangles": 4448,
-      "vertices": 4877,
+      "bytes": 179284,
+      "triangles": 4790,
+      "vertices": 4944,
       "parts": 40,
       "materials": 8,
       "bounds": {
         "min": [
           -0.095,
-          -0.238,
+          -0.235,
           -0.77
         ],
         "max": [
-          0.138,
+          0.139,
           0.271,
           0.385
         ],
         "size": [
-          0.233,
-          0.509,
+          0.234,
+          0.506,
           1.155
         ]
       }
@@ -620,9 +620,9 @@
       "forward": "-Z",
       "path": "weapons/w-royal.glb",
       "url": "models/weapons/w-royal.glb",
-      "bytes": 211316,
-      "triangles": 7110,
-      "vertices": 5718,
+      "bytes": 204432,
+      "triangles": 6902,
+      "vertices": 5462,
       "parts": 41,
       "materials": 8,
       "bounds": {
@@ -632,12 +632,12 @@
           -1.363
         ],
         "max": [
-          0.184,
+          0.185,
           0.195,
           0.535
         ],
         "size": [
-          0.369,
+          0.37,
           0.525,
           1.898
         ]
@@ -651,16 +651,16 @@
       "forward": "-Z",
       "path": "weapons/w-surfer.glb",
       "url": "models/weapons/w-surfer.glb",
-      "bytes": 209056,
-      "triangles": 7828,
-      "vertices": 5535,
+      "bytes": 189652,
+      "triangles": 6864,
+      "vertices": 4923,
       "parts": 38,
       "materials": 8,
       "bounds": {
         "min": [
           -0.253,
-          -0.238,
-          -0.814
+          -0.235,
+          -0.815
         ],
         "max": [
           0.24,
@@ -669,8 +669,8 @@
         ],
         "size": [
           0.493,
-          0.516,
-          1.074
+          0.513,
+          1.075
         ]
       }
     },
@@ -682,25 +682,25 @@
       "forward": "-Z",
       "path": "weapons/w-burrow.glb",
       "url": "models/weapons/w-burrow.glb",
-      "bytes": 237548,
-      "triangles": 7852,
-      "vertices": 6361,
+      "bytes": 222688,
+      "triangles": 7226,
+      "vertices": 5858,
       "parts": 48,
       "materials": 10,
       "bounds": {
         "min": [
           -0.119,
-          -0.238,
+          -0.235,
           -0.755
         ],
         "max": [
-          0.163,
+          0.164,
           0.22,
           0.421
         ],
         "size": [
-          0.282,
-          0.458,
+          0.283,
+          0.455,
           1.176
         ]
       }
@@ -713,9 +713,9 @@
       "forward": "-Z",
       "path": "weapons/w-gearheart.glb",
       "url": "models/weapons/w-gearheart.glb",
-      "bytes": 248652,
-      "triangles": 8024,
-      "vertices": 6888,
+      "bytes": 245568,
+      "triangles": 8022,
+      "vertices": 6750,
       "parts": 47,
       "materials": 8,
       "bounds": {
@@ -725,12 +725,12 @@
           -1.363
         ],
         "max": [
-          0.184,
+          0.185,
           0.195,
           0.535
         ],
         "size": [
-          0.369,
+          0.37,
           0.525,
           1.898
         ]
@@ -742,30 +742,31 @@
       "name": "Cog Sentry",
       "level": "clock",
       "role": "grunt",
+      "motion": "ground",
       "origin": "feet",
       "forward": "+Z",
       "path": "enemies/cog-sentry.glb",
       "url": "models/enemies/cog-sentry.glb",
-      "bytes": 336348,
-      "triangles": 13142,
-      "vertices": 9623,
-      "parts": 43,
-      "materials": 11,
+      "bytes": 288228,
+      "triangles": 12114,
+      "vertices": 8160,
+      "parts": 31,
+      "materials": 17,
       "bounds": {
         "min": [
-          -0.785,
+          -0.962,
           0,
-          -0.713
+          -0.51
         ],
         "max": [
-          0.782,
-          2.17,
-          0.85
+          0.69,
+          2.567,
+          1.76
         ],
         "size": [
-          1.568,
-          2.17,
-          1.563
+          1.652,
+          2.567,
+          2.27
         ]
       }
     },
@@ -773,30 +774,31 @@
       "name": "Pendulum Brute",
       "level": "clock",
       "role": "brute",
+      "motion": "ground",
       "origin": "feet",
       "forward": "+Z",
       "path": "enemies/pendulum-brute.glb",
       "url": "models/enemies/pendulum-brute.glb",
-      "bytes": 336960,
-      "triangles": 13498,
-      "vertices": 9680,
-      "parts": 40,
-      "materials": 11,
+      "bytes": 342328,
+      "triangles": 14180,
+      "vertices": 9748,
+      "parts": 38,
+      "materials": 17,
       "bounds": {
         "min": [
-          -1.06,
+          -1.1,
           0,
-          -0.595
+          -0.62
         ],
         "max": [
-          1.1,
-          2.3,
-          0.64
+          1.38,
+          2.513,
+          1.1
         ],
         "size": [
-          2.16,
-          2.3,
-          1.235
+          2.48,
+          2.513,
+          1.72
         ]
       }
     },
@@ -804,30 +806,31 @@
       "name": "Tick Drone",
       "level": "clock",
       "role": "floater",
+      "motion": "fly",
       "origin": "feet",
       "forward": "+Z",
       "path": "enemies/tick-drone.glb",
       "url": "models/enemies/tick-drone.glb",
-      "bytes": 116452,
-      "triangles": 3864,
-      "vertices": 3266,
-      "parts": 18,
-      "materials": 11,
+      "bytes": 363092,
+      "triangles": 16388,
+      "vertices": 10155,
+      "parts": 36,
+      "materials": 17,
       "bounds": {
         "min": [
-          -0.595,
-          0.77,
-          -0.534
+          -1.128,
+          0.795,
+          -0.845
         ],
         "max": [
-          0.595,
-          2.11,
-          0.534
+          1.128,
+          2.175,
+          0.845
         ],
         "size": [
-          1.19,
-          1.34,
-          1.067
+          2.256,
+          1.38,
+          1.689
         ]
       }
     },
@@ -835,30 +838,31 @@
       "name": "Spore Husk",
       "level": "burrow",
       "role": "grunt",
+      "motion": "ground",
       "origin": "feet",
       "forward": "+Z",
       "path": "enemies/spore-husk.glb",
       "url": "models/enemies/spore-husk.glb",
-      "bytes": 359200,
-      "triangles": 15170,
-      "vertices": 9988,
-      "parts": 45,
-      "materials": 12,
+      "bytes": 253768,
+      "triangles": 11408,
+      "vertices": 6916,
+      "parts": 28,
+      "materials": 17,
       "bounds": {
         "min": [
-          -0.722,
-          0,
-          -0.469
+          -0.838,
+          0.013,
+          -0.753
         ],
         "max": [
-          0.72,
-          2.24,
-          0.729
+          0.838,
+          1.981,
+          0.793
         ],
         "size": [
-          1.442,
-          2.24,
-          1.198
+          1.676,
+          1.968,
+          1.546
         ]
       }
     },
@@ -866,30 +870,31 @@
       "name": "Thorn Brute",
       "level": "burrow",
       "role": "brute",
+      "motion": "ground",
       "origin": "feet",
       "forward": "+Z",
       "path": "enemies/thorn-brute.glb",
       "url": "models/enemies/thorn-brute.glb",
-      "bytes": 309704,
-      "triangles": 12138,
-      "vertices": 8472,
-      "parts": 47,
-      "materials": 12,
+      "bytes": 297560,
+      "triangles": 13192,
+      "vertices": 7796,
+      "parts": 41,
+      "materials": 17,
       "bounds": {
         "min": [
-          -1.099,
-          0,
-          -0.606
+          -1.26,
+          0.012,
+          -0.662
         ],
         "max": [
-          1.095,
-          2.507,
-          0.669
+          1.26,
+          2.879,
+          0.87
         ],
         "size": [
-          2.195,
-          2.507,
-          1.275
+          2.519,
+          2.868,
+          1.532
         ]
       }
     },
@@ -897,30 +902,31 @@
       "name": "Firefly Wisp",
       "level": "burrow",
       "role": "floater",
+      "motion": "fly",
       "origin": "feet",
       "forward": "+Z",
       "path": "enemies/firefly-wisp.glb",
       "url": "models/enemies/firefly-wisp.glb",
-      "bytes": 134040,
-      "triangles": 5996,
-      "vertices": 3624,
-      "parts": 15,
-      "materials": 11,
+      "bytes": 211604,
+      "triangles": 9520,
+      "vertices": 5693,
+      "parts": 24,
+      "materials": 17,
       "bounds": {
         "min": [
-          -0.78,
-          0.989,
-          -0.479
+          -1.074,
+          0.92,
+          -0.9
         ],
         "max": [
-          0.78,
-          1.975,
-          0.555
+          1.074,
+          2.13,
+          0.83
         ],
         "size": [
-          1.56,
-          0.986,
-          1.034
+          2.147,
+          1.21,
+          1.73
         ]
       }
     },
@@ -928,30 +934,31 @@
       "name": "Echo Wraith",
       "level": "void",
       "role": "grunt",
+      "motion": "hover",
       "origin": "feet",
       "forward": "+Z",
       "path": "enemies/echo-wraith.glb",
       "url": "models/enemies/echo-wraith.glb",
-      "bytes": 296632,
-      "triangles": 11682,
-      "vertices": 8251,
-      "parts": 42,
-      "materials": 11,
+      "bytes": 217424,
+      "triangles": 9422,
+      "vertices": 5834,
+      "parts": 27,
+      "materials": 17,
       "bounds": {
         "min": [
-          -0.667,
-          0,
-          -0.591
+          -0.774,
+          0.273,
+          -0.584
         ],
         "max": [
-          0.665,
-          2.461,
-          0.619
+          0.774,
+          2.492,
+          0.774
         ],
         "size": [
-          1.333,
-          2.461,
-          1.21
+          1.549,
+          2.219,
+          1.359
         ]
       }
     },
@@ -959,30 +966,31 @@
       "name": "Code Stalker",
       "level": "void",
       "role": "brute",
+      "motion": "ground",
       "origin": "feet",
       "forward": "+Z",
       "path": "enemies/code-stalker.glb",
       "url": "models/enemies/code-stalker.glb",
-      "bytes": 340160,
-      "triangles": 13362,
-      "vertices": 9322,
-      "parts": 52,
-      "materials": 11,
+      "bytes": 325168,
+      "triangles": 14238,
+      "vertices": 8839,
+      "parts": 40,
+      "materials": 17,
       "bounds": {
         "min": [
-          -0.982,
+          -0.61,
           0,
-          -1.271
+          -2.193
         ],
         "max": [
-          0.978,
-          2.22,
-          0.789
+          0.61,
+          1.743,
+          1.42
         ],
         "size": [
-          1.96,
-          2.22,
-          2.06
+          1.22,
+          1.743,
+          3.613
         ]
       }
     },
@@ -990,30 +998,31 @@
       "name": "Void Eye",
       "level": "void",
       "role": "floater",
+      "motion": "fly",
       "origin": "feet",
       "forward": "+Z",
       "path": "enemies/void-eye.glb",
       "url": "models/enemies/void-eye.glb",
-      "bytes": 81844,
-      "triangles": 3424,
-      "vertices": 2122,
-      "parts": 11,
-      "materials": 12,
+      "bytes": 214012,
+      "triangles": 9502,
+      "vertices": 5663,
+      "parts": 27,
+      "materials": 17,
       "bounds": {
         "min": [
-          -0.709,
-          0.833,
-          -0.636
+          -0.885,
+          0.769,
+          -0.698
         ],
         "max": [
-          0.709,
-          1.967,
-          0.636
+          0.885,
+          2.14,
+          1.15
         ],
         "size": [
-          1.418,
-          1.134,
-          1.271
+          1.77,
+          1.371,
+          1.848
         ]
       }
     }
@@ -1025,9 +1034,9 @@
       "forward": "+Z",
       "path": "props/void-crystal.glb",
       "url": "models/props/void-crystal.glb",
-      "bytes": 63724,
-      "triangles": 2246,
-      "vertices": 1756,
+      "bytes": 58432,
+      "triangles": 1950,
+      "vertices": 1596,
       "parts": 8,
       "materials": 10,
       "bounds": {
@@ -1054,16 +1063,16 @@
       "forward": "+Z",
       "path": "props/burrow-mushroom.glb",
       "url": "models/props/burrow-mushroom.glb",
-      "bytes": 192844,
-      "triangles": 9034,
-      "vertices": 5721,
+      "bytes": 157868,
+      "triangles": 7150,
+      "vertices": 4646,
       "parts": 9,
       "materials": 11,
       "bounds": {
         "min": [
-          -0.972,
+          -0.956,
           0,
-          -1.075
+          -1.078
         ],
         "max": [
           1.034,
@@ -1071,9 +1080,9 @@
           1.114
         ],
         "size": [
-          2.006,
+          1.989,
           1.746,
-          2.189
+          2.192
         ]
       }
     },
@@ -1112,9 +1121,9 @@
       "forward": "+Z",
       "path": "props/jump-pad.glb",
       "url": "models/props/jump-pad.glb",
-      "bytes": 103796,
-      "triangles": 4296,
-      "vertices": 3003,
+      "bytes": 88232,
+      "triangles": 3464,
+      "vertices": 2523,
       "parts": 9,
       "materials": 9,
       "bounds": {
@@ -1141,9 +1150,9 @@
       "forward": "+Z",
       "path": "props/dream-cell.glb",
       "url": "models/props/dream-cell.glb",
-      "bytes": 98300,
-      "triangles": 2490,
-      "vertices": 2926,
+      "bytes": 95764,
+      "triangles": 2350,
+      "vertices": 2849,
       "parts": 16,
       "materials": 11,
       "bounds": {
@@ -1170,9 +1179,9 @@
       "forward": "+Z",
       "path": "props/lantern-post.glb",
       "url": "models/props/lantern-post.glb",
-      "bytes": 118924,
-      "triangles": 4340,
-      "vertices": 3265,
+      "bytes": 108564,
+      "triangles": 3780,
+      "vertices": 2949,
       "parts": 18,
       "materials": 10,
       "bounds": {
@@ -1202,9 +1211,9 @@
       "forward": "+Z",
       "path": "props/banners/bn-x.glb",
       "url": "models/props/banners/bn-x.glb",
-      "bytes": 105144,
-      "triangles": 3872,
-      "vertices": 2832,
+      "bytes": 97432,
+      "triangles": 3490,
+      "vertices": 2584,
       "parts": 16,
       "materials": 12,
       "bounds": {
@@ -1232,9 +1241,9 @@
       "forward": "+Z",
       "path": "props/banners/bn-void.glb",
       "url": "models/props/banners/bn-void.glb",
-      "bytes": 123068,
-      "triangles": 5018,
-      "vertices": 3332,
+      "bytes": 109780,
+      "triangles": 4318,
+      "vertices": 2918,
       "parts": 16,
       "materials": 12,
       "bounds": {
@@ -1262,9 +1271,9 @@
       "forward": "+Z",
       "path": "props/banners/bn-burrow.glb",
       "url": "models/props/banners/bn-burrow.glb",
-      "bytes": 121124,
-      "triangles": 4904,
-      "vertices": 3275,
+      "bytes": 106808,
+      "triangles": 4158,
+      "vertices": 2828,
       "parts": 16,
       "materials": 12,
       "bounds": {
@@ -1292,9 +1301,9 @@
       "forward": "+Z",
       "path": "props/banners/bn-clock.glb",
       "url": "models/props/banners/bn-clock.glb",
-      "bytes": 111940,
-      "triangles": 3520,
-      "vertices": 3237,
+      "bytes": 105676,
+      "triangles": 3218,
+      "vertices": 3033,
       "parts": 16,
       "materials": 12,
       "bounds": {
@@ -1322,9 +1331,9 @@
       "forward": "+Z",
       "path": "props/banners/bn-royal.glb",
       "url": "models/props/banners/bn-royal.glb",
-      "bytes": 110912,
-      "triangles": 4255,
-      "vertices": 2992,
+      "bytes": 101128,
+      "triangles": 3767,
+      "vertices": 2680,
       "parts": 16,
       "materials": 12,
       "bounds": {
@@ -1352,9 +1361,9 @@
       "forward": "+Z",
       "path": "props/banners/bn-wake.glb",
       "url": "models/props/banners/bn-wake.glb",
-      "bytes": 137428,
-      "triangles": 5800,
-      "vertices": 3725,
+      "bytes": 125160,
+      "triangles": 5162,
+      "vertices": 3340,
       "parts": 17,
       "materials": 12,
       "bounds": {
@@ -1384,26 +1393,26 @@
       "forward": "+Z",
       "path": "props/terrain/void-monolith.glb",
       "url": "models/props/terrain/void-monolith.glb",
-      "bytes": 104028,
-      "triangles": 4294,
-      "vertices": 3000,
+      "bytes": 90660,
+      "triangles": 3534,
+      "vertices": 2600,
       "parts": 7,
       "materials": 16,
       "bounds": {
         "min": [
-          -1.292,
+          -1.291,
           0,
-          -1.007
+          -1.01
         ],
         "max": [
-          1.216,
+          1.213,
           4.12,
-          1.004
+          1
         ],
         "size": [
-          2.508,
+          2.504,
           4.12,
-          2.012
+          2.01
         ]
       }
     },
@@ -1414,9 +1423,9 @@
       "forward": "+Z",
       "path": "props/terrain/void-crystal-cluster.glb",
       "url": "models/props/terrain/void-crystal-cluster.glb",
-      "bytes": 67096,
-      "triangles": 2334,
-      "vertices": 1758,
+      "bytes": 61528,
+      "triangles": 2022,
+      "vertices": 1590,
       "parts": 9,
       "materials": 16,
       "bounds": {
@@ -1426,12 +1435,12 @@
           -1.275
         ],
         "max": [
-          1.379,
+          1.376,
           2.617,
           1.275
         ],
         "size": [
-          2.654,
+          2.651,
           2.601,
           2.55
         ]
@@ -1444,16 +1453,16 @@
       "forward": "+Z",
       "path": "props/terrain/burrow-root-arch.glb",
       "url": "models/props/terrain/burrow-root-arch.glb",
-      "bytes": 154436,
-      "triangles": 6804,
-      "vertices": 4378,
+      "bytes": 137796,
+      "triangles": 5902,
+      "vertices": 3867,
       "parts": 12,
       "materials": 16,
       "bounds": {
         "min": [
           -2.24,
           0,
-          -0.317
+          -0.32
         ],
         "max": [
           2.24,
@@ -1463,7 +1472,7 @@
         "size": [
           4.48,
           3.489,
-          1.48
+          1.482
         ]
       }
     },
@@ -1474,9 +1483,9 @@
       "forward": "+Z",
       "path": "props/terrain/burrow-canopy-mushroom.glb",
       "url": "models/props/terrain/burrow-canopy-mushroom.glb",
-      "bytes": 210744,
-      "triangles": 10148,
-      "vertices": 6237,
+      "bytes": 172344,
+      "triangles": 8064,
+      "vertices": 5062,
       "parts": 7,
       "materials": 17,
       "bounds": {
@@ -1486,7 +1495,7 @@
           -1.669
         ],
         "max": [
-          1.55,
+          1.549,
           3.256,
           1.653
         ],
@@ -1504,9 +1513,9 @@
       "forward": "+Z",
       "path": "props/terrain/clock-brass-pillar.glb",
       "url": "models/props/terrain/clock-brass-pillar.glb",
-      "bytes": 144660,
-      "triangles": 4644,
-      "vertices": 4580,
+      "bytes": 137784,
+      "triangles": 4272,
+      "vertices": 4368,
       "parts": 11,
       "materials": 16,
       "bounds": {
@@ -1534,9 +1543,9 @@
       "forward": "+Z",
       "path": "props/terrain/clock-gear-arch.glb",
       "url": "models/props/terrain/clock-gear-arch.glb",
-      "bytes": 121360,
-      "triangles": 2600,
-      "vertices": 3950,
+      "bytes": 118040,
+      "triangles": 2418,
+      "vertices": 3847,
       "parts": 14,
       "materials": 16,
       "bounds": {
@@ -1564,9 +1573,9 @@
       "forward": "+Z",
       "path": "props/terrain/dream-gate.glb",
       "url": "models/props/terrain/dream-gate.glb",
-      "bytes": 92840,
-      "triangles": 2792,
-      "vertices": 2577,
+      "bytes": 87324,
+      "triangles": 2504,
+      "vertices": 2405,
       "parts": 14,
       "materials": 17,
       "bounds": {
@@ -1594,9 +1603,9 @@
       "forward": "+Z",
       "path": "props/terrain/chaos-coin.glb",
       "url": "models/props/terrain/chaos-coin.glb",
-      "bytes": 97640,
-      "triangles": 3452,
-      "vertices": 2714,
+      "bytes": 90340,
+      "triangles": 3072,
+      "vertices": 2486,
       "parts": 12,
       "materials": 16,
       "bounds": {
@@ -1627,9 +1636,9 @@
         "forward": "+Z",
         "path": "operators/card-knight-limited.glb",
         "url": "models/operators/card-knight-limited.glb",
-        "bytes": 705716,
-        "triangles": 27876,
-        "vertices": 20132,
+        "bytes": 653136,
+        "triangles": 25760,
+        "vertices": 18321,
         "parts": 93,
         "materials": 11,
         "bounds": {
@@ -1639,12 +1648,12 @@
             -0.702
           ],
           "max": [
-            0.865,
+            0.868,
             2.652,
             1.07
           ],
           "size": [
-            1.733,
+            1.735,
             2.652,
             1.772
           ]
@@ -1656,30 +1665,31 @@
         "name": "Cheshire Drone",
         "level": "wonderland",
         "role": "floater",
+        "motion": "fly",
         "origin": "feet",
         "forward": "+Z",
         "path": "enemies/cheshire-drone.glb",
         "url": "models/enemies/cheshire-drone.glb",
-        "bytes": 168048,
-        "triangles": 7696,
-        "vertices": 4578,
-        "parts": 18,
-        "materials": 11,
+        "bytes": 191992,
+        "triangles": 8012,
+        "vertices": 5130,
+        "parts": 26,
+        "materials": 17,
         "bounds": {
           "min": [
-            -0.55,
-            0.895,
-            -0.776
+            -0.8,
+            0.944,
+            -0.87
           ],
           "max": [
-            0.765,
-            1.98,
-            0.426
+            0.892,
+            2.13,
+            0.623
           ],
           "size": [
-            1.315,
-            1.084,
-            1.202
+            1.692,
+            1.186,
+            1.493
           ]
         }
       },
@@ -1687,30 +1697,31 @@
         "name": "Mad Hatter Brute",
         "level": "wonderland",
         "role": "brute",
+        "motion": "ground",
         "origin": "feet",
         "forward": "+Z",
         "path": "enemies/mad-hatter-brute.glb",
         "url": "models/enemies/mad-hatter-brute.glb",
-        "bytes": 362776,
-        "triangles": 14794,
-        "vertices": 10142,
-        "parts": 48,
-        "materials": 11,
+        "bytes": 304092,
+        "triangles": 13307,
+        "vertices": 8259,
+        "parts": 38,
+        "materials": 17,
         "bounds": {
           "min": [
-            -1.021,
+            -1.08,
             0,
-            -0.672
+            -0.697
           ],
           "max": [
-            1.017,
-            2.776,
-            0.74
+            1.019,
+            3.098,
+            0.77
           ],
           "size": [
-            2.038,
-            2.776,
-            1.413
+            2.099,
+            3.098,
+            1.467
           ]
         }
       },
@@ -1718,30 +1729,31 @@
         "name": "Queen of Hearts Eye",
         "level": "wonderland",
         "role": "floater",
+        "motion": "hover",
         "origin": "feet",
         "forward": "+Z",
         "path": "enemies/queen-of-hearts-eye.glb",
         "url": "models/enemies/queen-of-hearts-eye.glb",
-        "bytes": 140604,
-        "triangles": 6096,
-        "vertices": 3873,
-        "parts": 15,
-        "materials": 12,
+        "bytes": 280256,
+        "triangles": 12005,
+        "vertices": 7667,
+        "parts": 34,
+        "materials": 17,
         "bounds": {
           "min": [
-            -0.802,
-            0.946,
-            -0.655
+            -0.936,
+            0.232,
+            -0.787
           ],
           "max": [
-            0.802,
-            2.25,
-            0.655
+            0.936,
+            2.578,
+            0.787
           ],
           "size": [
-            1.604,
-            1.304,
-            1.31
+            1.872,
+            2.346,
+            1.575
           ]
         }
       },
@@ -1749,30 +1761,31 @@
         "name": "Card Knight Sentry",
         "level": "wonderland",
         "role": "grunt",
+        "motion": "ground",
         "origin": "feet",
         "forward": "+Z",
         "path": "enemies/card-knight-sentry.glb",
         "url": "models/enemies/card-knight-sentry.glb",
-        "bytes": 386132,
-        "triangles": 15654,
-        "vertices": 11000,
-        "parts": 47,
-        "materials": 11,
+        "bytes": 314356,
+        "triangles": 13669,
+        "vertices": 8752,
+        "parts": 35,
+        "materials": 17,
         "bounds": {
           "min": [
-            -0.825,
+            -0.983,
             0,
-            -0.449
+            -0.455
           ],
           "max": [
-            0.822,
-            2.564,
-            1.443
+            0.759,
+            2.667,
+            1.87
           ],
           "size": [
-            1.646,
-            2.564,
-            1.892
+            1.742,
+            2.667,
+            2.325
           ]
         }
       },
@@ -1780,30 +1793,31 @@
         "name": "Dreamworld Wraith",
         "level": "dreamworld",
         "role": "grunt",
+        "motion": "hover",
         "origin": "feet",
         "forward": "+Z",
         "path": "enemies/dreamworld-wraith.glb",
         "url": "models/enemies/dreamworld-wraith.glb",
-        "bytes": 329148,
-        "triangles": 12836,
-        "vertices": 9093,
-        "parts": 49,
-        "materials": 11,
+        "bytes": 252068,
+        "triangles": 10754,
+        "vertices": 6773,
+        "parts": 33,
+        "materials": 17,
         "bounds": {
           "min": [
-            -0.707,
-            0,
-            -0.616
+            -0.728,
+            0.214,
+            -0.594
           ],
           "max": [
-            0.704,
-            2.506,
-            0.663
+            0.767,
+            2.713,
+            0.742
           ],
           "size": [
-            1.411,
-            2.506,
-            1.279
+            1.495,
+            2.5,
+            1.336
           ]
         }
       }

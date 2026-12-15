@@ -5,7 +5,7 @@ import {MENU_TABS,WORLDS,OPERATORS,ABILITIES,CAMPAIGN,STORE,WEAPONS,
 import {Game,type HudState,type SessionKind,type CampaignResult}
   from '../gameplay/Game';
 import {formatClock} from '../gameplay/campaign';
-import {input} from '../input/InputManager';
+import {input,hasFinePointer} from '../input/InputManager';
 import {GAME_PROMPTS,PROMPTS,type DeviceKind} from '../input/actions';
 import {loadSave,persistSave,playerLevel,exportSave,importSave,bugReport,type Save} from './save';
 import {dreamPassTiers,BUILD_VERSION} from '../gameplay/beta2';
@@ -36,6 +36,23 @@ function ControlsMap({device}:{device:DeviceKind}){
       <td>{r.gamepad}</td><td>{r.touch}</td></tr>))}</tbody></table>
     {CONTROLS_TIPS.map(t=><p key={t} className="sub">• {t}</p>)}
   </div>);
+}
+/** Keyboard scrolling for every scroll container (menu panel, pause,
+ *  controls, online lobby): PgUp/PgDn/arrows/Home/End work no matter
+ *  which button inside has focus. Form fields keep their native keys
+ *  (arrows adjust sliders/selects, typing stays typing). */
+function scrollKeys(e:React.KeyboardEvent<HTMLElement>){
+  const t=e.target as HTMLElement;
+  if(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'||
+    t.isContentEditable)return;
+  const el=e.currentTarget,page=Math.max(160,el.clientHeight*0.9);
+  const delta:Record<string,number>={PageDown:page,PageUp:-page,
+    ArrowDown:76,ArrowUp:-76};
+  if(e.key==='Home'){e.preventDefault();el.scrollTo({top:0})}
+  else if(e.key==='End'){e.preventDefault();el.scrollTo({top:el.scrollHeight})}
+  else if(e.key===' '&&t===el){
+    e.preventDefault();el.scrollBy({top:e.shiftKey?-page:page})}
+  else if(e.key in delta){e.preventDefault();el.scrollBy({top:delta[e.key]})}
 }
 /** Campaign route diagram: A→B spine with section stops (linear proof). */
 function RouteDiagram({chapter}:{chapter:number}){
@@ -126,8 +143,12 @@ export function App(){
         operatorId:saveRef.current.equippedSkin});
     setMpTick(t=>t+1);
   };
-  const [touchSeen,setTouchSeen]=useState(
-    ()=>typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches);
+  // Online private lobby lives in its own modal (🌐 ONLINE button), not
+  // buried at the bottom of Play. A ?mp=CODE join link opens it directly.
+  const [showOnline,setShowOnline]=useState(()=>!!PARAMS.get('mp'));
+  const onlineCloseRef=useRef<HTMLButtonElement>(null);
+  const onlineReturnFocusRef=useRef<HTMLElement|null>(null);
+  const panelRef=useRef<HTMLElement>(null);
   const [completion,setCompletion]=useState<Completion|null>(null);
   const [settings,setSettings]=useState<ControlSettings>(input.settings);
   const [previewOp,setPreviewOp]=useState(
@@ -218,16 +239,20 @@ export function App(){
     audio.setMuted(saveRef.current.muted);audio.setIntensity(k==='campaign'?0.7:0.9);
     setChapterId(chapter);
     setCompletion(null);setKind(k);setPaused(false);setRearrange(false);
+    setShowOnline(false);setShowControls(false);
     setRunId(id=>id+1);setPlaying(true);
     input.setOverlayOpen(false);input.setGameplayActive(true);
-    if(!touchSeen&&(device==='keyboard'||matchMedia('(pointer:fine)').matches))input.requestAim();
+    // Any fine pointer (mouse/trackpad/pen) → pointer lock, even on a
+    // touchscreen PC and even if touch was used earlier. Pure-touch
+    // devices skip it and use the virtual pad + drag-look.
+    if(hasFinePointer()||device==='keyboard')input.requestAim();
   };
   const quickPlay=()=>arenaUnlocked?start('br')
     :start('campaign',next?.id??1);
   const resume=(gesture=false)=>{
     setPaused(false);setRearrange(false);
     input.setOverlayOpen(false);gameRef.current?.setOverlay(false,kind);
-    if(device==='keyboard'||(gesture&&matchMedia('(pointer:fine)').matches))input.requestAim();
+    if(device==='keyboard'||(gesture&&hasFinePointer()))input.requestAim();
   };
   const exitToMenu=()=>{
     setCompletion(null);setPaused(false);setRearrange(false);setPlaying(false);
@@ -236,8 +261,27 @@ export function App(){
     setPreviewLook(saveRef.current.equippedWeaponLook);
     input.setOverlayOpen(false);input.setGameplayActive(false);
   };
+  const openOnline=(e:React.SyntheticEvent)=>{
+    onlineReturnFocusRef.current=e.currentTarget as HTMLElement;
+    setShowOnline(true);
+  };
+  const closeOnline=()=>{
+    setShowOnline(false);
+    onlineReturnFocusRef.current?.focus?.();
+  };
+  useEffect(()=>{if(showOnline)onlineCloseRef.current?.focus()},[showOnline]);
+  // Each menu tab starts at its top; the panel itself is the scroller.
+  useEffect(()=>{panelRef.current?.scrollTo({top:0})},[tab]);
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
+      if(e.key==='Escape'&&showOnline){closeOnline();return}
+      if(e.key==='Escape'&&showControls){setShowControls(false);return}
+      // Never steal keys from form fields (online name/code/server) or
+      // fire menu shortcuts while a modal is up.
+      const t=e.target as HTMLElement|null;
+      if(showOnline||showControls||(t&&(t.tagName==='INPUT'||
+        t.tagName==='SELECT'||t.tagName==='TEXTAREA'||t.isContentEditable)))
+        return;
       if(!playing&&e.key>='1'&&e.key<='4')setTab(MENU_TABS[Number(e.key)-1]!.id);
       if(e.key==='Enter'&&tab==='play'&&!playing)quickPlay();
     };
@@ -278,7 +322,12 @@ export function App(){
   const previewLookData=previewLook?weaponLookById(previewLook):undefined;
 
   return(<div className="shell" onPointerDown={e=>{
-      if(e.pointerType==='touch'){input.noteTouch();setTouchSeen(true)}}}>
+      // Device follows the input actually used: mouse/pen reclaims
+      // keyboard mode; touch only counts per noteTouch()'s rule (a menu
+      // tap on a touchscreen PC changes nothing).
+      if(e.pointerType==='touch')input.noteTouch();
+      else if(e.pointerType==='mouse'||e.pointerType==='pen')input.noteMouse();
+    }}>
     <canvas ref={canvasRef} className="game-canvas"/>
     {!playing&&(<>
     <header className="topbar">
@@ -287,6 +336,10 @@ export function App(){
         <button key={t.id} className={tab===t.id?'mtab on':'mtab'}
           onClick={()=>selectTab(t.id)}>{t.label}</button>))}
       </nav>
+      <button className="online-btn" onClick={openOnline} aria-haspopup="dialog">
+        🌐 ONLINE{mp.status==='connected'&&mp.session
+          ?` · ${mp.session.code}`
+          :mp.status==='connecting'?' · …':''}</button>
       <button className="mtab controls-btn" onClick={()=>setShowControls(true)}>
         🎮 CONTROLS</button>
       <div className="wallet">
@@ -296,7 +349,8 @@ export function App(){
         <span className="chip">{STORE.banners.find(b=>b.id===save.equippedBanner)?.icon} {STORE.banners.find(b=>b.id===save.equippedBanner)?.name.replace('Banner — ','')}</span>
       </div>
     </header>
-    <main className="panel">
+    <main className="panel" ref={panelRef} tabIndex={0}
+      aria-label={`${tab} menu — scrollable`} onKeyDown={scrollKeys}>
       {tab==='play'&&(<section>
         <div className="kicker">{arenaUnlocked
           ?`${save.arena.toUpperCase()} · BATTLE ROYALE · BOT LOBBY`
@@ -305,7 +359,7 @@ export function App(){
         <p className="tag">Wake up winning. <b>120 BPM — the beat is a weapon.</b></p>
         {arenaUnlocked?(<>
           <button className="tile big" onClick={()=>start('br')}><b>▶ QUICK PLAY — BATTLE ROYALE ● READY</b>
-            <small>12 dreamers, player-avatar bots fight each other + you · shrinking dream ring · last dreamer standing · {WORLDS.find(w=>w.id===save.arena)?.name} · offline bots — or private-room online below</small></button>
+            <small>12 dreamers, player-avatar bots fight each other + you · shrinking dream ring · last dreamer standing · {WORLDS.find(w=>w.id===save.arena)?.name} · offline bots — or tap 🌐 ONLINE for a private room</small></button>
           <button className="tile" onClick={()=>start('practice')}><b>🎯 PRACTICE — ARENA WAVES</b>
             <small>Offline wave training · best wave {save.bestWave} · pick an unlocked world below first</small></button>
         </>):(<>
@@ -336,60 +390,16 @@ export function App(){
           {equippedLook?` · ${equippedLook.name}`:' · Stock weapon'}
           {' · '}{ABILITIES.find(a=>a.id===save.equippedAbility)?.name} [X]</div>
         <p className="sub">{anyArenaUnlocked
-          ?'Ch.1–4 linear story missions (rescue Alice in Wonderland), Ch.5–6 trials/boss. Void unlocks after Ch.2, Burrow after Ch.3. BR bots fight each other; waves = Practice. Private-room online below: website + PC together, bots fill.'
+          ?'Ch.1–4 linear story missions (rescue Alice in Wonderland), Ch.5–6 trials/boss. Void unlocks after Ch.2, Burrow after Ch.3. BR bots fight each other; waves = Practice. Private-room online via the 🌐 ONLINE button up top: website + PC together, bots fill.'
           :'First dream first: run Gearheart Run — a linear A→B mission through its own Clockwork map, ending holding the tower door — and the Clock arena unlocks for Battle Royale. Progress saves on this device.'}</p>
-        <div className="mp-panel">
-          <h3>🌐 ONLINE — PRIVATE ROOM (WEBSITE + PC)</h3>
-          <p className="sub">Create a room, share the 6-letter code, friend joins
-            from the website or the PC exe. Bots fill empty slots (8 combatants).
-            Private test only — no public matchmaking, no account.</p>
-          <div className="mp-row">
-            <input aria-label="Your name" value={mpName} maxLength={18}
-              onChange={e=>setMpName(e.target.value)} placeholder="Your name"/>
-            <select aria-label="Arena" value={mpWorld}
-              onChange={e=>setMpWorld(e.target.value)}>
-              {WORLDS.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>
-          </div>
-          <div className="mp-row">
-            <input aria-label="Server address" value={mpServer}
-              onChange={e=>setMpServer(e.target.value)}
-              placeholder="Server: http://localhost:8932"/>
-          </div>
-          {mp.status==='connected'&&mp.session?(<>
-            <div>ROOM CODE <span className="mp-code">{mp.session.code}</span>
-              {mp.session.host?' · you host':''} · {mp.pingMs}ms</div>
-            <div className="mp-players">{mp.players.map(pl=>(
-              <span key={pl.id}
-                className={`${pl.bot?'bot':''} ${pl.id===mp.session!.playerId?'me':''}`}>
-                {pl.bot?'🤖 ':''}{pl.name}{pl.connected?'':' (away)'}
-                {' · '}{pl.kills}K</span>))}</div>
-            <div className="mp-row">
-              <button onClick={()=>start('mp')}>▶ DROP IN — ROOM {mp.session.code}</button>
-              <button className="ghost"
-                onClick={()=>{mp.leave();setMpTick(t=>t+1)}}>Leave room</button>
-            </div>
-            <p className="sub">Share: this server address + code {mp.session.code}.
-              Friend opens the game (web or exe), pastes both, hits JOIN.</p>
-          </>):(<>
-            <div className="mp-row">
-              <button disabled={mp.status==='connecting'}
-                onClick={()=>mpConnect(true)}>＋ CREATE ROOM</button>
-              <input aria-label="Room code" value={mpCode} maxLength={6}
-                onChange={e=>setMpCode(e.target.value.toUpperCase())}
-                placeholder="CODE"/>
-              <button className="ghost"
-                disabled={mp.status==='connecting'||mpCode.trim().length<4}
-                onClick={()=>mpConnect(false)}>JOIN</button>
-            </div>
-            {mp.status==='connecting'&&<p className="sub">Connecting…</p>}
-            {mp.status==='reconnecting'&&<p className="sub">⚠ Connection lost —
-              reconnecting automatically (your slot + score are held 90s).</p>}
-            {mp.status==='error'&&<p className="sub">⚠ {mp.lastError} — is the room
-              server running at that address? Host: run the server, share its
-              address + code. Same Wi-Fi: use the host PC's LAN address.</p>}
-          </>)}
-        </div>
+        <button className="tile online-tile" onClick={openOnline}
+          aria-haspopup="dialog">
+          <b>🌐 ONLINE — PRIVATE ROOM{mp.status==='connected'&&mp.session
+            ?` · ROOM ${mp.session.code} READY`:' (WEBSITE + PC)'}</b>
+          <small>{mp.status==='connected'&&mp.session
+            ?'Tap to open the lobby and drop in — bots fill empty slots'
+            :'Create a room, share the 6-letter code, friend joins from the website or the PC exe · bots fill empty slots'}</small>
+        </button>
       </section>)}
       {tab==='campaign'&&(<section><h2>CAMPAIGN — 6 CHAPTERS</h2>
         <p className="sub">EGO runs tactics · leXy runs comms · each chapter unlocks its arena layer</p>
@@ -530,15 +540,93 @@ export function App(){
             <button onClick={()=>claim(i.id)}>{save.owned.includes(i.id)?'OWNED':'CLAIM FREE'}</button></div>))}
         </div></>)}</section>)}
     </main>
-    <footer className="promptbar">
+    <footer className="promptbar menu-promptbar">
       <span>{prompts.select}</span><span>{prompts.nav}</span><span>{prompts.tabs}</span><span>{prompts.back}</span>
       <span className="device">{device.toUpperCase()} · all inputs live · {BUILD_VERSION}</span>
-    </footer></>)}
+    </footer>
+    {showOnline&&(
+      <div className="online-overlay"
+        onMouseDown={e=>{if(e.target===e.currentTarget)closeOnline()}}>
+        <div className="online-panel" role="dialog" aria-modal="true"
+          aria-label="Online private room lobby" tabIndex={-1}
+          onKeyDown={scrollKeys}>
+          <div className="online-head">
+            <div>
+              <div className="kicker">PRIVATE LOBBY · WEBSITE + PC</div>
+              <h2>🌐 ONLINE — PRIVATE ROOM</h2>
+            </div>
+            <button ref={onlineCloseRef} className="modal-close"
+              onClick={closeOnline} aria-label="Close online lobby">✕</button>
+          </div>
+          <div className="mp-panel">
+              <p className="sub">Create a room, share the 6-letter code, friend joins
+              from the website or the PC exe. Bots fill empty slots (8 combatants).
+              Private test only — no public matchmaking, no account.</p>
+            <div className="mp-row">
+              <input aria-label="Your name" value={mpName} maxLength={18}
+                onChange={e=>setMpName(e.target.value)} placeholder="Your name"/>
+              <select aria-label="Arena" value={mpWorld}
+                onChange={e=>setMpWorld(e.target.value)}>
+                {WORLDS.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>
+            </div>
+            <div className="mp-row">
+              <input aria-label="Server address" value={mpServer}
+                onChange={e=>setMpServer(e.target.value)}
+                placeholder="Server: http://localhost:8932"/>
+            </div>
+            {mp.status==='connected'&&mp.session?(<>
+              <div>ROOM CODE <span className="mp-code">{mp.session.code}</span>
+                {mp.session.host?' · you host':''} · {mp.pingMs}ms</div>
+              <div className="mp-players">{mp.players.map(pl=>(
+                <span key={pl.id}
+                  className={`${pl.bot?'bot':''} ${pl.id===mp.session!.playerId?'me':''}`}>
+                  {pl.bot?'🤖 ':''}{pl.name}{pl.connected?'':' (away)'}
+                  {' · '}{pl.kills}K</span>))}</div>
+              <div className="mp-row">
+                <button onClick={()=>start('mp')}>▶ DROP IN — ROOM {mp.session.code}</button>
+                <button className="ghost"
+                  onClick={()=>{mp.leave();setMpTick(t=>t+1)}}>Leave room</button>
+              </div>
+              <p className="sub">Share: this server address + code {mp.session.code}.
+                Friend opens the game (web or exe), pastes both, hits JOIN.</p>
+            </>):(<>
+              <div className="mp-row">
+                <button disabled={mp.status==='connecting'}
+                  onClick={()=>mpConnect(true)}>＋ CREATE ROOM</button>
+                <input aria-label="Room code" value={mpCode} maxLength={6}
+                  onChange={e=>setMpCode(e.target.value.toUpperCase())}
+                  placeholder="CODE"/>
+                <button className="ghost"
+                  disabled={mp.status==='connecting'||mpCode.trim().length<4}
+                  onClick={()=>mpConnect(false)}>JOIN</button>
+              </div>
+              {mp.status==='connecting'&&<p className="sub">Connecting…</p>}
+              {mp.status==='reconnecting'&&<p className="sub">⚠ Connection lost —
+                reconnecting automatically (your slot + score are held 90s).</p>}
+              {mp.status==='error'&&<p className="sub">⚠ {mp.lastError} — is the room
+                server running at that address? Host: run the server, share its
+                address + code. Same Wi-Fi: use the host PC's LAN address.</p>}
+            </>)}
+          </div>
+        </div>
+      </div>)}
+    </>)}
     {showControls&&!playing&&(
-      <div className="pause-overlay" role="dialog" aria-label="Controls map">
-        <div className="pause-panel controls-panel">
-          <div className="kicker">EVERY BUTTON, EVERY DEVICE</div>
-          <h2>🎮 CONTROLS MAP</h2>
+      <div className="pause-overlay"
+        onMouseDown={e=>{if(e.target===e.currentTarget)setShowControls(false)}}>
+        <div className="pause-panel controls-panel" role="dialog"
+          aria-modal="true" aria-label="Controls map" tabIndex={-1}
+          onKeyDown={scrollKeys}>
+          <div className="online-head">
+            <div>
+              <div className="kicker">EVERY BUTTON, EVERY DEVICE</div>
+              <h2>🎮 CONTROLS MAP</h2>
+            </div>
+            <button className="modal-close" autoFocus
+              onClick={()=>setShowControls(false)}
+              aria-label="Close controls map">✕</button>
+          </div>
           <ControlsMap device={device}/>
           <div className="pause-actions">
             <button onClick={()=>setShowControls(false)}>DONE</button>
@@ -616,7 +704,7 @@ export function App(){
       </>)}
       {hud.br?.finished&&!completion&&(
       <div className="pause-overlay" role="dialog" aria-label="Battle Royale result">
-        <div className="pause-panel complete-panel">
+        <div className="pause-panel complete-panel" tabIndex={-1} onKeyDown={scrollKeys}>
           <div className="kicker">BATTLE ROYALE — BOT LOBBY</div>
           <h2>{hud.br.placement===1?'🏆 LAST DREAMER STANDING':`#${hud.br.placement} OF ${hud.br.total}`}</h2>
           <p className="sub">{hud.kills} eliminations · {hud.br.alive} still dreaming
@@ -643,12 +731,12 @@ export function App(){
         {GAME_PROMPTS[device].map(p=><span key={p}>{p}</span>)}
         <span className="device">{device.toUpperCase()} · all inputs live</span>
       </footer>
-      <VirtualGamepad visible={(((device==='touch'||touchSeen))&&!paused&&!completion&&!hud.br?.finished)||rearrange}
+      <VirtualGamepad visible={(device==='touch'&&!paused&&!completion&&!hud.br?.finished)||rearrange}
         rearrange={rearrange} settings={settings}
         onLayoutChange={layout=>patchSettings({layout})}/>
       {completion&&(
       <div className="pause-overlay" role="dialog" aria-label="Chapter complete">
-        <div className="pause-panel complete-panel">
+        <div className="pause-panel complete-panel" tabIndex={-1} onKeyDown={scrollKeys}>
           <div className="kicker">CHAPTER {completion.result.chapter} COMPLETE</div>
           <h2>🏰 {CAMPAIGN.find(c=>c.id===completion.result.chapter)?.title.toUpperCase()} COMPLETE</h2>
           <div className="complete-stars">{'★'.repeat(completion.stars)}
@@ -676,13 +764,13 @@ export function App(){
       </div>)}
       {paused&&!rearrange&&!completion&&!hud.br?.finished&&(
       <div className="pause-overlay" role="dialog" aria-label="Pause menu">
-        <div className="pause-panel">
+        <div className="pause-panel" tabIndex={-1} onKeyDown={scrollKeys}>
           <div className="kicker">{kind==='campaign'?'CAMPAIGN · PAUSED':'ARENA · LIVE MENU'}</div>
           <h2>{kind==='campaign'?'❚❚ PAUSED':'❚❚ LIVE MENU'}</h2>
           <p className="sub">{kind==='campaign'
             ?'Campaign sim is frozen — nothing moves, shoots, or ticks until you resume.'
             :'The match keeps running behind this menu — bots, ring, beat and damage are live. Resume fast.'}</p>
-          <button className="tile big" onClick={()=>resume(true)}><b>▶ RESUME</b>
+          <button className="tile big" autoFocus onClick={()=>resume(true)}><b>▶ RESUME</b>
             <small>{device==='gamepad'?'Start':device==='touch'?'Tap':'Esc / P'} also resumes</small></button>
           <button className="tile" onClick={()=>start(kind)}><b>↻ RESTART {kind==='campaign'?'CHAPTER':'ARENA'}</b>
             <small>{kind==='campaign'?'Back to Point A — checkpoints reset':kind==='br'?'Fresh 12-dreamer lobby, full shield':'Fresh waves, full shield'}</small></button>

@@ -26,10 +26,40 @@ import {loadSettings,persistSettings,sanitizeSettings,type ControlSettings} from
 export type AimMode='locked'|'drag'|'click';
 export interface AimState{mode:AimMode;locked:boolean;lockFailed:boolean}
 const clampDelta=(v:number)=>Math.max(-260,Math.min(260,v)); // anti-spike on lock engage
+
+/** Pointer capabilities, read FRESH each time (a mouse can be plugged into
+ *  a tablet / a laptop undocked mid-session). `any-pointer` is the key
+ *  query: a touchscreen PC reports a coarse pointer AND a fine one, and
+ *  must default to keyboard/mouse — the beta5 bug was keying off
+ *  `(pointer:coarse)` alone, which locked Chris's PC into touch mode. */
+export interface PointerCapabilities{fine:boolean;coarse:boolean}
+type MatchFn=(query:string)=>{matches:boolean};
+export function readPointerCapabilities(match?:MatchFn):PointerCapabilities{
+  const mq=match??(typeof matchMedia!=='undefined'
+    ?(q:string)=>matchMedia(q):undefined);
+  if(!mq)return{fine:true,coarse:false}; // no query support: assume desktop
+  return{
+    fine:mq('(any-pointer: fine)').matches||mq('(pointer: fine)').matches,
+    coarse:mq('(any-pointer: coarse)').matches||mq('(pointer: coarse)').matches};
+}
+export function hasFinePointer(match?:MatchFn):boolean{
+  return readPointerCapabilities(match).fine;
+}
+/** Touch is the default ONLY when there is no fine pointer at all
+ *  (phone / pure tablet). Any mouse/trackpad/pen present → keyboard. */
+export function defaultDeviceForPointers(caps:PointerCapabilities):DeviceKind{
+  return caps.coarse&&!caps.fine?'touch':'keyboard';
+}
+/** Should a touch press switch the active device to touch? On a device
+ *  with a fine pointer, a menu/overlay tap must NOT (it would summon the
+ *  virtual pad and block pointer lock); only touch actually used during
+ *  gameplay counts. With no fine pointer, any touch is the real input. */
+export function shouldUseTouchDevice(caps:PointerCapabilities,
+    gameplayActive:boolean,overlayOpen:boolean):boolean{
+  return !caps.fine||(gameplayActive&&!overlayOpen);
+}
 export class InputManager{
-  device:DeviceKind=
-    typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches
-      ?'touch':'keyboard';
+  device:DeviceKind=defaultDeviceForPointers(readPointerCapabilities());
   settings:ControlSettings=loadSettings();
   touch={moveX:0,moveY:0,lookX:0,lookY:0,buttons:new Set<Action>()};
   private keys=new Set<string>(); private look={x:0,y:0};
@@ -47,10 +77,18 @@ export class InputManager{
   private intentionalUnlock=false; private lockTimer=0;
   private drag:{pointerId:number;button:number;lastX:number;lastY:number}|null=null;
   private touchLook:{pointerId:number;lastX:number;lastY:number}|null=null;
-  /** Any real touch anywhere (menu tap included) = touch device. Fixes
-   *  phones/tablets that reported a fine pointer: the virtual pad and
-   *  drag-look now appear instead of a dead camera (Chris Dec 14). */
-  noteTouch(){this.setDevice('touch')}
+  /** A touch press. Switches to the touch device only when it is real
+   *  gameplay input or the hardware has no fine pointer (see
+   *  shouldUseTouchDevice) — a menu tap on a touchscreen PC no longer
+   *  permanently enables the virtual pad or blocks pointer lock, while
+   *  phones/tablets still get the pad + drag-look. */
+  noteTouch(){
+    if(shouldUseTouchDevice(readPointerCapabilities(),
+      this.gameplayActive,this.overlayOpen))this.setDevice('touch');
+  }
+  /** Mouse/pen press: keyboard/mouse is the active device again — the
+   *  virtual pad hides and pointer lock is back on the table. */
+  noteMouse(){this.setDevice('keyboard')}
   private heldButtons=new Set<number>();
 
   onDeviceChange(fn:(d:DeviceKind)=>void){this.deviceListeners.add(fn);
@@ -137,16 +175,39 @@ export class InputManager{
     if(this.attached)return; this.attached=true;
     addEventListener('keydown',e=>{
       this.setDevice('keyboard');
-      if(['Tab','AltLeft','Space'].includes(e.code))e.preventDefault();
+      // Typing in a form field (online name/code/server, settings) is
+      // never gameplay input: no pause, no weapon keys, no preventDefault
+      // eating Space/Tab out of the field.
+      const t=e.target as HTMLElement|null;
+      if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||
+        t.tagName==='TEXTAREA'||t.isContentEditable))return;
       if(!e.repeat&&(e.code==='Escape'||e.code==='KeyP')&&this.gameplayActive){
         e.preventDefault();this.requestPause();return;
       }
+      // Only swallow browser keys while actually playing. In menus and
+      // overlays Tab/Space/arrows/PgUp/PgDn must keep their native job:
+      // focus movement and scrolling the panel (beta5: nothing scrolled).
+      if(!this.gameplayActive||this.overlayOpen)return;
+      if(['Tab','AltLeft','Space'].includes(e.code))e.preventDefault();
       if(!e.repeat&&e.code.startsWith('Digit')){
         const n=Number(e.code.slice(5));
         if(n>=1&&n<=4)this.weaponReq=n-1;
       }
       this.keys.add(e.code);
     });
+    // Device switching anywhere, not just on the canvas: a mouse/pen
+    // press (menus included) means keyboard/mouse is back; a touch press
+    // only counts per noteTouch()'s gameplay/no-fine-pointer rule.
+    addEventListener('pointerdown',e=>{
+      if(e.pointerType==='touch')this.noteTouch();
+      else if(e.pointerType==='mouse'||e.pointerType==='pen')this.noteMouse();
+    });
+    // Mouse wheel / trackpad scroll and mouse movement also reclaim the
+    // device from touch (pad hides) without stealing prompts from a
+    // gamepad player who merely bumped the mouse.
+    addEventListener('wheel',()=>{
+      if(this.device==='touch')this.setDevice('keyboard');
+    },{passive:true});
     addEventListener('keyup',e=>this.keys.delete(e.code));
     addEventListener('blur',()=>this.clearHeld());
     document.addEventListener('visibilitychange',()=>{
@@ -174,7 +235,8 @@ export class InputManager{
     document.addEventListener('pointerlockerror',()=>this.markLockFailed());
 
     el.addEventListener('pointerdown',e=>{
-      this.setDevice(e.pointerType==='touch'?'touch':'keyboard');
+      if(e.pointerType==='touch')this.noteTouch();
+      else this.noteMouse();
       if(e.pointerType==='touch'){
         // Canvas drag-look fallback: even if the virtual pad overlay is
         // hidden/rearranged, dragging the view itself always looks.
@@ -184,7 +246,8 @@ export class InputManager{
         }
         return;
       }
-      if(e.pointerType!=='mouse'||!this.gameplayActive||this.overlayOpen)return;
+      if((e.pointerType!=='mouse'&&e.pointerType!=='pen')||
+        !this.gameplayActive||this.overlayOpen)return;
       this.heldButtons.add(e.button);
       if(this.locked){
         if(e.button===0)this.mouse.fire=true;
@@ -215,7 +278,11 @@ export class InputManager{
         }
         return;
       }
-      if(e.pointerType!=='mouse'||!this.gameplayActive||this.overlayOpen)return;
+      if(e.pointerType!=='mouse'&&e.pointerType!=='pen')return;
+      // Real mouse movement reclaims the device from touch mid-game.
+      if(this.device==='touch'&&(e.movementX||e.movementY||e.buttons))
+        this.setDevice('keyboard');
+      if(!this.gameplayActive||this.overlayOpen)return;
       if(this.locked){
         this.look.x+=clampDelta(e.movementX);this.look.y+=clampDelta(e.movementY);
       }else if(this.drag&&e.pointerId===this.drag.pointerId){

@@ -18,7 +18,7 @@ export interface AssetEntry {
   url: string;
   bytes: number;
   kind?: string; weaponId?: string; finish?: string;
-  level?: string; role?: string;
+  level?: string; role?: string; motion?: string;
 }
 export interface AssetRef {category: AssetCategory; id: string}
 

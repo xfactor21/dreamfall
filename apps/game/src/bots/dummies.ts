@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import {OPERATORS,operatorById} from '@dreamfall/content';
-import {operatorMesh} from '../characters/operatorMesh';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {resolveCircle,segmentBlocked,type SolidBox} from '../worlds/physics';
+import {proceduralEnemy,enemyVisualSpec,
+  type EnemyMotion,type EnemyVisualSpec} from '../assets/fallback';
+import {ASSET_MANIFEST} from '../assets/manifest';
 
 /** Bot FSM enemies (upgraded from target dummies; class/exports kept for
  *  Game.ts compatibility). States: patrol → engage → strafe → cover →
  *  engage …, with retreat at low HP. Ground-plane movement only: a bot's
- *  y is always its spawn.y (no falling, no bob), XZ is leashed around the
+ *  y is always its spawn.y (visual hover/bob is a subgroup offset, so
+ *  physics/tests see the ground plane), XZ is leashed around the
  *  spawn so bots stay on their platform/arena patch.
  *  Honest limits: NO navmesh / obstacle avoidance — "cover" is a lateral
  *  reposition + duck (hitbox shrinks), real cover still comes from Game
@@ -19,6 +22,14 @@ export interface DummyShot{from:THREE.Vector3;to:THREE.Vector3;damage:number;
  *  (content CampaignSpawn) drops straight in: new Dummies(obj.spawns,{respawn:false}) */
 export interface DummySpawn{x:number;z:number;y:number;patrol:number;
   health?:number;operatorId?:string;
+  /** Enemy GLB/fallback archetype id (assets/models/enemies/<id>.glb).
+   *  Beta 6: enemies wear their OWN body plan, never an operator shell.
+   *  Legacy/practice spawns without one are mapped from operatorId. */
+  enemyId?:string;
+  /** Override the archetype motion (ground|hover|fly). */
+  motion?:EnemyMotion;
+  /** Override visual hover height (metres above ground position). */
+  hoverHeight?:number;
   /** Per-spawn boss flag (overrides opts.boss for this spawn). */
   boss?:boolean;
   /** Visual/hitbox scale; defaults 1.9 for a boss, else 1. */
@@ -104,7 +115,9 @@ export function nextBotState(i:BotStateInput):BotState{
 }
 
 interface Dummy{
-  group:THREE.Group; hit:THREE.Mesh; bar:THREE.Mesh; barBg:THREE.Mesh;
+  group:THREE.Group; visual:THREE.Group; enemyId:string;
+  spec:EnemyVisualSpec; anim:AnimPart[]; glb:boolean; baseY:number;
+  hit:THREE.Mesh; bar:THREE.Mesh; barBg:THREE.Mesh;
   spawn:DummySpawn; boss:boolean; scale:number;
   health:number; maxHealth:number; phase:number; flashMs:number;
   dead:boolean; deadMs:number; shootMs:number; telegraph:THREE.Mesh;
@@ -124,6 +137,74 @@ const angleLerp=(a:number,b:number,k:number)=>{
   if(d>Math.PI)d-=Math.PI*2; if(d<-Math.PI)d+=Math.PI*2;
   return a+d*clamp(k,0,1);
 };
+/** Legacy/practice spawns only carry an operatorId (their old shell);
+ *  map each shell to a themed enemy body plan so no mode spawns a
+ *  stock operator as an enemy. BR bots are separate (player avatars). */
+const OPERATOR_TO_ENEMY:Record<string,string>={
+  rookie:'tick-drone',clock:'cog-sentry',mono:'pendulum-brute',
+  void:'echo-wraith',singer:'void-eye',nightmare:'code-stalker',
+  burrow:'firefly-wisp',host:'mad-hatter-brute',royal:'card-knight-sentry',
+  ego:'dreamworld-wraith',keytar:'cheshire-drone',surfer:'firefly-wisp'};
+const ENEMY_CYCLE=['tick-drone','cog-sentry','echo-wraith','firefly-wisp',
+  'spore-husk','void-eye','card-knight-sentry','cheshire-drone'];
+export const resolveEnemyId=(spawn:DummySpawn,index:number,boss:boolean):string=>
+  spawn.enemyId??(boss?'pendulum-brute'
+    :spawn.operatorId?OPERATOR_TO_ENEMY[spawn.operatorId]??'cog-sentry'
+    :ENEMY_CYCLE[index%ENEMY_CYCLE.length]!);
+
+/** Shared GLB masters per enemy id (canonical + Wonderland extras — the
+ *  extras live outside the canonical manifest table, so resolve the path
+ *  from both). Every dummy clones; failure keeps the procedural mesh. */
+const enemyGlbCache=new Map<string,Promise<THREE.Group>>();
+function loadEnemyGlb(enemyId:string):Promise<THREE.Group>{
+  let pending=enemyGlbCache.get(enemyId);
+  if(!pending){
+    const entry=(ASSET_MANIFEST.enemies as Record<string,{path:string}>)[enemyId]
+      ??(ASSET_MANIFEST.extras.wonderlandEnemies as
+        Record<string,{path:string}>)[enemyId];
+    const base=(import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL??'/';
+    pending=(async()=>{
+      if(!entry||typeof document==='undefined')
+        throw new Error(`no GLB for enemy ${enemyId}`);
+      const gltf=await new GLTFLoader().loadAsync(
+        `${base.endsWith('/')?base:`${base}/`}models/${entry.path}`);
+      const root=new THREE.Group(); root.add(gltf.scene);
+      root.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
+      return root;
+    })();
+    enemyGlbCache.set(enemyId,pending);
+    pending.catch(()=>{if(enemyGlbCache.get(enemyId)===pending)
+      enemyGlbCache.delete(enemyId)});
+  }
+  return pending;
+}
+interface AnimPart{o:THREE.Object3D;kind:'wing'|'rotor'|'orbit'|'paw';
+  baseY:number;baseRz:number;side:number}
+const ANIM_NAME=/^(wing|rotor|orbit|paw)-/;
+/** Collect named animatable parts. GLB parts have baked geometry with an
+ *  identity node transform, so clone+recentre their geometry first —
+ *  otherwise a wing flap would orbit the feet. Fallback parts already
+ *  carry their pivot in position/rotation. */
+function collectAnimParts(visual:THREE.Group):AnimPart[]{
+  const parts:AnimPart[]=[];
+  visual.traverse(o=>{
+    const match=ANIM_NAME.exec(o.name);
+    if(!match)return;
+    if(o instanceof THREE.Mesh&&o.position.lengthSq()<1e-8){
+      o.geometry=o.geometry.clone();
+      o.geometry.computeBoundingBox();
+      const centre=new THREE.Vector3();
+      o.geometry.boundingBox!.getCenter(centre);
+      if(centre.lengthSq()<1e-8)return;
+      o.geometry.translate(-centre.x,-centre.y,-centre.z);
+      o.position.copy(centre);
+      o.userData.ownGeometry=true;
+    }
+    parts.push({o,kind:match[1] as AnimPart['kind'],baseY:o.position.y,
+      baseRz:o.rotation.z,side:o.name.includes('left')?-1:1});
+  });
+  return parts;
+}
 
 export class Dummies{
   group=new THREE.Group();
@@ -138,6 +219,7 @@ export class Dummies{
   private solidsFn?:()=>SolidBox[];
   private groundFn?:(x:number,z:number,feetY:number)=>number;
   private losFn?:DummiesOptions['losBlocked'];
+  private disposed=false;
   constructor(spawns:DummySpawn[],opts:DummiesOptions={}){
     this.respawn=opts.respawn??true;
     this.difficulty=opts.difficulty??'standard';
@@ -154,46 +236,82 @@ export class Dummies{
       const i=base+j;
       const boss=spawn.boss??this.defaultBoss;
       const scale=spawn.scale??(boss?BOSS_SCALE:1);
-      const op=spawn.operatorId?operatorById(spawn.operatorId)
-        :OPERATORS[(i*2+1)%OPERATORS.length]!;
-      const group=operatorMesh(op);
+      const enemyId=resolveEnemyId(spawn,i,boss);
+      const spec={...enemyVisualSpec(enemyId),
+        ...(spawn.motion?{motion:spawn.motion}:{}),
+        ...(spawn.hoverHeight!==undefined?{hover:spawn.hoverHeight}:{})};
+      const group=new THREE.Group();
+      group.name=`enemy:${enemyId}`;
+      const visual=new THREE.Group();
+      visual.name='visual';
+      visual.add(proceduralEnemy(enemyId));
+      group.add(visual);
       const startY=this.groundFn?this.groundFn(spawn.x,spawn.z,spawn.y):spawn.y;
       group.position.set(spawn.x,startY,spawn.z);
       group.scale.setScalar(scale);
       const hit=new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.46,1.15,4,10),
+        new THREE.CapsuleGeometry(spec.hitRadius,spec.hitLength,4,12),
         new THREE.MeshBasicMaterial({visible:false}));
-      hit.position.y=1.05; group.add(hit);
+      hit.position.y=spec.hitY; group.add(hit);
       const barBg=new THREE.Mesh(new THREE.PlaneGeometry(0.95,0.11),
         new THREE.MeshBasicMaterial({color:'#0d0524',transparent:true,opacity:0.75,depthTest:false}));
-      barBg.position.y=2.62; barBg.renderOrder=9; group.add(barBg);
+      barBg.position.y=spec.barY; barBg.renderOrder=9; group.add(barBg);
       const bar=new THREE.Mesh(new THREE.PlaneGeometry(0.9,0.07),
         new THREE.MeshBasicMaterial({color:boss?'#ff2d95':'#78ffaa',depthTest:false}));
-      bar.position.set(0,2.62,0.01); bar.renderOrder=10; group.add(bar);
+      bar.position.set(0,spec.barY,0.01); bar.renderOrder=10; group.add(bar);
       const telegraph=new THREE.Mesh(new THREE.SphereGeometry(0.09,10,10),
         new THREE.MeshBasicMaterial({color:'#ff2d95'}));
-      telegraph.position.set(0.14,1.34,0.95); telegraph.visible=false;
+      telegraph.position.set(...spec.muzzle); telegraph.visible=false;
       group.add(telegraph);
-      const mats:Dummy['mats']=[];
-      group.traverse(o=>{
-        if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial){
-          o.material=o.material.clone(); mats.push({m:o.material,e:o.material.emissive.clone(),i:o.material.emissiveIntensity});
-        }
-      });
       const hp=spawn.health??(boss?BOSS_HEALTH:MAX_HEALTH);
-      const dummy:Dummy={group,hit,bar,barBg,spawn,boss,scale,health:hp,
+      const dummy:Dummy={group,visual,enemyId,spec,anim:collectAnimParts(visual),
+        glb:false,baseY:startY,hit,bar,barBg,spawn,boss,scale,health:hp,
         maxHealth:hp,phase:i*1.7,flashMs:0,dead:false,deadMs:0,
-        shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*700,telegraph,mats,
+        shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*700,telegraph,mats:[],
         state:'patrol',stateMs:0,alertedMs:0,
         waypoint:new THREE.Vector3(spawn.x,spawn.y,spawn.z),waypointSeq:i*13+1,
         strafeDir:i%2?1:-1,crouch:0,novaMs:0,
         mul:{speed:spawn.speedMul??1,fire:spawn.fireIntervalMul??1,
           damage:spawn.damageMul??1,aggro:spawn.aggroMul??1},
         wantRange:spawn.preferredRange??(boss?11:14)};
+      this.refreshMats(dummy);
+      // Swap the distinct procedural mesh for the sculpted GLB when it
+      // loads; offline/single-file keeps the fallback (never an operator).
+      void loadEnemyGlb(enemyId).then(master=>{
+        if(this.disposed||!this.list.includes(dummy))return;
+        const clone=master.clone(true) as THREE.Group;
+        clone.traverse(o=>{if(o instanceof THREE.Mesh)
+          o.userData.sharedGeometry=true});
+        for(const child of[...visual.children]){
+          visual.remove(child);
+          child.traverse(o=>{
+            if(o instanceof THREE.Mesh){
+              o.geometry.dispose();
+              const mm=o.material as THREE.Material|THREE.Material[];
+              (Array.isArray(mm)?mm:[mm]).forEach(x=>x.dispose());
+            }});
+        }
+        visual.add(clone);
+        dummy.anim=collectAnimParts(visual);
+        dummy.glb=true;
+        this.refreshMats(dummy);
+      }).catch(()=>{/* procedural fallback stays */});
       dummy.waypoint=this.patrolPoint(dummy);
       hit.userData.dummy=dummy;
       this.list.push(dummy); this.hitMeshes.push(hit);
       this.group.add(group);
+    });
+  }
+  /** Clone visual materials per dummy (hit-flash must not bleed across
+   *  clones sharing the GLB master) and snapshot their emissive. */
+  private refreshMats(d:Dummy){
+    d.mats=[];
+    d.visual.traverse(o=>{
+      if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial){
+        o.material=o.material.clone();
+        d.mats.push({m:o.material,e:o.material.emissive.clone(),
+          i:o.material.emissiveIntensity});
+      }
     });
   }
   private patrolPoint(d:Dummy):THREE.Vector3{
@@ -239,6 +357,7 @@ export class Dummies{
   states(){return this.list.map(d=>({state:d.dead?'dead' as BotState:d.state,
     health:Math.max(0,d.health),maxHealth:d.maxHealth,
     healthFrac:clamp(d.health/d.maxHealth,0,1),boss:d.boss,
+    enemyId:d.enemyId,motion:d.spec.motion,glb:d.glb,
     position:d.group.position.clone()}))}
   // ---- combat ----------------------------------------------------------
   /** Apply damage; returns true on kill. headshot = hit above shoulders. */
@@ -259,9 +378,13 @@ export class Dummies{
   get totalCount(){return this.list.length}
   /** Free GPU resources when a campaign wave is replaced/removed. */
   dispose(){
+    this.disposed=true;
     this.group.traverse(o=>{
       if(o instanceof THREE.Mesh){
-        o.geometry.dispose();
+        // GLB clone geometry is shared with the cached master/other
+        // dummies — only dispose geometry this dummy owns.
+        if(!o.userData.sharedGeometry||o.userData.ownGeometry)
+          o.geometry.dispose();
         const m=o.material as THREE.Material|THREE.Material[];
         (Array.isArray(m)?m:[m]).forEach(x=>x.dispose());
       }
@@ -291,11 +414,12 @@ export class Dummies{
       if(d.dead){
         d.deadMs-=dt*1000;
         d.group.rotation.x=Math.max(-Math.PI/2,d.group.rotation.x-dt*5);
-        if(d.deadMs<700)d.group.position.y=d.spawn.y-(700-d.deadMs)/700*1.6;
+        if(d.deadMs<700)d.group.position.y=d.baseY-(700-d.deadMs)/700*1.6;
         if(!this.respawn&&d.deadMs<=0){d.group.visible=false;continue}
         if(d.deadMs<=0){ // respawn fresh at spawn point
           d.dead=false; d.health=d.maxHealth; d.group.rotation.x=0;
-          d.group.position.set(d.spawn.x,d.spawn.y,d.spawn.z);
+          d.group.position.set(d.spawn.x,d.baseY,d.spawn.z);
+          d.visual.position.y=0; d.visual.rotation.set(0,0,0);
           d.group.scale.set(d.scale,d.scale,d.scale); d.crouch=0;
           d.state='patrol'; d.stateMs=0; d.alertedMs=0; d.novaMs=0;
           d.shootMs=tune.reactionMs;
@@ -363,18 +487,40 @@ export class Dummies{
       const lx=pos.x-d.spawn.x, lz=pos.z-d.spawn.z, ld=Math.hypot(lx,lz);
       if(ld>leash){pos.x=d.spawn.x+lx/ld*leash;pos.z=d.spawn.z+lz/ld*leash}
       // A4: collide with the same solids as the player; ride terrain/decks.
-      if(this.solidsFn)resolveCircle(pos,0.45*d.scale,pos.y,this.solidsFn());
+      // Flyers pass over cover/walls (hoverers still collide).
+      if(this.solidsFn&&d.spec.motion!=='fly')
+        resolveCircle(pos,0.45*d.scale,pos.y,this.solidsFn());
       if(this.groundFn){
         const g=this.groundFn(pos.x,pos.z,pos.y);
         const dy=g-pos.y;
         pos.y+=Math.max(-sdt*10,Math.min(sdt*6.5,dy));
       }else pos.y=d.spawn.y;
+      d.baseY=pos.y;
       d.group.rotation.y=angleLerp(d.group.rotation.y,faceYaw,sdt*7);
       d.group.rotation.z=moveSpeed>0?Math.sin(t*7+d.phase)*0.035:0;
+      // --- visual life: hover/bob/bank + wing/rotor/orbit/paw animation.
+      // Subgroup offset only — ground position/physics unchanged. ---
+      const fly=d.spec.motion==='fly',hover=d.spec.motion==='hover';
+      const bob=fly||hover?Math.sin(t*(fly?2.6:2.0)+d.phase)*d.spec.bobAmp
+        :moveSpeed>0?Math.abs(Math.sin(t*7+d.phase))*d.spec.bobAmp:0;
+      d.visual.position.y=d.spec.hover+bob;
+      const bank=(fly?Math.sin(t*1.7+d.phase)*0.09:hover?Math.sin(t*1.3+d.phase)*0.05:0)
+        +(d.state==='strafe'?d.strafeDir*(fly?0.2:0.08):0);
+      d.visual.rotation.z+=(bank-d.visual.rotation.z)*clamp(sdt*6,0,1);
+      d.visual.rotation.x+=(((d.state==='engage'||d.state==='strafe')&&(fly||hover)?0.1:0)
+        -d.visual.rotation.x)*clamp(sdt*5,0,1);
+      for(const part of d.anim){
+        if(part.kind==='wing')
+          part.o.rotation.z=part.baseRz
+            +part.side*Math.sin(t*17+d.phase)*0.55;
+        else if(part.kind==='rotor')part.o.rotation.y+=sdt*42;
+        else if(part.kind==='orbit')part.o.rotation.y+=sdt*1.6;
+        else part.o.position.y=part.baseY+Math.sin(t*3.1+d.phase)*0.07;
+      }
       // cover duck (real: hitbox shrinks with the group)
       const crouchTarget=d.state==='cover'?1:0;
       d.crouch+=(crouchTarget-d.crouch)*clamp(sdt*8,0,1);
-      d.group.scale.set(d.scale,d.scale*(1-d.crouch*0.24),d.scale);
+      d.group.scale.set(d.scale,d.scale*(1-d.crouch*(d.spec.motion==='fly'?0.08:0.24)),d.scale);
       // boss nova charge (engage/strafe only)
       if(d.boss&&(d.state==='engage'||d.state==='strafe'))
         d.novaMs=Math.min(BOSS_NOVA_CHARGE_MS,d.novaMs+sdt*1000);
@@ -396,7 +542,7 @@ export class Dummies{
       }
       // telegraphed return fire — engage/strafe only, never from cover/retreat
       const losClear=!this.losFn||!this.losFn(
-        {x:pos.x,y:pos.y+1.34*d.scale,z:pos.z},
+        {x:pos.x,y:pos.y+d.spec.muzzle[1]*d.scale,z:pos.z},
         {x:target.x,y:target.y,z:target.z});
       const canFire=(d.state==='engage'||d.state==='strafe')
         &&dist<Math.max(42,d.wantRange+14)&&losClear;
@@ -408,7 +554,9 @@ export class Dummies{
       }
       if(canFire&&d.shootMs<=0){
         d.shootMs=tune.fireIntervalMs*d.mul.fire*(0.8+Math.random()*0.5)*(d.boss?0.8:1);
-        const from=pos.clone().add(new THREE.Vector3(0,1.34*d.scale,0));
+        const from=pos.clone().add(new THREE.Vector3(...d.spec.muzzle)
+          .multiplyScalar(d.scale)
+          .applyAxisAngle(new THREE.Vector3(0,1,0),d.group.rotation.y));
         const spread=(0.5+dist*0.035)*tune.spread*(d.boss?0.8:1);
         const aim=target.clone();
         const to=aim.add(new THREE.Vector3(
@@ -431,7 +579,8 @@ export class Dummies{
       }
     }
     if(this.solidsFn)for(const d of alive)
-      resolveCircle(d.group.position,0.45*d.scale,d.group.position.y,this.solidsFn());
+      if(d.spec.motion!=='fly')
+        resolveCircle(d.group.position,0.45*d.scale,d.group.position.y,this.solidsFn());
     return shots;
   }
 }
