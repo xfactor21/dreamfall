@@ -6,3 +6,4 @@ allowBuilds:
   # Electron's postinstall downloads the prebuilt binary — required for
   # apps/desktop (Windows .exe). See docs/WINDOWS-EXE.md.
   electron: true
+  electron-winstaller: false
