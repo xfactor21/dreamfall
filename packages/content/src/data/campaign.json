@@ -1,0 +1,455 @@
+[
+  {
+    "id": 1,
+    "arena": "clock",
+    "title": "Gearheart Run",
+    "sub": "Clockwork Tower \u00b7 linear A \u2192 B \u00b7 steal the Gearheart Key \u00b7 unlocks Clock arena",
+    "goal": {
+      "type": "linear",
+      "need": 5,
+      "label": "Steal the Gearheart Key \u2014 hold the Clocktower door"
+    },
+    "reward": 600,
+    "lines": [
+      [
+        "leXy",
+        "Oh good, you fell asleep standing up again. South gate, dreamer \u2014 point A."
+      ],
+      [
+        "EGO",
+        "North gate is point B. Stairs, ring bridge, plaza, north stairs. Shield first, health second."
+      ],
+      [
+        "leXy",
+        "Two minutes, four fights, one very smug tower. Clear it and the Clock arena is yours."
+      ]
+    ],
+    "mode": "linear-ab",
+    "parTimeSec": 265,
+    "unlocks": {
+      "arena": "clock",
+      "chapter": 2,
+      "note": "Clockwork Tower arena unlocked for Arena Slayer"
+    },
+    "level": {
+      "id": "clock-corridor-1",
+      "kind": "linear-ab",
+      "arena": "clock",
+      "parTimeSec": 120,
+      "start": {
+        "id": "A",
+        "label": "South Gate \u2014 Point A",
+        "x": 0,
+        "z": 38,
+        "y": 0,
+        "yaw": 0,
+        "spawn": {
+          "x": 0,
+          "z": 36,
+          "y": 0
+        }
+      },
+      "finish": {
+        "id": "B",
+        "label": "North Gate \u2014 Point B",
+        "x": 0,
+        "z": -38,
+        "y": 0,
+        "radius": 3.2
+      },
+      "route": [
+        {
+          "x": 0,
+          "z": 38,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "z": 29,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "z": 26,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "z": 18,
+          "y": 4.8
+        },
+        {
+          "x": 10,
+          "z": 18,
+          "y": 4.8
+        },
+        {
+          "x": 10,
+          "z": 10,
+          "y": 0.8
+        },
+        {
+          "x": 7,
+          "z": 0,
+          "y": 0.8
+        },
+        {
+          "x": 7,
+          "z": -10,
+          "y": 0.8
+        },
+        {
+          "x": 0,
+          "z": -18,
+          "y": 4.8
+        },
+        {
+          "x": 0,
+          "z": -27,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "z": -38,
+          "y": 0
+        }
+      ],
+      "objectives": [
+        {
+          "id": "yard",
+          "label": "Clear the Gear Yard",
+          "kind": "clear",
+          "need": 3,
+          "parTimeSec": 25,
+          "waypoint": {
+            "x": 0,
+            "z": 26,
+            "y": 0,
+            "radius": 5
+          },
+          "hint": "Sprint north. Dash (Alt) through the yard, slide under fire.",
+          "spawns": [
+            {
+              "x": -8,
+              "z": 24,
+              "y": 0,
+              "patrol": 4,
+              "health": 90,
+              "operatorId": "nightmare"
+            },
+            {
+              "x": 8,
+              "z": 22,
+              "y": 0,
+              "patrol": 4,
+              "health": 90,
+              "operatorId": "rookie"
+            },
+            {
+              "x": 0,
+              "z": 15,
+              "y": 0,
+              "patrol": 5,
+              "health": 110,
+              "operatorId": "nightmare"
+            }
+          ]
+        },
+        {
+          "id": "ring",
+          "label": "Climb the south stairs \u2014 take the ring bridge",
+          "kind": "clear",
+          "need": 3,
+          "parTimeSec": 30,
+          "waypoint": {
+            "x": 0,
+            "z": 18,
+            "y": 4.8,
+            "radius": 5
+          },
+          "hint": "Brass stairs to the bridge. High ground wins; the pad at (0,29) launches you up.",
+          "spawns": [
+            {
+              "x": -9,
+              "z": 18,
+              "y": 4.8,
+              "patrol": 5,
+              "health": 110,
+              "operatorId": "clock"
+            },
+            {
+              "x": 9,
+              "z": 18,
+              "y": 4.8,
+              "patrol": 5,
+              "health": 110,
+              "operatorId": "void"
+            },
+            {
+              "x": 18,
+              "z": 18,
+              "y": 6.2,
+              "patrol": 2.4,
+              "health": 130,
+              "operatorId": "clock"
+            }
+          ]
+        },
+        {
+          "id": "plaza",
+          "label": "Cross the plaza on the beat",
+          "kind": "resonant",
+          "need": 2,
+          "parTimeSec": 35,
+          "waypoint": {
+            "x": 7,
+            "z": 0,
+            "y": 0.8,
+            "radius": 6
+          },
+          "hint": "Drop to the plaza, keep the tower on your left. Fire on the 120 BPM beat for Resonance.",
+          "spawns": [
+            {
+              "x": -7,
+              "z": 6,
+              "y": 0.8,
+              "patrol": 4,
+              "health": 120,
+              "operatorId": "nightmare"
+            },
+            {
+              "x": 12,
+              "z": -2,
+              "y": 0,
+              "patrol": 5,
+              "health": 120,
+              "operatorId": "mono"
+            },
+            {
+              "x": -12,
+              "z": -8,
+              "y": 0,
+              "patrol": 5,
+              "health": 110,
+              "operatorId": "void"
+            },
+            {
+              "x": 0,
+              "z": -12,
+              "y": 0.4,
+              "patrol": 4,
+              "health": 130,
+              "operatorId": "nightmare"
+            }
+          ]
+        },
+        {
+          "id": "gate",
+          "label": "Break the North Gate guard \u2014 reach Point B",
+          "kind": "reach",
+          "need": 1,
+          "parTimeSec": 30,
+          "waypoint": {
+            "x": 0,
+            "z": -38,
+            "y": 0,
+            "radius": 3.2
+          },
+          "hint": "North stairs or the pad, over the bridge, straight through the gate. Wake up winning.",
+          "spawns": [
+            {
+              "x": -8,
+              "z": -18,
+              "y": 4.8,
+              "patrol": 5,
+              "health": 130,
+              "operatorId": "clock"
+            },
+            {
+              "x": 8,
+              "z": -18,
+              "y": 4.8,
+              "patrol": 5,
+              "health": 130,
+              "operatorId": "royal"
+            },
+            {
+              "x": 0,
+              "z": -32,
+              "y": 0,
+              "patrol": 6,
+              "health": 170,
+              "operatorId": "mono"
+            }
+          ]
+        }
+      ],
+      "failState": "Death respawns at the last cleared objective waypoint (checkpoints = objectives).",
+      "rewards": {
+        "coins": 600,
+        "unlockArena": "clock",
+        "unlockChapter": 2
+      }
+    }
+  },
+  {
+    "id": 2,
+    "arena": "void",
+    "title": "Codefall Run",
+    "sub": "Neon Void \u00b7 linear A \u2192 B \u00b7 find Alice in the signal \u00b7 unlocks Void arena",
+    "goal": {
+      "type": "linear",
+      "need": 5,
+      "label": "Overload the Codefall Spire \u2014 hear Alice"
+    },
+    "reward": 800,
+    "lines": [
+      [
+        "EGO",
+        "The Void runs at 120 BPM. So do I. So, apparently, do you."
+      ],
+      [
+        "leXy",
+        "Fire when the ring turns gold. Four on-beat eliminations. Feel it, do not count it."
+      ],
+      [
+        "EGO",
+        "Counting also works. I counted."
+      ]
+    ],
+    "mode": "arena-trial",
+    "parTimeSec": 260,
+    "unlocks": {
+      "arena": "void",
+      "chapter": 3,
+      "note": "Neon Void arena unlocked"
+    }
+  },
+  {
+    "id": 3,
+    "arena": "burrow",
+    "title": "Rootway",
+    "sub": "Burrow Floor \u00b7 linear A \u2192 B \u00b7 follow Alice's trail \u00b7 unlocks Burrow arena",
+    "goal": {
+      "type": "linear",
+      "need": 5,
+      "label": "Wake the Mother Mushroom \u2014 find the Rabbit Hole"
+    },
+    "reward": 900,
+    "lines": [
+      [
+        "leXy",
+        "The Burrow shed its dream-shards again. Eight of them, glowing, impossible to miss."
+      ],
+      [
+        "EGO",
+        "Nightmares will object. Dash through, grab, keep moving."
+      ],
+      [
+        "leXy",
+        "Speed is a love language. Go."
+      ]
+    ],
+    "mode": "arena-trial",
+    "parTimeSec": 270,
+    "unlocks": {
+      "arena": "burrow",
+      "chapter": 4,
+      "note": "Burrow Floor arena unlocked"
+    }
+  },
+  {
+    "id": 4,
+    "arena": "burrow",
+    "title": "Down the Rabbit Hole",
+    "sub": "Wonderland \u00b7 linear A \u2192 B \u00b7 rescue Alice from the Red Queen",
+    "goal": {
+      "type": "linear",
+      "need": 5,
+      "label": "Rescue Alice \u2014 free her cage"
+    },
+    "reward": 1200,
+    "lines": [
+      [
+        "leXy",
+        "Down the rabbit hole, dreamer. Alice is close \u2014 and so is the Queen."
+      ],
+      [
+        "EGO",
+        "Card Knights, Cheshire drones, one very angry monarch. Stairs, river, cover \u2014 use all of it."
+      ],
+      [
+        "leXy",
+        "Wind the Gearheart Key in the cage ring and she walks free."
+      ]
+    ],
+    "mode": "arena-trial",
+    "parTimeSec": 285,
+    "unlocks": {
+      "chapter": 5,
+      "note": "Alice rescued \u2014 Dreamweaver Trial unlocked"
+    }
+  },
+  {
+    "id": 5,
+    "arena": "void",
+    "title": "Dreamweaver Trial",
+    "sub": "Neon Void \u00b7 build to win",
+    "goal": {
+      "type": "weave",
+      "need": 6,
+      "label": "Dreamweave 6 structures (Q wall / E ramp)"
+    },
+    "reward": 1200,
+    "lines": [
+      [
+        "leXy",
+        "Anyone can shoot. Dreamers build. Six structures, mid-fight, no hiding."
+      ],
+      [
+        "EGO",
+        "Walls decay to the tempo. Ramps take the high ground. Both count."
+      ],
+      [
+        "leXy",
+        "Make me something pretty out there."
+      ]
+    ],
+    "mode": "arena-trial",
+    "parTimeSec": 180,
+    "unlocks": {
+      "chapter": 6
+    }
+  },
+  {
+    "id": 6,
+    "arena": "clock",
+    "title": "The Nightmare Monolith",
+    "sub": "Clockwork Tower \u00b7 BOSS",
+    "goal": {
+      "type": "boss",
+      "need": 1,
+      "label": "Defeat the Nightmare Monolith"
+    },
+    "reward": 2500,
+    "lines": [
+      [
+        "EGO",
+        "That is not a Nightmare. That is the door they all come through."
+      ],
+      [
+        "leXy",
+        "Big, slow, furious. Break the shield, ride the beat, and do not stand in the nova."
+      ],
+      [
+        "EGO",
+        "Wake up winning, dreamer. This is the one they will sing about."
+      ]
+    ],
+    "mode": "boss",
+    "parTimeSec": 240,
+    "unlocks": {
+      "note": "Campaign complete"
+    }
+  }
+]

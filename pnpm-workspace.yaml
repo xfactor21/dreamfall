@@ -1,0 +1,8 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+allowBuilds:
+  esbuild: true
+  # Electron's postinstall downloads the prebuilt binary — required for
+  # apps/desktop (Windows .exe). See docs/WINDOWS-EXE.md.
+  electron: true

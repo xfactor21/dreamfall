@@ -1,0 +1,59 @@
+# DREAMFALL ARENA — Windows packaging (electron-builder).
+# Build from repo root:  pnpm desktop:build        (installer + portable + zip)
+#                        pnpm desktop:portable     (single portable .exe)
+# See docs/WINDOWS-EXE.md for the full runbook, incl. Linux cross-build notes.
+appId: co.planet-x.dreamfall
+productName: DREAMFALL ARENA
+copyright: Copyright © 2026 planet.X
+
+directories:
+  output: release
+  buildResources: build
+
+# The shell itself is tiny; the game ships as extraResources (unpacked, so
+# the dreamfall:// protocol handler can stream .glb files straight off disk).
+files:
+  - src/**
+  - package.json
+extraResources:
+  - from: ../game/dist
+    to: game-dist
+    filter:
+      - '**/*'
+
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+publish: null
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  icon: build/icon.ico
+  # NOTE: signAndEditExecutable stays at its default (true) so a build run
+  # ON Windows embeds the DREAMFALL icon + version info into the .exe.
+  # Cross-building from Linux has no wine/rcedit, so the cross script passes
+  # -c.win.signAndEditExecutable=false (exe then keeps the default Electron
+  # icon/metadata, but runs identically). No code signing either way yet —
+  # Windows SmartScreen will warn on first run ("More info" -> "Run anyway").
+
+nsis:
+  artifactName: DREAMFALL-ARENA-${version}-Setup.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: DREAMFALL ARENA
+  deleteAppDataOnUninstall: false
+
+portable:
+  artifactName: DREAMFALL-ARENA-${version}-portable.${ext}
+
+# zip target artifact name
+artifactName: DREAMFALL-ARENA-${version}-win-${arch}.${ext}

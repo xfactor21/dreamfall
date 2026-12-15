@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+// Structure/content audit — runs with plain node, no install needed.
+import {existsSync,readFileSync,readdirSync} from 'node:fs';
+import {join,dirname} from 'node:path'; import {fileURLToPath} from 'node:url';
+const root=join(dirname(fileURLToPath(import.meta.url)),'..');
+let fail=0; const ok=(c,m)=>{console.log((c?'✓ ':'✗ ')+m); if(!c)fail++};
+for(const p of ['package.json','pnpm-workspace.yaml','tsconfig.base.json','README.md',
+ 'apps/game/src/main.tsx','apps/game/src/ui/App.tsx','apps/game/src/ui/VirtualGamepad.tsx',
+ 'apps/game/src/input/InputManager.ts','apps/game/src/engine/renderer.ts',
+ 'apps/game/src/gameplay/Game.ts','apps/game/src/worlds/buildWorld.ts',
+ 'apps/game/src/characters/operatorMesh.ts','apps/game/src/weapons/viewmodel.ts',
+ 'apps/server/src/index.ts','packages/sim/src/index.ts','packages/protocol/src/index.ts',
+ 'packages/content/src/index.ts','packages/ui-kit/src/index.ts',
+ 'assets/models','assets/textures','assets/audio','assets/icons','assets/CREDITS.md',
+ 'docs/BUILD-PLAN.md','docs/DESIGN.md','docs/INPUT.md'])
+  ok(existsSync(join(root,p)),'exists '+p);
+const data=n=>JSON.parse(readFileSync(join(root,'packages/content/src/data',n),'utf8'));
+ok(data('operators.json').length===12,'12 operators');
+ok(data('worlds.json').length===3,'3 worlds');
+ok(data('weapons.json').length===4,'4 weapons');
+ok(data('abilities.json').length===6,'6 abilities');
+ok(data('campaign.json').length===6,'6 campaign chapters');
+const sim=readFileSync(join(root,'packages/sim/src/index.ts'),'utf8');
+ok(!/from 'three'|document\.|window\./.test(sim),'sim purity: no DOM/Three');
+const app=readFileSync(join(root,'apps/game/src/ui/App.tsx'),'utf8');
+for(const t of ['QUICK PLAY','CAMPAIGN','OPERATORS','STORE — FREE'])ok(app.includes(t),'menu: '+t);
+for(const t of ['GEARHEART RUN','BATTLE ROYALE — LOCKED','isArenaUnlocked','completeChapter','equipLook'])
+  ok(app.includes(t),'integration: '+t);
+ok(existsSync(join(root,'apps/game/src/gameplay/campaign.ts')),'exists campaign objective logic');
+ok(existsSync(join(root,'docs/BETA-SECOND-5-PHASE-PLAN.md')),'exists second 5-phase plan');
+const camp=data('campaign.json');
+ok(camp[0].level?.objectives?.length===4,'ch1: 4 objectives');
+ok(camp[0].unlocks?.arena==='clock','ch1 unlocks clock arena');
+const inp=readFileSync(join(root,'apps/game/src/input/actions.ts'),'utf8');
+ok(inp.includes("'A Select'"),'gamepad A = select prompt');
+const shots=readdirSync(join(root,'assets/reference/v5-screenshots')).filter(f=>f.endsWith('.png'));
+ok(shots.length>=10,`v5 reference screenshots copied (${shots.length})`);
+for(const f of ['apps/game/src/audio/engine.ts','apps/game/src/gameplay/beta2.ts','docs/KNOWN-ISSUES.md','vercel.json','.gitignore'])
+  ok(existsSync(join(root,f)),'C1-C5 exists '+f);
+const game=readFileSync(join(root,'apps/game/src/gameplay/Game.ts'),'utf8');
+for(const t of ['chapterId','dreamweave','ability','arenaWave'])ok(game.toLowerCase().includes(t.toLowerCase()),'game: '+t);
+for(const t of ['new BrBots','new LinearDirector','buildLinearMap','onBrComplete'])
+  ok(game.includes(t),'live wiring: '+t);
+console.log(fail?`\nAUDIT FAIL: ${fail}`:'\nAUDIT PASS');
+process.exit(fail?1:0);

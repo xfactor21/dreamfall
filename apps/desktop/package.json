@@ -1,0 +1,21 @@
+{
+  "author": "planet.X",
+  "description": "DREAMFALL ARENA desktop shell (Electron) \u2014 wraps the built game in apps/game/dist for a local Windows install.",
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "main": "src/main.cjs",
+  "name": "@dreamfall/desktop",
+  "private": true,
+  "scripts": {
+    "dev": "electron .",
+    "dist:installer": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable",
+    "dist:win": "electron-builder --win nsis portable zip",
+    "dist:win:cross": "electron-builder --win portable zip -c.win.signAndEditExecutable=false",
+    "pack": "electron-builder --win --dir",
+    "start": "electron ."
+  },
+  "version": "0.5.0"
+}

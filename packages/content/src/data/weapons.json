@@ -1,0 +1,81 @@
+[
+  {
+    "id": "pulse-rifle",
+    "name": "PULSE RIFLE",
+    "dmg": 16,
+    "rateMs": 130,
+    "mag": 30,
+    "spread": 0.012,
+    "pellets": 1,
+    "reloadMs": 1300,
+    "auto": true,
+    "design": {
+      "silhouette": "compact carbine",
+      "body": "#3a2a63",
+      "trim": "#c9973f",
+      "glow": "#ff2d95",
+      "charm": "gear",
+      "muzzle": "ring"
+    }
+  },
+  {
+    "id": "scattergun",
+    "name": "SCATTERGUN",
+    "dmg": 11,
+    "rateMs": 750,
+    "mag": 6,
+    "spread": 0.055,
+    "pellets": 7,
+    "reloadMs": 1900,
+    "auto": false,
+    "design": {
+      "silhouette": "wide twin-bore",
+      "body": "#4a2c1e",
+      "trim": "#c9973f",
+      "glow": "#ffc440",
+      "charm": "shell",
+      "muzzle": "twin"
+    }
+  },
+  {
+    "id": "keytar-blaster",
+    "name": "KEYTAR BLASTER",
+    "dmg": 13,
+    "rateMs": 105,
+    "mag": 36,
+    "spread": 0.02,
+    "pellets": 1,
+    "reloadMs": 1400,
+    "auto": true,
+    "keytar": true,
+    "design": {
+      "silhouette": "keytar body + neck",
+      "body": "#742e94",
+      "trim": "#f5f0ff",
+      "glow": "#ff78dc",
+      "charm": "keys",
+      "muzzle": "speaker"
+    }
+  },
+  {
+    "id": "monolith-lance",
+    "name": "MONOLITH LANCE",
+    "dmg": 95,
+    "rateMs": 1150,
+    "mag": 5,
+    "spread": 0.001,
+    "pellets": 1,
+    "reloadMs": 2100,
+    "auto": false,
+    "pierce": true,
+    "ads": true,
+    "design": {
+      "silhouette": "long twin-prong lance",
+      "body": "#22222e",
+      "trim": "#c9973f",
+      "glow": "#c8d2ff",
+      "charm": "shard",
+      "muzzle": "prongs"
+    }
+  }
+]

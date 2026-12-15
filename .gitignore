@@ -1,0 +1,28 @@
+# Dependencies / build output (regenerated — never commit)
+node_modules/
+dist/
+.turbo/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Local env / secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Vercel link state (project is linked per-machine, config is vercel.json)
+.vercel/
+
+# Logs / OS / editor
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+dist-single/
+
+# Served GLB copies (synced by tools/generate-assets.mjs — regenerated)
+apps/game/public/models/

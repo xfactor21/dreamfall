@@ -1,0 +1,2544 @@
+#!/usr/bin/env node
+/**
+ * DREAMFALL procedural GLB asset pipeline — zero dependencies.
+ *
+ * AAA-attempt procedural art (Dec 14 upgrade): builds real binary glTF
+ * (.glb) files by hand (JSON + BIN chunks) from chamfered / lathed /
+ * extruded / tube / cloth / displaced-rock geometry at higher segment
+ * counts, with merged multi-part detail batches (rivets, rails, glyphs,
+ * spikes — detail without a draw call per rivet), PBR materials
+ * (metallic-roughness + KHR emissive-strength / clearcoat / sheen),
+ * baked vertex-colour AO gradients (COLOR_0, ubyte) and procedural UVs
+ * (TEXCOORD_0, ushort) on every part, and a named node hierarchy
+ * (root > group > part, unique names) ready for a future rig.
+ * It is still procedural primitives — no sculpted meshes, no embedded
+ * textures, no skinning/animation. Swap 1:1 for hand-made Blender
+ * exports by replacing the same filename (assets/models/README.md).
+ *
+ * Outputs (canonical 39 — counts.total stays 39 for the runtime/tests):
+ *   assets/models/operators/<operatorId>.glb        (12, from content)
+ *   assets/models/weapons/<weaponId>.glb            (4 base weapons)
+ *   assets/models/weapons/<lookId>.glb              (8 store looks)
+ *   assets/models/enemies/<enemyId>.glb             (9 = 3 per world/level)
+ *   assets/models/props/<propId>.glb                (6)
+ * Supplemental (manifest.banners / .terrain / .extras, same swap rules):
+ *   assets/models/props/banners/<bannerId>.glb      (6 store banners)
+ *   assets/models/props/terrain/<terrainId>.glb     (6 terrain/asset props)
+ *   operators/card-knight-limited.glb, enemies/{cheshire-drone,
+ *     mad-hatter-brute,queen-of-hearts-eye,card-knight-sentry,
+ *     dreamworld-wraith}.glb                        (Wonderland/shared)
+ *   assets/models/manifest.json                     (id -> path + stats)
+ *   apps/game/src/assets/manifest.generated.ts      (typed runtime copy)
+ *   apps/game/public/models/**                      (served copies, gitignored)
+ *
+ * Conventions (also in assets/models/README.md):
+ *   operators/enemies/props/banners/terrain: origin at feet/base centre,
+ *     +Y up, facing +Z, metres. Floaters hover above a ground origin.
+ *   weapons: origin at grip, +Y up, muzzle toward -Z, metres.
+ *
+ * Usage: node tools/generate-assets.mjs [--no-public]
+ */
+import {mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync, existsSync,
+  readdirSync, statSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const MODELS = join(ROOT, 'assets/models');
+const PUBLIC_MODELS = join(ROOT, 'apps/game/public/models');
+const readJson = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
+const OPERATORS = readJson('packages/content/src/data/operators.json');
+const WEAPONS = readJson('packages/content/src/data/weapons.json');
+const STORE = readJson('packages/content/src/data/store.json');
+const LOOKS = STORE.weaponLooks;
+const BANNERS = STORE.banners ?? [];
+const WORLDS = readJson('packages/content/src/data/worlds.json');
+
+/* ------------------------------------------------------------------ */
+/* Geometry primitives: {positions, normals, indices} (non-indexed      */
+/* verts are fine too; we emit indexed where shared verts are smooth). */
+/* ------------------------------------------------------------------ */
+const geo = (positions, normals, indices) => ({positions, normals, indices});
+
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Flat-shaded convex polyhedron from polygon faces (fan-triangulated).
+ *  Winding is auto-oriented away from the shape centre, so callers only
+ *  need the right vertices, not the right order. Centre defaults to the
+ *  origin; pass `centre` for shapes built away from it. */
+function polyGeo(faces, centre = [0, 0, 0]) {
+  const P = [], N = [], I = [];
+  for (const face of faces) {
+    const cen = [0, 1, 2].map((a) => face.reduce((t, v) => t + v[a], 0) / face.length);
+    let pts = face;
+    let n = cross3(sub3(face[1], face[0]), sub3(face[2], face[0]));
+    if (dot3(n, sub3(cen, centre)) < 0) { pts = [...face].reverse(); n = n.map((v) => -v); }
+    const l = Math.hypot(...n) || 1; n = n.map((v) => v / l);
+    const base = P.length / 3;
+    for (const v of pts) { P.push(...v); N.push(...n); }
+    for (let i = 1; i < pts.length - 1; i++) I.push(base, base + i, base + i + 1);
+  }
+  return geo(P, N, I);
+}
+
+/** Chamfered box: every edge/corner cut by a bevel face that catches a
+ *  highlight — the hard-surface read of a modelled prop, for 44 tris.
+ *  `bevel` defaults to a size-proportional chamfer; pass 0 for sharp. */
+function box(w = 1, h = 1, d = 1, bevel) {
+  const x = w / 2, y = h / 2, z = d / 2;
+  const c = Math.max(0, Math.min(
+    bevel ?? (Math.min(w, h, d) < 0.035 ? 0
+      : Math.min(0.035, 0.16 * Math.min(w, h, d))), 0.45 * Math.min(w, h, d)));
+  if (c < 1e-4) return polyGeo([
+    [[-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]],
+    [[x, -y, -z], [-x, -y, -z], [-x, y, -z], [x, y, -z]],
+    [[x, -y, z], [x, -y, -z], [x, y, -z], [x, y, z]],
+    [[-x, -y, -z], [-x, -y, z], [-x, y, z], [-x, y, -z]],
+    [[-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z]],
+    [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]],
+  ]);
+  const F = [];
+  for (const s of [-1, 1]) {
+    F.push([[s * x, -(y - c), -(z - c)], [s * x, y - c, -(z - c)],
+      [s * x, y - c, z - c], [s * x, -(y - c), z - c]]);
+    F.push([[-(x - c), s * y, -(z - c)], [x - c, s * y, -(z - c)],
+      [x - c, s * y, z - c], [-(x - c), s * y, z - c]]);
+    F.push([[-(x - c), -(y - c), s * z], [x - c, -(y - c), s * z],
+      [x - c, y - c, s * z], [-(x - c), y - c, s * z]]);
+  }
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    F.push([[sx * x, sy * (y - c), -(z - c)], [sx * x, sy * (y - c), z - c],
+      [sx * (x - c), sy * y, z - c], [sx * (x - c), sy * y, -(z - c)]]);
+    for (const sz of [-1, 1]) {
+      F.push([[sx * x, -(y - c), sz * (z - c)], [sx * x, y - c, sz * (z - c)],
+        [sx * (x - c), y - c, sz * z], [sx * (x - c), -(y - c), sz * z]]);
+      F.push([[-(x - c), sy * y, sz * (z - c)], [x - c, sy * y, sz * (z - c)],
+        [x - c, sy * (y - c), sz * z], [-(x - c), sy * (y - c), sz * z]]);
+      F.push([[sx * (x - c), sy * y, sz * z], [sx * x, sy * (y - c), sz * z],
+        [sx * x, sy * y, sz * (z - c)]]);
+    }
+  }
+  return polyGeo(F);
+}
+
+/** Tapered box (armour plates, stocks, receivers, crates): bottom
+ *  footprint wb x db, top footprint wt x dt, height h, centred. */
+function frustumBox(wb, db, wt, dt, h) {
+  const b = [[-wb / 2, -h / 2, -db / 2], [wb / 2, -h / 2, -db / 2],
+    [wb / 2, -h / 2, db / 2], [-wb / 2, -h / 2, db / 2]];
+  const t = [[-wt / 2, h / 2, -dt / 2], [wt / 2, h / 2, -dt / 2],
+    [wt / 2, h / 2, dt / 2], [-wt / 2, h / 2, dt / 2]];
+  const F = [[...b], [...t]];
+  for (let i = 0; i < 4; i++) F.push([b[i], b[(i + 1) % 4], t[(i + 1) % 4], t[i]]);
+  return polyGeo(F);
+}
+
+/** Extrude a 2D polygon (XY) along Z, centred. Star-shaped polygons
+ *  (gears, stars) fan-triangulate correctly from their centroid. */
+function prismGeo(points, thick = 0.05) {
+  const z = thick / 2;
+  const front = points.map(([px, py]) => [px, py, z]);
+  const back = points.map(([px, py]) => [px, py, -z]);
+  const cen = [points.reduce((t, p) => t + p[0], 0) / points.length,
+    points.reduce((t, p) => t + p[1], 0) / points.length, 0];
+  const F = [];
+  for (let i = 0; i < points.length; i++) {
+    const j = (i + 1) % points.length;
+    F.push([front[i], front[j], back[j], back[i]]);
+    F.push([cen.map((v, a) => a === 2 ? z : v), front[i], front[j]]);
+    F.push([cen.map((v, a) => a === 2 ? -z : v), back[j], back[i]]);
+  }
+  return polyGeo(F, cen);
+}
+
+/** Real toothed gear (extruded outline), facing +Z. */
+function gearGeo(r = 0.2, teeth = 9, thick = 0.05, depth = 0.16) {
+  const pts = [], root = r * (1 - depth);
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * Math.PI * 2, step = (Math.PI * 2) / teeth;
+    for (const [f, rad] of [[0, root], [0.32, root], [0.45, r], [0.72, r], [0.85, root]])
+      pts.push([Math.cos(a + step * f) * rad, Math.sin(a + step * f) * rad]);
+  }
+  return prismGeo(pts, thick);
+}
+
+function starGeo(r = 0.16, thick = 0.04, points = 5) {
+  const pts = [];
+  for (let i = 0; i < points * 2; i++) {
+    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+    const rad = i % 2 ? r * 0.45 : r;
+    pts.push([Math.cos(a) * rad, Math.sin(a) * rad]);
+  }
+  return prismGeo(pts, thick);
+}
+
+/** Card-suit emblem as flattened merged geometry in the XY plane. */
+function suitGeo(suit, size = 0.2) {
+  const flat = (g, x, y, rz = 0, sx = 1, sy = 1) =>
+    xform(g, [x, y, 0], [0, 0, rz], [sx, sy, 0.32]);
+  const s = size;
+  switch (suit) {
+    case 'heart': return merge(
+      flat(sphere(s * 0.42, 14, 10), -s * 0.36, s * 0.34),
+      flat(sphere(s * 0.42, 14, 10), s * 0.36, s * 0.34),
+      flat(cone(s * 0.78, s * 1.5, 18), 0, -s * 0.28, Math.PI));
+    case 'diamond': return xform(octahedron(s), [0, 0, 0], [0, 0, 0], [0.68, 1.15, 0.3]);
+    case 'club': return merge(
+      flat(sphere(s * 0.44, 14, 10), 0, s * 0.52),
+      flat(sphere(s * 0.44, 14, 10), -s * 0.46, -s * 0.08),
+      flat(sphere(s * 0.44, 14, 10), s * 0.46, -s * 0.08),
+      flat(cone(s * 0.3, s * 0.9, 12), 0, -s * 0.62, Math.PI));
+    case 'star': return starGeo(s, s * 0.35);
+    default: return merge( // spade: pointed crown, twin lobes, stem
+      flat(cone(s * 0.66, s * 1.35, 18), 0, s * 0.32),
+      flat(sphere(s * 0.44, 14, 10), -s * 0.38, -s * 0.3),
+      flat(sphere(s * 0.44, 14, 10), s * 0.38, -s * 0.3),
+      flat(cone(s * 0.3, s * 0.8, 12), 0, -s * 0.78, Math.PI));
+  }
+}
+
+function sphere(r = 0.5, wSeg = 18, hSeg = 14, thetaLength = Math.PI) {
+  // AAA-attempt tessellation, size-aware so rivet-sized spheres stay cheap.
+  const capW = r < 0.06 ? 14 : 36, capH = r < 0.06 ? 10 : 26;
+  wSeg = Math.min(capW, Math.max(12, Math.round(wSeg * 1.3)));
+  hSeg = Math.min(capH, Math.max(8, Math.round(hSeg * 1.3)));
+  const P = [], N = [], I = [];
+  for (let iy = 0; iy <= hSeg; iy++) {
+    const theta = (iy / hSeg) * thetaLength;
+    for (let ix = 0; ix <= wSeg; ix++) {
+      const phi = (ix / wSeg) * Math.PI * 2;
+      const v = [-r * Math.cos(phi) * Math.sin(theta), r * Math.cos(theta),
+        r * Math.sin(phi) * Math.sin(theta)];
+      P.push(...v);
+      const l = Math.hypot(...v) || 1; N.push(v[0] / l, v[1] / l, v[2] / l);
+    }
+  }
+  for (let iy = 0; iy < hSeg; iy++) for (let ix = 0; ix < wSeg; ix++) {
+    const a = iy * (wSeg + 1) + ix, b = a + wSeg + 1;
+    I.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  return geo(P, N, I);
+}
+
+function cylinder(rTop = 0.5, rBot = 0.5, h = 1, seg = 18, capped = true) {
+  // seg <= 4 is an intentional facet (diamond/crown points) — keep it.
+  if (seg > 4) seg = Math.min(Math.max(rTop, rBot) < 0.04 ? 16 : 34,
+    Math.max(12, Math.round(seg * 1.5)));
+  const P = [], N = [], I = [], slope = (rBot - rTop) / h;
+  for (let i = 0; i <= seg; i++) {
+    const a = (i / seg) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
+    P.push(rTop * s, h / 2, rTop * c, rBot * s, -h / 2, rBot * c);
+    const nl = Math.hypot(s, slope, c);
+    N.push(s / nl, slope / nl, c / nl, s / nl, slope / nl, c / nl);
+  }
+  for (let i = 0; i < seg; i++) {
+    const a = i * 2;
+    I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  if (capped) for (const [r, y, ny] of [[rTop, h / 2, 1], [rBot, -h / 2, -1]]) {
+    if (r <= 0) continue;
+    const centre = P.length / 3;
+    P.push(0, y, 0); N.push(0, ny, 0);
+    for (let i = 0; i <= seg; i++) {
+      const a = (i / seg) * Math.PI * 2;
+      P.push(r * Math.sin(a), y, r * Math.cos(a)); N.push(0, ny, 0);
+    }
+    for (let i = 0; i < seg; i++)
+      ny > 0 ? I.push(centre, centre + 1 + i, centre + 1 + i + 1)
+             : I.push(centre, centre + 1 + i + 1, centre + 1 + i);
+  }
+  return geo(P, N, I);
+}
+const cone = (r, h, seg = 20) => cylinder(0, r, h, seg);
+
+function torus(R = 0.4, r = 0.1, tSeg = 10, rSeg = 24, arc = Math.PI * 2) {
+  tSeg = Math.min(12, Math.max(8, Math.round(tSeg * 1.2)));
+  rSeg = Math.min(R < 0.08 ? 22 : 32, Math.max(20, Math.round(rSeg * 1.2)));
+  const P = [], N = [], I = [];
+  for (let j = 0; j <= rSeg; j++) {
+    const u = (j / rSeg) * arc;
+    for (let i = 0; i <= tSeg; i++) {
+      const v = (i / tSeg) * Math.PI * 2;
+      const cx = R * Math.cos(u), cy = R * Math.sin(u);
+      const p = [cx + r * Math.cos(v) * Math.cos(u),
+        cy + r * Math.cos(v) * Math.sin(u), r * Math.sin(v)];
+      P.push(...p);
+      const n = [p[0] - cx, p[1] - cy, p[2]], l = Math.hypot(...n) || 1;
+      N.push(n[0] / l, n[1] / l, n[2] / l);
+    }
+  }
+  for (let j = 0; j < rSeg; j++) for (let i = 0; i < tSeg; i++) {
+    const a = j * (tSeg + 1) + i, b = a + tSeg + 1;
+    I.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  return geo(P, N, I);
+}
+
+function octahedron(r = 0.5) {
+  const v = [[r, 0, 0], [-r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]];
+  const faces = [[2, 4, 0], [2, 1, 4], [2, 5, 1], [2, 0, 5],
+    [3, 0, 4], [3, 4, 1], [3, 1, 5], [3, 5, 0]];
+  const P = [], N = [], I = [];
+  for (const f of faces) {
+    const [a, b, c] = f.map((i) => v[i]);
+    const u = b.map((x, i) => x - a[i]), w = c.map((x, i) => x - a[i]);
+    let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    const l = Math.hypot(...n) || 1; n = n.map((x) => x / l);
+    const base = P.length / 3;
+    for (const p of [a, b, c]) { P.push(...p); N.push(...n); }
+    I.push(base, base + 1, base + 2);
+  }
+  return geo(P, N, I);
+}
+
+function merge(...geos) {
+  const P = [], N = [], I = [];
+  for (const g of geos) {
+    const base = P.length / 3;
+    P.push(...g.positions); N.push(...g.normals);
+    I.push(...g.indices.map((i) => i + base));
+  }
+  return geo(P, N, I);
+}
+const translate = (g, x, y, z) => geo(
+  g.positions.map((v, i) => v + [x, y, z][i % 3]), [...g.normals], [...g.indices]);
+
+/** Capsule along +Y: cylinder body of `len` + hemispherical caps. */
+function capsule(r = 0.15, len = 0.5, seg = 14) {
+  return merge(
+    cylinder(r, r, len, seg, false),
+    translate(sphere(r, seg, 6, Math.PI / 2), 0, len / 2, 0),
+    translate(rotateGeo(sphere(r, seg, 6, Math.PI / 2), Math.PI, 0, 0), 0, -len / 2, 0),
+  );
+}
+
+/** Scale -> rotate (XYZ Euler) -> translate a geometry (for batches). */
+function xform(g, t = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) {
+  const P = [], N = [];
+  for (let i = 0; i < g.positions.length; i += 3) {
+    const p = rot([g.positions[i] * s[0], g.positions[i + 1] * s[1],
+      g.positions[i + 2] * s[2]], ...r);
+    P.push(p[0] + t[0], p[1] + t[1], p[2] + t[2]);
+    const n = rot([g.normals[i] / (s[0] || 1), g.normals[i + 1] / (s[1] || 1),
+      g.normals[i + 2] / (s[2] || 1)], ...r);
+    const l = Math.hypot(...n) || 1;
+    N.push(n[0] / l, n[1] / l, n[2] / l);
+  }
+  return geo(P, N, [...g.indices]);
+}
+
+/** Add many small detail pieces as ONE named part (one draw call).
+ *  items: [geometry, x,y,z, rx,ry,rz, sx,sy,sz] — trailing fields optional. */
+function addBatch(m, material, name, items) {
+  if (!items.length) return;
+  const geos = items.map(([g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0,
+    sx = 1, sy = sx, sz = sx]) => xform(g, [x, y, z], [rx, ry, rz], [sx, sy, sz]));
+  m.add(merge(...geos), material, 0, 0, 0, 0, 0, 0, 1, 1, 1, name);
+}
+
+/** Surface of revolution from a [[radius, y], ...] profile (bottom->top).
+ *  Turned-wood/brass silhouettes for posts, pads, stems, muzzles. */
+function lathe(profile, seg = 30) {
+  seg = Math.min(36, Math.max(18, seg));
+  const P = [], N = [], I = [];
+  const segN = profile.slice(1).map(([r1, y1], i) => {
+    const [r0, y0] = profile[i], dr = r1 - r0, dy = y1 - y0;
+    const l = Math.hypot(dy, dr) || 1;
+    return [dy / l, -dr / l]; // (radial, y) outward normal
+  });
+  profile.forEach(([r, y], i) => {
+    const a = segN[Math.max(0, i - 1)], b = segN[Math.min(segN.length - 1, i)];
+    let nr = a[0] + b[0], ny = a[1] + b[1];
+    const l = Math.hypot(nr, ny) || 1; nr /= l; ny /= l;
+    for (let j = 0; j <= seg; j++) {
+      const t = (j / seg) * Math.PI * 2, s = Math.sin(t), c = Math.cos(t);
+      P.push(r * s, y, r * c); N.push(nr * s, ny, nr * c);
+    }
+  });
+  for (let i = 0; i < profile.length - 1; i++)
+    for (let j = 0; j < seg; j++) {
+      const a = i * (seg + 1) + j, b = a + seg + 1;
+      I.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  for (const [idx, ny] of [[0, -1], [profile.length - 1, 1]]) {
+    const [r, y] = profile[idx];
+    if (r <= 0.001) continue;
+    const centre = P.length / 3;
+    P.push(0, y, 0); N.push(0, ny, 0);
+    for (let j = 0; j <= seg; j++) {
+      const t = (j / seg) * Math.PI * 2;
+      P.push(r * Math.sin(t), y, r * Math.cos(t)); N.push(0, ny, 0);
+    }
+    for (let j = 0; j < seg; j++)
+      ny > 0 ? I.push(centre, centre + j + 1, centre + j + 2)
+             : I.push(centre, centre + j + 2, centre + j + 1);
+  }
+  return geo(P, N, I);
+}
+
+/** Tube along a Catmull-Rom curve through `points` — cables, roots,
+ *  vines, tails, ropes, antennae. End caps are small spheres. */
+function tube(points, r = 0.02, seg = 8, samples = 22) {
+  seg = Math.min(seg, 10);
+  samples = Math.min(samples, seg <= 6 ? 64 : 32);
+  const pts = [points[0], ...points, points[points.length - 1]];
+  const curve = [];
+  for (let i = 0; i < samples; i++) {
+    const t = (i / (samples - 1)) * (points.length - 1);
+    const k = Math.min(points.length - 2, Math.floor(t)), f = t - k;
+    const [p0, p1, p2, p3] = [pts[k], pts[k + 1], pts[k + 2], pts[k + 3]];
+    curve.push([0, 1, 2].map((a) => 0.5 * ((2 * p1[a]) +
+      (-p0[a] + p2[a]) * f + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * f * f +
+      (-p0[a] + 3 * p1[a] - 3 * p2[a] + p3[a]) * f * f * f)));
+  }
+  const P = [], N = [], I = [];
+  let normal = [1, 0, 0];
+  curve.forEach((p, i) => {
+    const q = curve[Math.min(curve.length - 1, i + 1)];
+    const o = curve[Math.max(0, i - 1)];
+    let tan = sub3(q, o); const tl = Math.hypot(...tan) || 1;
+    tan = tan.map((v) => v / tl);
+    // parallel-transport-ish: keep previous normal perpendicular to tangent
+    const d = dot3(normal, tan);
+    normal = normal.map((v, a) => v - d * tan[a]);
+    let nl = Math.hypot(...normal);
+    if (nl < 1e-4) { normal = Math.abs(tan[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const d2 = dot3(normal, tan);
+      normal = normal.map((v, a) => v - d2 * tan[a]); nl = Math.hypot(...normal) || 1; }
+    normal = normal.map((v) => v / nl);
+    const bin = cross3(tan, normal);
+    for (let j = 0; j <= seg; j++) {
+      const a = (j / seg) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      const dir = [0, 1, 2].map((k) => normal[k] * ca + bin[k] * sa);
+      P.push(p[0] + dir[0] * r, p[1] + dir[1] * r, p[2] + dir[2] * r);
+      N.push(...dir);
+    }
+  });
+  for (let i = 0; i < curve.length - 1; i++)
+    for (let j = 0; j < seg; j++) {
+      const a = i * (seg + 1) + j, b = a + seg + 1;
+      I.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  for (const [ring, flip] of [[0, true], [curve.length - 1, false]]) {
+    const centre = P.length / 3, p = curve[ring];
+    const q = curve[flip ? 1 : curve.length - 2];
+    let tan = sub3(flip ? p : q, flip ? q : p);
+    const tl = Math.hypot(...tan) || 1; tan = tan.map((v) => v / tl);
+    P.push(...p); N.push(...tan);
+    const base = ring * (seg + 1);
+    for (let j = 0; j < seg; j++)
+      flip ? I.push(centre, base + j + 1, base + j)
+           : I.push(centre, base + j, base + j + 1);
+  }
+  return geo(P, N, I);
+}
+
+/** Draped cloth panel (banner / cape / train): subdivided grid with a
+ *  sine drape that grows toward the hem. Needs a double-sided material. */
+function clothPanel(w = 0.8, h = 1.1, segX = 18, segY = 14, amp = 0.05) {
+  const P = [], N = [], I = [];
+  const zAt = (x, y) => Math.sin((x / w + 0.5) * Math.PI * 3) * amp *
+      (0.25 + 0.75 * (0.5 - y / h)) +
+    Math.sin((y / h + 0.5) * Math.PI * 2) * amp * 0.35;
+  for (let iy = 0; iy <= segY; iy++) for (let ix = 0; ix <= segX; ix++) {
+    const x = -w / 2 + (ix / segX) * w, y = h / 2 - (iy / segY) * h;
+    const e = 0.01;
+    const dzdx = (zAt(x + e, y) - zAt(x - e, y)) / (2 * e);
+    const dzdy = (zAt(x, y + e) - zAt(x, y - e)) / (2 * e);
+    const n = [-dzdx, -dzdy, 1], l = Math.hypot(...n);
+    P.push(x, y, zAt(x, y)); N.push(n[0] / l, n[1] / l, n[2] / l);
+  }
+  for (let iy = 0; iy < segY; iy++) for (let ix = 0; ix < segX; ix++) {
+    const a = iy * (segX + 1) + ix, b = a + segX + 1;
+    I.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  return geo(P, N, I);
+}
+
+const hash3 = (x, y, z) => {
+  const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** Displaced-sphere rock with smooth recomputed normals. */
+function rockGeo(r = 0.4, seed = 1) {
+  const g = sphere(r, 18, 13), P = [];
+  for (let i = 0; i < g.positions.length; i += 3) {
+    const [x, y, z] = g.positions.slice(i, i + 3);
+    const l = Math.hypot(x, y, z) || 1;
+    const n = 1 + 0.16 * Math.sin(x / r * 3.1 + seed * 1.7) *
+      Math.cos(z / r * 2.6 - seed) + 0.1 * (hash3(
+        Math.round(x / r * 4), Math.round(y / r * 4), Math.round(z / r * 4) + seed) - 0.5);
+    P.push(x * n, y * n * 0.82, z * n);
+    void l;
+  }
+  const N = new Array(P.length).fill(0);
+  for (let i = 0; i < g.indices.length; i += 3) {
+    const [a, b, c] = g.indices.slice(i, i + 3).map((k) => k * 3);
+    const u = sub3(P.slice(b, b + 3), P.slice(a, a + 3));
+    const v = sub3(P.slice(c, c + 3), P.slice(a, a + 3));
+    const n = cross3(u, v);
+    for (const k of [a, b, c]) { N[k] += n[0]; N[k + 1] += n[1]; N[k + 2] += n[2]; }
+  }
+  for (let i = 0; i < N.length; i += 3) {
+    const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1;
+    N[i] /= l; N[i + 1] /= l; N[i + 2] /= l;
+  }
+  return geo(P, N, [...g.indices]);
+}
+
+/** Faceted crystal: tapered prism + pyramid tip, origin at its base. */
+function crystalGeo(r = 0.2, h = 1, seg = 6) {
+  const ring = (rad, y, rot = 0) => Array.from({length: seg}, (_, i) => {
+    const a = (i / seg) * Math.PI * 2 + rot;
+    return [Math.cos(a) * rad, y, Math.sin(a) * rad];
+  });
+  const bot = ring(r, 0), mid = ring(r * 0.8, h * 0.7, Math.PI / seg);
+  const tip = [0, h, 0];
+  const F = [[...bot]];
+  for (let i = 0; i < seg; i++) {
+    const j = (i + 1) % seg;
+    F.push([bot[i], bot[j], mid[j], mid[i]]);
+    F.push([mid[i], mid[j], tip]);
+  }
+  return polyGeo(F, [0, h * 0.4, 0]);
+}
+function rotateGeo(g, rx, ry, rz) {
+  const P = [], N = [];
+  for (let i = 0; i < g.positions.length; i += 3) {
+    P.push(...rot(g.positions.slice(i, i + 3), rx, ry, rz));
+    N.push(...rot(g.normals.slice(i, i + 3), rx, ry, rz));
+  }
+  return geo(P, N, [...g.indices]);
+}
+/** Three.js Euler 'XYZ' order: v' = Rx(Ry(Rz v)). */
+function rot([x, y, z], rx = 0, ry = 0, rz = 0) {
+  let c = Math.cos(rz), s = Math.sin(rz); [x, y] = [x * c - y * s, x * s + y * c];
+  c = Math.cos(ry); s = Math.sin(ry); [x, z] = [x * c + z * s, -x * s + z * c];
+  c = Math.cos(rx); s = Math.sin(rx); [y, z] = [y * c - z * s, y * s + z * c];
+  return [x, y, z];
+}
+
+/* ------------------------------------------------------------------ */
+/* Model builder: named parts + PBR materials -> GLB buffer.           */
+/* ------------------------------------------------------------------ */
+const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+function hexRgb(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+    .map(srgbToLinear);
+}
+
+/** Shade a hex colour toward black (f<1) or white (f>1). */
+function shadeHex(hex, f) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) =>
+    Math.max(0, Math.min(255, Math.round(f <= 1 ? v * f : v + (255 - v) * (f - 1)))));
+  return '#' + ch.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+class Model {
+  constructor(name, meta = {}) {
+    this.name = name; this.meta = meta;
+    this.parts = []; this.materials = new Map();
+    this.currentGroup = 'body'; this.stats = null;
+  }
+  /** Subsequent add() calls land in this named group node. */
+  group(name) { this.currentGroup = name; return this; }
+  mat(name, color, {emissive = null, emissiveIntensity = 1, metallic = 0.35,
+    roughness = 0.6, alpha = 1, clearcoat = 0, clearcoatRoughness = 0.25,
+    sheen = null, sheenRoughness = 0.6, doubleSided = false} = {}) {
+    if (!this.materials.has(name)) {
+      const m = {name, pbrMetallicRoughness: {
+        baseColorFactor: [...hexRgb(color), alpha],
+        metallicFactor: metallic, roughnessFactor: roughness}};
+      if (emissive) {
+        // Spec-legal emissive >1 for bloom: factor stays <=1, strength in ext.
+        m.emissiveFactor = hexRgb(emissive);
+        if (emissiveIntensity !== 1) (m.extensions ??= {})
+          .KHR_materials_emissive_strength = {emissiveStrength: emissiveIntensity};
+      }
+      if (clearcoat > 0) (m.extensions ??= {}).KHR_materials_clearcoat =
+        {clearcoatFactor: clearcoat, clearcoatRoughnessFactor: clearcoatRoughness};
+      if (sheen) (m.extensions ??= {}).KHR_materials_sheen =
+        {sheenColorFactor: hexRgb(sheen), sheenRoughnessFactor: sheenRoughness};
+      if (alpha < 1) m.alphaMode = 'BLEND';
+      if (alpha < 1 || doubleSided) m.doubleSided = true;
+      this.materials.set(name, m);
+    }
+    return name;
+  }
+  /** add(geometry, materialName, x,y,z, rx,ry,rz, sx,sy,sz, partName) */
+  add(g, material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0,
+      sx = 1, sy = sx, sz = sx, name = '') {
+    this.parts.push({g, material, t: [x, y, z], r: [rx, ry, rz], s: [sx, sy, sz],
+      group: this.currentGroup,
+      name: name || `part-${this.parts.length}`});
+    return this;
+  }
+  toGlb() {
+    const bin = [], bufferViews = [], accessors = [], meshes = [], nodes = [];
+    let offset = 0;
+    const pushView = (buf, target) => {
+      const pad = (4 - (offset % 4)) % 4;
+      if (pad) { bin.push(Buffer.alloc(pad)); offset += pad; }
+      bufferViews.push({buffer: 0, byteOffset: offset, byteLength: buf.length,
+        ...(target ? {target} : {})});
+      bin.push(buf); offset += buf.length;
+      return bufferViews.length - 1;
+    };
+    const matIndex = new Map([...this.materials.keys()].map((k, i) => [k, i]));
+    const usedNames = new Map();
+    const uniqueName = (name) => {
+      const n = (usedNames.get(name) ?? 0) + 1;
+      usedNames.set(name, n);
+      return n === 1 ? name : `${name}-${n}`;
+    };
+    const groupNodes = new Map();
+    const bounds = {min: [Infinity, Infinity, Infinity],
+      max: [-Infinity, -Infinity, -Infinity]};
+    let triangles = 0, vertices = 0;
+    for (const part of this.parts) {
+      const {g, t, r, s} = part, nv = g.positions.length / 3;
+      const pos = new Float32Array(g.positions.length);
+      const nor = new Int8Array(g.normals.length); // NORMAL int8 normalized
+      const col = new Uint8Array(nv * 3);   // COLOR_0 baked AO gradient
+      const uv = new Uint16Array(nv * 2);   // TEXCOORD_0 procedural projection
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      let loY = Infinity, hiY = -Infinity;
+      for (let i = 0; i < g.positions.length; i += 3) {
+        loY = Math.min(loY, g.positions[i + 1]);
+        hiY = Math.max(hiY, g.positions[i + 1]);
+      }
+      for (let i = 0; i < g.positions.length; i += 3) {
+        const scaled = [g.positions[i] * s[0], g.positions[i + 1] * s[1],
+          g.positions[i + 2] * s[2]];
+        const p = rot(scaled, ...r).map((v, a) => v + t[a]);
+        pos.set(p, i);
+        for (let a = 0; a < 3; a++) {
+          min[a] = Math.min(min[a], p[a]); max[a] = Math.max(max[a], p[a]);
+          bounds.min[a] = Math.min(bounds.min[a], p[a]);
+          bounds.max[a] = Math.max(bounds.max[a], p[a]);
+        }
+        const nScaled = [g.normals[i] / (s[0] || 1), g.normals[i + 1] / (s[1] || 1),
+          g.normals[i + 2] / (s[2] || 1)];
+        const n = rot(nScaled, ...r), l = Math.hypot(...n) || 1;
+        const nn = n.map((v) => v / l);
+        nor.set(nn.map((v) => Math.round(v * 127)), i);
+        // Baked AO: up-facing + higher-in-part brighter, deterministic speckle.
+        const vGrad = hiY > loY ? (g.positions[i + 1] - loY) / (hiY - loY) : 0.5;
+        let ao = (0.9 + 0.1 * Math.max(0, nn[1]) - 0.07 * Math.max(0, -nn[1])) *
+          (0.93 + 0.07 * vGrad) *
+          (0.985 + 0.03 * hash3(p[0] * 23, p[1] * 23, p[2] * 23));
+        ao = Math.max(0.76, Math.min(1, ao));
+        const ci = (i / 3) * 3;
+        col[ci] = col[ci + 1] = col[ci + 2] = Math.round(ao * 255);
+        // Dominant-axis UV projection in part-local space (texture-ready).
+        const ax = nn.map(Math.abs);
+        const [u, v] = ax[0] >= ax[1] && ax[0] >= ax[2]
+          ? [g.positions[i + 2], g.positions[i + 1]]
+          : ax[1] >= ax[2] ? [g.positions[i], g.positions[i + 2]]
+          : [g.positions[i], g.positions[i + 1]];
+        const wrap = (w) => Math.round((((w * 1.6) % 1) + 1) % 1 * 65535);
+        uv[(i / 3) * 2] = wrap(u); uv[(i / 3) * 2 + 1] = wrap(v);
+      }
+      triangles += g.indices.length / 3; vertices += nv;
+      const use32 = nv > 65535;
+      const idx = use32 ? new Uint32Array(g.indices) : new Uint16Array(g.indices);
+      const posAcc = accessors.length;
+      accessors.push({bufferView: pushView(Buffer.from(pos.buffer), 34962),
+        componentType: 5126, count: nv, type: 'VEC3', min, max});
+      accessors.push({bufferView: pushView(Buffer.from(nor.buffer), 34962),
+        componentType: 5120, count: nv, type: 'VEC3', normalized: true});
+      accessors.push({bufferView: pushView(Buffer.from(col.buffer), 34962),
+        componentType: 5121, count: nv, type: 'VEC3', normalized: true});
+      accessors.push({bufferView: pushView(Buffer.from(uv.buffer), 34962),
+        componentType: 5123, count: nv, type: 'VEC2', normalized: true});
+      accessors.push({bufferView: pushView(Buffer.from(idx.buffer), 34963),
+        componentType: use32 ? 5125 : 5123, count: idx.length, type: 'SCALAR'});
+      const partName = uniqueName(part.name);
+      meshes.push({name: partName, primitives: [{attributes: {POSITION: posAcc,
+        NORMAL: posAcc + 1, COLOR_0: posAcc + 2, TEXCOORD_0: posAcc + 3},
+        indices: posAcc + 4, material: matIndex.get(part.material)}]});
+      const nodeIdx = nodes.length;
+      nodes.push({name: partName, mesh: meshes.length - 1});
+      if (!groupNodes.has(part.group)) {
+        groupNodes.set(part.group, nodes.length);
+        nodes.push({name: `group-${part.group}`, children: []});
+      }
+      nodes[groupNodes.get(part.group)].children.push(nodeIdx);
+    }
+    this.stats = {triangles: Math.round(triangles), vertices,
+      parts: this.parts.length, materials: this.materials.size,
+      bounds: {min: bounds.min.map((v) => +v.toFixed(3)),
+        max: bounds.max.map((v) => +v.toFixed(3)),
+        size: bounds.max.map((v, a) => +(v - bounds.min[a]).toFixed(3))}};
+    const binBuf = Buffer.concat(bin);
+    const extensionsUsed = [...new Set([...this.materials.values()]
+      .flatMap((m) => Object.keys(m.extensions ?? {})))];
+    const rootIdx = nodes.length;
+    const gltf = {
+      asset: {version: '2.0', generator: 'dreamfall tools/generate-assets.mjs (AAA-attempt procedural)',
+        copyright: 'planet.X — procedural, swap 1:1 (assets/models/README.md)'},
+      scene: 0,
+      scenes: [{name: this.name, nodes: [rootIdx]}],
+      nodes: [...nodes, {name: `${this.name}-root`, children: [...groupNodes.values()],
+        extras: {dreamfallId: this.name, units: 'metres', up: '+Y',
+          ...this.meta, ...this.stats}}],
+      meshes, materials: [...this.materials.values()], accessors, bufferViews,
+      buffers: [{byteLength: binBuf.length}],
+      ...(extensionsUsed.length ? {extensionsUsed} : {}),
+    };
+    const jsonBuf = Buffer.from(JSON.stringify(gltf), 'utf8');
+    const jsonPad = (4 - (jsonBuf.length % 4)) % 4;
+    const binPad = (4 - (binBuf.length % 4)) % 4;
+    const total = 12 + 8 + jsonBuf.length + jsonPad + 8 + binBuf.length + binPad;
+    const out = Buffer.alloc(total);
+    let o = 0;
+    out.writeUInt32LE(0x46546c67, o); o += 4;          // 'glTF' magic
+    out.writeUInt32LE(2, o); o += 4;                   // version
+    out.writeUInt32LE(total, o); o += 4;
+    out.writeUInt32LE(jsonBuf.length + jsonPad, o); o += 4;
+    out.writeUInt32LE(0x4e4f534a, o); o += 4;          // 'JSON'
+    jsonBuf.copy(out, o); o += jsonBuf.length;
+    out.fill(0x20, o, o + jsonPad); o += jsonPad;
+    out.writeUInt32LE(binBuf.length + binPad, o); o += 4;
+    out.writeUInt32LE(0x004e4942, o); o += 4;          // 'BIN\0'
+    binBuf.copy(out, o);
+    return out;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Operators — mirrors operatorMesh.ts proportions/silhouettes.        */
+/* Origin at feet, faces +Z, crown ~1.95 m (headgear above).           */
+/* ------------------------------------------------------------------ */
+
+/** Layered armour / pattern / cape detail over the base operator rig.
+ *  Small pieces are merged batches (one node per material per zone). */
+function addOperatorDetail(m, op, W, kind, gown) {
+  const A = (...a) => m.add(...a);
+  const pattern = op.skin?.pattern ?? 'plain';
+  const backpackKind = !['knight', 'royal', 'keytar', 'surfer', 'host', 'mushroom']
+    .includes(kind);
+
+  if (!gown) {
+    m.group('legs');
+    const soles = [], toes = [], shins = [], knees = [], pouches = [], flaps = [];
+    for (const sx of [-1, 1]) {
+      soles.push([box(0.22, 0.04, 0.4), sx * 0.19 * W, 0.02, 0.06]);
+      toes.push([frustumBox(0.2, 0.14, 0.15, 0.1, 0.11), sx * 0.19 * W, 0.075, 0.2]);
+      if (kind !== 'knight' && kind !== 'royal')
+        shins.push([frustumBox(0.21 * W, 0.09, 0.17 * W, 0.07, 0.44),
+          sx * 0.19 * W, 0.52, 0.15]);
+      knees.push([octahedron(0.095), sx * 0.19 * W, 0.86, 0.16, 0, 0, 0, 1, 1.25, 0.55]);
+      pouches.push([box(0.16, 0.22, 0.11), sx * 0.35 * W, 0.7, 0.04, 0, 0, sx * 0.08]);
+      flaps.push([box(0.17, 0.05, 0.12), sx * 0.35 * W, 0.82, 0.04, 0, 0, sx * 0.08]);
+      A(torus(0.155 * W, 0.028, 8, 18), 'trim', sx * 0.19 * W, 0.24, 0,
+        Math.PI / 2, 0, 0, 1, 1, 1, 'ankle-ring');
+    }
+    addBatch(m, 'rubber', 'boot-soles', soles);
+    addBatch(m, 'trim', 'toe-caps', toes);
+    addBatch(m, 'secondary-dark', 'shin-plates', shins);
+    addBatch(m, 'accent', 'knee-pads', knees);
+    addBatch(m, 'primary-dark', 'thigh-pouches', pouches);
+    addBatch(m, 'trim', 'pouch-flaps', flaps);
+  } else {
+    m.group('gown');
+    for (const [y, r] of [[0.22, 0.47], [0.48, 0.38], [0.74, 0.29]])
+      A(torus(r, 0.03, 8, 26), 'trim', 0, y, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'skirt-tier');
+    A(clothPanel(0.66, 1.05, 16, 12, 0.06), 'cape', 0, 0.56, -0.44, 0.16, 0, 0,
+      1, 1, 1, 'gown-train');
+    A(torus(0.3, 0.05, 8, 22), 'accent', 0, 1.02, 0, Math.PI / 2, 0, 0, 1, 0.85, 1, 'sash');
+    for (const sx of [-1, 1])
+      A(sphere(0.17, 14, 10), 'cape', sx * 0.42 * W, 1.58, 0, 0, 0, sx * 0.4,
+        1.25, 0.6, 1, 'shoulder-drape');
+  }
+
+  m.group('torso');
+  for (const sx of [-1, 1]) {
+    A(frustumBox(0.3 * W, 0.1, 0.24 * W, 0.07, 0.4), 'primary-dark',
+      sx * 0.17 * W, 1.38, 0.35 * W, -0.08, sx * -0.14, sx * 0.1, 1, 1, 1, 'pec-plate');
+    A(box(0.07, 0.34, 0.2), 'dark', sx * 0.4 * W, 1.18, 0.08, 0, sx * 0.3, 0,
+      1, 1, 1, 'side-vent');
+    A(box(0.17, 0.2, 0.1), 'primary-dark', sx * 0.27 * W, 0.92, 0.34 * W,
+      0, sx * -0.45, 0, 1, 1, 1, 'belt-pouch');
+  }
+  A(torus(0.34 * W, 0.05, 10, 24), 'trim', 0, 1.65, 0, Math.PI / 2, 0, 0,
+    1, 0.82, 1, 'collar');
+  A(box(0.17, 0.11, 0.05), 'trim', 0, 0.94, 0.44 * W, 0, 0, 0, 1, 1, 1, 'belt-buckle');
+  A(octahedron(0.045), 'accent', 0, 0.94, 0.48 * W, 0, 0, 0, 1, 1, 0.5, 'buckle-gem');
+  const rivets = [];
+  for (const sx of [-1, 1]) for (const y of [1.08, 1.32, 1.56])
+    rivets.push([octahedron(0.022), sx * 0.25 * W, y, 0.39 * W]);
+  addBatch(m, 'trim', 'chest-rivets', rivets);
+
+  m.group('arms');
+  const fingers = [];
+  for (const sx of [-1, 1]) {
+    A(sphere(0.235 * W, 16, 12), 'secondary-dark', sx * 0.48 * W, 1.6, 0,
+      0, 0, sx * -0.18, 1, 0.58, 1, 'pauldron-plate');
+    A(torus(0.215 * W, 0.03, 8, 20), 'trim', sx * 0.48 * W, 1.52, 0,
+      0, Math.PI / 2, 0, 1, 1, 1, 'pauldron-rim');
+    A(sphere(0.095, 12, 10), 'trim', sx * 0.52 * W, 1.27, 0.0, 0, 0, 0, 1, 1, 1, 'elbow-pad');
+    A(capsule(0.125, 0.3, 16), 'secondary-dark', sx * 0.37 * W, 1.09, 0.29,
+      0.95, 0, sx * 0.3, 1, 1, 1, 'forearm-guard');
+    A(torus(0.13, 0.024, 8, 18), 'accent', sx * 0.34 * W, 1.05, 0.36,
+      0.95, 0, sx * 0.3, 1, 1, 1, 'wrist-band');
+    for (let i = -1; i <= 1; i++)
+      fingers.push([capsule(0.027, 0.085, 10), sx * 0.3 * W + i * 0.055, 0.98, 0.45,
+        1.25, 0, i * 0.12]);
+  }
+  addBatch(m, 'dark', 'glove-fingers', fingers);
+
+  m.group('head');
+  A(cylinder(0.14, 0.16, 0.2, 16), 'dark', 0, 1.6, 0, 0, 0, 0, 1, 1, 1, 'neck');
+  A(box(0.36, 0.15, 0.3), 'secondary-dark', 0, 1.63, 0.07, 0.1, 0, 0, 1, 1, 1, 'jaw-guard');
+  A(box(0.52, 0.055, 0.07), 'dark', 0, 2.01, 0.26, -0.12, 0, 0, 1, 1, 1, 'brow-bar');
+  for (const sx of [-1, 1]) {
+    A(cylinder(0.095, 0.095, 0.08, 16), 'trim', sx * 0.33, 1.88, 0, 0, 0, Math.PI / 2,
+      1, 1, 1, 'ear-pod');
+    A(sphere(0.042, 10, 8), 'accent', sx * 0.38, 1.88, 0, 0, 0, 0, 1, 1, 1, 'ear-light');
+  }
+
+  if (backpackKind) {
+    m.group('back');
+    const vents = [];
+    for (let i = 0; i < 3; i++)
+      vents.push([box(0.26 * W, 0.035, 0.03), 0, 1.14 + i * 0.14, -0.53]);
+    addBatch(m, 'dark', 'pack-vents', vents);
+    for (const sx of [-1, 1]) {
+      A(capsule(0.075, 0.34, 14), 'metal', sx * 0.3 * W, 1.32, -0.46,
+        0, 0, 0, 1, 1, 1, 'pack-canister');
+      A(torus(0.078, 0.02, 8, 16), 'accent', sx * 0.3 * W, 1.42, -0.46,
+        Math.PI / 2, 0, 0, 1, 1, 1, 'canister-band');
+    }
+    A(tube([[0.2 * W, 1.5, -0.5], [0.42 * W, 1.32, -0.34], [0.4 * W, 1.08, -0.05],
+      [0.3 * W, 0.96, 0.22]], 0.022, 8, 24), 'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'pack-cable');
+  }
+
+  if (['royal', 'knight', 'nightmare', 'mono', 'host'].includes(kind) ||
+      op.id === 'card-knight-limited') {
+    m.group('cape');
+    A(clothPanel(0.8 * W, 1.22, 18, 14, 0.055), 'cape', 0, 1.0, -0.58, 0.1, 0, 0,
+      1, 1, 1, 'cape');
+    const hem = [];
+    for (let i = 0; i < 7; i++)
+      hem.push([octahedron(0.032), -0.33 * W + i * 0.11 * W, 0.42,
+        -0.64 + Math.sin(i * 1.4) * 0.03, 0, 0, 0, 1, 1.5, 0.6]);
+    addBatch(m, 'trim', 'cape-hem-gems', hem);
+    for (const sx of [-1, 1])
+      A(sphere(0.05, 10, 8), 'trim', sx * 0.3 * W, 1.6, 0.3, 0, 0, 0, 1, 1, 1, 'cape-clasp');
+  }
+
+  m.group('pattern');
+  if (pattern === 'stripes') {
+    [1.08, 1.24, 1.56].forEach((y, i) =>
+      A(torus(0.415 * W, 0.026, 8, 26), i % 2 ? 'trim' : 'accent', 0, y, 0,
+        Math.PI / 2, 0, 0, 1, 0.82, 1, 'torso-stripe'));
+  } else if (pattern === 'code' || pattern === 'circuit') {
+    const glyphs = [];
+    for (let i = 0; i < 14; i++) {
+      const sx = i % 2 ? 1 : -1, row = Math.floor(i / 2);
+      glyphs.push([box(0.035 + (i % 3) * 0.025, 0.028, 0.025),
+        sx * (0.3 + (i % 3) * 0.05) * W, 1.52 - row * 0.11, 0.3 * W, 0, sx * -0.5, 0]);
+    }
+    addBatch(m, 'accent', 'code-glyphs', glyphs);
+  } else if (pattern === 'rivets') {
+    const studs = [];
+    for (const sx of [-1, 1]) for (let i = 0; i < 5; i++)
+      studs.push([octahedron(0.028), sx * 0.48 * W + (i - 2) * 0.07,
+        1.68 - Math.abs(i - 2) * 0.03, 0.16]);
+    addBatch(m, 'trim', 'pauldron-studs', studs);
+  } else if (pattern === 'spots') {
+    const spots = [];
+    for (const [x, y, z] of [[-0.3, 1.45, 0.3], [0.26, 1.2, 0.34], [-0.2, 0.72, 0.18],
+      [0.22, 0.5, 0.2], [0.44, 1.58, 0.14], [-0.44, 1.58, 0.14]])
+      spots.push([octahedron(0.04), x * W, y, z, 0, 0, 0, 1, 1, 0.45]);
+    addBatch(m, 'accent', 'glow-spots', spots);
+  } else if (pattern === 'cracks') {
+    const cracks = [], glowCracks = [];
+    for (let i = 0; i < 7; i++) {
+      const x = -0.24 + i * 0.08;
+      cracks.push([box(0.025, 0.3 - (i % 3) * 0.06, 0.03), x * W,
+        1.34 - (i % 2) * 0.12, 0.38 * W, 0, 0, (i % 2 ? 1 : -1) * 0.5]);
+      glowCracks.push([box(0.012, 0.2, 0.02), x * W + 0.03, 1.3, 0.4 * W,
+        0, 0, (i % 2 ? -1 : 1) * 0.6]);
+    }
+    addBatch(m, 'dark', 'shell-cracks', cracks);
+    addBatch(m, 'accent', 'glow-cracks', glowCracks);
+  } else if (pattern === 'keys') {
+    const keys = [];
+    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++)
+      keys.push([box(0.05, 0.16, 0.03), sx * 0.38 * W, 0.62 - i * 0.02,
+        0.14 - i * 0.07, 0, sx * 0.4, 0]);
+    addBatch(m, 'pale', 'side-keys', keys);
+  } else if (pattern === 'sparkle') {
+    const stars = [];
+    for (const [x, y, z] of [[-0.52, 1.85, 0.2], [0.55, 1.65, 0.1], [-0.48, 1.25, 0.3],
+      [0.5, 2.05, -0.1], [0, 2.2, 0.28]])
+      stars.push([octahedron(0.045), x, y, z, 0, 0, 0, 0.6, 1.6, 0.6]);
+    addBatch(m, 'accent', 'sparkles', stars);
+  } else if (pattern === 'card') {
+    A(suitGeo('heart', 0.11), 'accent', -0.48 * W, 1.66, 0.18, -0.3, -0.3, 0,
+      1, 1, 1, 'pauldron-heart');
+    A(suitGeo('diamond', 0.11), 'trim', 0.48 * W, 1.66, 0.18, -0.3, 0.3, 0,
+      1, 1, 1, 'pauldron-diamond');
+  } else {
+    const seams = [];
+    for (const sx of [-1, 1])
+      seams.push([box(0.025, 0.5, 0.03), sx * 0.28 * W, 1.3, 0.36 * W, 0, sx * -0.35, 0]);
+    addBatch(m, 'dark', 'torso-seams', seams);
+  }
+
+  if (op.id === 'card-knight-limited') {
+    m.group('limited');
+    // Back banner pole + mini cloth banner + full suit row on the cape.
+    A(cylinder(0.022, 0.028, 1.55, 12), 'trim', -0.34, 1.68, -0.52, 0, 0, 0.06,
+      1, 1, 1, 'banner-pole');
+    A(octahedron(0.07), 'accent', -0.39, 2.54, -0.52, 0, 0, 0, 1, 1.6, 1, 'banner-finial');
+    A(clothPanel(0.44, 0.62, 14, 10, 0.035), 'cape', -0.13, 2.14, -0.54, 0, 0, 0,
+      1, 1, 1, 'back-banner');
+    A(suitGeo('spade', 0.14), 'accent', -0.13, 2.18, -0.5, 0, 0, 0, 1, 1, 1, 'banner-spade');
+    ['spade', 'heart', 'diamond', 'club'].forEach((suit, i) =>
+      A(suitGeo(suit, 0.075), i % 2 ? 'trim' : 'accent',
+        -0.27 + i * 0.18, 0.78, -0.68, 0.1, Math.PI, 0, 1, 1, 1, `cape-${suit}`));
+  }
+
+  m.group('held');
+  if (kind === 'singer') {
+    A(tube([[0.34, 1.9, 0.4], [0.52, 1.45, 0.5], [0.44, 0.8, 0.42], [0.6, 0.1, 0.55]],
+      0.014, 8, 28), 'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'mic-cable');
+    const tripod = [];
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      tripod.push([cylinder(0.014, 0.014, 0.42, 8), 0.34 + Math.cos(a) * 0.14, 0.2,
+        0.4 + Math.sin(a) * 0.14, Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7]);
+    }
+    addBatch(m, 'dark', 'mic-tripod', tripod);
+    A(torus(0.16, 0.016, 8, 22), 'trim', 0.34, 1.98, 0.52, 0, 0, 0, 1, 1, 1, 'pop-filter');
+  } else {
+    const rail = [];
+    for (let i = 0; i < 7; i++)
+      rail.push([box(0.05, 0.03, 0.045), 0.14, 1.36, 0.24 + i * 0.09]);
+    addBatch(m, 'dark', 'weapon-rail', rail);
+    A(box(0.08, 0.16, 0.07), 'dark', 0.14, 1.12, 0.42, 0.3, 0, 0, 1, 1, 1, 'weapon-grip');
+    A(box(0.08, 0.11, 0.22), 'secondary-dark', 0.14, 1.26, 0.08, 0, 0, 0,
+      1, 1, 1, 'weapon-stock');
+    A(torus(0.055, 0.016, 8, 18), 'accent', 0.14, 1.3, 1.05, 0, 0, 0, 1, 1, 1, 'muzzle-ring');
+    A(box(0.04, 0.07, 0.09), 'dark', 0.14, 1.42, 0.52, 0, 0, 0, 1, 1, 1, 'weapon-sight');
+  }
+}
+
+function buildOperator(op) {
+  const m = new Model(`operator:${op.id}`, {category: 'operator', origin: 'feet', forward: '+Z'});
+  const kind = op.skin?.kind ?? 'rookie';
+  const bulky = op.skin?.silhouette === 'bulky', slim = op.skin?.silhouette === 'slim';
+  const gown = op.skin?.silhouette === 'gown';
+  const W = bulky ? 1.22 : slim ? 0.88 : 1;
+  m.mat('primary', shadeHex(op.c1, 1.22), {metallic: 0.25, roughness: 0.52, clearcoat: 0.35,
+    clearcoatRoughness: 0.35, sheen: op.accent, sheenRoughness: 0.7});
+  m.mat('primary-dark', shadeHex(op.c1, 0.55), {metallic: 0.3, roughness: 0.58});
+  m.mat('secondary', shadeHex(op.c2, 1.35), {metallic: 0.3, roughness: 0.55, clearcoat: 0.25});
+  m.mat('secondary-dark', shadeHex(op.c2, 0.6), {metallic: 0.35, roughness: 0.6});
+  m.mat('dark', '#1a1030', {metallic: 0.4, roughness: 0.5});
+  m.mat('rubber', '#100c1c', {metallic: 0.05, roughness: 0.92});
+  m.mat('metal', '#9aa3b8', {metallic: 0.92, roughness: 0.3});
+  m.mat('trim', op.skin?.trim ?? op.accent, {metallic: 0.85, roughness: 0.28,
+    clearcoat: 0.5, clearcoatRoughness: 0.2});
+  m.mat('accent', op.accent, {emissive: op.accent, emissiveIntensity: 1.6,
+    metallic: 0.2, roughness: 0.35, clearcoat: 0.6});
+  m.mat('pale', '#e8e4ff', {metallic: 0.1, roughness: 0.42, clearcoat: 0.4});
+  m.mat('cape', shadeHex(op.c1, 0.72), {metallic: 0.05, roughness: 0.85,
+    sheen: op.accent, sheenRoughness: 0.55, doubleSided: true});
+  const A = (...a) => m.add(...a);
+
+  m.group('legs');
+  if (gown) {
+    A(cylinder(0.16, 0.52, 1.15, 20), 'primary', 0, 0.58, 0, 0, 0, 0, 1, 1, 1, 'gown');
+    A(torus(0.5, 0.035, 8, 24), 'accent', 0, 0.06, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'gown-hem');
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      A(octahedron(0.045), 'accent', Math.cos(a) * 0.44, 0.35, Math.sin(a) * 0.44,
+        0, 0, 0, 1, 1, 1, 'gown-sparkle');
+    }
+  } else for (const sx of [-1, 1]) {
+    A(capsule(0.14 * W, 0.52), 'secondary', sx * 0.19 * W, 0.48, 0, 0, 0, 0, 1, 1, 1, 'leg');
+    A(box(0.2, 0.13, 0.34), 'dark', sx * 0.19 * W, 0.07, 0.05, 0, 0, 0, 1, 1, 1, 'boot');
+    A(box(0.24 * W, 0.09, 0.26), 'accent', sx * 0.19 * W, 0.86, 0, 0, 0, 0, 1, 1, 1, 'knee-band');
+    if (kind === 'knight' || kind === 'royal')
+      A(box(0.26, 0.4, 0.08), 'trim', sx * 0.19 * W, 0.52, 0.15, 0, 0, 0, 1, 1, 1, 'greave');
+  }
+  m.group('torso');
+  A(capsule(0.4 * W, 0.62, 16), 'primary', 0, 1.22, 0, 0, 0, 0, 1, 1, 0.82, 'torso');
+  A(cylinder(0.41 * W, 0.44 * W, 0.16, 16), 'dark', 0, 0.94, 0, 0, 0, 0, 1, 1, 1, 'belt');
+  A(box(0.56 * W, 0.62, 0.14), 'secondary', 0, 1.32, 0.3 * W, 0, 0, 0, 1, 1, 1, 'chest-plate');
+  const chest = op.skin?.chest ?? '✕', cz = 0.4 * W;
+  if (chest === '✕' || chest === 'crack')
+    for (const r of [Math.PI / 4, -Math.PI / 4])
+      A(box(0.5, 0.085, 0.04), 'accent', 0, 1.36, cz, 0, 0, r, 1, 1, 1, 'chest-mark');
+  else if (chest === 'gear') {
+    A(gearGeo(0.24, 9, 0.055), 'trim', 0, 1.36, cz, 0, 0, 0, 1, 1, 1, 'chest-gear');
+    A(cylinder(0.09, 0.09, 0.07, 18), 'dark', 0, 1.36, cz, Math.PI / 2, 0, 0,
+      1, 1, 1, 'chest-gear-hub');
+    A(octahedron(0.07), 'accent', 0, 1.36, cz + 0.05, 0, 0, 0, 1, 1, 1, 'chest-core');
+  } else if (['spade', 'star', 'leaf'].includes(chest)) {
+    if (chest === 'leaf') {
+      A(octahedron(0.19), 'accent', 0, 1.38, cz, 0, 0, 0.5, 0.7, 1.3, 0.3, 'chest-mark');
+      A(tube([[0, 1.12, cz], [0.05, 1.28, cz + 0.02], [0.02, 1.46, cz + 0.03]],
+        0.018, 8, 16), 'trim', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'chest-stem');
+    } else {
+      A(suitGeo(chest, 0.19), 'accent', 0, 1.38, cz, 0, 0, 0, 1, 1, 1, 'chest-mark');
+    }
+  } else if (chest === 'keys')
+    for (let i = 0; i < 5; i++)
+      A(box(0.075, 0.3, 0.04), i % 2 ? 'dark' : 'pale', -0.18 + i * 0.09, 1.34, cz,
+        0, 0, 0, 1, 1, 1, 'chest-key');
+  else if (chest === 'wave' || chest === 'circuit')
+    for (let i = 0; i < 3; i++)
+      A(torus(0.16 - i * 0.035, 0.028, 6, 18, Math.PI), 'accent', 0, 1.24 + i * 0.13, cz,
+        0, 0, 0, 1, 1, 1, 'chest-wave');
+  else if (chest === 'bowtie') {
+    for (const sx of [-1, 1])
+      A(cone(0.09, 0.18, 4), 'accent', sx * 0.1, 1.52, cz, 0, 0, sx * Math.PI / 2,
+        1, 1, 1, 'bowtie');
+    A(sphere(0.05, 10, 10), 'trim', 0, 1.52, cz + 0.02, 0, 0, 0, 1, 1, 1, 'bowtie-knot');
+  }
+  m.group('arms');
+  for (const sx of [-1, 1]) {
+    A(sphere(0.21 * W, 14, 12), bulky ? 'trim' : 'secondary', sx * 0.48 * W, 1.52, 0,
+      0, 0, 0, 1, 1, 1, 'shoulder');
+    if (bulky) A(torus(0.2 * W, 0.045, 8, 16), 'accent', sx * 0.48 * W, 1.52, 0,
+      0, Math.PI / 2, 0, 1, 1, 1, 'shoulder-ring');
+    A(capsule(0.11, 0.42), 'primary', sx * 0.44 * W, 1.18, 0.14, 0.9, 0, sx * 0.35,
+      1, 1, 1, 'arm');
+    A(sphere(0.1, 10, 10), 'dark', sx * 0.3 * W, 1.02, 0.38, 0, 0, 0, 1, 1, 1, 'glove');
+  }
+  m.group('held');
+  if (kind === 'singer') {
+    A(cylinder(0.025, 0.025, 1.5, 8), 'dark', 0.34, 1.15, 0.4, 0, 0, 0, 1, 1, 1, 'mic-stand');
+    A(sphere(0.11, 14, 12), 'accent', 0.34, 1.98, 0.4, 0, 0, 0, 1, 1, 1, 'mic');
+    A(torus(0.13, 0.02, 8, 18), 'trim', 0.34, 1.98, 0.4, 0, 0, 0, 1, 1, 1, 'mic-ring');
+  } else {
+    A(box(0.09, 0.13, 0.72), 'dark', 0.14, 1.28, 0.52, 0, 0, 0, 1, 1, 1, 'held-weapon');
+    A(box(0.1, 0.05, 0.2), 'accent', 0.14, 1.38, 0.44, 0, 0, 0, 1, 1, 1, 'weapon-cell');
+    A(cylinder(0.03, 0.03, 0.24, 8), 'trim', 0.14, 1.3, 0.95, Math.PI / 2, 0, 0,
+      1, 1, 1, 'weapon-barrel');
+  }
+  m.group('head');
+  A(sphere(0.32, 20, 18), 'secondary', 0, 1.86, 0, 0, 0, 0, 1, 1, 1, 'head');
+  if (['beanie', 'monolith', 'royal', 'nightmare'].includes(kind) || chest === '✕')
+    for (const sx of [-1, 1]) for (const r of [Math.PI / 4, -Math.PI / 4])
+      A(box(0.15, 0.035, 0.03), 'accent', sx * 0.13, 1.9, 0.29, 0, 0, r, 1, 1, 1, 'x-eye');
+  else A(box(0.44, 0.13, 0.1), 'accent', 0, 1.9, kind === 'knight' ? 0.4 : 0.26,
+      0, 0, 0, 1, 1, 1, 'visor');
+
+  m.group('headgear');
+  switch (kind) {
+    case 'beanie':
+      A(sphere(0.35, 20, 12, Math.PI * 0.55), 'dark', 0, 1.92, 0, 0, 0, 0, 1, 1, 1, 'beanie');
+      for (let i = 0; i < 3; i++)
+        A(torus(0.345 - i * 0.035, 0.032, 8, 22), i % 2 ? 'dark' : 'accent',
+          0, 2.02 + i * 0.09, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'beanie-stripe');
+      A(sphere(0.09, 12, 10), 'accent', 0, 2.32, 0, 0, 0, 0, 1, 1, 1, 'pom');
+      break;
+    case 'hood':
+      A(cone(0.44, 0.85, 16), 'primary', 0, 2.05, -0.06, -0.18, 0, 0, 1, 1, 1, 'hood');
+      A(box(0.34, 0.2, 0.08), 'dark', 0, 1.72, 0.27, 0, 0, 0, 1, 1, 1, 'mask');
+      for (const sx of [-1, 1])
+        A(cone(0.09, 0.55, 4), 'accent', sx * 0.34, 1.62, -0.34, 0.7, 0, sx * 0.5,
+          1, 1, 1, 'echo-fin');
+      break;
+    case 'knight':
+      A(cylinder(0.35, 0.38, 0.42, 16), 'trim', 0, 2.02, 0, 0, 0, 0, 1, 1, 1, 'helm');
+      A(box(0.08, 0.34, 0.55), 'accent', 0, 2.36, -0.05, -0.2, 0, 0, 1, 1, 1, 'plume');
+      A(cylinder(0.42, 0.42, 0.07, 20), 'trim', 0, 1.34, -0.46, Math.PI / 2, 0, 0,
+        1, 1.15, 1, 'gear-shield');
+      A(gearGeo(0.26, 10, 0.05), 'accent', 0, 1.34, -0.54, 0, Math.PI, 0, 1, 1, 1, 'shield-gear');
+      break;
+    case 'mushroom': {
+      m.mat('cap', '#2c8a5e', {metallic: 0.05, roughness: 0.7});
+      m.mat('satchel', '#8a6a3f', {metallic: 0.05, roughness: 0.8});
+      A(sphere(0.52, 20, 12, Math.PI * 0.5), 'cap', 0, 1.98, 0, 0, 0, 0, 1, 1, 1, 'cap-hood');
+      for (const a of [0.2, 0.85, 1.7, 2.6, 3.6, 4.8, 5.6])
+        A(sphere(0.07, 10, 8), 'accent', Math.cos(a) * 0.36, 2.28, Math.sin(a) * 0.36,
+          0, 0, 0, 1, 1, 1, 'cap-spot');
+      A(box(0.36, 0.3, 0.16), 'satchel', 0.3, 1.05, -0.38, 0, 0, 0.2, 1, 1, 1, 'satchel');
+      break;
+    }
+    case 'monolith':
+      A(box(0.52, 0.78, 0.42), 'dark', 0, 2.08, -0.03, 0, 0, 0, 1, 1, 1, 'slab-helm');
+      A(box(0.56, 0.08, 0.46), 'accent', 0, 2.42, -0.03, 0, 0, 0, 1, 1, 1, 'helm-crown');
+      A(octahedron(0.16), 'accent', 0.42, 2.15, -0.2, 0, 0, 0, 1, 1.9, 1, 'float-shard');
+      break;
+    case 'keytar':
+      A(box(0.09, 0.42, 0.5), 'accent', 0, 2.24, -0.04, -0.25, 0, 0, 1, 1, 1, 'mohawk');
+      A(box(0.62, 0.34, 0.1), 'primary', 0.05, 1.3, -0.46, 0, 0, 0.65, 1, 1, 1, 'back-keytar');
+      for (let i = 0; i < 6; i++)
+        A(box(0.07, 0.2, 0.04), i % 2 ? 'dark' : 'pale',
+          -0.16 + i * 0.085, 1.42 - i * 0.055, -0.53, 0, 0, 0.65, 1, 1, 1, 'keytar-key');
+      A(box(0.09, 0.55, 0.08), 'secondary', 0.42, 1.62, -0.46, 0, 0, 0.65, 1, 1, 1, 'keytar-neck');
+      break;
+    case 'nightmare':
+      for (const sx of [-1, 1])
+        A(cone(0.09, 0.55, 8), 'dark', sx * 0.3, 2.28, 0, 0, 0, sx * -0.55, 1, 1, 1, 'horn');
+      for (let i = 0; i < 3; i++)
+        A(cone(0.13, 0.6 - i * 0.12, 4), 'primary', 0, 1.62 - i * 0.28, -0.44, 0.55, 0, 0,
+          1, 1, 1, 'shell-fin');
+      break;
+    case 'royal':
+      A(cylinder(0.36, 0.34, 0.3, 8), 'trim', 0, 2.12, 0, 0, 0, 0, 1, 1, 1, 'crown-helm');
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        A(cone(0.06, 0.2, 4), 'accent', Math.cos(a) * 0.3, 2.36, Math.sin(a) * 0.3,
+          0, 0, 0, 1, 1, 1, 'crown-point');
+      }
+      A(box(0.62, 0.88, 0.06), 'pale', 0, 1.32, -0.46, 0, 0, 0, 1, 1, 1, 'card-shield');
+      A(suitGeo('spade', 0.2), 'accent', 0, 1.42, -0.53, 0, Math.PI, 0, 1, 1, 1, 'shield-spade');
+      break;
+    case 'singer':
+      A(torus(0.33, 0.035, 8, 22), 'trim', 0, 2.08, 0, Math.PI / 2 - 0.25, 0, 0,
+        1, 1, 1, 'circlet');
+      A(octahedron(0.11), 'accent', 0, 2.24, 0.24, 0, 0, 0, 1, 1.5, 0.4, 'circlet-star');
+      break;
+    case 'surfer':
+      A(cone(0.42, 0.7, 16), 'primary', 0, 2.02, -0.05, -0.15, 0, 0, 1, 1, 1, 'storm-hood');
+      A(capsule(0.24, 0.85, 12), 'primary', 0, 1.42, -0.48, 0, 0, 0.35, 1, 1, 0.28, 'dream-board');
+      A(box(0.07, 1.05, 0.04), 'accent', 0, 1.42, -0.56, 0, 0, 0.35, 1, 1, 1, 'board-stripe');
+      break;
+    case 'host':
+      A(cylinder(0.42, 0.42, 0.05, 20), 'dark', 0, 2.12, 0, 0, 0, 0, 1, 1, 1, 'hat-brim');
+      A(cylinder(0.27, 0.29, 0.42, 20), 'dark', 0, 2.34, 0, 0, 0, 0, 1, 1, 1, 'top-hat');
+      A(cylinder(0.3, 0.3, 0.1, 20), 'accent', 0, 2.18, 0, 0, 0, 0, 1, 1, 1, 'hat-band');
+      A(box(0.3, 0.4, 0.2), 'dark', 0, 1.3, -0.44, 0, 0, 0, 1, 1, 1, 'lantern-pack');
+      A(sphere(0.13, 12, 10), 'accent', 0, 1.3, -0.56, 0, 0, 0, 1, 1, 1, 'lantern');
+      break;
+    default: // rookie cap
+      A(sphere(0.35, 20, 12, Math.PI * 0.5), 'primary', 0, 1.94, 0, 0, 0, 0, 1, 1, 1, 'cap');
+      A(box(0.4, 0.05, 0.3), 'accent', 0, 2.02, 0.36, 0, 0, 0, 1, 1, 1, 'cap-brim');
+  }
+  m.group('back');
+  if (!['knight', 'royal', 'keytar', 'surfer', 'host', 'mushroom'].includes(kind)) {
+    A(box(0.44 * W, 0.58, 0.18), 'dark', 0, 1.3, -0.42, 0, 0, 0, 1, 1, 1, 'backpack');
+    A(box(0.3 * W, 0.4, 0.05), 'accent', 0, 1.3, -0.53, 0, 0, 0, 1, 1, 1, 'backpack-cell');
+  }
+  A(cylinder(0.016, 0.016, 0.42, 6), 'dark', 0.3 * W, 2.12, -0.08, 0, 0, -0.3,
+    1, 1, 1, 'antenna');
+  A(sphere(0.05, 10, 10), 'accent', 0.37 * W, 2.32, -0.08, 0, 0, 0, 1, 1, 1, 'antenna-tip');
+  addOperatorDetail(m, op, W, kind, gown);
+  return m;
+}
+
+/* ------------------------------------------------------------------ */
+/* Weapons — origin at grip, muzzle -Z, +Y up. Palette/finish extras   */
+/* come from content design (base) or store look palette.              */
+/* ------------------------------------------------------------------ */
+
+/** Weapon detail layer: rails, vents, screws, cables, controls and
+ *  per-weapon furniture. Batches keep node count flat. Grip origin and
+ *  muzzle -Z are untouched. */
+function addWeaponDetail(m, weapon, finish) {
+  const A = (...a) => m.add(...a);
+  const id = weapon.id;
+  const sideX = id === 'scattergun' ? 0.085 : id === 'keytar-blaster' ? 0.16 : 0.06;
+  m.group('detail');
+
+  if (id !== 'keytar-blaster') {
+    const panels = [], lines = [], screws = [], vents = [];
+    for (const sx of [-1, 1]) {
+      panels.push([frustumBox(0.016, 0.36, 0.016, 0.3, 0.1), sx * sideX, 0.02, -0.1]);
+      for (let i = 0; i < 3; i++)
+        lines.push([box(0.01, 0.012, 0.3), sx * (sideX + 0.008), 0.055 - i * 0.035, -0.1]);
+      for (const [y, z] of [[0.06, 0.04], [0.06, -0.24], [-0.02, 0.04], [-0.02, -0.24]])
+        screws.push([octahedron(0.014), sx * (sideX + 0.01), y, z]);
+      for (let i = 0; i < 4; i++)
+        vents.push([box(0.01, 0.05, 0.018), sx * (sideX + 0.006), 0.03, -0.3 - i * 0.045]);
+    }
+    addBatch(m, 'body-dark', 'receiver-panels', panels);
+    addBatch(m, 'dark', 'panel-lines', lines);
+    addBatch(m, 'trim', 'panel-screws', screws);
+    addBatch(m, 'dark', 'receiver-vents', vents);
+    const rail = [];
+    const railZ = id === 'monolith-lance' ? -0.05 : -0.16;
+    for (let i = 0; i < 8; i++)
+      rail.push([box(0.045, 0.022, 0.03), 0, 0.115, railZ - i * 0.05]);
+    addBatch(m, 'dark', 'top-rail', rail);
+    A(box(0.012, 0.045, 0.09), 'dark', sideX + 0.004, 0.045, 0.02, 0, 0, 0,
+      1, 1, 1, 'ejection-port');
+    A(sphere(0.016, 10, 8), 'glow', sideX + 0.012, 0.045, 0.02, 0, 0, 0, 1, 1, 1, 'port-light');
+    A(tube([[sideX, -0.02, 0.12], [sideX + 0.03, -0.08, -0.08],
+      [sideX, -0.03, -0.34]], 0.011, 8, 22), 'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'side-cable');
+  }
+
+  m.group('controls');
+  const gripRibs = [];
+  for (let i = 0; i < 4; i++)
+    gripRibs.push([box(0.078, 0.014, 0.098), 0, -0.07 - i * 0.045, 0.035 + i * 0.012,
+      0.25, 0, 0]);
+  addBatch(m, 'rubber', 'grip-ribs', gripRibs);
+  A(torus(0.05, 0.011, 8, 18, Math.PI), 'dark', 0, -0.045, -0.055, 0, Math.PI / 2,
+    Math.PI, 1, 1, 1, 'trigger-guard');
+  A(cylinder(0.013, 0.013, 0.07, 10), 'metal', sideX + 0.02, 0.0, 0.1, 0, 0, Math.PI / 2,
+    1, 1, 1, 'charging-handle');
+  A(sphere(0.024, 10, 8), 'trim', sideX + 0.055, 0.0, 0.1, 0, 0, 0, 1, 1, 1, 'charging-knob');
+  for (const z of [0.22, -0.4])
+    A(torus(0.028, 0.008, 6, 14), 'trim', 0, -0.09, z, 0, 0, 0, 1, 1, 1, 'sling-mount');
+
+  m.group('furniture');
+  if (id === 'pulse-rifle') {
+    A(lathe([[0.052, -0.16], [0.06, -0.1], [0.055, 0.05], [0.062, 0.14], [0.045, 0.17]], 24),
+      'body-dark', 0, 0.05, -0.46, Math.PI / 2, 0, 0, 1, 1, 1, 'handguard');
+    const holes = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      holes.push([octahedron(0.016), Math.cos(a) * 0.058, 0.05 + Math.sin(a) * 0.058, -0.5]);
+    }
+    addBatch(m, 'dark', 'handguard-vents', holes);
+    A(cylinder(0.045, 0.05, 0.1, 18), 'dark', 0, 0.05, -0.72, Math.PI / 2, 0, 0,
+      1, 1, 1, 'muzzle-brake');
+    const slots = [];
+    for (let i = 0; i < 3; i++)
+      slots.push([box(0.1, 0.02, 0.018), 0, 0.05, -0.7 - i * 0.03]);
+    addBatch(m, 'glow', 'brake-slots', slots);
+    A(box(0.05, 0.13, 0.06), 'dark', 0, -0.13, -0.44, 0.2, 0, 0, 1, 1, 1, 'foregrip');
+    const magRibs = [];
+    for (let i = 0; i < 3; i++)
+      magRibs.push([box(0.058, 0.016, 0.08), 0, -0.1 - i * 0.05, -0.285 - i * 0.008, 0.15, 0, 0]);
+    addBatch(m, 'body-dark', 'magazine-ribs', magRibs);
+    A(box(0.075, 0.13, 0.03), 'rubber', 0, 0.0, 0.37, 0, 0, 0, 1, 1, 1, 'butt-pad');
+  } else if (id === 'scattergun') {
+    const pumpRibs = [];
+    for (let i = 0; i < 5; i++)
+      pumpRibs.push([box(0.16, 0.1, 0.02), 0, -0.05, -0.35 - i * 0.04]);
+    addBatch(m, 'body-dark', 'pump-ribs', pumpRibs);
+    const shieldHoles = [];
+    for (let i = 0; i < 5; i++) for (const sx of [-1, 1])
+      shieldHoles.push([octahedron(0.015), sx * 0.085, 0.08, -0.34 - i * 0.07]);
+    addBatch(m, 'dark', 'heat-shield-holes', shieldHoles);
+    A(sphere(0.02, 10, 8), 'glow', 0, 0.13, -0.66, 0, 0, 0, 1, 1, 1, 'bead-sight');
+    A(box(0.09, 0.15, 0.03), 'rubber', 0, -0.02, 0.4, -0.08, 0, 0, 1, 1, 1, 'butt-pad');
+    for (const sx of [-1, 1])
+      A(cylinder(0.055, 0.06, 0.09, 18), 'dark', sx * 0.055, 0.05, -0.71,
+        Math.PI / 2, 0, 0, 1, 1, 1, 'choke');
+  } else if (id === 'keytar-blaster') {
+    for (const r of [0.07, 0.05, 0.032])
+      A(torus(r, 0.009, 6, 24), 'trim', 0.13, 0.175, -0.78, -0.18, 0, 0,
+        1, 1, 1, 'speaker-grille');
+    const knobs = [], leds = [], frets = [];
+    for (let i = 0; i < 4; i++) {
+      knobs.push([cylinder(0.024, 0.028, 0.03, 14), -0.1 + i * 0.07, 0.07, 0.22]);
+      leds.push([sphere(0.014, 8, 8), -0.12 + i * 0.08, 0.055, -0.3]);
+    }
+    for (let i = 0; i < 7; i++)
+      frets.push([box(0.1, 0.012, 0.014), 0.1, 0.135 - i * 0.008, -0.3 - i * 0.055, -0.18, 0, 0.1]);
+    addBatch(m, 'trim', 'control-knobs', knobs);
+    addBatch(m, 'glow', 'stage-leds', leds);
+    addBatch(m, 'trim', 'neck-frets', frets);
+    A(torus(0.045, 0.014, 8, 20), 'glow', -0.17, 0.02, 0.12, 0, Math.PI / 2, 0,
+      1, 1, 1, 'pitch-wheel');
+    A(tube([[-0.14, 0.05, 0.24], [-0.24, -0.16, 0.05], [-0.18, -0.2, -0.3],
+      [-0.1, -0.02, -0.44]], 0.013, 8, 30), 'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'strap');
+  } else if (id === 'monolith-lance') {
+    const coil = [];
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40, a = t * Math.PI * 8;
+      coil.push([Math.cos(a) * 0.045, 0.04 + Math.sin(a) * 0.045, -0.48 - t * 0.44]);
+    }
+    A(tube(coil, 0.009, 6, 72), 'glow', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'resonance-coil');
+    for (const sx of [-1, 1]) {
+      A(octahedron(0.035), 'glow', sx * 0.085, 0.04, -1.3, 0, 0, 0, 0.7, 0.7, 1.8, 'prong-tip');
+      A(cylinder(0.011, 0.013, 0.34, 10), 'dark', sx * 0.09, -0.16, -0.58,
+        0.25, 0, sx * 0.45, 1, 1, 1, 'bipod-leg');
+      A(sphere(0.02, 10, 8), 'trim', sx * 0.165, -0.31, -0.62, 0, 0, 0, 1, 1, 1, 'bipod-foot');
+    }
+    A(box(0.07, 0.05, 0.24), 'rubber', 0, 0.1, 0.34, 0, 0, 0, 1, 1, 1, 'cheek-rest');
+    A(box(0.08, 0.14, 0.03), 'rubber', 0, 0.0, 0.52, 0, 0, 0, 1, 1, 1, 'butt-pad');
+    A(cylinder(0.012, 0.012, 0.09, 10), 'metal', 0.07, 0.06, 0.08, 0.5, 0, -0.9,
+      1, 1, 1, 'bolt-handle');
+  }
+
+  // Finish dressing mirrored / extended so looks read from both sides.
+  m.group('finish');
+  if (finish === 'neon') {
+    for (const r of [Math.PI / 4, -Math.PI / 4])
+      A(box(0.015, 0.16, 0.035), 'glow', -sideX, 0.02, -0.12, r, 0, 0, 1, 1, 1, 'x-engraving');
+  } else if (finish === 'royal-card') {
+    A(suitGeo('spade', 0.07), 'glow', -sideX, 0.02, -0.1, 0, -Math.PI / 2, 0,
+      1, 1, 1, 'spade-inlay');
+    A(suitGeo('heart', 0.055), 'trim', sideX, 0.02, 0.06, 0, Math.PI / 2, 0,
+      1, 1, 1, 'heart-inlay');
+  } else if (finish === 'mosswood') {
+    m.mat('vine', '#3fae6a', {metallic: 0.05, roughness: 0.85});
+    A(tube([[0.07, 0.08, 0.18], [0.1, -0.02, -0.1], [0.06, 0.1, -0.38],
+      [0.09, 0.02, -0.62]], 0.012, 8, 30), 'vine', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'vine');
+  } else if (finish === 'voidglass') {
+    const shards = [];
+    for (let i = 0; i < 5; i++)
+      shards.push([octahedron(0.03), (i % 2 ? 1 : -1) * 0.07, 0.14 + (i % 3) * 0.04,
+        -0.35 + i * 0.14, 0, i, 0, 0.7, 1.7, 0.7]);
+    addBatch(m, 'glow', 'floating-shards', shards);
+  }
+}
+
+function buildWeapon(weapon, palette, finish = 'standard', lookId = null) {
+  const m = new Model(lookId ? `weapon-look:${lookId}` : `weapon:${weapon.id}`,
+    {category: lookId ? 'weaponLook' : 'weapon', origin: 'grip', forward: '-Z'});
+  const glass = finish === 'voidglass' || finish === 'storm-glass';
+  m.mat('body', shadeHex(palette.body, 1.15), {metallic: glass ? 0.1 : 0.55, roughness: glass ? 0.15 : 0.42,
+    alpha: glass ? 0.55 : 1, clearcoat: glass ? 1 : 0.55, clearcoatRoughness: 0.18});
+  m.mat('body-dark', shadeHex(palette.body, 0.55), {metallic: 0.6, roughness: 0.5});
+  m.mat('trim', palette.trim, {metallic: 0.92, roughness: 0.24, clearcoat: 0.5});
+  m.mat('glow', palette.glow, {emissive: palette.glow, emissiveIntensity: 2.1,
+    metallic: 0.15, roughness: 0.35, clearcoat: 0.6});
+  m.mat('dark', '#171226', {metallic: 0.55, roughness: 0.48});
+  m.mat('rubber', '#100c1c', {metallic: 0.05, roughness: 0.92});
+  m.mat('metal', '#9aa3b8', {metallic: 0.92, roughness: 0.3});
+  m.mat('pale', '#f5f0ff', {metallic: 0.1, roughness: 0.4, clearcoat: 0.4});
+  const A = (...a) => m.add(...a);
+  const grip = (x = 0, z = 0.02) => {
+    A(box(0.07, 0.2, 0.09), 'dark', x, -0.13, z, 0.25, 0, 0, 1, 1, 1, 'grip');
+    A(box(0.03, 0.1, 0.03), 'trim', x, -0.05, z - 0.07, 0, 0, 0, 1, 1, 1, 'trigger');
+  };
+  const gear = (x, y, z, r = 0.07) => {
+    A(gearGeo(r * 1.3, 9, 0.032), 'trim', x, y, z, 0, Math.PI / 2, 0, 1, 1, 1, 'gear-charm');
+    A(cylinder(r * 0.34, r * 0.34, 0.05, 14), 'dark', x, y, z, 0, 0, Math.PI / 2,
+      1, 1, 1, 'gear-hub');
+    A(octahedron(r * 0.3), 'glow', x + Math.sign(x || 1) * 0.03, y, z, 0, 0, 0,
+      0.5, 1, 1, 'gear-gem');
+  };
+
+  m.group('body');
+  switch (weapon.id) {
+    case 'pulse-rifle':
+      A(box(0.11, 0.16, 0.52), 'body', 0, 0.02, -0.12, 0, 0, 0, 1, 1, 1, 'receiver');
+      A(box(0.09, 0.13, 0.24), 'body', 0, 0, 0.24, 0, 0, 0, 1, 1, 1, 'stock');
+      A(cylinder(0.032, 0.032, 0.34, 12), 'trim', 0, 0.05, -0.52, Math.PI / 2, 0, 0,
+        1, 1, 1, 'barrel');
+      A(torus(0.075, 0.02, 8, 20), 'glow', 0, 0.05, -0.68, 0, 0, 0, 1, 1, 1, 'muzzle-ring');
+      A(box(0.06, 0.09, 0.2), 'glow', 0, -0.04, -0.18, 0, 0, 0, 1, 1, 1, 'power-cell');
+      A(box(0.05, 0.16, 0.07), 'dark', 0, -0.14, -0.28, 0.15, 0, 0, 1, 1, 1, 'magazine');
+      A(box(0.04, 0.07, 0.1), 'dark', 0, 0.14, -0.2, 0, 0, 0, 1, 1, 1, 'sight');
+      A(sphere(0.025, 10, 8), 'glow', 0, 0.17, -0.24, 0, 0, 0, 1, 1, 1, 'sight-dot');
+      grip(); gear(0.075, 0.02, -0.05);
+      break;
+    case 'scattergun':
+      A(box(0.16, 0.15, 0.44), 'body', 0, 0.02, -0.08, 0, 0, 0, 1, 1, 1, 'receiver');
+      A(box(0.11, 0.14, 0.26), 'body', 0, -0.01, 0.26, -0.08, 0, 0, 1, 1, 1, 'stock');
+      for (const sx of [-1, 1]) {
+        A(cylinder(0.045, 0.045, 0.42, 14), 'trim', sx * 0.055, 0.05, -0.48,
+          Math.PI / 2, 0, 0, 1, 1, 1, 'twin-barrel');
+        A(torus(0.05, 0.014, 8, 18), 'glow', sx * 0.055, 0.05, -0.69, 0, 0, 0,
+          1, 1, 1, 'muzzle-ring');
+      }
+      A(box(0.15, 0.09, 0.2), 'dark', 0, -0.05, -0.42, 0, 0, 0, 1, 1, 1, 'pump');
+      for (let i = 0; i < 3; i++)
+        A(cylinder(0.026, 0.026, 0.09, 10), 'glow', 0.09, -0.06 - i * 0.0, -0.02 + i * 0.09,
+          0, 0, 0, 1, 1, 1, 'shell');
+      grip(0, 0.08);
+      break;
+    case 'keytar-blaster':
+      A(box(0.3, 0.09, 0.62), 'body', 0, 0, -0.05, 0, 0, 0.1, 1, 1, 1, 'keytar-body');
+      A(box(0.09, 0.06, 0.5), 'dark', 0.1, 0.1, -0.48, -0.18, 0, 0.1, 1, 1, 1, 'neck');
+      for (let i = 0; i < 9; i++)
+        A(box(0.2, 0.025, 0.045), i % 2 ? 'dark' : 'pale', -0.01, 0.06, 0.18 - i * 0.055,
+          0, 0, 0.1, 1, 1, 1, 'key');
+      A(cylinder(0.11, 0.05, 0.12, 18), 'trim', 0.13, 0.16, -0.72, Math.PI / 2 - 0.18, 0, 0,
+        1, 1, 1, 'speaker-muzzle');
+      A(sphere(0.045, 12, 10), 'glow', 0.13, 0.18, -0.77, 0, 0, 0, 1, 1, 1, 'speaker-core');
+      A(box(0.05, 0.05, 0.3), 'glow', -0.14, 0.03, -0.05, 0, 0, 0.1, 1, 1, 1, 'resonance-strip');
+      grip(-0.05, 0.16);
+      break;
+    case 'monolith-lance':
+      A(box(0.09, 0.13, 0.7), 'body', 0, 0.02, -0.1, 0, 0, 0, 1, 1, 1, 'receiver');
+      A(box(0.08, 0.12, 0.3), 'body', 0, 0, 0.36, 0, 0, 0, 1, 1, 1, 'stock');
+      A(cylinder(0.026, 0.034, 0.62, 12), 'trim', 0, 0.04, -0.72, Math.PI / 2, 0, 0,
+        1, 1, 1, 'shaft');
+      for (const sx of [-1, 1])
+        A(cone(0.03, 0.34, 8), 'trim', sx * 0.07, 0.04, -1.12, -Math.PI / 2, 0, sx * 0.06,
+          1, 1, 1, 'prong');
+      A(octahedron(0.09), 'glow', 0, 0.04, -1.02, 0, 0, 0, 0.8, 1.5, 0.8, 'lance-shard');
+      for (let i = 0; i < 3; i++)
+        A(torus(0.06 - i * 0.008, 0.013, 8, 18), 'glow', 0, 0.04, -0.52 - i * 0.16,
+          0, 0, 0, 1, 1, 1, 'resonance-ring');
+      A(box(0.04, 0.09, 0.16), 'dark', 0, 0.15, -0.18, 0, 0, 0, 1, 1, 1, 'scope');
+      A(cylinder(0.03, 0.03, 0.05, 12), 'glow', 0, 0.15, -0.27, Math.PI / 2, 0, 0,
+        1, 1, 1, 'scope-lens');
+      grip(0, 0.1);
+      break;
+    default:
+      A(box(0.1, 0.14, 0.6), 'body', 0, 0, -0.15, 0, 0, 0, 1, 1, 1, 'receiver');
+      grip();
+  }
+
+  m.group('finish');
+  /* Finish dressing so each of the 8 looks reads differently in 3D. */
+  const sideX = weapon.id === 'scattergun' ? 0.085 : weapon.id === 'keytar-blaster' ? 0.16 : 0.06;
+  if (finish === 'neon' || finish === 'royal-card') {
+    if (finish === 'neon') for (const r of [Math.PI / 4, -Math.PI / 4])
+      A(box(0.015, 0.16, 0.035), 'glow', sideX, 0.02, -0.12, r, 0, 0, 1, 1, 1, 'x-engraving');
+    else {
+      A(octahedron(0.07), 'glow', sideX, 0.02, -0.1, 0, 0, 0, 0.3, 1.25, 0.85, 'spade-inlay');
+      A(box(0.015, 0.06, 0.025), 'glow', sideX, -0.08, -0.1, 0, 0, 0, 1, 1, 1, 'spade-stem');
+    }
+  } else if (finish === 'gilded' || finish === 'brasswork') {
+    for (let i = 0; i < 4; i++)
+      A(torus(0.085, 0.012, 8, 18), 'trim', 0, 0.03, -0.3 - i * 0.11, 0, 0, 0,
+        1, 1, 1, 'inlay-band');
+    if (finish === 'brasswork') { gear(0.07, 0.04, -0.55, 0.06); gear(-0.07, 0.04, -0.8, 0.05); }
+  } else if (finish === 'stage' || finish === 'storm-glass') {
+    for (let i = 0; i < 5; i++)
+      A(sphere(0.028, 10, 8), 'glow', -0.12 + i * 0.06, 0.09, 0.14, 0, 0, 0, 1, 1, 1, 'stage-light');
+    if (finish === 'storm-glass') for (let i = 0; i < 3; i++)
+      A(torus(0.09 - i * 0.02, 0.014, 6, 18, Math.PI), 'glow', sideX, -0.02 + i * 0.045, -0.05,
+        0, Math.PI / 2, 0, 1, 1, 1, 'wave-etch');
+  } else if (finish === 'voidglass') {
+    for (let i = 0; i < 4; i++)
+      A(box(0.012, 0.02, 0.14), 'glow', sideX, 0.06 - i * 0.04, -0.2 + (i % 2) * 0.12,
+        0, 0, 0, 1, 1, 1, 'code-etch');
+    A(octahedron(0.05), 'glow', 0, 0.16, -0.05, 0, 0, 0, 1, 1.6, 1, 'void-shard');
+  } else if (finish === 'mosswood') {
+    m.mat('moss', '#2c8a5e', {metallic: 0.05, roughness: 0.85});
+    for (let i = 0; i < 5; i++) {
+      const z = -0.55 + i * 0.14, x = (i % 2 ? 1 : -1) * 0.05;
+      A(cylinder(0.018, 0.026, 0.07, 8), 'pale', x, 0.13, z, 0, 0, x * 2, 1, 1, 1, 'spore-stem');
+      A(sphere(0.05, 12, 8, Math.PI * 0.55), 'moss', x * 1.3, 0.17, z, 0, 0, 0, 1, 1, 1, 'spore-cap');
+      A(sphere(0.018, 8, 8), 'glow', x * 1.3, 0.2, z, 0, 0, 0, 1, 1, 1, 'spore-glow');
+    }
+  }
+  addWeaponDetail(m, weapon, finish);
+  return m;
+}
+
+/* ------------------------------------------------------------------ */
+/* Enemies — 3 per world/level: grunt, brute, floater. Origin at feet  */
+/* (floaters hover: geometry sits ~0.9–1.6 m up, origin still ground). */
+/* ------------------------------------------------------------------ */
+/** Supplemental Wonderland / shared-Dreamworld enemies. Same feet-origin
+ *  swap contract; kept out of the canonical 9 (manifest.extras). */
+export const WONDERLAND_ENEMIES = [
+  {id: 'cheshire-drone', level: 'wonderland', name: 'Cheshire Drone', role: 'floater',
+    palette: {block: '#5e2a7a', trim: ['#ff78dc', '#22d3ee']}},
+  {id: 'mad-hatter-brute', level: 'wonderland', name: 'Mad Hatter Brute', role: 'brute',
+    palette: {block: '#3a2a5e', trim: ['#ffc440', '#ff2d95']}},
+  {id: 'queen-of-hearts-eye', level: 'wonderland', name: 'Queen of Hearts Eye', role: 'floater',
+    palette: {block: '#5e1226', trim: ['#ffc440', '#ff3355']}},
+  {id: 'card-knight-sentry', level: 'wonderland', name: 'Card Knight Sentry', role: 'grunt',
+    palette: {block: '#4a2c5e', trim: ['#ffc440', '#ff2d95']}},
+  {id: 'dreamworld-wraith', level: 'dreamworld', name: 'Dreamworld Wraith', role: 'grunt',
+    palette: {block: '#3b2a6e', trim: ['#a855f7', '#22d3ee']}},
+];
+
+export const ENEMIES = [
+  {id: 'cog-sentry', level: 'clock', name: 'Cog Sentry', role: 'grunt'},
+  {id: 'pendulum-brute', level: 'clock', name: 'Pendulum Brute', role: 'brute'},
+  {id: 'tick-drone', level: 'clock', name: 'Tick Drone', role: 'floater'},
+  {id: 'spore-husk', level: 'burrow', name: 'Spore Husk', role: 'grunt'},
+  {id: 'thorn-brute', level: 'burrow', name: 'Thorn Brute', role: 'brute'},
+  {id: 'firefly-wisp', level: 'burrow', name: 'Firefly Wisp', role: 'floater'},
+  {id: 'echo-wraith', level: 'void', name: 'Echo Wraith', role: 'grunt'},
+  {id: 'code-stalker', level: 'void', name: 'Code Stalker', role: 'brute'},
+  {id: 'void-eye', level: 'void', name: 'Void Eye', role: 'floater'},
+];
+
+function buildEnemy(enemy, world) {
+  const m = new Model(`enemy:${enemy.id}`, {category: 'enemy', origin: 'feet', forward: '+Z'});
+  const [trimHex, accentHex] = world.trim;
+  m.mat('body', shadeHex(world.block, 1.2), {metallic: 0.3, roughness: 0.58, clearcoat: 0.3,
+    sheen: accentHex, sheenRoughness: 0.7});
+  m.mat('body-dark', shadeHex(world.block, 0.52), {metallic: 0.35, roughness: 0.62});
+  m.mat('dark', '#14101f', {metallic: 0.4, roughness: 0.52});
+  m.mat('rubber', '#0d0a16', {metallic: 0.05, roughness: 0.92});
+  m.mat('metal', '#9aa3b8', {metallic: 0.92, roughness: 0.3});
+  m.mat('bone', '#e8dcc0', {metallic: 0.05, roughness: 0.7});
+  m.mat('pale', '#f5f0ff', {metallic: 0.1, roughness: 0.42, clearcoat: 0.4});
+  m.mat('trim', trimHex, {metallic: 0.85, roughness: 0.28, clearcoat: 0.5});
+  m.mat('accent', accentHex, {emissive: accentHex, emissiveIntensity: 1.7,
+    metallic: 0.2, roughness: 0.35, clearcoat: 0.6});
+  m.mat('eye', '#ff3355', {emissive: '#ff3355', emissiveIntensity: 2.4, roughness: 0.3});
+  m.mat('cloth', shadeHex(world.block, 0.7), {metallic: 0.05, roughness: 0.88,
+    sheen: accentHex, sheenRoughness: 0.55, doubleSided: true});
+  const A = (...a) => m.add(...a);
+  const lvl = enemy.level;
+
+  const humanoid = (W, hunched = 0) => {
+    for (const sx of [-1, 1]) {
+      A(capsule(0.15 * W, 0.5), 'dark', sx * 0.2 * W, 0.46, 0, 0, 0, 0, 1, 1, 1, 'leg');
+      A(box(0.22, 0.12, 0.36), 'dark', sx * 0.2 * W, 0.06, 0.06, 0, 0, 0, 1, 1, 1, 'foot');
+      A(sphere(0.24 * W, 14, 12), 'body', sx * 0.52 * W, 1.5 - hunched, hunched * 0.5,
+        0, 0, 0, 1, 1, 1, 'shoulder');
+      A(capsule(0.12 * W, 0.5), 'body', sx * 0.5 * W, 1.12 - hunched, 0.16 + hunched * 0.5,
+        0.8, 0, sx * 0.3, 1, 1, 1, 'arm');
+      A(sphere(0.11, 10, 10), 'dark', sx * 0.34 * W, 0.92 - hunched, 0.42 + hunched * 0.5,
+        0, 0, 0, 1, 1, 1, 'claw-hand');
+    }
+    A(capsule(0.42 * W, 0.6, 16), 'body', 0, 1.2 - hunched * 0.4, hunched * 0.3,
+      hunched * 0.5, 0, 0, 1, 1, 0.85, 'torso');
+    A(sphere(0.3, 18, 16), 'dark', 0, 1.84 - hunched, hunched * 0.7, 0, 0, 0, 1, 1, 1, 'head');
+    for (const sx of [-1, 1])
+      A(sphere(0.045, 10, 8), 'eye', sx * 0.11, 1.88 - hunched, 0.27 + hunched * 0.7,
+        0, 0, 0, 1, 1, 1, 'eye');
+    // Layered enemy detail: jaw/teeth, armour, spikes, claws, cables.
+    m.group('detail');
+    const hz = hunched * 0.7;
+    A(box(0.36, 0.13, 0.28), 'body-dark', 0, 1.6 - hunched, 0.1 + hz, 0.12, 0, 0,
+      1, 1, 1, 'jaw');
+    A(box(0.44, 0.07, 0.1), 'body-dark', 0, 1.98 - hunched, 0.22 + hz, -0.15, 0, 0,
+      1, 1, 1, 'brow-ridge');
+    const teeth = [], spikes = [], claws = [], toeClaws = [];
+    for (let i = -2; i <= 2; i++) {
+      teeth.push([cone(0.024, 0.09, 8), i * 0.075, 1.64 - hunched, 0.26 + hz, Math.PI, 0, 0]);
+      teeth.push([cone(0.02, 0.07, 8), i * 0.075 + 0.035, 1.56 - hunched, 0.25 + hz]);
+    }
+    for (const sx of [-1, 1]) {
+      A(sphere(0.27 * W, 16, 12), 'body-dark', sx * 0.52 * W, 1.58 - hunched,
+        hunched * 0.5, 0, 0, sx * -0.2, 1, 0.55, 1, 'shoulder-plate');
+      A(capsule(0.14 * W, 0.32, 16), 'body-dark', sx * 0.42 * W, 1.02 - hunched,
+        0.3 + hunched * 0.5, 0.85, 0, sx * 0.28, 1, 1, 1, 'forearm-guard');
+      A(frustumBox(0.24 * W, 0.09, 0.19 * W, 0.07, 0.46), 'body-dark',
+        sx * 0.2 * W, 0.52, 0.15, 0, 0, 0, 1, 1, 1, 'shin-plate');
+      A(octahedron(0.1), 'trim', sx * 0.2 * W, 0.88, 0.17, 0, 0, 0, 1, 1.25, 0.55, 'knee-spike');
+      for (let i = 0; i < 3; i++) {
+        spikes.push([cone(0.045, 0.3 - i * 0.05, 8), sx * (0.46 + i * 0.09) * W,
+          1.72 - hunched - i * 0.05, hunched * 0.5 - 0.05, 0.3, 0, sx * -0.45]);
+        claws.push([cone(0.028, 0.2, 8), sx * 0.34 * W + (i - 1) * 0.07,
+          0.86 - hunched, 0.52 + hunched * 0.5, Math.PI / 2.2, 0, (i - 1) * 0.25]);
+        toeClaws.push([cone(0.03, 0.16, 8), sx * 0.2 * W + (i - 1) * 0.08, 0.05, 0.3,
+          Math.PI / 2.1, 0, 0]);
+      }
+    }
+    addBatch(m, 'bone', 'teeth', teeth);
+    addBatch(m, 'trim', 'shoulder-spikes', spikes);
+    addBatch(m, 'bone', 'claws', claws);
+    addBatch(m, 'bone', 'toe-claws', toeClaws);
+    for (const sx of [-1, 1])
+      A(frustumBox(0.34 * W, 0.11, 0.27 * W, 0.08, 0.44), 'body-dark',
+        sx * 0.19 * W, 1.36 - hunched * 0.4, 0.33 * W + hunched * 0.3,
+        hunched * 0.5 - 0.06, sx * -0.15, sx * 0.08, 1, 1, 1, 'pec-plate');
+    A(cylinder(0.44 * W, 0.47 * W, 0.15, 18), 'dark', 0, 0.92, 0, 0, 0, 0,
+      1, 1, 0.88, 'belt');
+    A(octahedron(0.06), 'accent', 0, 0.92, 0.42 * W, 0, 0, 0, 1, 1, 0.5, 'belt-core');
+    A(tube([[0.16 * W, 1.62 - hunched, -0.34], [0.4 * W, 1.3, -0.42],
+      [0.36 * W, 0.98, -0.2]], 0.026, 8, 22), 'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'spine-cable');
+    m.group('signature');
+  };
+
+  m.group('body');
+  switch (enemy.id) {
+    case 'cog-sentry': {
+      humanoid(1);
+      A(gearGeo(0.27, 10, 0.06), 'trim', 0, 1.32, 0.38, 0, 0, 0, 1, 1, 1, 'chest-gear');
+      A(cylinder(0.1, 0.1, 0.09, 18), 'dark', 0, 1.32, 0.38, Math.PI / 2, 0, 0,
+        1, 1, 1, 'chest-gear-hub');
+      A(octahedron(0.075), 'accent', 0, 1.32, 0.45, 0, 0, 0, 1, 1, 1, 'chest-core');
+      A(capsule(0.17, 0.42, 16), 'metal', -0.28, 1.34, -0.44, 0, 0, 0, 1, 1, 1, 'boiler');
+      A(tube([[-0.28, 1.66, -0.44], [-0.44, 1.86, -0.3], [-0.3, 2.0, -0.12]],
+        0.03, 8, 20), 'trim', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'steam-pipe');
+      A(cylinder(0.34, 0.37, 0.3, 16), 'trim', 0, 2.02, 0, 0, 0, 0, 1, 1, 1, 'helm');
+      A(box(0.42, 0.07, 0.05), 'eye', 0, 1.94, 0.36, 0, 0, 0, 1, 1, 1, 'visor-slit');
+      A(box(0.05, 0.05, 0.3), 'trim', 0, 1.4, -0.5, 0, 0, 0, 1, 1, 1, 'windup-shaft');
+      A(torus(0.16, 0.035, 8, 18), 'accent', 0, 1.4, -0.68, 0, 0, 0, 1, 1, 1, 'windup-key');
+      A(box(0.08, 0.1, 0.6), 'dark', 0.3, 1.05, 0.55, 0, 0, 0, 1, 1, 1, 'held-rifle');
+      break;
+    }
+    case 'pendulum-brute': {
+      humanoid(1.35);
+      A(cylinder(0.4, 0.44, 0.5, 8), 'trim', 0, 2.05, 0, 0, 0, 0, 1, 1, 1, 'helm');
+      A(box(0.5, 0.1, 0.06), 'eye', 0, 1.95, 0.34, 0, 0, 0, 1, 1, 1, 'visor-slit');
+      A(cylinder(0.035, 0.035, 1.1, 8), 'trim', 0.72, 1.15, 0.3, 0, 0, 0.5, 1, 1, 1, 'pendulum-rod');
+      A(cylinder(0.34, 0.34, 0.07, 20), 'trim', 0.98, 0.68, 0.3, 0, 0, Math.PI / 2,
+        1, 1, 1, 'pendulum-bob');
+      A(cone(0.12, 0.4, 4), 'accent', 0.98, 0.3, 0.3, Math.PI, 0, 0, 1, 1, 1, 'pendulum-blade');
+      A(gearGeo(0.38, 11, 0.07), 'accent', 0, 1.3, -0.56, 0, Math.PI, 0, 1, 1, 1, 'back-gear');
+      const chain = [];
+      for (let i = 0; i < 6; i++)
+        chain.push([torus(0.045, 0.012, 6, 14), 0.72 + i * 0.045, 1.62 - i * 0.09, 0.3,
+          0, i % 2 ? Math.PI / 2 : 0, 0.5]);
+      addBatch(m, 'metal', 'pendulum-chain', chain);
+      break;
+    }
+    case 'tick-drone': {
+      A(sphere(0.34, 20, 16), 'body', 0, 1.35, 0, 0, 0, 0, 1, 1, 1, 'orb');
+      A(torus(0.48, 0.06, 8, 24), 'trim', 0, 1.35, 0, Math.PI / 2.4, 0, 0, 1, 1, 1, 'gear-ring');
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        A(box(0.09, 0.12, 0.09), 'trim', Math.cos(a) * 0.55, 1.35 + Math.sin(a) * 0.2,
+          Math.sin(a) * 0.48, 0, -a, a, 1, 1, 1, 'ring-tooth');
+      }
+      A(sphere(0.11, 14, 12), 'eye', 0, 1.38, 0.3, 0, 0, 0, 1, 1, 1, 'eye');
+      A(cylinder(0.02, 0.02, 0.4, 6), 'trim', 0, 1.85, 0, 0, 0, 0.2, 1, 1, 1, 'antenna');
+      A(sphere(0.05, 10, 8), 'accent', 0.04, 2.06, 0, 0, 0, 0, 1, 1, 1, 'antenna-tip');
+      A(cone(0.09, 0.3, 8), 'dark', 0, 0.92, 0, Math.PI, 0, 0, 1, 1, 1, 'stinger');
+      m.group('detail');
+      A(torus(0.15, 0.028, 8, 20), 'trim', 0, 1.38, 0.34, 0, 0, 0, 1, 1, 1, 'eye-lens-ring');
+      const droneLegs = [];
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        droneLegs.push([cylinder(0.018, 0.024, 0.34, 8), Math.cos(a) * 0.26, 1.02,
+          Math.sin(a) * 0.26, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5]);
+      }
+      addBatch(m, 'dark', 'drone-legs', droneLegs);
+      break;
+    }
+    case 'spore-husk': {
+      humanoid(0.92, 0.22);
+      m.mat('cap', '#2c8a5e', {metallic: 0.05, roughness: 0.8});
+      A(sphere(0.46, 18, 12, Math.PI * 0.55), 'cap', 0, 1.78, 0.16, 0.25, 0, 0, 1, 1, 1, 'cap');
+      for (const a of [0.4, 1.6, 2.9, 4.2, 5.4])
+        A(sphere(0.06, 10, 8), 'accent', Math.cos(a) * 0.32, 2.02, 0.16 + Math.sin(a) * 0.32,
+          0, 0, 0, 1, 1, 1, 'cap-spot');
+      for (let i = 0; i < 3; i++)
+        A(sphere(0.09 - i * 0.015, 10, 8), 'accent', -0.3 + i * 0.3, 1.25 - i * 0.12, -0.38,
+          0, 0, 0, 1, 1, 1, 'spore-sac');
+      A(torus(0.4, 0.035, 8, 24), 'bone', 0, 1.72, 0.16, Math.PI / 2 + 0.25, 0, 0,
+        1, 1, 1, 'cap-gills');
+      for (const sx of [-1, 1])
+        A(tube([[sx * 0.3, 1.3, -0.3], [sx * 0.55, 1.05, -0.15], [sx * 0.48, 0.72, 0.1]],
+          0.024, 8, 22), 'cap', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'arm-vine');
+      break;
+    }
+    case 'thorn-brute': {
+      humanoid(1.4, 0.1);
+      m.mat('bark', '#4a3620', {metallic: 0.05, roughness: 0.9});
+      for (const sx of [-1, 1]) {
+        A(cone(0.09, 0.7, 7), 'bark', sx * 0.3, 2.2, 0, 0, 0, sx * -0.5, 1, 1, 1, 'root-horn');
+        A(cone(0.07, 0.45, 7), 'bark', sx * 0.48, 2.05, -0.05, 0, 0, sx * -0.9, 1, 1, 1, 'horn-branch');
+        for (let i = 0; i < 3; i++)
+          A(cone(0.05, 0.34, 6), 'accent', sx * (0.55 + i * 0.06), 1.55 - i * 0.22, -0.15,
+            0.6, 0, sx * 0.4, 1, 1, 1, 'shoulder-thorn');
+      }
+      A(cylinder(0.5, 0.62, 0.5, 10), 'bark', 0, 0.95, 0, 0, 0, 0, 1, 1, 1, 'root-skirt');
+      A(octahedron(0.14), 'accent', 0, 1.42, 0.42, 0, 0, 0, 0.85, 1.3, 0.4, 'heart-seed');
+      for (const sx of [-1, 1])
+        A(tube([[sx * 0.28, 0.55, -0.1], [sx * 0.52, 0.28, 0.08], [sx * 0.62, 0.05, 0.3]],
+          0.045, 8, 20), 'bark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'root-foot');
+      break;
+    }
+    case 'firefly-wisp': {
+      A(sphere(0.3, 18, 14), 'body', 0, 1.4, 0, 0, 0, 0, 1, 1, 1.25, 'abdomen');
+      A(sphere(0.2, 16, 12), 'accent', 0, 1.32, -0.28, 0, 0, 0, 1, 1, 1, 'glow-tail');
+      A(sphere(0.17, 14, 12), 'dark', 0, 1.5, 0.36, 0, 0, 0, 1, 1, 1, 'head');
+      for (const sx of [-1, 1]) {
+        A(sphere(0.04, 10, 8), 'eye', sx * 0.07, 1.54, 0.5, 0, 0, 0, 1, 1, 1, 'eye');
+        A(sphere(0.34, 14, 10), 'trim', sx * 0.42, 1.66, -0.05, 0, sx * 0.4, sx * -0.5,
+          1.3, 0.12, 0.55, 'wing');
+        A(cylinder(0.015, 0.015, 0.4, 6), 'dark', sx * 0.08, 1.78, 0.42, -0.5, 0, sx * 0.4,
+          1, 1, 1, 'antenna');
+        A(sphere(0.035, 10, 8), 'accent', sx * 0.16, 1.94, 0.52, 0, 0, 0, 1, 1, 1, 'antenna-light');
+      }
+      m.group('detail');
+      for (const [y, r] of [[1.28, 0.3], [1.42, 0.32], [1.56, 0.28]])
+        A(torus(r, 0.022, 8, 22), 'trim', 0, y, -0.02, Math.PI / 2, 0, 0, 1, 1.15, 1, 'abdomen-ring');
+      const wispLegs = [];
+      for (let i = 0; i < 6; i++) {
+        const sx = i % 2 ? 1 : -1, row = Math.floor(i / 2);
+        wispLegs.push([cylinder(0.012, 0.016, 0.3, 8), sx * 0.22, 1.12,
+          0.22 - row * 0.2, 0.3, 0, sx * 0.55]);
+      }
+      addBatch(m, 'dark', 'wisp-legs', wispLegs);
+      break;
+    }
+    case 'echo-wraith': {
+      humanoid(0.85);
+      A(cone(0.42, 0.9, 16), 'body', 0, 2.02, -0.06, -0.2, 0, 0, 1, 1, 1, 'hood');
+      A(box(0.4, 0.09, 0.06), 'eye', 0, 1.9, 0.28, 0, 0, 0, 1, 1, 1, 'visor-slit');
+      for (const sx of [-1, 1]) for (let i = 0; i < 2; i++)
+        A(cone(0.08, 0.6 - i * 0.15, 4), 'accent', sx * (0.3 + i * 0.12), 1.55 - i * 0.25,
+          -0.36, 0.7, 0, sx * 0.5, 1, 1, 1, 'echo-fin');
+      A(octahedron(0.1), 'accent', 0, 1.34, 0.38, 0, 0, 0, 0.8, 1.4, 0.4, 'core');
+      A(clothPanel(0.72, 1.15, 16, 12, 0.06), 'cloth', 0, 0.98, -0.46, 0.12, 0, 0,
+        1, 1, 1, 'tattered-cloak');
+      const wraithShards = [];
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        wraithShards.push([octahedron(0.055), Math.cos(a) * 0.58, 1.55 + Math.sin(a) * 0.3,
+          Math.sin(a) * 0.4 - 0.1, 0, a, 0, 0.7, 1.8, 0.7]);
+      }
+      addBatch(m, 'accent', 'orbit-shards', wraithShards);
+      break;
+    }
+    case 'code-stalker': {
+      humanoid(1.25, 0.34);
+      for (let i = 0; i < 4; i++)
+        A(cone(0.09, 0.55 - i * 0.07, 4), 'accent', 0, 1.72 - i * 0.3, -0.42 + i * 0.04,
+          0.65, 0, 0, 1, 1, 1, 'spine-shard');
+      for (const sx of [-1, 1]) {
+        A(cone(0.08, 0.6, 6), 'dark', sx * 0.28, 1.95, 0.2, 0, 0, sx * -0.45, 1, 1, 1, 'horn');
+        for (let i = 0; i < 3; i++)
+          A(cone(0.03, 0.22, 6), 'trim', sx * 0.34 + (i - 1) * 0.07, 0.62, 0.55,
+            Math.PI / 2.3, 0, 0, 1, 1, 1, 'claw');
+        A(box(0.03, 0.3, 0.03), 'accent', sx * 0.58, 1.35, 0.1, 0, 0, sx * 0.3,
+          1, 1, 1, 'code-strip');
+      }
+      A(box(0.44, 0.08, 0.06), 'eye', 0, 1.62, 0.48, 0, 0, 0, 1, 1, 1, 'visor-slit');
+      A(tube([[0, 1.0, -0.44], [0.24, 0.72, -0.72], [0.1, 0.38, -0.95],
+        [-0.14, 0.16, -1.05]], 0.05, 10, 30), 'body-dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'tail');
+      A(cone(0.09, 0.34, 8), 'accent', -0.16, 0.14, -1.08, Math.PI / 2.3, 0, 0.3,
+        1, 1, 1, 'tail-blade');
+      for (const sx of [-1, 1])
+        A(capsule(0.09, 0.36, 14), 'metal', sx * 0.3, 1.42, -0.48, 0.2, 0, 0,
+          1, 1, 1, 'back-tank');
+      break;
+    }
+    case 'void-eye': {
+      A(octahedron(0.42), 'body', 0, 1.4, 0, 0, Math.PI / 4, 0, 1, 1.35, 1, 'shard-body');
+      A(sphere(0.17, 18, 14), 'pale-eye', 0, 1.44, 0.3, 0, 0, 0, 1, 1, 0.6, 'sclera');
+      m.mat('pale-eye', '#e8e4ff', {metallic: 0.1, roughness: 0.3});
+      A(sphere(0.085, 14, 12), 'eye', 0, 1.44, 0.4, 0, 0, 0, 1, 1, 0.6, 'pupil');
+      A(torus(0.62, 0.035, 8, 28), 'accent', 0, 1.4, 0, Math.PI / 2.6, 0.3, 0, 1, 1, 1, 'orbit-ring');
+      A(torus(0.52, 0.025, 8, 28), 'trim', 0, 1.4, 0, Math.PI / 1.8, -0.4, 0, 1, 1, 1, 'orbit-ring-2');
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        A(octahedron(0.09), 'accent', Math.cos(a) * 0.68, 1.4 + Math.sin(a) * 0.22,
+          Math.sin(a) * 0.6, 0, a, 0, 1, 1.7, 1, 'orbit-shard');
+      }
+      m.group('detail');
+      A(torus(0.2, 0.035, 8, 22, Math.PI), 'body-dark', 0, 1.5, 0.34, 0, 0, 0,
+        1, 1, 1, 'eyelid');
+      const lashes = [];
+      for (let i = -2; i <= 2; i++)
+        lashes.push([cone(0.02, 0.16, 8), i * 0.09, 1.72, 0.3, -0.5, 0, i * -0.28]);
+      addBatch(m, 'dark', 'lashes', lashes);
+      break;
+    }
+    case 'cheshire-drone': {
+      A(sphere(0.4, 22, 18), 'body', 0, 1.42, 0, 0, 0, 0, 1.08, 0.92, 0.95, 'head');
+      for (const sx of [-1, 1]) {
+        A(cone(0.13, 0.34, 12), 'body-dark', sx * 0.3, 1.82, -0.04, 0, 0, sx * -0.35,
+          1, 1, 1, 'ear');
+        A(cone(0.07, 0.2, 10), 'accent', sx * 0.3, 1.8, 0.02, 0, 0, sx * -0.35,
+          1, 1, 1, 'inner-ear');
+        A(sphere(0.085, 14, 12), 'accent', sx * 0.16, 1.56, 0.35, 0, 0, 0, 1, 1.25, 0.6, 'eye');
+        A(sphere(0.032, 10, 8), 'dark', sx * 0.16, 1.56, 0.41, 0, 0, 0, 0.55, 1.5, 0.5, 'pupil');
+        A(sphere(0.13, 14, 12), 'body', sx * 0.42, 1.12, 0.14, 0, 0, 0, 1, 0.8, 1.15, 'paw');
+      }
+      m.group('detail');
+      A(torus(0.24, 0.032, 8, 26, Math.PI), 'accent', 0, 1.38, 0.37, 0, 0, Math.PI,
+        1, 0.72, 1, 'grin');
+      const grinTeeth = [];
+      for (let i = -3; i <= 3; i++)
+        grinTeeth.push([cone(0.026, 0.085, 8), i * 0.062,
+          1.3 - Math.abs(i) * -0.012, 0.39, Math.PI, 0, 0]);
+      addBatch(m, 'bone', 'grin-teeth', grinTeeth);
+      for (const [y, r] of [[1.62, 0.4], [1.42, 0.44], [1.22, 0.4]])
+        A(torus(r, 0.03, 8, 26), 'trim', 0, y, -0.03, Math.PI / 2, 0, 0, 1.05, 0.95, 1, 'stripe-ring');
+      A(tube([[0.2, 1.1, -0.3], [0.58, 0.94, -0.5], [0.72, 1.22, -0.68],
+        [0.55, 1.48, -0.72]], 0.045, 10, 30), 'body', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'tail');
+      A(octahedron(0.07), 'accent', 0.55, 1.52, -0.72, 0, 0, 0, 0.8, 1.6, 0.8, 'tail-tip');
+      break;
+    }
+    case 'mad-hatter-brute': {
+      humanoid(1.3);
+      A(cylinder(0.52, 0.52, 0.06, 24), 'dark', 0, 2.12, 0, 0.06, 0, 0.05, 1, 1, 1, 'hat-brim');
+      A(cylinder(0.34, 0.3, 0.62, 22), 'body', 0, 2.44, 0, 0.06, 0, 0.05, 1, 1, 1, 'top-hat');
+      A(cylinder(0.325, 0.315, 0.14, 22), 'accent', 0, 2.22, 0, 0.06, 0, 0.05, 1, 1, 1, 'hat-band');
+      A(box(0.2, 0.28, 0.025), 'pale', 0.3, 2.42, 0.22, 0, 0.5, -0.12, 1, 1, 1, 'hat-card');
+      A(suitGeo('heart', 0.07), 'eye', 0.32, 2.44, 0.25, 0, 0.5, 0, 1, 1, 1, 'hat-card-heart');
+      for (const sx of [-1, 1])
+        A(cone(0.1, 0.22, 4), 'accent', sx * 0.13, 1.56, 0.42, 0, 0, sx * Math.PI / 2,
+          1, 1, 1, 'bowtie');
+      A(clothPanel(0.86, 1.25, 16, 12, 0.05), 'cloth', 0, 0.92, -0.56, 0.1, 0, 0,
+        1, 1, 1, 'coat-tails');
+      // Teapot mortar on the left shoulder.
+      A(sphere(0.3, 20, 14), 'metal', -0.7, 1.86, 0.22, 0, 0, 0, 1, 0.82, 1, 'teapot');
+      A(cone(0.09, 0.42, 14), 'metal', -0.7, 2.08, 0.52, -0.9, 0, 0, 1, 1, 1, 'teapot-spout');
+      A(torus(0.16, 0.032, 8, 20, Math.PI), 'trim', -0.7, 1.9, -0.1, 0, Math.PI / 2,
+        -Math.PI / 2, 1, 1, 1, 'teapot-handle');
+      A(cylinder(0.14, 0.17, 0.07, 18), 'trim', -0.7, 2.12, 0.22, 0, 0, 0, 1, 1, 1, 'teapot-lid');
+      A(sphere(0.05, 10, 8), 'accent', -0.7, 2.2, 0.22, 0, 0, 0, 1, 1, 1, 'teapot-knob');
+      A(cylinder(0.09, 0.065, 0.11, 16), 'pale', 0.46, 0.98, 0.52, 0, 0, 0, 1, 1, 1, 'teacup');
+      A(torus(0.05, 0.013, 6, 16, Math.PI), 'pale', 0.56, 0.98, 0.52, 0, 0, -Math.PI / 2,
+        1, 1, 1, 'teacup-handle');
+      break;
+    }
+    case 'queen-of-hearts-eye': {
+      m.mat('heart', '#c21847', {emissive: '#ff3355', emissiveIntensity: 0.55,
+        metallic: 0.2, roughness: 0.32, clearcoat: 0.8});
+      A(suitGeo('heart', 0.46), 'heart', 0, 1.42, 0, 0, 0, 0, 1, 1, 2.2, 'heart-body');
+      A(sphere(0.17, 18, 14), 'pale', 0, 1.48, 0.3, 0, 0, 0, 1, 1, 0.6, 'sclera');
+      A(sphere(0.085, 14, 12), 'eye', 0, 1.48, 0.4, 0, 0, 0, 1, 1, 0.6, 'pupil');
+      m.group('detail');
+      A(cylinder(0.3, 0.26, 0.2, 8), 'trim', 0, 1.94, 0, 0, 0, 0.06, 1, 1, 1, 'crown');
+      const crownPoints = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        crownPoints.push([cone(0.055, 0.22, 4), Math.cos(a) * 0.26, 2.14,
+          Math.sin(a) * 0.26]);
+      }
+      addBatch(m, 'accent', 'crown-points', crownPoints);
+      A(suitGeo('heart', 0.11), 'heart', 0, 1.96, 0.3, 0, 0, 0, 1, 1, 1, 'crown-heart');
+      const suits = ['spade', 'heart', 'diamond', 'club'];
+      suits.forEach((suit, i) => {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const x = Math.cos(a) * 0.78, y = 1.42 + Math.sin(a) * 0.26, z = Math.sin(a) * 0.62;
+        A(box(0.3, 0.42, 0.03), 'pale', x, y, z, 0, -a + Math.PI / 2, 0.15, 1, 1, 1, 'orbit-card');
+        A(suitGeo(suit, 0.09), i % 2 ? 'eye' : 'dark',
+          x + Math.sin(-a + Math.PI / 2) * 0.03, y, z + Math.cos(-a + Math.PI / 2) * 0.03,
+          0, -a + Math.PI / 2, 0.15, 1, 1, 1, `orbit-${suit}`);
+      });
+      A(torus(0.66, 0.028, 8, 32), 'trim', 0, 1.42, 0, Math.PI / 2.5, 0.3, 0,
+        1, 1, 1, 'orbit-ring');
+      break;
+    }
+    case 'card-knight-sentry': {
+      humanoid(1.05);
+      A(cylinder(0.35, 0.38, 0.4, 18), 'trim', 0, 2.0, 0, 0, 0, 0, 1, 1, 1, 'helm');
+      A(box(0.44, 0.07, 0.05), 'eye', 0, 1.92, 0.37, 0, 0, 0, 1, 1, 1, 'visor-slit');
+      A(box(0.07, 0.36, 0.52), 'accent', 0, 2.34, -0.04, -0.18, 0, 0, 1, 1, 1, 'helm-crest');
+      A(box(0.62, 0.92, 0.06), 'pale', -0.52, 1.18, 0.42, 0.05, 0.35, 0, 1, 1, 1, 'card-shield');
+      const shieldTrim = [];
+      for (const [x, y, w, h] of [[0, 0.44, 0.62, 0.05], [0, -0.44, 0.62, 0.05],
+        [-0.29, 0, 0.05, 0.92], [0.29, 0, 0.05, 0.92]])
+        shieldTrim.push([box(w, h, 0.03), -0.52 + x * Math.cos(0.35), 1.18 + y,
+          0.46 - x * Math.sin(0.35), 0.05, 0.35, 0]);
+      addBatch(m, 'trim', 'shield-border', shieldTrim);
+      A(suitGeo('spade', 0.21), 'eye', -0.52, 1.3, 0.48, 0.05, 0.35, 0, 1, 1, 1, 'shield-spade');
+      A(suitGeo('heart', 0.09), 'dark', -0.68, 0.88, 0.52, 0.05, 0.35, 0, 1, 1, 1, 'shield-heart');
+      A(cylinder(0.028, 0.034, 1.7, 14), 'metal', 0.48, 1.35, 0.55, Math.PI / 2.4, 0, -0.12,
+        1, 1, 1, 'lance');
+      A(cone(0.07, 0.34, 12), 'accent', 0.56, 1.72, 1.28, Math.PI / 2.4, 0, -0.12,
+        1, 1, 1, 'lance-tip');
+      A(clothPanel(0.3, 0.5, 12, 8, 0.03), 'cloth', 0.42, 1.62, 0.86, 0.4, 0.2, 0,
+        1, 1, 1, 'lance-pennant');
+      ['spade', 'heart', 'diamond', 'club'].forEach((suit, i) =>
+        A(suitGeo(suit, 0.065), i % 2 ? 'eye' : 'trim', -0.24 + i * 0.16, 1.06, 0.42,
+          0, 0, 0, 1, 1, 1, `chest-${suit}`));
+      break;
+    }
+    case 'dreamworld-wraith': {
+      humanoid(0.9);
+      A(cone(0.46, 0.95, 20), 'body', 0, 2.04, -0.06, -0.2, 0, 0, 1, 1, 1, 'hood');
+      A(box(0.4, 0.48, 0.07), 'pale', 0, 1.84, 0.27, 0.06, 0, 0, 1, 1, 1, 'mask');
+      for (const sx of [-1, 1]) for (const r of [Math.PI / 4, -Math.PI / 4])
+        A(box(0.15, 0.035, 0.03), 'accent', sx * 0.11, 1.92, 0.32, 0, 0, r,
+          1, 1, 1, 'x-eye');
+      A(box(0.16, 0.03, 0.03), 'dark', 0, 1.7, 0.32, 0, 0, 0.15, 1, 1, 1, 'mask-mouth');
+      for (const sx of [-1, 1]) for (let i = 0; i < 2; i++)
+        A(cone(0.08, 0.62 - i * 0.16, 4), 'accent', sx * (0.32 + i * 0.13),
+          1.56 - i * 0.26, -0.38, 0.7, 0, sx * 0.5, 1, 1, 1, 'echo-fin');
+      A(clothPanel(0.76, 1.2, 16, 12, 0.065), 'cloth', 0, 0.96, -0.48, 0.12, 0, 0,
+        1, 1, 1, 'tattered-cloak');
+      A(box(0.26, 0.34, 0.26), 'dark', 0.48, 0.92, 0.5, 0, 0.3, 0, 1, 1, 1, 'lantern-cage');
+      A(sphere(0.11, 14, 12), 'accent', 0.48, 0.92, 0.5, 0, 0, 0, 1, 1.15, 1, 'lantern-glow');
+      A(torus(0.1, 0.018, 8, 18, Math.PI), 'trim', 0.48, 1.12, 0.5, 0, 0.3, 0,
+        1, 1, 1, 'lantern-handle');
+      const shards = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        shards.push([octahedron(0.05), Math.cos(a) * 0.62, 1.7 + Math.sin(a) * 0.34,
+          Math.sin(a) * 0.42 - 0.08, 0, a, 0, 0.7, 1.9, 0.7]);
+      }
+      addBatch(m, 'accent', 'orbit-shards', shards);
+      break;
+    }
+    default:
+      humanoid(1);
+  }
+  void lvl;
+  return m;
+}
+
+/* ------------------------------------------------------------------ */
+/* Props — origin at base centre, +Y up.                               */
+/* ------------------------------------------------------------------ */
+export const PROPS = [
+  {id: 'void-crystal', name: 'Void Crystal'}, {id: 'burrow-mushroom', name: 'Burrow Mushroom'},
+  {id: 'clock-gear', name: 'Clock Gear'}, {id: 'jump-pad', name: 'Jump Pad'},
+  {id: 'dream-cell', name: 'Dream Cell Crate'}, {id: 'lantern-post', name: 'Lantern Post'},
+];
+
+function propMaterials(m) {
+  m.mat('dark', '#1a1030', {metallic: 0.4, roughness: 0.52});
+  m.mat('rubber', '#100c1c', {metallic: 0.05, roughness: 0.92});
+  m.mat('metal', '#9aa3b8', {metallic: 0.92, roughness: 0.3});
+  m.mat('bone', '#e8dcc0', {metallic: 0.05, roughness: 0.72});
+  m.mat('trim', '#c9973f', {metallic: 0.9, roughness: 0.26, clearcoat: 0.5});
+  for (const [name, hex] of [['pink', '#ff2d95'], ['cyan', '#22d3ee'],
+      ['gold', '#ffc440'], ['green', '#78ffaa']])
+    m.mat(name, hex, {emissive: hex, emissiveIntensity: 1.7, metallic: 0.15,
+      roughness: 0.35, clearcoat: 0.6});
+}
+
+function buildProp(prop) {
+  const m = new Model(`prop:${prop.id}`, {category: 'prop', origin: 'base', forward: '+Z'});
+  propMaterials(m);
+  const A = (...a) => m.add(...a);
+  m.group('body');
+  switch (prop.id) {
+    case 'void-crystal': {
+      m.mat('crystal', '#6d3aa8', {metallic: 0.15, roughness: 0.18, alpha: 0.88,
+        clearcoat: 1, clearcoatRoughness: 0.1, emissive: '#6d3aa8',
+        emissiveIntensity: 0.35});
+      A(rockGeo(0.62, 3), 'dark', 0, 0.36, 0, 0, 0.4, 0, 1.15, 0.55, 1.15, 'base-rock');
+      A(crystalGeo(0.34, 1.85, 6), 'crystal', 0, 0.18, 0, 0, 0.3, 0.06, 1, 1, 1, 'main-shard');
+      A(crystalGeo(0.22, 1.15, 6), 'crystal', 0.44, 0.12, 0.2, 0, 0, -0.32, 1, 1, 1, 'side-shard');
+      A(crystalGeo(0.17, 0.95, 6), 'cyan', -0.42, 0.1, -0.14, 0, 0, 0.38, 1, 1, 1, 'glow-shard');
+      const shards = [];
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        shards.push([crystalGeo(0.07, 0.34 + (i % 3) * 0.1, 5),
+          Math.cos(a) * 0.58, 0.07, Math.sin(a) * 0.58, Math.sin(a) * 0.35, a,
+          -Math.cos(a) * 0.35]);
+      }
+      m.group('detail');
+      addBatch(m, 'crystal', 'base-shards', shards);
+      A(torus(0.52, 0.022, 8, 36), 'cyan', 0, 1.05, 0, Math.PI / 2.25, 0.3, 0,
+        1, 1, 1, 'orbit-ring');
+      A(torus(0.78, 0.018, 6, 40), 'pink', 0, 0.03, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'rune-ring');
+      const glyphs = [];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        glyphs.push([box(0.05, 0.015, 0.11), Math.cos(a) * 0.78, 0.04,
+          Math.sin(a) * 0.78, 0, -a, 0]);
+      }
+      addBatch(m, 'cyan', 'rune-glyphs', glyphs);
+      break;
+    }
+    case 'burrow-mushroom': {
+      m.mat('stem', '#e8dcc0', {metallic: 0.05, roughness: 0.82, sheen: '#78ffaa'});
+      m.mat('cap', '#2c8a5e', {metallic: 0.05, roughness: 0.68, clearcoat: 0.35,
+        sheen: '#78ffaa', sheenRoughness: 0.6});
+      A(lathe([[0.36, 0], [0.3, 0.18], [0.21, 0.55], [0.2, 0.9], [0.27, 1.08]], 28),
+        'stem', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'stem');
+      A(sphere(0.88, 24, 14, Math.PI * 0.52), 'cap', 0, 1.06, 0, 0, 0, 0, 1, 0.78, 1, 'cap');
+      A(torus(0.72, 0.045, 8, 30), 'bone', 0, 1.08, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'gills');
+      const spots = [];
+      for (const a of [0.3, 1.4, 2.5, 3.7, 4.8, 5.7])
+        spots.push([sphere(0.11, 10, 8), Math.cos(a) * 0.58, 1.44, Math.sin(a) * 0.58,
+          0, 0, 0, 1, 0.55, 1]);
+      m.group('detail');
+      addBatch(m, 'green', 'cap-spots', spots);
+      const babyStems = [], babyCaps = [], grass = [], orbs = [];
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.35 + 0.5, r = 0.72 + (i % 2) * 0.22;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.24 + (i % 3) * 0.09;
+        babyStems.push([cylinder(0.045, 0.07, h, 12), x, h / 2, z]);
+        babyCaps.push([sphere(0.15, 14, 9, Math.PI * 0.55), x, h, z, 0, 0, 0, 1, 0.75, 1]);
+      }
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + hash3(i, 2, 3) * 0.3;
+        const r = 0.55 + hash3(i, 5, 1) * 0.55;
+        const gh = 0.34 + hash3(i, 7, 7) * 0.2;
+        grass.push([cone(0.035, gh, 6),
+          Math.cos(a) * r, gh / 2 + 0.02, Math.sin(a) * r, Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35]);
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.1;
+        orbs.push([sphere(0.045, 10, 8), Math.cos(a) * 0.62, 0.55 + (i % 3) * 0.3,
+          Math.sin(a) * 0.62]);
+      }
+      addBatch(m, 'stem', 'baby-stems', babyStems);
+      addBatch(m, 'cap', 'baby-caps', babyCaps);
+      addBatch(m, 'cap', 'grass-blades', grass);
+      addBatch(m, 'green', 'spore-orbs', orbs);
+      A(rockGeo(0.3, 7), 'dark', -0.62, 0.2, 0.42, 0, 1.2, 0, 1, 0.6, 1, 'base-rock');
+      break;
+    }
+    case 'clock-gear': {
+      A(gearGeo(0.82, 12, 0.17, 0.14), 'trim', 0, 0.95, 0, 0, 0, 0, 1, 1, 1, 'gear');
+      A(gearGeo(0.46, 10, 0.12, 0.15), 'metal', 0.62, 0.52, -0.22, 0, 0, 0.4, 1, 1, 1, 'side-gear');
+      const spokes = [];
+      for (let i = 0; i < 4; i++)
+        spokes.push([box(1.28, 0.1, 0.1), 0, 0.95, 0.02, 0, 0, (i / 4) * Math.PI]);
+      m.group('detail');
+      addBatch(m, 'trim', 'spokes', spokes);
+      A(lathe([[0.24, -0.16], [0.27, -0.08], [0.2, 0.02], [0.24, 0.12], [0.16, 0.18]], 24),
+        'dark', 0, 0.95, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'hub');
+      A(octahedron(0.13), 'gold', 0, 0.95, 0.2, 0, 0, 0, 1, 1, 0.55, 'hub-gem');
+      const rivets = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        rivets.push([octahedron(0.035), Math.cos(a) * 0.62, 0.95 + Math.sin(a) * 0.62, 0.11]);
+      }
+      addBatch(m, 'dark', 'rim-rivets', rivets);
+      for (const sx of [-1, 1])
+        A(box(0.12, 0.62, 0.3), 'dark', sx * 0.42, 0.35, -0.05, 0, 0, sx * 0.18,
+          1, 1, 1, 'stand-leg');
+      A(box(1.15, 0.1, 0.52), 'dark', 0, 0.05, -0.05, 0, 0, 0, 1, 1, 1, 'stand-base');
+      A(box(1.2, 0.04, 0.56), 'trim', 0, 0.12, -0.05, 0, 0, 0, 1, 1, 1, 'stand-trim');
+      break;
+    }
+    case 'jump-pad': {
+      A(lathe([[1.0, 0], [1.02, 0.06], [0.92, 0.14], [0.8, 0.2], [0.62, 0.22]], 40),
+        'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'pad-base');
+      A(torus(0.78, 0.05, 10, 40), 'cyan', 0, 0.21, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'pad-ring');
+      A(cylinder(0.55, 0.6, 0.07, 36), 'cyan', 0, 0.2, 0, 0, 0, 0, 1, 1, 1, 'pad-core');
+      m.group('detail');
+      for (const r of [Math.PI / 4, -Math.PI / 4])
+        A(box(0.62, 0.035, 0.11), 'pink', 0, 0.25, 0, 0, r, 0, 1, 1, 1, 'pad-x');
+      const chevrons = [], lights = [], vents = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        chevrons.push([cone(0.09, 0.26, 4), Math.cos(a) * 0.68, 0.32, Math.sin(a) * 0.68,
+          0, -a, 0]);
+        lights.push([sphere(0.045, 10, 8), Math.cos(a + 0.39) * 0.94, 0.12,
+          Math.sin(a + 0.39) * 0.94]);
+        vents.push([box(0.16, 0.05, 0.03), Math.cos(a) * 0.99, 0.07,
+          Math.sin(a) * 0.99, 0, -a + Math.PI / 2, 0]);
+      }
+      addBatch(m, 'pink', 'pad-chevrons', chevrons);
+      addBatch(m, 'gold', 'pad-lights', lights);
+      addBatch(m, 'rubber', 'pad-vents', vents);
+      A(torus(0.34, 0.025, 8, 30), 'pink', 0, 0.26, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'core-ring');
+      break;
+    }
+    case 'dream-cell': {
+      m.mat('crate', '#3b3554', {metallic: 0.35, roughness: 0.55, clearcoat: 0.35});
+      m.mat('crate-dark', '#241d3d', {metallic: 0.4, roughness: 0.6});
+      A(box(1.0, 0.1, 1.0), 'dark', 0, 0.05, 0, 0, 0, 0, 1, 1, 1, 'plinth');
+      A(frustumBox(0.84, 0.84, 0.76, 0.76, 0.78), 'crate', 0, 0.49, 0, 0, 0, 0,
+        1, 1, 1, 'crate');
+      const posts = [], rivets = [];
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        posts.push([box(0.1, 0.84, 0.1), sx * 0.39, 0.5, sz * 0.39]);
+        for (const y of [0.22, 0.5, 0.78])
+          rivets.push([octahedron(0.028), sx * 0.43, y, sz * 0.43]);
+      }
+      m.group('detail');
+      addBatch(m, 'trim', 'corner-posts', posts);
+      addBatch(m, 'dark', 'crate-rivets', rivets);
+      A(box(0.88, 0.09, 0.88), 'trim', 0, 0.92, 0, 0, 0, 0, 1, 1, 1, 'lid-rim');
+      A(box(0.7, 0.07, 0.7), 'crate-dark', 0, 0.99, 0, 0, Math.PI / 4, 0, 1, 1, 1, 'lid-plate');
+      for (const sz of [-1, 1]) for (const r of [Math.PI / 4, -Math.PI / 4])
+        A(box(0.46, 0.085, 0.04), 'pink', 0, 0.5, sz * 0.43, 0, 0, r, 1, 1, 1, 'x-mark');
+      for (const sx of [-1, 1]) {
+        A(torus(0.13, 0.025, 8, 20, Math.PI), 'metal', sx * 0.46, 0.55, 0,
+          0, Math.PI / 2, -Math.PI / 2, 1, 1, 1, 'side-handle');
+        A(box(0.04, 0.3, 0.5), 'crate-dark', sx * 0.42, 0.5, 0, 0, 0, 0, 1, 1, 1, 'side-panel');
+      }
+      A(crystalGeo(0.13, 0.42, 6), 'cyan', 0, 1.0, 0, 0, 0.4, 0, 1, 1, 1, 'cell-shard');
+      A(torus(0.24, 0.02, 8, 26), 'pink', 0, 1.22, 0, Math.PI / 2.4, 0.3, 0,
+        1, 1, 1, 'shard-ring');
+      break;
+    }
+    case 'lantern-post': {
+      m.mat('glass', '#ffc440', {emissive: '#ffc440', emissiveIntensity: 1.5,
+        alpha: 0.72, metallic: 0.05, roughness: 0.15, clearcoat: 1});
+      A(lathe([[0.34, 0], [0.36, 0.07], [0.24, 0.16], [0.12, 0.3], [0.07, 0.55],
+        [0.055, 1.2], [0.075, 1.62], [0.055, 2.05], [0.09, 2.18]], 26),
+        'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'post');
+      for (const y of [0.62, 1.24, 1.86])
+        A(torus(0.085, 0.022, 8, 20), 'trim', 0, y, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'post-ring');
+      m.group('lantern');
+      const cage = [];
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        cage.push([box(0.045, 0.46, 0.045), sx * 0.17, 2.42, sz * 0.17]);
+      addBatch(m, 'dark', 'lantern-cage', cage);
+      A(box(0.42, 0.05, 0.42), 'dark', 0, 2.2, 0, 0, 0, 0, 1, 1, 1, 'lantern-base');
+      A(sphere(0.16, 20, 16), 'glass', 0, 2.42, 0, 0, 0, 0, 1, 1.2, 1, 'lantern-glass');
+      A(octahedron(0.07), 'gold', 0, 2.42, 0, 0, 0, 0, 1, 1.6, 1, 'lantern-flame');
+      A(lathe([[0.34, 0], [0.3, 0.06], [0.16, 0.2], [0.05, 0.3]], 4),
+        'trim', 0, 2.65, 0, 0, Math.PI / 4, 0, 1, 1, 1, 'lantern-roof');
+      A(octahedron(0.055), 'pink', 0, 3.02, 0, 0, 0, 0, 1, 1.5, 1, 'finial');
+      m.group('detail');
+      A(cylinder(0.025, 0.025, 0.62, 12), 'dark', 0.31, 1.98, 0, 0, 0, Math.PI / 2,
+        1, 1, 1, 'sign-arm');
+      A(box(0.44, 0.3, 0.04), 'dark', 0.42, 1.74, 0, 0, 0, 0, 1, 1, 1, 'hanging-sign');
+      for (const r of [Math.PI / 4, -Math.PI / 4])
+        A(box(0.26, 0.045, 0.025), 'pink', 0.42, 1.74, 0.035, 0, 0, r, 1, 1, 1, 'sign-x');
+      for (const x of [0.28, 0.56])
+        A(cylinder(0.01, 0.01, 0.14, 8), 'metal', x, 1.94, 0, 0, 0, 0, 1, 1, 1, 'sign-chain');
+      A(sphere(0.09, 14, 12), 'glass', -0.34, 1.86, 0, 0, 0, 0, 1, 1.15, 1, 'side-lantern');
+      A(cylinder(0.02, 0.02, 0.4, 10), 'dark', -0.18, 2.02, 0, 0, 0, Math.PI / 2.3,
+        1, 1, 1, 'side-arm');
+      break;
+    }
+    default:
+      A(box(0.6, 0.6, 0.6), 'dark', 0, 0.3, 0, 0, 0, 0, 1, 1, 1, 'crate');
+  }
+  return m;
+}
+
+/* ------------------------------------------------------------------ */
+/* Banners — store banners as standing GLB props (pole + draped cloth  */
+/* + emblem). Origin at base centre, +Z front, ~2.85 m tall.           */
+/* ------------------------------------------------------------------ */
+const BANNER_CLOTH = {
+  'bn-x': '#3b1d5e', 'bn-void': '#141038', 'bn-burrow': '#123324',
+  'bn-clock': '#3d2810', 'bn-royal': '#4a1030', 'bn-wake': '#0f3448',
+};
+function buildBanner(banner) {
+  const clothHex = BANNER_CLOTH[banner.id] ?? '#2c1a4e';
+  const m = new Model(`banner:${banner.id}`, {category: 'banner', origin: 'base', forward: '+Z'});
+  propMaterials(m);
+  m.mat('cloth', clothHex, {metallic: 0.05, roughness: 0.86, sheen: banner.accent,
+    sheenRoughness: 0.5, doubleSided: true});
+  m.mat('cloth-dark', shadeHex(clothHex, 0.6), {metallic: 0.05, roughness: 0.9,
+    doubleSided: true});
+  m.mat('accent', banner.accent, {emissive: banner.accent, emissiveIntensity: 1.5,
+    metallic: 0.15, roughness: 0.35, clearcoat: 0.6});
+  const A = (...a) => m.add(...a);
+  m.group('stand');
+  A(lathe([[0.38, 0], [0.4, 0.06], [0.26, 0.14], [0.13, 0.26], [0.09, 0.4]], 26),
+    'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'base');
+  A(cylinder(0.035, 0.045, 2.55, 16), 'dark', 0, 1.45, -0.06, 0, 0, 0, 1, 1, 1, 'pole');
+  A(cylinder(0.028, 0.028, 1.16, 14), 'trim', 0, 2.54, 0, 0, 0, Math.PI / 2, 1, 1, 1, 'crossbar');
+  for (const sx of [-1, 1]) {
+    A(sphere(0.055, 12, 10), 'trim', sx * 0.6, 2.54, 0, 0, 0, 0, 1, 1, 1, 'crossbar-cap');
+    A(tube([[sx * 0.56, 2.52, -0.02], [sx * 0.34, 2.3, -0.08], [0, 2.18, -0.06]],
+      0.012, 8, 18), 'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'guy-rope');
+  }
+  A(octahedron(0.075), 'accent', 0, 2.82, -0.06, 0, 0, 0, 1, 1.7, 1, 'finial');
+  A(torus(0.07, 0.02, 8, 18), 'trim', 0, 0.52, -0.06, Math.PI / 2, 0, 0, 1, 1, 1, 'pole-ring');
+  m.group('cloth');
+  A(cylinder(0.055, 0.055, 0.96, 16), 'cloth-dark', 0, 2.5, 0, 0, 0, Math.PI / 2,
+    1, 1, 1, 'cloth-sleeve');
+  A(clothPanel(0.94, 1.38, 20, 16, 0.045), 'cloth', 0, 1.78, 0.01, 0, 0, 0,
+    1, 1, 1, 'banner-cloth');
+  const border = [];
+  for (const [x, y, w, h] of [[0, 2.42, 0.9, 0.045], [0, 1.14, 0.9, 0.045],
+      [-0.44, 1.78, 0.045, 1.32], [0.44, 1.78, 0.045, 1.32]])
+    border.push([box(w, h, 0.02), x, y, 0.065]);
+  addBatch(m, 'trim', 'cloth-border', border);
+  const tassels = [];
+  for (let i = 0; i < 9; i++)
+    tassels.push([cone(0.032, 0.14, 8), -0.4 + i * 0.1, 1.02,
+      0.03 + Math.sin(i * 1.2) * 0.03, Math.PI, 0, 0]);
+  addBatch(m, 'trim', 'tassels', tassels);
+  m.group('emblem');
+  const ez = 0.1, ey = 1.88;
+  switch (banner.id) {
+    case 'bn-void':
+      A(sphere(0.21, 22, 16), 'accent', 0, ey + 0.08, ez, 0, 0, 0, 1, 1, 0.45, 'planet');
+      A(torus(0.34, 0.028, 8, 32), 'trim', 0, ey + 0.08, ez, Math.PI / 2.3, 0, -0.25,
+        1, 1, 1, 'planet-ring');
+      { const grid = [];
+        for (let i = 0; i < 4; i++)
+          grid.push([box(0.62 - i * 0.08, 0.018, 0.02), 0, ey - 0.34 - i * 0.09, ez]);
+        addBatch(m, 'accent', 'grid-horizon', grid); }
+      break;
+    case 'bn-burrow':
+      A(cylinder(0.09, 0.14, 0.34, 14), 'bone', 0, ey - 0.28, ez, 0, 0, 0, 1, 1, 0.5, 'mushroom-stem');
+      A(sphere(0.34, 22, 12, Math.PI * 0.55), 'accent', 0, ey - 0.08, ez, 0, 0, 0,
+        1, 0.8, 0.45, 'mushroom-cap');
+      { const spots = [];
+        for (const [x, y] of [[-0.16, 0.08], [0.05, 0.16], [0.2, 0.02]])
+          spots.push([sphere(0.05, 10, 8), x, ey + y, ez + 0.1, 0, 0, 0, 1, 1, 0.5]);
+        addBatch(m, 'bone', 'cap-spots', spots); }
+      break;
+    case 'bn-clock':
+      A(gearGeo(0.32, 11, 0.05), 'trim', 0, ey, ez, 0, 0, 0, 1, 1, 1, 'gear-emblem');
+      A(octahedron(0.1), 'accent', 0, ey, ez + 0.05, 0, 0, 0, 1, 1, 0.6, 'gear-core');
+      A(gearGeo(0.17, 9, 0.04), 'accent', 0.3, ey - 0.34, ez, 0, 0, 0.4, 1, 1, 1, 'small-gear');
+      break;
+    case 'bn-royal':
+      A(suitGeo('spade', 0.27), 'accent', 0, ey - 0.02, ez, 0, 0, 0, 1, 1, 1, 'spade-emblem');
+      { const points = [];
+        for (let i = -2; i <= 2; i++)
+          points.push([cone(0.045, 0.16, 4), i * 0.13, ey + 0.44, ez]);
+        addBatch(m, 'trim', 'crown-points', points); }
+      A(box(0.62, 0.07, 0.03), 'trim', 0, ey + 0.34, ez, 0, 0, 0, 1, 1, 1, 'crown-band');
+      break;
+    case 'bn-wake':
+      for (let i = 0; i < 3; i++)
+        A(torus(0.3 - i * 0.07, 0.03, 8, 26, Math.PI), 'accent', 0, ey - 0.3 + i * 0.17, ez,
+          0, 0, 0, 1, 1, 1, 'wave-emblem');
+      A(sphere(0.13, 18, 14), 'gold', 0, ey + 0.34, ez, 0, 0, 0, 1, 1, 0.45, 'sun');
+      break;
+    default: // bn-x
+      for (const r of [Math.PI / 4, -Math.PI / 4])
+        A(box(0.72, 0.13, 0.04), 'accent', 0, ey, ez, 0, 0, r, 1, 1, 1, 'x-emblem');
+      A(torus(0.42, 0.03, 8, 36), 'trim', 0, ey, ez - 0.02, 0, 0, 0, 1, 1, 1, 'x-ring');
+  }
+  return m;
+}
+
+/* ------------------------------------------------------------------ */
+/* Terrain / asset props — arena dressing at architectural scale.      */
+/* Origin at base centre, +Z front.                                    */
+/* ------------------------------------------------------------------ */
+export const TERRAIN_PROPS = [
+  {id: 'void-monolith', name: 'Void Monolith', world: 'void'},
+  {id: 'void-crystal-cluster', name: 'Void Crystal Cluster', world: 'void'},
+  {id: 'burrow-root-arch', name: 'Burrow Root Arch', world: 'burrow'},
+  {id: 'burrow-canopy-mushroom', name: 'Burrow Canopy Mushroom', world: 'burrow'},
+  {id: 'clock-brass-pillar', name: 'Clock Brass Pillar', world: 'clock'},
+  {id: 'clock-gear-arch', name: 'Clock Gear Arch', world: 'clock'},
+  {id: 'dream-gate', name: 'Dream Gate', world: 'void'},
+  {id: 'chaos-coin', name: 'Chaos Coin', world: 'clock'},
+];
+
+function buildTerrain(prop, world) {
+  const m = new Model(`terrain:${prop.id}`, {category: 'terrain', origin: 'base', forward: '+Z'});
+  propMaterials(m);
+  const [trimHex, accentHex] = world.trim;
+  m.mat('body', world.block, {metallic: 0.3, roughness: 0.58, clearcoat: 0.3});
+  m.mat('body-dark', shadeHex(world.block, 0.5), {metallic: 0.35, roughness: 0.64});
+  m.mat('accent', accentHex, {emissive: accentHex, emissiveIntensity: 1.6,
+    metallic: 0.15, roughness: 0.35, clearcoat: 0.6});
+  m.mat('world-trim', trimHex, {metallic: 0.8, roughness: 0.3, clearcoat: 0.5});
+  m.mat('bark', '#4a3620', {metallic: 0.05, roughness: 0.9, sheen: '#78ffaa'});
+  m.mat('leaf', '#2c8a5e', {metallic: 0.05, roughness: 0.8, sheen: '#78ffaa',
+    doubleSided: true});
+  m.mat('crystal', '#6d3aa8', {metallic: 0.15, roughness: 0.18, alpha: 0.9,
+    clearcoat: 1, emissive: '#6d3aa8', emissiveIntensity: 0.4});
+  const A = (...a) => m.add(...a);
+  m.group('body');
+  switch (prop.id) {
+    case 'void-monolith': {
+      A(frustumBox(1.25, 0.62, 0.92, 0.46, 3.5), 'body', 0, 1.79, 0, 0, 0, 0.03,
+        1, 1, 1, 'slab');
+      A(box(1.7, 0.28, 1.15), 'body-dark', 0, 0.14, 0, 0, 0.12, 0, 1, 1, 1, 'plinth');
+      m.group('detail');
+      const glyphs = [], edges = [];
+      for (let i = 0; i < 12; i++)
+        glyphs.push([box(0.09 + (i % 3) * 0.07, 0.045, 0.03),
+          -0.28 + (i % 3) * 0.28, 3.05 - Math.floor(i / 3) * 0.42, 0.3 - Math.floor(i / 3) * 0.02]);
+      for (const sx of [-1, 1])
+        edges.push([box(0.05, 3.3, 0.05), sx * 0.52, 1.78, 0.26, 0, 0, sx * -0.045]);
+      addBatch(m, 'accent', 'code-glyphs', glyphs);
+      addBatch(m, 'world-trim', 'edge-trim', edges);
+      A(octahedron(0.2), 'accent', 0, 3.78, 0, 0, 0.4, 0, 0.8, 1.7, 0.8, 'apex-shard');
+      const rocks = [], shards = [];
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.3 + 0.4;
+        rocks.push([rockGeo(0.34, i + 2), Math.cos(a) * 0.95, 0.27, Math.sin(a) * 0.7,
+          0, a, 0, 1, 0.6, 1]);
+        shards.push([octahedron(0.09), Math.cos(a * 2) * 0.85, 1.4 + i * 0.42,
+          Math.sin(a * 2) * 0.55, 0, a, 0, 0.7, 1.9, 0.7]);
+      }
+      addBatch(m, 'dark', 'base-rocks', rocks);
+      addBatch(m, 'accent', 'floating-shards', shards);
+      break;
+    }
+    case 'void-crystal-cluster': {
+      A(rockGeo(0.95, 5), 'dark', 0, 0.45, 0, 0, 0.7, 0, 1.25, 0.42, 1.25, 'base-rock');
+      const crystals = [
+        [0.42, 2.5, 0, 0, 0.05], [0.3, 1.8, 0.62, 0.3, -0.3], [0.26, 1.45, -0.6, -0.2, 0.36],
+        [0.2, 1.1, 0.35, -0.55, -0.18], [0.17, 0.9, -0.4, 0.5, 0.22]];
+      crystals.forEach(([r, h, x, z, tilt], i) =>
+        A(crystalGeo(r, h, 6), i % 2 ? 'cyan' : 'crystal', x, 0.12, z, 0, i * 0.7, tilt,
+          1, 1, 1, 'crystal'));
+      m.group('detail');
+      const small = [];
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        small.push([crystalGeo(0.09, 0.45 + (i % 3) * 0.16, 5),
+          Math.cos(a) * 1.0, 0.08, Math.sin(a) * 1.0, Math.sin(a) * 0.4, a, -Math.cos(a) * 0.4]);
+      }
+      addBatch(m, 'crystal', 'small-crystals', small);
+      A(torus(1.25, 0.025, 8, 44), 'pink', 0, 0.04, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'rune-ring');
+      A(torus(0.85, 0.03, 8, 38), 'cyan', 0, 1.5, 0, Math.PI / 2.3, 0.4, 0, 1, 1, 1, 'orbit-ring');
+      break;
+    }
+    case 'burrow-root-arch': {
+      for (const sx of [-1, 1]) {
+        A(tube([[sx * 1.55, 0.2, 0], [sx * 1.45, 1.1, 0.08], [sx * 1.15, 2.2, -0.05],
+          [sx * 0.55, 2.95, 0], [0, 3.15, 0]], 0.21, 12, 36), 'bark', 0, 0, 0, 0, 0, 0,
+          1, 1, 1, 'root-leg');
+        A(tube([[sx * 1.55, 0.25, 0.3], [sx * 1.9, 0.18, 0.75], [sx * 2.15, 0.12, 1.1]],
+          0.11, 10, 20), 'bark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'root-foot');
+        A(tube([[sx * 1.4, 1.5, 0.16], [sx * 1.05, 2.35, 0.3], [sx * 0.4, 3.0, 0.22]],
+          0.045, 8, 26), 'leaf', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'vine');
+      }
+      m.group('detail');
+      const leaves = [], mushrooms = [], caps = [];
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 13) * Math.PI;
+        leaves.push([octahedron(0.16), Math.cos(a) * 1.35, 2.55 + Math.sin(a) * 0.72,
+          (hash3(i, 3, 9) - 0.5) * 0.5, 0, i, 0.6, 1, 1.7, 0.35]);
+      }
+      for (let i = 0; i < 6; i++) {
+        const sx = i % 2 ? 1 : -1, x = sx * (1.25 + (i % 3) * 0.28), z = 0.45 - (i % 3) * 0.3;
+        mushrooms.push([cylinder(0.05, 0.075, 0.3, 12), x, 0.15, z]);
+        caps.push([sphere(0.17, 14, 9, Math.PI * 0.55), x, 0.3, z, 0, 0, 0, 1, 0.75, 1]);
+      }
+      addBatch(m, 'leaf', 'canopy-leaves', leaves);
+      addBatch(m, 'bone', 'mushroom-stems', mushrooms);
+      addBatch(m, 'leaf', 'mushroom-caps', caps);
+      A(cylinder(0.012, 0.012, 0.5, 8), 'dark', 0, 2.88, 0, 0, 0, 0, 1, 1, 1, 'lantern-chain');
+      A(sphere(0.17, 16, 12), 'gold', 0, 2.5, 0, 0, 0, 0, 1, 1.15, 1, 'hanging-lantern');
+      A(cone(0.24, 0.18, 8), 'bark', 0, 2.72, 0, 0, 0, 0, 1, 1, 1, 'lantern-cap');
+      break;
+    }
+    case 'burrow-canopy-mushroom': {
+      m.mat('stem', '#e8dcc0', {metallic: 0.05, roughness: 0.82, sheen: '#78ffaa'});
+      A(lathe([[0.62, 0], [0.5, 0.35], [0.34, 1.1], [0.32, 1.85], [0.46, 2.2]], 30),
+        'stem', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'stem');
+      A(sphere(1.55, 28, 16, Math.PI * 0.52), 'leaf', 0, 2.14, 0, 0, 0, 0, 1, 0.72, 1, 'canopy-cap');
+      A(torus(1.28, 0.07, 8, 36), 'bone', 0, 2.18, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'gills');
+      m.group('detail');
+      const spots = [], grass = [], orbs = [], roots = [];
+      for (let i = 0; i < 9; i++) {
+        const a = i * 0.85, r = 0.55 + (i % 3) * 0.34;
+        spots.push([sphere(0.17, 12, 9), Math.cos(a) * r, 3.06 - r * 0.28,
+          Math.sin(a) * r, 0, 0, 0, 1, 0.5, 1]);
+      }
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2 + hash3(i, 1, 4) * 0.25;
+        const r = 0.8 + hash3(i, 6, 2) * 0.8;
+        const gh = 0.5 + hash3(i, 8, 8) * 0.3;
+        grass.push([cone(0.05, gh, 6),
+          Math.cos(a) * r, gh / 2 + 0.02, Math.sin(a) * r, Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35]);
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.9;
+        orbs.push([sphere(0.06, 10, 8), Math.cos(a) * 1.05, 0.8 + (i % 4) * 0.45,
+          Math.sin(a) * 1.05]);
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        roots.push([tube([[Math.cos(a) * 0.4, 0.5, Math.sin(a) * 0.4],
+          [Math.cos(a) * 0.85, 0.18, Math.sin(a) * 0.85],
+          [Math.cos(a) * 1.25, 0.09, Math.sin(a) * 1.25]], 0.09, 8, 18), 0, 0, 0]);
+      }
+      addBatch(m, 'green', 'cap-spots', spots);
+      addBatch(m, 'leaf', 'grass-blades', grass);
+      addBatch(m, 'green', 'spore-orbs', orbs);
+      addBatch(m, 'bark', 'root-flares', roots);
+      break;
+    }
+    case 'clock-brass-pillar': {
+      A(lathe([[0.78, 0], [0.82, 0.12], [0.6, 0.3], [0.46, 0.55], [0.42, 1.4],
+        [0.46, 2.2], [0.58, 2.55], [0.66, 2.78], [0.5, 2.95]], 32),
+        'body', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'pillar');
+      for (const y of [0.62, 1.45, 2.28])
+        A(torus(0.47, 0.045, 10, 30), 'world-trim', 0, y, 0, Math.PI / 2, 0, 0,
+          1, 1, 1, 'pillar-ring');
+      m.group('detail');
+      A(gearGeo(0.44, 11, 0.09), 'world-trim', 0, 3.28, 0.1, 0, 0, 0, 1, 1, 1, 'capital-gear');
+      A(octahedron(0.13), 'accent', 0, 3.28, 0.2, 0, 0, 0, 1, 1, 0.6, 'gear-core');
+      const rivets = [], flutes = [];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        rivets.push([octahedron(0.04), Math.cos(a) * 0.72, 0.2, Math.sin(a) * 0.72]);
+        flutes.push([box(0.045, 1.55, 0.045), Math.cos(a) * 0.45, 1.45, Math.sin(a) * 0.45,
+          0, -a, 0]);
+      }
+      addBatch(m, 'world-trim', 'base-rivets', rivets);
+      addBatch(m, 'body-dark', 'pillar-flutes', flutes);
+      A(tube([[0.5, 0.25, 0.25], [0.66, 1.1, 0.32], [0.58, 2.0, 0.28], [0.42, 2.7, 0.2]],
+        0.045, 10, 30), 'world-trim', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'side-pipe');
+      A(cylinder(0.09, 0.09, 0.22, 16), 'metal', 0.62, 1.55, 0.3, 0, 0, Math.PI / 2,
+        1, 1, 1, 'valve');
+      A(gearGeo(0.14, 8, 0.04), 'accent', 0.76, 1.55, 0.3, 0, Math.PI / 2, 0,
+        1, 1, 1, 'valve-wheel');
+      break;
+    }
+    case 'clock-gear-arch': {
+      for (const sx of [-1, 1]) {
+        A(lathe([[0.52, 0], [0.55, 0.1], [0.38, 0.32], [0.32, 1.2], [0.36, 2.1],
+          [0.46, 2.45]], 26), 'body', sx * 1.35, 0, 0, 0, 0, 0, 1, 1, 1, 'arch-pillar');
+        A(gearGeo(0.34, 10, 0.08), 'world-trim', sx * 1.35, 1.55, 0.36, 0, 0, sx * 0.3,
+          1, 1, 1, 'pillar-gear');
+      }
+      A(box(3.3, 0.42, 0.62), 'body', 0, 2.66, 0, 0, 0, 0, 1, 1, 1, 'arch-beam');
+      A(box(3.42, 0.1, 0.7), 'world-trim', 0, 2.92, 0, 0, 0, 0, 1, 1, 1, 'beam-trim');
+      m.group('detail');
+      A(gearGeo(0.68, 13, 0.13), 'world-trim', 0, 3.42, 0, 0, 0, 0, 1, 1, 1, 'crown-gear');
+      A(octahedron(0.17), 'accent', 0, 3.42, 0.12, 0, 0, 0, 1, 1, 0.6, 'crown-core');
+      for (const sx of [-1, 1])
+        A(gearGeo(0.3, 9, 0.08), 'metal', sx * 0.95, 3.18, -0.05, 0, 0, sx * 0.5,
+          1, 1, 1, 'side-gear');
+      const rivets = [];
+      for (let i = 0; i < 9; i++)
+        rivets.push([octahedron(0.04), -1.45 + i * 0.36, 2.66, 0.34]);
+      addBatch(m, 'accent', 'beam-rivets', rivets);
+      A(cylinder(0.014, 0.014, 0.55, 8), 'dark', 0, 2.18, 0, 0, 0, 0, 1, 1, 1, 'lantern-chain');
+      A(sphere(0.19, 16, 12), 'gold', 0, 1.78, 0, 0, 0, 0, 1, 1.15, 1, 'hanging-lantern');
+      A(cone(0.27, 0.2, 8), 'dark', 0, 2.02, 0, 0, 0, 0, 1, 1, 1, 'lantern-cap');
+      break;
+    }
+    case 'dream-gate': {
+      m.mat('portal', accentHex, {emissive: accentHex, emissiveIntensity: 1.1,
+        alpha: 0.42, metallic: 0.05, roughness: 0.12, clearcoat: 1, doubleSided: true});
+      for (const sx of [-1, 1]) {
+        A(frustumBox(0.62, 0.7, 0.44, 0.52, 3.1), 'body', sx * 1.25, 1.58, 0,
+          0, 0, sx * -0.04, 1, 1, 1, 'gate-pillar');
+        A(crystalGeo(0.16, 0.72, 6), 'crystal', sx * 1.25, 3.08, 0, 0, 0.4, sx * 0.12,
+          1, 1, 1, 'pillar-crystal');
+        A(box(0.9, 0.22, 1.0), 'body-dark', sx * 1.25, 0.11, 0, 0, 0, 0, 1, 1, 1, 'pillar-base');
+      }
+      A(torus(1.25, 0.14, 12, 40, Math.PI), 'body', 0, 3.05, 0, 0, 0, 0, 1, 1, 1, 'gate-arch');
+      A(torus(1.08, 0.045, 8, 40, Math.PI), 'accent', 0, 3.05, 0.1, 0, 0, 0, 1, 1, 1, 'arch-glow');
+      m.group('detail');
+      A(cylinder(1.02, 1.02, 0.045, 40), 'portal', 0, 1.82, -0.04, Math.PI / 2, 0, 0,
+        1, 1, 1.35, 'portal-disc');
+      A(torus(0.72, 0.03, 8, 36), 'pink', 0, 1.82, 0.04, 0, 0, 0, 1, 1.35, 1, 'portal-ring');
+      for (const r of [Math.PI / 4, -Math.PI / 4])
+        A(box(0.85, 0.1, 0.035), 'pink', 0, 1.82, 0.07, 0, 0, r, 1, 1, 1, 'portal-x');
+      const steps = [], glyphs = [];
+      for (let i = 0; i < 3; i++)
+        steps.push([box(2.5 - i * 0.4, 0.13, 0.55), 0, 0.065 + i * 0.12, 0.72 - i * 0.24]);
+      for (const sx of [-1, 1]) for (let i = 0; i < 5; i++)
+        glyphs.push([box(0.16 - (i % 2) * 0.05, 0.04, 0.03), sx * 1.25,
+          0.75 + i * 0.48, 0.34]);
+      addBatch(m, 'body-dark', 'gate-steps', steps);
+      addBatch(m, 'accent', 'pillar-glyphs', glyphs);
+      break;
+    }
+    case 'chaos-coin': {
+      A(lathe([[0.42, 0], [0.44, 0.06], [0.3, 0.14], [0.16, 0.26]], 26),
+        'dark', 0, 0, 0, 0, 0, 0, 1, 1, 1, 'coin-stand');
+      A(cylinder(0.035, 0.045, 0.42, 14), 'trim', 0, 0.42, -0.08, 0.18, 0, 0,
+        1, 1, 1, 'coin-post');
+      m.group('coin');
+      A(cylinder(0.52, 0.52, 0.09, 40), 'trim', 0, 1.05, 0, Math.PI / 2, 0, 0,
+        1, 1, 1, 'coin-disc');
+      A(torus(0.52, 0.045, 10, 44), 'gold', 0, 1.05, 0, 0, 0, 0, 1, 1, 1, 'coin-rim');
+      A(torus(0.4, 0.025, 8, 38), 'gold', 0, 1.05, 0.055, 0, 0, 0, 1, 1, 1, 'coin-ring');
+      A(torus(0.4, 0.025, 8, 38), 'gold', 0, 1.05, -0.055, 0, 0, 0, 1, 1, 1, 'coin-ring');
+      for (const sz of [-1, 1]) for (const r of [Math.PI / 4, -Math.PI / 4])
+        A(box(0.62, 0.11, 0.035), 'pink', 0, 1.05, sz * 0.06, 0, 0, r, 1, 1, 1, 'coin-x');
+      const studs = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        studs.push([octahedron(0.04), Math.cos(a) * 0.52, 1.05 + Math.sin(a) * 0.52, 0]);
+      }
+      m.group('detail');
+      addBatch(m, 'gold', 'rim-studs', studs);
+      A(torus(0.68, 0.02, 8, 40), 'cyan', 0, 0.04, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'rune-ring');
+      break;
+    }
+    default:
+      A(rockGeo(0.6, 1), 'dark', 0, 0.3, 0, 0, 0, 0, 1, 0.7, 1, 'rock');
+  }
+  return m;
+}
+
+/* ------------------------------------------------------------------ */
+/* Emit everything + manifest + generated TS + public sync.            */
+/* ------------------------------------------------------------------ */
+function main() {
+  const syncPublic = !process.argv.includes('--no-public');
+  const manifest = {
+    version: 2,
+    generatedBy: 'tools/generate-assets.mjs',
+    quality: 'AAA-attempt procedural (chamfered/lathed/extruded/cloth/tube ' +
+      'geometry, PBR + emissive-strength/clearcoat/sheen, vertex-colour AO, ' +
+      'procedural UVs, named group hierarchy; no sculpt/textures/rig)',
+    note: 'Paths are relative to assets/models/ (source) and served from models/ ' +
+      'under the app base URL. Replace a .glb with a same-named export to swap ' +
+      'art — see README.md. Canonical tables (operators/weapons/weaponLooks/' +
+      'enemies/props) are the 39 runtime assets; banners/terrain/extras are ' +
+      'supplemental GLBs with the same swap contract, not yet wired into the ' +
+      'runtime loader tables. counts.total is the canonical 39; ' +
+      'counts.grandTotal includes supplemental.',
+    operators: {}, weapons: {}, weaponLooks: {}, enemies: {}, props: {},
+    banners: {}, terrain: {},
+    extras: {limitedOperators: {}, wonderlandEnemies: {}},
+    assets: {},
+  };
+  const written = [];
+  const emit = (category, id, model, meta = {}, assetKey = null) => {
+    const rel = `${category}/${id}.glb`;
+    mkdirSync(join(MODELS, category), {recursive: true});
+    const buf = model.toGlb();
+    writeFileSync(join(MODELS, rel), buf);
+    written.push({id, rel, bytes: buf.length, ...model.stats});
+    if (assetKey) manifest.assets[assetKey] = rel;
+    return {...meta, path: rel, url: `models/${rel}`, bytes: buf.length,
+      triangles: model.stats.triangles, vertices: model.stats.vertices,
+      parts: model.stats.parts, materials: model.stats.materials,
+      bounds: model.stats.bounds};
+  };
+
+  for (const op of OPERATORS)
+    manifest.operators[op.id] = emit('operators', op.id, buildOperator(op),
+      {name: op.name, kind: op.skin?.kind, origin: 'feet', forward: '+Z'},
+      `operator:${op.id}`);
+  for (const w of WEAPONS)
+    manifest.weapons[w.id] = emit('weapons', w.id,
+      buildWeapon(w, w.design), {name: w.name, finish: 'standard',
+        origin: 'grip', forward: '-Z'}, `weapon:${w.id}`);
+  for (const look of LOOKS) {
+    const w = WEAPONS.find((x) => x.id === look.weaponId);
+    if (!w) throw new Error(`weapon look ${look.id} references unknown weapon ${look.weaponId}`);
+    manifest.weaponLooks[look.id] = emit('weapons', look.id,
+      buildWeapon(w, look.palette, look.finish, look.id),
+      {name: look.name, weaponId: look.weaponId, finish: look.finish,
+        origin: 'grip', forward: '-Z'}, `weaponLook:${look.id}`);
+  }
+  for (const enemy of ENEMIES) {
+    const world = WORLDS.find((x) => x.id === enemy.level);
+    manifest.enemies[enemy.id] = emit('enemies', enemy.id, buildEnemy(enemy, world),
+      {name: enemy.name, level: enemy.level, role: enemy.role,
+        origin: 'feet', forward: '+Z'}, `enemy:${enemy.id}`);
+  }
+  for (const prop of PROPS)
+    manifest.props[prop.id] = emit('props', prop.id, buildProp(prop),
+      {name: prop.name, origin: 'base', forward: '+Z'}, `prop:${prop.id}`);
+
+  /* Supplemental: banners + terrain/asset props + Wonderland/shared set. */
+  for (const banner of BANNERS)
+    manifest.banners[banner.id] = emit('props/banners', banner.id, buildBanner(banner),
+      {name: banner.name, rarity: banner.rarity, origin: 'base', forward: '+Z'},
+      `banner:${banner.id}`);
+  for (const prop of TERRAIN_PROPS) {
+    const world = WORLDS.find((x) => x.id === prop.world) ?? WORLDS[0];
+    manifest.terrain[prop.id] = emit('props/terrain', prop.id, buildTerrain(prop, world),
+      {name: prop.name, world: prop.world, origin: 'base', forward: '+Z'},
+      `terrain:${prop.id}`);
+  }
+  const royal = OPERATORS.find((o) => o.id === 'royal');
+  const limited = {...royal, id: 'card-knight-limited',
+    name: 'Card Knight — Limited', c1: '#6e4a14', c2: '#2e1c08', accent: '#ffc440',
+    skin: {...royal.skin, trim: '#ffe9a8', pattern: 'card'}};
+  manifest.extras.limitedOperators[limited.id] = emit('operators', limited.id,
+    buildOperator(limited), {name: limited.name, kind: 'royal',
+      origin: 'feet', forward: '+Z'}, `operator:${limited.id}`);
+  for (const enemy of WONDERLAND_ENEMIES)
+    manifest.extras.wonderlandEnemies[enemy.id] = emit('enemies', enemy.id,
+      buildEnemy(enemy, enemy.palette),
+      {name: enemy.name, level: enemy.level, role: enemy.role,
+        origin: 'feet', forward: '+Z'}, `enemy:${enemy.id}`);
+
+  const canonical = Object.keys(manifest.operators).length +
+    Object.keys(manifest.weapons).length + Object.keys(manifest.weaponLooks).length +
+    Object.keys(manifest.enemies).length + Object.keys(manifest.props).length;
+  manifest.counts = {operators: Object.keys(manifest.operators).length,
+    weapons: Object.keys(manifest.weapons).length,
+    weaponLooks: Object.keys(manifest.weaponLooks).length,
+    enemies: Object.keys(manifest.enemies).length,
+    props: Object.keys(manifest.props).length,
+    banners: Object.keys(manifest.banners).length,
+    terrain: Object.keys(manifest.terrain).length,
+    extras: Object.keys(manifest.extras.limitedOperators).length +
+      Object.keys(manifest.extras.wonderlandEnemies).length,
+    total: canonical, grandTotal: written.length};
+  writeFileSync(join(MODELS, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+
+  const tsDir = join(ROOT, 'apps/game/src/assets');
+  mkdirSync(tsDir, {recursive: true});
+  writeFileSync(join(tsDir, 'manifest.generated.ts'),
+    `// GENERATED by tools/generate-assets.mjs — do not edit by hand.\n` +
+    `// Regenerate: node tools/generate-assets.mjs\n` +
+    `export const ASSET_MANIFEST = ${JSON.stringify(manifest, null, 2)} as const;\n` +
+    `export type AssetManifest = typeof ASSET_MANIFEST;\n`);
+
+  if (syncPublic) {
+    // Copy every generated GLB; prune only stale .glb files (never wipe
+    // the whole tree — a hand-dropped swap or README must survive).
+    const keep = new Set(written.map((w) => w.rel));
+    const prune = (dir, prefix = '') => {
+      if (!existsSync(dir)) return;
+      for (const name of readdirSync(dir)) {
+        const rel = prefix ? `${prefix}/${name}` : name;
+        const full = join(dir, name);
+        if (statSync(full).isDirectory()) prune(full, rel);
+        else if (name.endsWith('.glb') && !keep.has(rel)) rmSync(full);
+      }
+    };
+    prune(PUBLIC_MODELS);
+    for (const {rel} of written) {
+      mkdirSync(join(PUBLIC_MODELS, dirname(rel)), {recursive: true});
+      copyFileSync(join(MODELS, rel), join(PUBLIC_MODELS, rel));
+    }
+    copyFileSync(join(MODELS, 'manifest.json'), join(PUBLIC_MODELS, 'manifest.json'));
+  }
+  const totalKb = Math.round(written.reduce((a, w) => a + w.bytes, 0) / 1024);
+  const totalTris = written.reduce((a, w) => a + w.triangles, 0);
+  console.log(`generated ${written.length} GLBs (${totalKb} KiB, ${totalTris} tris) ` +
+    `canonical=${manifest.counts.total} operators=${manifest.counts.operators} ` +
+    `weapons=${manifest.counts.weapons} looks=${manifest.counts.weaponLooks} ` +
+    `enemies=${manifest.counts.enemies} props=${manifest.counts.props} ` +
+    `banners=${manifest.counts.banners} terrain=${manifest.counts.terrain} ` +
+    `extras=${manifest.counts.extras}${syncPublic ? ' + public sync' : ''}`);
+  for (const w of written)
+    console.log(`  ${w.rel}  ${w.bytes}B  ${w.triangles} tris  ${w.parts} parts  ` +
+      `bounds y ${w.bounds.min[1]}..${w.bounds.max[1]}`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

@@ -1,0 +1,558 @@
+import * as THREE from 'three';
+import {OPERATORS,WEAPONS,operatorById} from '@dreamfall/content';
+import {operatorMesh} from '../characters/operatorMesh';
+import {resolveCircle,segmentBlocked,type SolidBox} from '../worlds/physics';
+import {BOT_DIFFICULTY,nextBotState,
+  type BotDifficulty,type BotState} from './dummies';
+
+/** Battle Royale vs player-avatar bots (offline; no multiplayer exists —
+ *  never label this otherwise). Bots are dressed as operators with
+ *  callsigns and real weapons, target EACH OTHER as well as the player,
+ *  rotate into a shrinking dream ring, and produce a kill feed,
+ *  placements and a last-dreamer-standing win. This replaces "Arena
+ *  Slayer waves" as the headline arena mode; waves are reclassified as
+ *  offline Practice (gameplay/beta2.ts WAVE_MODE, docs/LINEAR-AND-BR.md).
+ *
+ *  Two layers, same pattern as the rest of the codebase:
+ *   - BrMatch: pure match logic (no Three/DOM), seeded RNG, unit-tested.
+ *     Game feeds the player position in; bot-vs-bot damage resolves
+ *     inside; shots at the player come out as BrShot for Game to apply
+ *     (so its cover-raycast rule still protects the player).
+ *   - BrBots: Three wrapper mirroring the Dummies interface
+ *     (group/hitMeshes/damage/isAlive/aliveCount/positions/update/
+ *     dispose) so Game.ts can swap modes with a small, contained diff.
+ *
+ *  Honest limits: ground-plane movement (y=0, no bridge/platform
+ *  pathing — same limit as Dummies), no navmesh/obstacle avoidance,
+ *  no loot drops yet (fixed weapon per bot), bot aim is a hit-chance
+ *  roll, not simulated projectiles. */
+export interface BrZonePhase{waitSec:number;shrinkSec:number;
+  radius:number;dps:number}
+export const BR_ZONE_PHASES:BrZonePhase[]=[
+  {waitSec:45,shrinkSec:20,radius:32,dps:2},
+  {waitSec:35,shrinkSec:18,radius:20,dps:4},
+  {waitSec:30,shrinkSec:15,radius:12,dps:7},
+  {waitSec:25,shrinkSec:12,radius:7, dps:11},
+  {waitSec:20,shrinkSec:10,radius:3.5,dps:16},
+];
+export const BR_DEFAULT_BOTS=11; // + player = 12, one per operator skin
+export const BR_MAX_HEALTH=100,BR_MAX_SHIELD=100;
+const CALLSIGNS=['xVoidQueen','GearGremlin','BeatDrop99','NullPointer',
+  'SporeLord','ClockBlocked','DreamDasher','MonoNoAware','KeytarHeroine',
+  'RoyalFlushX','WakeSurfer','NightmareFuel','RootRunner','GlyphWitch',
+  'BrassBandit','CodeFallKid','MushroomMage','TempoTantrum','ShieldMaiden',
+  'LagSwitchLarry','PlazaPhantom','RingRunner','ShardShark','FinalDreamer'];
+
+export interface BrConfig{
+  /** Bots only; total combatants = botCount + 1 player. Default 11. */
+  botCount?:number;
+  difficulty?:BotDifficulty;
+  arenaRadius?:number;      // default 46 (content TUNING.arenaRadius)
+  seed?:number;             // deterministic spawns/rolls (tests, replays)
+  playerName?:string;
+  /** Excluded from bot skins so no bot wears the player's operator. */
+  playerOperatorId?:string;
+  zonePhases?:BrZonePhase[];
+  /** Mega Upgrade A4: arena solids — bots collide like the player and
+   *  never fire through walls (bot-vs-bot included). */
+  solids?:SolidBox[];
+}
+export interface BrCombatant{
+  id:string; name:string; operatorId:string; weaponId:string;
+  pos:{x:number;z:number}; health:number; shield:number; alive:boolean;
+  kills:number; placement:number|null; state:BotState;
+  targetId:string|null; shootMs:number;
+}
+export interface BrShot{
+  fromId:string; from:{x:number;y:number;z:number};
+  to:{x:number;y:number;z:number};
+  /** 'player' shots carry damage for Game to apply (cover check there);
+   *  bot-target shots already resolved inside the match (damage 0). */
+  targetId:string; damage:number; hit:boolean; weaponId:string;
+}
+export type BrEvent=
+  |{type:'kill';killerId:string;killerName:string;victimId:string;
+    victimName:string;weaponId:string;placement:number;atSec:number}
+  |{type:'zone-phase';phase:number;radius:number;dps:number;atSec:number}
+  |{type:'player-placement';placement:number;atSec:number}
+  |{type:'win';winnerId:string;winnerName:string;atSec:number};
+export interface BrStepResult{shots:BrShot[];events:BrEvent[];
+  /** Zone damage per second the player is currently taking (0 inside).
+   *  Game applies it to player shield/health; the match does not own
+   *  player health. */
+  playerZoneDps:number}
+
+const clamp=(v:number,a:number,b:number)=>Math.min(b,Math.max(a,v));
+/** mulberry32: tiny deterministic RNG (seeded matches = testable BR). */
+export function brRng(seed:number){
+  let a=seed>>>0;
+  return()=>{a=(a+0x6d2b79f5)>>>0;let t=a;
+    t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);
+    return((t^(t>>>14))>>>0)/4294967296};
+}
+const WEAPON_RANGE:Record<string,number>={
+  'pulse-rifle':15,'scattergun':8,'keytar-blaster':13,'monolith-lance':24};
+
+interface BotInternal extends BrCombatant{
+  stateMs:number; strafeDir:1|-1; lastHurtSec:number;
+  lastAttackerId:string|null; waypoint:{x:number;z:number};
+}
+
+export class BrMatch{
+  readonly bots:BrCombatant[]=[];
+  private internals:BotInternal[]=[];
+  private rng:()=>number;
+  private difficulty:BotDifficulty;
+  private arenaRadius:number;
+  private phases:BrZonePhase[];
+  private solids:SolidBox[];
+  private phaseIndex=-1;           // -1 = pre-first-shrink wait
+  private phaseClock=0;            // sec in current wait/shrink segment
+  private shrinking=false;
+  zone={center:{x:0,z:0},radius:46,dps:0};
+  private zoneFrom={center:{x:0,z:0},radius:46};
+  private zoneTo={center:{x:0,z:0},radius:46};
+  elapsedSec=0;
+  playerAlive=true;
+  playerPlacement:number|null=null;
+  winnerId:string|null=null;
+  private feedLog:Extract<BrEvent,{type:'kill'}>[]=[];
+  private pending:BrEvent[]=[];
+  readonly playerName:string;
+
+  constructor(cfg:BrConfig={}){
+    this.rng=brRng(cfg.seed??1337);
+    this.difficulty=cfg.difficulty??'standard';
+    this.arenaRadius=cfg.arenaRadius??46;
+    this.phases=cfg.zonePhases??BR_ZONE_PHASES;
+    this.solids=cfg.solids??[];
+    this.playerName=cfg.playerName??'xFactor';
+    this.zone={center:{x:0,z:0},radius:this.arenaRadius-2,dps:0};
+    this.zoneFrom={center:{x:0,z:0},radius:this.zone.radius};
+    this.zoneTo={center:{x:0,z:0},radius:this.zone.radius};
+    const count=clamp(Math.floor(cfg.botCount??BR_DEFAULT_BOTS),1,23);
+    const skins=OPERATORS.filter(o=>o.id!==cfg.playerOperatorId);
+    const spawnR=Math.min(34,this.arenaRadius-8);
+    const angle0=this.rng()*Math.PI*2;
+    for(let i=0;i<count;i++){
+      const op=skins[i%skins.length]!;
+      const weapon=WEAPONS[Math.floor(this.rng()*WEAPONS.length)]!;
+      const a=angle0+(i/count)*Math.PI*2;
+      const bot:BotInternal={
+        id:`br-${i+1}`,name:CALLSIGNS[i%CALLSIGNS.length]!,
+        operatorId:op.id,weaponId:weapon.id,
+        pos:{x:Math.cos(a)*spawnR,z:Math.sin(a)*spawnR},
+        health:BR_MAX_HEALTH,shield:BR_MAX_SHIELD,alive:true,kills:0,
+        placement:null,state:'patrol',targetId:null,
+        shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*450,
+        stateMs:0,strafeDir:i%2?1:-1,lastHurtSec:-99,
+        lastAttackerId:null,waypoint:{x:0,z:0}};
+      bot.waypoint=this.zoneWaypoint(bot);
+      if(this.solids.length)resolveCircle(bot.pos,0.45,0,this.solids);
+      this.internals.push(bot); this.bots.push(bot);
+    }
+  }
+
+  get totalCombatants(){return this.bots.length+1}
+  get botsAlive(){return this.internals.filter(b=>b.alive).length}
+  /** Combatants still standing, player included — the placement clock. */
+  get aliveCount(){return this.botsAlive+(this.playerAlive?1:0)}
+  get finished(){return this.winnerId!==null}
+  get zonePhase(){return this.phaseIndex+1} // 0 before first shrink
+  killFeed(){return[...this.feedLog]}
+  botById(id:string){return this.bots.find(b=>b.id===id)}
+  /** Final/current standings: winner & alive first (by kills), then by
+   *  placement. Player row included once placed or while alive. */
+  standings(){
+    const rows=this.bots.map(b=>({id:b.id,name:b.name,
+      operatorId:b.operatorId,kills:b.kills,alive:b.alive,
+      placement:b.placement,isPlayer:false}));
+    rows.push({id:'player',name:this.playerName,operatorId:'',
+      kills:this.feedLog.filter(e=>e.killerId==='player').length,
+      alive:this.playerAlive,placement:this.playerPlacement,
+      isPlayer:true});
+    return rows.sort((a,b)=>
+      (a.placement??0)-(b.placement??0)||b.kills-a.kills);
+  }
+
+  private zoneWaypoint(bot:BotInternal){
+    const a=this.rng()*Math.PI*2;
+    const r=this.zone.radius*0.55*this.rng();
+    return{x:this.zone.center.x+Math.cos(a)*r,
+      z:this.zone.center.z+Math.sin(a)*r};
+  }
+  private applyDamage(bot:BotInternal,amount:number,
+    killer:{id:string;name:string;weaponId:string}):boolean{
+    if(!bot.alive||amount<=0)return false;
+    bot.lastHurtSec=this.elapsedSec;
+    if(killer.id!=='zone')bot.lastAttackerId=killer.id;
+    const absorbed=Math.min(bot.shield,amount);
+    bot.shield-=absorbed; bot.health-=amount-absorbed;
+    if(bot.health>0)return false;
+    bot.health=0; bot.alive=false; bot.state='dead';
+    bot.placement=this.aliveCount+1; // incl. victim, before removal count
+    const killerBot=this.internals.find(b=>b.id===killer.id);
+    if(killerBot)killerBot.kills++;
+    const ev:Extract<BrEvent,{type:'kill'}>={type:'kill',
+      killerId:killer.id,killerName:killer.name,victimId:bot.id,
+      victimName:bot.name,weaponId:killer.weaponId,
+      placement:bot.placement,atSec:this.elapsedSec};
+    this.feedLog.push(ev); if(this.feedLog.length>30)this.feedLog.shift();
+    this.pending.push(ev);
+    this.checkWin();
+    return true;
+  }
+  private checkWin(){
+    if(this.winnerId!==null)return;
+    if(this.playerAlive&&this.botsAlive===0){
+      this.winnerId='player'; this.playerPlacement=1;
+      this.pending.push({type:'player-placement',placement:1,
+        atSec:this.elapsedSec});
+      this.pending.push({type:'win',winnerId:'player',
+        winnerName:this.playerName,atSec:this.elapsedSec});
+    }else if(!this.playerAlive&&this.botsAlive===1){
+      const w=this.internals.find(b=>b.alive)!;
+      w.placement=1; this.winnerId=w.id;
+      this.pending.push({type:'win',winnerId:w.id,winnerName:w.name,
+        atSec:this.elapsedSec});
+    }
+  }
+  /** Player (or ability) damage into a bot. Headshot doubles, mirroring
+   *  Dummies.damage. Returns kill + placement for HUD/kill-feed. */
+  damageBot(id:string,amount:number,
+    opts:{headshot?:boolean;weaponId?:string}={}){
+    const bot=this.internals.find(b=>b.id===id);
+    if(!bot||!bot.alive)return{killed:false,placement:null as number|null};
+    const killed=this.applyDamage(bot,amount*(opts.headshot?2:1),
+      {id:'player',name:this.playerName,
+       weaponId:opts.weaponId??'pulse-rifle'});
+    return{killed,placement:killed?bot.placement:null};
+  }
+  /** Game reports player death (it owns player health). Placement is
+   *  locked now; bots keep fighting if Game spectates the finish. */
+  notifyPlayerDeath(killerId?:string){
+    if(!this.playerAlive)return this.playerPlacement;
+    this.playerAlive=false;
+    this.playerPlacement=this.botsAlive+1;
+    const killer=this.internals.find(b=>b.id===killerId);
+    if(killer)killer.kills++;
+    const ev:Extract<BrEvent,{type:'kill'}>={type:'kill',
+      killerId:killerId??'zone',
+      killerName:killer?.name??'The Dream Ring',victimId:'player',
+      victimName:this.playerName,weaponId:killer?.weaponId??'zone',
+      placement:this.playerPlacement,atSec:this.elapsedSec};
+    this.feedLog.push(ev); this.pending.push(ev);
+    this.pending.push({type:'player-placement',
+      placement:this.playerPlacement,atSec:this.elapsedSec});
+    this.checkWin();
+    return this.playerPlacement;
+  }
+
+  private stepZone(dt:number,events:BrEvent[]){
+    const next=this.phases[this.phaseIndex+1];
+    this.phaseClock+=dt;
+    if(!this.shrinking){
+      if(next&&this.phaseClock>=next.waitSec){
+        this.shrinking=true; this.phaseClock=0; this.phaseIndex++;
+        const phase=this.phases[this.phaseIndex]!;
+        this.zoneFrom={center:{...this.zone.center},radius:this.zone.radius};
+        // New center stays inside the old ring (fair rotation).
+        const a=this.rng()*Math.PI*2;
+        const maxShift=Math.max(0,this.zone.radius-phase.radius)*0.7;
+        const shift=maxShift*this.rng();
+        this.zoneTo={radius:phase.radius,center:{
+          x:this.zone.center.x+Math.cos(a)*shift,
+          z:this.zone.center.z+Math.sin(a)*shift}};
+        this.zone.dps=phase.dps;
+        events.push({type:'zone-phase',phase:this.phaseIndex+1,
+          radius:phase.radius,dps:phase.dps,atSec:this.elapsedSec});
+        for(const b of this.internals)if(b.alive)b.waypoint=this.zoneWaypoint(b);
+      }
+    }else{
+      const phase=this.phases[this.phaseIndex]!;
+      const k=clamp(this.phaseClock/phase.shrinkSec,0,1);
+      this.zone.radius=this.zoneFrom.radius
+        +(this.zoneTo.radius-this.zoneFrom.radius)*k;
+      this.zone.center.x=this.zoneFrom.center.x
+        +(this.zoneTo.center.x-this.zoneFrom.center.x)*k;
+      this.zone.center.z=this.zoneFrom.center.z
+        +(this.zoneTo.center.z-this.zoneFrom.center.z)*k;
+      if(k>=1){this.shrinking=false; this.phaseClock=0}
+    }
+  }
+
+  step(dtSec:number,player:{pos:{x:number;z:number};alive:boolean}):
+      BrStepResult{
+    const dt=clamp(dtSec,0,0.25);
+    const shots:BrShot[]=[]; const events:BrEvent[]=[...this.pending];
+    this.pending=[];
+    if(this.finished)return{shots,events,playerZoneDps:0};
+    this.elapsedSec+=dt;
+    if(player.alive!==this.playerAlive&&!player.alive)
+      this.notifyPlayerDeath();
+    this.stepZone(dt,events);
+    const tune=BOT_DIFFICULTY[this.difficulty];
+    const aggro=tune.aggroRange+6;
+
+    for(const bot of this.internals){
+      if(!bot.alive)continue;
+      // Zone damage + shield regen (player-mirrored 4s / 26-per-sec rule).
+      const dz=Math.hypot(bot.pos.x-this.zone.center.x,
+        bot.pos.z-this.zone.center.z);
+      if(dz>this.zone.radius&&this.zone.dps>0){
+        this.applyDamage(bot,this.zone.dps*dt,
+          {id:'zone',name:'The Dream Ring',weaponId:'zone'});
+        if(!bot.alive)continue;
+      }
+      if(this.elapsedSec-bot.lastHurtSec>4&&bot.shield<BR_MAX_SHIELD)
+        bot.shield=Math.min(BR_MAX_SHIELD,bot.shield+26*dt);
+
+      // Target: nearest living opponent (bots fight each other), with a
+      // grudge bonus for whoever shot them last.
+      let target:{id:string;pos:{x:number;z:number};dist:number}|null=null;
+      const consider=(id:string,pos:{x:number;z:number})=>{
+        const dist=Math.hypot(pos.x-bot.pos.x,pos.z-bot.pos.z);
+        const score=dist-(bot.lastAttackerId===id?9:0);
+        if(dist<=aggro&&(!target||score<target.dist))
+          target={id,pos,dist:score};
+      };
+      for(const other of this.internals)
+        if(other!==bot&&other.alive)consider(other.id,other.pos);
+      // Slight player bias: avatar bots notice the human dreamer.
+      if(this.playerAlive){
+        const dist=Math.hypot(player.pos.x-bot.pos.x,
+          player.pos.z-bot.pos.z)*0.85;
+        const cur=target as {id:string;pos:{x:number;z:number};dist:number}|null;
+        if(dist<=aggro&&(!cur||dist<cur.dist))
+          target={id:'player',pos:player.pos,dist};
+      }
+      bot.targetId=target?.id??null;
+      const realDist=target?Math.hypot(target.pos.x-bot.pos.x,
+        target.pos.z-bot.pos.z):999;
+      const outsideZone=dz>this.zone.radius-2;
+
+      bot.stateMs+=dt*1000;
+      const next=nextBotState({state:bot.state,
+        healthFrac:(bot.health+bot.shield)/(BR_MAX_HEALTH+BR_MAX_SHIELD),
+        distToTarget:target?realDist:999,stateMs:bot.stateMs,
+        alerted:bot.lastAttackerId!==null
+          &&this.elapsedSec-bot.lastHurtSec<6,
+        aggroRange:aggro});
+      if(next!==bot.state){
+        bot.state=next; bot.stateMs=0;
+        if(next==='engage')
+          bot.shootMs=Math.max(bot.shootMs,tune.reactionMs);
+        if(next==='strafe'&&this.rng()>0.5)
+          bot.strafeDir=bot.strafeDir===1?-1:1;
+      }
+
+      // Movement: rotate into the ring first when caught outside it;
+      // otherwise fight at weapon range / orbit / break away.
+      const want=WEAPON_RANGE[bot.weaponId]??14;
+      let mx=0,mz=0,speed=tune.speed;
+      const toward=(x:number,z:number)=>{
+        const dx=x-bot.pos.x,dz2=z-bot.pos.z,d=Math.hypot(dx,dz2)||1;
+        return{ux:dx/d,uz:dz2/d,d};
+      };
+      if(outsideZone||!target||realDist>26){
+        if(Math.hypot(bot.waypoint.x-bot.pos.x,
+          bot.waypoint.z-bot.pos.z)<2.5)
+          bot.waypoint=this.zoneWaypoint(bot);
+        const t=toward(bot.waypoint.x,bot.waypoint.z);
+        mx=t.ux; mz=t.uz; speed*=outsideZone?1.25:0.95;
+      }else{
+        const t=toward(target.pos.x,target.pos.z);
+        if(bot.state==='retreat'){mx=-t.ux;mz=-t.uz;speed*=1.3}
+        else if(bot.state==='strafe'){
+          const radial=clamp((realDist-want)/4,-1.4,1.4);
+          mx=-t.uz*bot.strafeDir+t.ux*radial;
+          mz=t.ux*bot.strafeDir+t.uz*radial;
+          const m=Math.hypot(mx,mz)||1; mx/=m; mz/=m; speed*=0.9;
+        }else if(bot.state==='cover'){
+          mx=-t.uz*bot.strafeDir-t.ux*0.4;
+          mz=t.ux*bot.strafeDir-t.uz*0.4;
+          const m=Math.hypot(mx,mz)||1; mx/=m; mz/=m;
+        }else{ // engage / patrol-with-target: close to weapon range
+          if(realDist>want+1.5){mx=t.ux;mz=t.uz}
+          else if(realDist<want-4){mx=-t.ux;mz=-t.uz;speed*=0.7}
+        }
+      }
+      bot.pos.x+=mx*speed*dt; bot.pos.z+=mz*speed*dt;
+      if(this.solids.length)resolveCircle(bot.pos,0.45,0,this.solids);
+      const r=Math.hypot(bot.pos.x,bot.pos.z),maxR=this.arenaRadius-1;
+      if(r>maxR){bot.pos.x*=maxR/r;bot.pos.z*=maxR/r}
+
+      // Fire: telegraphed cadence from the difficulty table; hit chance
+      // falls with distance and difficulty spread. Bot-vs-bot resolves
+      // here; player shots are emitted for Game's cover check.
+      const losClear=!target||!this.solids.length||!segmentBlocked(
+        {x:bot.pos.x,y:1.34,z:bot.pos.z},
+        {x:target.pos.x,y:1.25,z:target.pos.z},this.solids);
+      const canFire=!!target&&!outsideZone&&losClear
+        &&(bot.state==='engage'||bot.state==='strafe')&&realDist<42;
+      if(canFire){
+        bot.shootMs-=dt*1000;
+        if(bot.shootMs<=0){
+          bot.shootMs=tune.fireIntervalMs*0.42*(0.8+this.rng()*0.5);
+          const weapon=WEAPONS.find(w=>w.id===bot.weaponId)??WEAPONS[0]!;
+          const pHit=clamp((0.8-realDist*0.014)/tune.spread,0.2,0.8);
+          const hit=this.rng()<pHit;
+          // Near-player damage (pellet weapons partially connect, lance
+          // capped so it never one-shots shield+health), difficulty-scaled.
+          const dmg=Math.min(weapon.dmg*weapon.pellets,46)*0.9
+            *(0.75+this.rng()*0.5)*(tune.damage/7);
+          const from={x:bot.pos.x,y:1.34,z:bot.pos.z};
+          const to={x:target!.pos.x,y:1.25,z:target!.pos.z};
+          if(target!.id==='player'){
+            shots.push({fromId:bot.id,from,to,targetId:'player',
+              damage:hit?dmg:0,hit,weaponId:bot.weaponId});
+          }else{
+            shots.push({fromId:bot.id,from,to,targetId:target!.id,
+              damage:0,hit,weaponId:bot.weaponId});
+            if(hit){
+              const victim=this.internals.find(b=>b.id===target!.id);
+              if(victim)this.applyDamage(victim,dmg,
+                {id:bot.id,name:bot.name,weaponId:bot.weaponId});
+            }
+          }
+        }
+      }
+    }
+    // Separation: avatar bots never stack into one capsule.
+    const alive=this.internals.filter(b=>b.alive);
+    for(let i=0;i<alive.length;i++)for(let j=i+1;j<alive.length;j++){
+      const a=alive[i]!,b=alive[j]!;
+      const dx=b.pos.x-a.pos.x,dz=b.pos.z-a.pos.z;
+      const d=Math.hypot(dx,dz);
+      if(d>0.001&&d<1.3){
+        const push=(1.3-d)/2,ux=dx/d,uz=dz/d;
+        a.pos.x-=ux*push;a.pos.z-=uz*push;
+        b.pos.x+=ux*push;b.pos.z+=uz*push;
+      }
+    }
+    if(this.solids.length)for(const b of alive)resolveCircle(b.pos,0.45,0,this.solids);
+    events.push(...this.pending); this.pending=[];
+    const playerDz=Math.hypot(player.pos.x-this.zone.center.x,
+      player.pos.z-this.zone.center.z);
+    return{shots,events,
+      playerZoneDps:this.playerAlive&&playerDz>this.zone.radius
+        ?this.zone.dps:0};
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Three wrapper — Dummies-shaped so Game.ts swaps modes with a small diff.
+// ---------------------------------------------------------------------------
+interface BrMesh{group:THREE.Group;hit:THREE.Mesh;bar:THREE.Mesh;
+  barBg:THREE.Mesh;telegraph:THREE.Mesh;bot:BrCombatant;deadMs:number}
+export class BrBots{
+  group=new THREE.Group();
+  hitMeshes:THREE.Object3D[]=[];
+  readonly match:BrMatch;
+  private meshes:BrMesh[]=[];
+  private slowFactor=1;
+  private decoy:THREE.Vector3|null=null;
+  private playerAliveFlag=true;
+  /** Events from the most recent update (kill feed / zone / win) for HUD. */
+  lastEvents:BrEvent[]=[];
+  lastPlayerZoneDps=0;
+  constructor(cfg:BrConfig={}){
+    this.match=new BrMatch(cfg);
+    for(const bot of this.match.bots){
+      const group=operatorMesh(operatorById(bot.operatorId));
+      group.position.set(bot.pos.x,0,bot.pos.z);
+      const hit=new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.46,1.15,4,10),
+        new THREE.MeshBasicMaterial({visible:false}));
+      hit.position.y=1.05; hit.userData.brId=bot.id; group.add(hit);
+      const barBg=new THREE.Mesh(new THREE.PlaneGeometry(0.95,0.11),
+        new THREE.MeshBasicMaterial({color:'#0d0524',transparent:true,
+          opacity:0.75,depthTest:false}));
+      barBg.position.y=2.62; barBg.renderOrder=9; group.add(barBg);
+      const bar=new THREE.Mesh(new THREE.PlaneGeometry(0.9,0.07),
+        new THREE.MeshBasicMaterial({color:'#22d3ee',depthTest:false}));
+      bar.position.set(0,2.62,0.01); bar.renderOrder=10; group.add(bar);
+      const telegraph=new THREE.Mesh(new THREE.SphereGeometry(0.09,10,10),
+        new THREE.MeshBasicMaterial({color:'#ff2d95'}));
+      telegraph.position.set(0.14,1.34,0.95); telegraph.visible=false;
+      group.add(telegraph);
+      this.meshes.push({group,hit,bar,barBg,telegraph,bot,deadMs:0});
+      this.hitMeshes.push(hit); this.group.add(group);
+    }
+  }
+  setSlowFactor(f:number){this.slowFactor=clamp(f,0.05,1.5)}
+  /** Game owns player health: call on death so placement locks and bots
+   *  stop hunting the corpse (they finish the match for spectating). */
+  setPlayerDead(killerId?:string){
+    this.playerAliveFlag=false;
+    return this.match.notifyPlayerDeath(killerId);
+  }
+  /** Echo decoy: bots hunt the decoy instead of the player; shots at it
+   *  carry damage 0 (mirrors Dummies.setDecoy). null clears. */
+  setDecoy(pos:THREE.Vector3|null){this.decoy=pos?pos.clone():null}
+  get aliveCount(){return this.match.botsAlive}
+  get totalCount(){return this.match.bots.length}
+  get kills(){return this.match.bots.filter(b=>!b.alive).length}
+  positions():THREE.Vector3[]{
+    return this.match.bots.filter(b=>b.alive)
+      .map(b=>new THREE.Vector3(b.pos.x,0,b.pos.z));
+  }
+  isAlive(hitMesh:THREE.Object3D):boolean{
+    const bot=this.match.botById(hitMesh.userData.brId as string);
+    return !!bot&&bot.alive;
+  }
+  /** Player shot into a bot; true on kill (placement via match/killFeed). */
+  damage(hitMesh:THREE.Object3D,amount:number,headshot:boolean,
+    weaponId?:string):boolean{
+    return this.match.damageBot(hitMesh.userData.brId as string,amount,
+      {headshot,weaponId}).killed;
+  }
+  update(dt:number,_t:number,playerPos:THREE.Vector3,
+    camera:THREE.Camera):BrShot[]{
+    const target=this.decoy??playerPos;
+    const result=this.match.step(dt*this.slowFactor,
+      {pos:{x:target.x,z:target.z},alive:this.playerAliveFlag});
+    this.lastEvents=result.events;
+    this.lastPlayerZoneDps=this.decoy?0:result.playerZoneDps;
+    const tune=BOT_DIFFICULTY.standard;
+    for(const m of this.meshes){
+      const bot=m.bot;
+      if(!bot.alive){
+        m.deadMs+=dt*1000;
+        m.group.rotation.x=Math.max(-Math.PI/2,m.group.rotation.x-dt*5);
+        if(m.deadMs>2600)m.group.visible=false;
+        m.bar.visible=m.barBg.visible=m.telegraph.visible=false;
+        continue;
+      }
+      m.group.position.set(bot.pos.x,0,bot.pos.z);
+      const targetBot=bot.targetId&&bot.targetId!=='player'
+        ?this.match.botById(bot.targetId):null;
+      const face=targetBot?targetBot.pos
+        :bot.targetId==='player'?{x:target.x,z:target.z}:null;
+      if(face)m.group.rotation.y=Math.atan2(face.x-bot.pos.x,
+        face.z-bot.pos.z);
+      const frac=clamp((bot.health+bot.shield)
+        /(BR_MAX_HEALTH+BR_MAX_SHIELD),0,1);
+      m.bar.scale.x=Math.max(0.001,frac);
+      m.bar.position.x=-(1-frac)*0.45;
+      (m.bar.material as THREE.MeshBasicMaterial).color.set(
+        bot.shield>0?'#22d3ee':frac>0.25?'#78ffaa':'#ff2d95');
+      m.barBg.lookAt(camera.position); m.bar.lookAt(camera.position);
+      m.telegraph.visible=!!bot.targetId&&bot.shootMs<tune.telegraphMs
+        &&(bot.state==='engage'||bot.state==='strafe');
+    }
+    if(this.decoy)for(const s of result.shots)
+      if(s.targetId==='player')s.damage=0;
+    return result.shots;
+  }
+  dispose(){
+    this.group.traverse(o=>{
+      if(o instanceof THREE.Mesh){
+        o.geometry.dispose();
+        const m=o.material as THREE.Material|THREE.Material[];
+        (Array.isArray(m)?m:[m]).forEach(x=>x.dispose());
+      }
+    });
+    this.group.clear(); this.meshes=[]; this.hitMeshes=[];
+  }
+}

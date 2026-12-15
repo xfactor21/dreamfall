@@ -1,0 +1,768 @@
+import {useEffect,useRef,useState} from 'react';
+import {MENU_TABS,WORLDS,OPERATORS,ABILITIES,CAMPAIGN,STORE,WEAPONS,
+  WEAPON_LOOKS,ARENA_UNLOCKS,isArenaUnlocked,unlockedArenas,completeChapter,
+  operatorById,weaponLookById,type MenuTab} from '@dreamfall/content';
+import {Game,type HudState,type SessionKind,type CampaignResult}
+  from '../gameplay/Game';
+import {formatClock} from '../gameplay/campaign';
+import {input} from '../input/InputManager';
+import {GAME_PROMPTS,PROMPTS,type DeviceKind} from '../input/actions';
+import {loadSave,persistSave,playerLevel,exportSave,importSave,bugReport,type Save} from './save';
+import {dreamPassTiers,BUILD_VERSION} from '../gameplay/beta2';
+import {audio} from '../audio/engine';
+import {VirtualGamepad} from './VirtualGamepad';
+import {AssetPreview} from './AssetPreview';
+import {CardThumb} from './CardThumb';
+import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
+import {linearLevelByChapter} from '../worlds/linear/levels';
+import {DEFAULT_LAYOUT,DEFAULT_SETTINGS,type ControlSettings} from '../input/controls';
+import {MpClient,defaultServerUrl} from '../net/mp';
+function Slider({label,value,min,max,step,format,onChange}:{
+  label:string;value:number;min:number;max:number;step:number;
+  format:(v:number)=>string;onChange:(v:number)=>void}){
+  return(<label className="ctl-row"><span>{label}</span>
+    <input type="range" min={min} max={max} step={step} value={value}
+      onChange={e=>onChange(Number(e.target.value))}/>
+    <b>{format(value)}</b></label>);
+}
+/** Full controls map — pause menu + main-menu overlay (A1/A5). */
+function ControlsMap({device}:{device:DeviceKind}){
+  return(<div className="controls-map">
+    <table><thead><tr><th>Action</th><th>Keyboard / Mouse</th>
+      <th>Controller (Xbox)</th><th>Touch</th></tr></thead>
+    <tbody>{CONTROLS_MAP.map(r=>(<tr key={r.action}
+      className={device==='keyboard'?'col-kb':device==='gamepad'?'col-pad':'col-touch'}>
+      <td><b>{r.action}</b></td><td>{r.keyboard}</td>
+      <td>{r.gamepad}</td><td>{r.touch}</td></tr>))}</tbody></table>
+    {CONTROLS_TIPS.map(t=><p key={t} className="sub">• {t}</p>)}
+  </div>);
+}
+/** Campaign route diagram: A→B spine with section stops (linear proof). */
+function RouteDiagram({chapter}:{chapter:number}){
+  const level=linearLevelByChapter(chapter);
+  if(!level)return null;
+  const pts=level.route.map(r=>`${50+r.x*1.9},${8+(58-r.z)*0.62}`).join(' ');
+  return(<svg className="route-diagram" viewBox="0 0 100 92" role="img"
+    aria-label={`Overhead route map, spine with flank loops: ${level.sections.map(s=>s.title).join(' to ')}`}>
+    <polyline points={pts} fill="none" stroke="#ff2d95" strokeWidth="1.6"
+      strokeDasharray="3 2"/>
+    {/* District flank loops: lane splits off spine, rejoins ahead */}
+    {level.sections.map((sec,i)=>i%2===1?null:(
+      <polyline key={`loop-${sec.id}`} fill="none" stroke="#22d3ee"
+        strokeWidth="1.1" strokeDasharray="2 1.6" opacity="0.85"
+        points={`${50+sec.waypoint.x*1.9},${8+(58-(sec.waypoint.z+9))*0.62} ${50+(sec.waypoint.x<0?16:-16)*1.9},${8+(58-(sec.waypoint.z+7))*0.62} ${50+(sec.waypoint.x<0?16:-16)*1.9},${8+(58-(sec.waypoint.z-7))*0.62} ${50+sec.waypoint.x*1.9},${8+(58-(sec.waypoint.z-9))*0.62}`}/>))}
+    {level.sections.map((sec,i)=>(<g key={sec.id}>
+      <circle cx={50+sec.waypoint.x*1.9} cy={8+(58-sec.waypoint.z)*0.62}
+        r="3.2" fill={i===level.sections.length-1?'#ff2d95':'#22d3ee'}/>
+      <text x={50+sec.waypoint.x*1.9} y={8+(58-sec.waypoint.z)*0.62+1.2}
+        textAnchor="middle" fontSize="4.4" fontWeight="900" fill="#07030f">
+        {i+1}</text></g>))}
+    <text x="50" y="6" textAnchor="middle" fontSize="5" fill="#22d3ee"
+      fontWeight="900">A</text>
+    <text x="50" y="91" textAnchor="middle" fontSize="5" fill="#ff2d95"
+      fontWeight="900">B · {level.finish.label.split('—')[0]}</text>
+  </svg>);
+}
+/** React shell: menus/HUD only. 3D + frame loop stay imperative.
+ *  Locked menu grammar: PLAY | CAMPAIGN | OPERATORS | STORE — FREE,
+ *  wallet top-right, prompt bar bottom, Quick Play one tap in.
+ *  Arena gating (Chris): a fresh save has NO arena — Quick Play routes
+ *  into Campaign Ch.1 Gearheart Run; clearing it unlocks the Clock arena
+ *  (persisted via campaign.completed). ?play=1&world=… / ?campaign=1 deep
+ *  links bypass gating for playtests/screenshots only. */
+const PARAMS=new URLSearchParams(location.search);
+const DEEP_PLAY=PARAMS.get('play')==='1';
+const DEEP_CAMPAIGN=PARAMS.get('campaign')==='1';
+const DEEP_PRACTICE=PARAMS.get('practice')==='1';
+interface Completion{result:CampaignResult;rewardCoins:number;
+  newlyUnlockedArenas:string[];stars:number}
+export function App(){
+  const [tab,setTab]=useState<MenuTab>(()=>{
+    const t=PARAMS.get('tab');
+    return MENU_TABS.some(x=>x.id===t)?t as MenuTab:'play'});
+  const [save,setSave]=useState<Save>(()=>{
+    const s=loadSave();
+    const w=PARAMS.get('world');
+    if(w&&WORLDS.some(x=>x.id===w))s.arena=w;
+    else if(!isArenaUnlocked(s.arena,s.campaign.completed)){
+      const first=unlockedArenas(s.campaign.completed)[0];
+      if(first)s.arena=first;
+    }
+    return s});
+  const [device,setDevice]=useState<DeviceKind>(input.device);
+  const [playing,setPlaying]=useState(DEEP_PLAY||DEEP_CAMPAIGN||DEEP_PRACTICE);
+  const [kind,setKind]=useState<SessionKind>(DEEP_CAMPAIGN?'campaign':DEEP_PRACTICE?'practice':'br');
+  const [runId,setRunId]=useState(0);
+  const [chapterId,setChapterId]=useState(()=>Number(PARAMS.get('chapter')??1)||1);
+  const [hud,setHud]=useState<HudState|null>(null);
+  const [paused,setPaused]=useState(false);
+  const [rearrange,setRearrange]=useState(false);
+  const [showControls,setShowControls]=useState(false);
+  // Private-room multiplayer (website + PC exe, bots fill empty slots)
+  const mpRef=useRef<MpClient|null>(null);
+  if(!mpRef.current)mpRef.current=new MpClient();
+  const [,setMpTick]=useState(0);
+  const [mpName,setMpName]=useState(
+    ()=>localStorage.getItem('dreamfall-mp-name')??'xFactor');
+  const [mpServer,setMpServer]=useState(
+    ()=>PARAMS.get('server')??defaultServerUrl());
+  const [mpCode,setMpCode]=useState(
+    ()=>(PARAMS.get('mp')??'').toUpperCase());
+  const [mpWorld,setMpWorld]=useState('clock');
+  const mp=mpRef.current;
+  useEffect(()=>{
+    mp.onStatus=()=>setMpTick(t=>t+1);
+    const iv=setInterval(()=>{if(mp.status!=='idle')setMpTick(t=>t+1)},1200);
+    return()=>clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+  const mpConnect=(create:boolean)=>{
+    localStorage.setItem('dreamfall-mp-name',mpName);
+    localStorage.setItem('dreamfall-mp-server',mpServer);
+    mp.connect(mpServer,create
+      ?{type:'create',name:mpName,operatorId:saveRef.current.equippedSkin,
+        worldId:mpWorld,target:8}
+      :{type:'join',code:mpCode.trim().toUpperCase(),name:mpName,
+        operatorId:saveRef.current.equippedSkin});
+    setMpTick(t=>t+1);
+  };
+  const [touchSeen,setTouchSeen]=useState(
+    ()=>typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches);
+  const [completion,setCompletion]=useState<Completion|null>(null);
+  const [settings,setSettings]=useState<ControlSettings>(input.settings);
+  const [previewOp,setPreviewOp]=useState(
+    PARAMS.get('previewOperator')??save.equippedSkin);
+  const [storeCat,setStoreCat]=useState<'operators'|'weapons'|'pass'|'banners'|'bundles'>('operators');
+  const [previewBanner,setPreviewBanner]=useState(save.equippedBanner);
+  const [previewLook,setPreviewLook]=useState<string|null>(
+    PARAMS.get('previewWeapon')??save.equippedWeaponLook);
+  const canvasRef=useRef<HTMLCanvasElement>(null);
+  const gameRef=useRef<Game|null>(null);
+  const saveRef=useRef(save); saveRef.current=save;
+  const stateRef=useRef({playing,kind,previewOp,previewLook});
+  stateRef.current={playing,kind,previewOp,previewLook};
+
+  const completed=save.campaign.completed;
+  const arenaUnlocked=isArenaUnlocked(save.arena,completed);
+  const anyArenaUnlocked=unlockedArenas(completed).length>0;
+  const next=CAMPAIGN.find(c=>!completed.includes(c.id)&&c.id<=save.campaign.unlocked);
+  const op=operatorById(save.equippedSkin),prompts=PROMPTS[device];
+  const equippedLook=save.equippedWeaponLook
+    ?weaponLookById(save.equippedWeaponLook):undefined;
+
+  useEffect(()=>{const off=input.onDeviceChange(setDevice);return()=>{off()}},[]);
+  useEffect(()=>input.onSettingsChange(setSettings),[]);
+  useEffect(()=>{persistSave(save)},[save]);
+
+  const onCampaignComplete=(result:CampaignResult)=>{
+    const s=saveRef.current;
+    const done=completeChapter(s.campaign,result.chapter,result.timeSec);
+    setSave(prev=>({...prev,
+      coins:prev.coins+done.rewardCoins,
+      totalKills:prev.totalKills+result.kills,
+      campaign:done.progress,
+      arena:done.newlyUnlockedArenas[0]??prev.arena}));
+    setCompletion({result,rewardCoins:done.rewardCoins,
+      newlyUnlockedArenas:done.newlyUnlockedArenas,
+      stars:done.progress.stars[String(result.chapter)]??1});
+    input.setOverlayOpen(true); // exit pointer lock for the overlay
+  };
+  const completeRef=useRef(onCampaignComplete);
+  completeRef.current=onCampaignComplete;
+
+  // One Game per session descriptor (world/kind/run). Operator + weapon
+  // look swaps go through live preview methods — no world rebuild.
+  const sessionWorld=kind==='campaign'
+    ?(CAMPAIGN.find(c=>c.id===chapterId)?.arena??'clock')
+    :kind==='mp'?(mp.session?.worldId??mpWorld):save.arena;
+  const sessionKey=`${kind}:${sessionWorld}:${chapterId}:${save.difficulty}:${runId}`;
+  useEffect(()=>{
+    if(!canvasRef.current)return;
+    const s=saveRef.current,st=stateRef.current;
+    const game=new Game(canvasRef.current,{
+      worldId:sessionWorld,operatorId:s.equippedSkin,
+      weaponLookId:s.equippedWeaponLook,kind:st.kind,
+      chapterId,abilityId:s.equippedAbility,difficulty:s.difficulty,
+      reducedFlash:s.reducedFlash,reducedMotion:s.reducedMotion,
+      onHud:setHud,onCampaignComplete:r=>completeRef.current(r),
+      onWaveClear:(wave,reward)=>setSave(prev=>({...prev,
+        coins:prev.coins+reward,bestWave:Math.max(prev.bestWave,wave)})),
+      onBrComplete:r=>setSave(prev=>({...prev,coins:prev.coins+r.coins,
+        totalKills:prev.totalKills+r.kills})),
+      mp:st.kind==='mp'?mpRef.current??undefined:undefined});
+    gameRef.current=game;
+    game.setMode(st.playing?'play':'menu',st.kind);
+    game.previewOperator(st.previewOp);
+    if(st.previewLook)game.previewWeaponLook(st.previewLook);
+    return()=>{game.dispose();if(gameRef.current===game)gameRef.current=null};
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[sessionKey]);
+  useEffect(()=>{gameRef.current?.setMode(playing?'play':'menu',kind)},[playing,kind]);
+  useEffect(()=>{gameRef.current?.setOverlay(playing&&paused,kind)},[playing,paused,kind]);
+  // Menu backdrop framing + live previews (hover/focus swaps the hero and
+  // weapon meshes; equip persists to save and re-skins the viewmodel).
+  useEffect(()=>{
+    if(playing)return;
+    gameRef.current?.setPreviewFocus(
+      tab==='operators'?'operator':tab==='store'?'weapon':'orbit');
+  },[tab,playing,sessionKey]);
+  useEffect(()=>{if(!playing)gameRef.current?.previewOperator(previewOp)},
+    [previewOp,playing,sessionKey]);
+  useEffect(()=>{
+    if(!playing)gameRef.current?.previewWeaponLook(previewLook??WEAPONS[0]!.id);
+  },[previewLook,playing,sessionKey]);
+
+  // PLAY / Resume run inside the click gesture so pointer lock can engage.
+  const start=(k:SessionKind,chapter=chapterId)=>{
+    audio.start();audio.setVolume(saveRef.current.audioVolume);
+    audio.setMuted(saveRef.current.muted);audio.setIntensity(k==='campaign'?0.7:0.9);
+    setChapterId(chapter);
+    setCompletion(null);setKind(k);setPaused(false);setRearrange(false);
+    setRunId(id=>id+1);setPlaying(true);
+    input.setOverlayOpen(false);input.setGameplayActive(true);
+    if(!touchSeen&&(device==='keyboard'||matchMedia('(pointer:fine)').matches))input.requestAim();
+  };
+  const quickPlay=()=>arenaUnlocked?start('br')
+    :start('campaign',next?.id??1);
+  const resume=(gesture=false)=>{
+    setPaused(false);setRearrange(false);
+    input.setOverlayOpen(false);gameRef.current?.setOverlay(false,kind);
+    if(device==='keyboard'||(gesture&&matchMedia('(pointer:fine)').matches))input.requestAim();
+  };
+  const exitToMenu=()=>{
+    setCompletion(null);setPaused(false);setRearrange(false);setPlaying(false);
+    setKind('br'); // menu backdrop = selected arena world
+    setPreviewOp(saveRef.current.equippedSkin);
+    setPreviewLook(saveRef.current.equippedWeaponLook);
+    input.setOverlayOpen(false);input.setGameplayActive(false);
+  };
+  useEffect(()=>{
+    const onKey=(e:KeyboardEvent)=>{
+      if(!playing&&e.key>='1'&&e.key<='4')setTab(MENU_TABS[Number(e.key)-1]!.id);
+      if(e.key==='Enter'&&tab==='play'&&!playing)quickPlay();
+    };
+    addEventListener('keydown',onKey); return()=>removeEventListener('keydown',onKey);
+  });
+  // Esc / P / gamepad Start / pointer-lock Esc / tab-hidden all land here.
+  useEffect(()=>input.onPauseRequest(()=>{
+    if(!playing||completion)return;
+    if(rearrange){setRearrange(false);return}
+    if(paused)resume();else setPaused(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }),[playing,paused,rearrange,device,kind,completion]);
+
+  const patchSettings=(patch:Partial<ControlSettings>)=>input.updateSettings(patch);
+  const claim=(id:string)=>setSave(s=>({...s,owned:[...new Set([...s.owned,id])]}));
+  const equipSkin=(id:string)=>{
+    setSave(s=>({...s,equippedSkin:id,owned:[...new Set([...s.owned,id])]}));
+    setPreviewOp(id);gameRef.current?.setOperator(id);
+  };
+  const equipLook=(id:string|null)=>{
+    setSave(s=>({...s,equippedWeaponLook:id,
+      owned:id?[...new Set([...s.owned,id])]:s.owned}));
+    setPreviewLook(id);gameRef.current?.setWeaponLook(id);
+  };
+  const claimEverything=()=>setSave(s=>({...s,pass:true,owned:[...new Set([
+    ...s.owned,...OPERATORS.map(o=>o.id),...ABILITIES.map(a=>a.id),
+    ...WEAPON_LOOKS.map(l=>l.id),...STORE.banners.map(i=>i.id),
+    ...STORE.bundles.map(i=>i.id),...STORE.shardPacks.map(i=>i.id)])]}));
+  const selectTab=(t:MenuTab)=>{
+    setTab(t);
+    setPreviewOp(save.equippedSkin);
+    setPreviewLook(save.equippedWeaponLook);
+    gameRef.current?.previewOperator(save.equippedSkin);
+    if(save.equippedWeaponLook)
+      gameRef.current?.previewWeaponLook(save.equippedWeaponLook);
+  };
+  const previewOpData=operatorById(previewOp);
+  const previewLookData=previewLook?weaponLookById(previewLook):undefined;
+
+  return(<div className="shell" onPointerDown={e=>{
+      if(e.pointerType==='touch'){input.noteTouch();setTouchSeen(true)}}}>
+    <canvas ref={canvasRef} className="game-canvas"/>
+    {!playing&&(<>
+    <header className="topbar">
+      <div className="brand">✕ DREAMFALL</div>
+      <nav>{MENU_TABS.map(t=>(
+        <button key={t.id} className={tab===t.id?'mtab on':'mtab'}
+          onClick={()=>selectTab(t.id)}>{t.label}</button>))}
+      </nav>
+      <button className="mtab controls-btn" onClick={()=>setShowControls(true)}>
+        🎮 CONTROLS</button>
+      <div className="wallet">
+        <span className="chip" style={{borderColor:op.accent}}>{op.name.split('—')[0]} · LV {playerLevel(save)}</span>
+        <span className="pill coins">● {save.coins.toLocaleString()}</span>
+        <span className="pill shards">◆ {save.shards.toLocaleString()}</span>
+        <span className="chip">{STORE.banners.find(b=>b.id===save.equippedBanner)?.icon} {STORE.banners.find(b=>b.id===save.equippedBanner)?.name.replace('Banner — ','')}</span>
+      </div>
+    </header>
+    <main className="panel">
+      {tab==='play'&&(<section>
+        <div className="kicker">{arenaUnlocked
+          ?`${save.arena.toUpperCase()} · BATTLE ROYALE · BOT LOBBY`
+          :'CHAPTER 1 · GEARHEART RUN · ~2 MIN'}</div>
+        <h1>DREAMFALL<br/>{arenaUnlocked?'ARENA':'CAMPAIGN'}</h1>
+        <p className="tag">Wake up winning. <b>120 BPM — the beat is a weapon.</b></p>
+        {arenaUnlocked?(<>
+          <button className="tile big" onClick={()=>start('br')}><b>▶ QUICK PLAY — BATTLE ROYALE ● READY</b>
+            <small>12 dreamers, player-avatar bots fight each other + you · shrinking dream ring · last dreamer standing · {WORLDS.find(w=>w.id===save.arena)?.name} · offline bots — or private-room online below</small></button>
+          <button className="tile" onClick={()=>start('practice')}><b>🎯 PRACTICE — ARENA WAVES</b>
+            <small>Offline wave training · best wave {save.bestWave} · pick an unlocked world below first</small></button>
+        </>):(<>
+          <button className="tile big" onClick={()=>start('campaign')}>
+            <b>▶ QUICK PLAY — CHAPTER 1: GEARHEART RUN</b>
+            <small>Linear A → B through Clockwork Tower · ~2 min · clear it to unlock the Clock arena</small></button>
+          <button className="tile" disabled><b>🔒 BATTLE ROYALE — LOCKED</b>
+            <small>Complete Chapter 1 first — the arena is earned, dreamer.</small></button>
+        </>)}
+        <button className="tile" onClick={()=>start('campaign',next?.id??1)}>
+          <b>🏰 CAMPAIGN — {next?`CHAPTER ${next.id}: ${next.title.toUpperCase()}`:'ALL 6 COMPLETE — REPLAY'}</b>
+          <small>{next?`${next.sub} · ${next.goal.label}`
+            :'Replay any chapter from the Campaign tab for faster times'}</small></button>
+        <div className="world-row">{WORLDS.map(w=>{
+          const unlocked=isArenaUnlocked(w.id,completed);
+          const unlock=ARENA_UNLOCKS.find(a=>a.arena===w.id);
+          return(<button key={w.id}
+            className={`world${save.arena===w.id&&unlocked?' sel':''}${unlocked?'':' locked'}`}
+            style={{borderColor:w.trim[0]}}
+            onClick={()=>unlocked?setSave(s=>({...s,arena:w.id})):selectTab('campaign')}>
+            <b>{unlocked?w.name.toUpperCase():`🔒 ${w.name.toUpperCase()}`}</b>
+            <small>{unlocked?(save.arena===w.id?'✓ SELECTED':w.prop)
+              :`Clear Chapter ${unlock?.byChapter} to unlock`}</small></button>)})}
+        </div>
+        <button className="play-btn" onClick={quickPlay}>
+          {arenaUnlocked?'PLAY':'PLAY CHAPTER 1'}</button>
+        <div className="loadout">LOADOUT · {op.name}
+          {equippedLook?` · ${equippedLook.name}`:' · Stock weapon'}
+          {' · '}{ABILITIES.find(a=>a.id===save.equippedAbility)?.name} [X]</div>
+        <p className="sub">{anyArenaUnlocked
+          ?'Ch.1–4 linear story missions (rescue Alice in Wonderland), Ch.5–6 trials/boss. Void unlocks after Ch.2, Burrow after Ch.3. BR bots fight each other; waves = Practice. Private-room online below: website + PC together, bots fill.'
+          :'First dream first: run Gearheart Run — a linear A→B mission through its own Clockwork map, ending holding the tower door — and the Clock arena unlocks for Battle Royale. Progress saves on this device.'}</p>
+        <div className="mp-panel">
+          <h3>🌐 ONLINE — PRIVATE ROOM (WEBSITE + PC)</h3>
+          <p className="sub">Create a room, share the 6-letter code, friend joins
+            from the website or the PC exe. Bots fill empty slots (8 combatants).
+            Private test only — no public matchmaking, no account.</p>
+          <div className="mp-row">
+            <input aria-label="Your name" value={mpName} maxLength={18}
+              onChange={e=>setMpName(e.target.value)} placeholder="Your name"/>
+            <select aria-label="Arena" value={mpWorld}
+              onChange={e=>setMpWorld(e.target.value)}>
+              {WORLDS.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+          </div>
+          <div className="mp-row">
+            <input aria-label="Server address" value={mpServer}
+              onChange={e=>setMpServer(e.target.value)}
+              placeholder="Server: http://localhost:8932"/>
+          </div>
+          {mp.status==='connected'&&mp.session?(<>
+            <div>ROOM CODE <span className="mp-code">{mp.session.code}</span>
+              {mp.session.host?' · you host':''} · {mp.pingMs}ms</div>
+            <div className="mp-players">{mp.players.map(pl=>(
+              <span key={pl.id}
+                className={`${pl.bot?'bot':''} ${pl.id===mp.session!.playerId?'me':''}`}>
+                {pl.bot?'🤖 ':''}{pl.name}{pl.connected?'':' (away)'}
+                {' · '}{pl.kills}K</span>))}</div>
+            <div className="mp-row">
+              <button onClick={()=>start('mp')}>▶ DROP IN — ROOM {mp.session.code}</button>
+              <button className="ghost"
+                onClick={()=>{mp.leave();setMpTick(t=>t+1)}}>Leave room</button>
+            </div>
+            <p className="sub">Share: this server address + code {mp.session.code}.
+              Friend opens the game (web or exe), pastes both, hits JOIN.</p>
+          </>):(<>
+            <div className="mp-row">
+              <button disabled={mp.status==='connecting'}
+                onClick={()=>mpConnect(true)}>＋ CREATE ROOM</button>
+              <input aria-label="Room code" value={mpCode} maxLength={6}
+                onChange={e=>setMpCode(e.target.value.toUpperCase())}
+                placeholder="CODE"/>
+              <button className="ghost"
+                disabled={mp.status==='connecting'||mpCode.trim().length<4}
+                onClick={()=>mpConnect(false)}>JOIN</button>
+            </div>
+            {mp.status==='connecting'&&<p className="sub">Connecting…</p>}
+            {mp.status==='reconnecting'&&<p className="sub">⚠ Connection lost —
+              reconnecting automatically (your slot + score are held 90s).</p>}
+            {mp.status==='error'&&<p className="sub">⚠ {mp.lastError} — is the room
+              server running at that address? Host: run the server, share its
+              address + code. Same Wi-Fi: use the host PC's LAN address.</p>}
+          </>)}
+        </div>
+      </section>)}
+      {tab==='campaign'&&(<section><h2>CAMPAIGN — 6 CHAPTERS</h2>
+        <p className="sub">EGO runs tactics · leXy runs comms · each chapter unlocks its arena layer</p>
+        {CAMPAIGN.map(c=>{
+          const done=completed.includes(c.id);
+          const progressLocked=c.id>save.campaign.unlocked;
+          const playable=!progressLocked; // C2+C4: all 6 chapters built
+          const stars=save.campaign.stars[String(c.id)]??0;
+          return(<div key={c.id} className="row-card"><div>
+            <b>CHAPTER {c.id} — {c.title} {stars?`· ${'★'.repeat(stars)}${'☆'.repeat(3-stars)}`:''}</b>
+            <small>{c.sub} · 🎯 {c.goal.label} · Reward ● {c.reward}
+              {c.unlocks.note?` · ${c.unlocks.note}`:''}</small>
+            <small>{c.lines[0]![0]}: “{c.lines[0]![1]}”</small>
+            {linearLevelByChapter(c.id)&&<small className="route-stops">
+              🗺 {linearLevelByChapter(c.id)!.sections.map((sec,i)=>
+                `${i+1} ${sec.title}`).join(' → ')}</small>}</div>
+            <RouteDiagram chapter={c.id}/>
+            <button disabled={!playable} onClick={()=>start('campaign',c.id)}>
+              {playable?(done?'↻ REPLAY':'▶ PLAY'):'🔒 LOCKED'}</button></div>)})}
+        <p className="sub">The Alice thread: Gearheart Run (steal the key) → Codefall Run
+          (her voice in the signal) → Rootway (follow her trail) → Down the Rabbit Hole
+          (rescue her from the Red Queen) → Dreamweaver Trial → Nightmare Monolith.
+          Ch.1–4 are true linear A→B missions; Ch.1–3 unlock their BR arenas.</p>
+      </section>)}
+      {tab==='operators'&&(<section><h2>OPERATORS — 12 DREAMERS</h2>
+        <div className="preview-chip" style={{borderColor:previewOpData.accent}}>
+          {previewOp===save.equippedSkin?'EQUIPPED':'PREVIEWING'} · {previewOpData.name}
+          <small>{previewOpData.skin.headgear} · {previewOpData.skin.back} — tap/hover a card, drag the preview to orbit, click to equip</small>
+        </div>
+        <div className="preview-stage">
+          <AssetPreview category="operator" id={previewOp} height={215} accent={previewOpData.accent}/>
+          <span className="preview-hint">⟳ drag to orbit · animated preview</span>
+        </div>
+        <div className="grid" onMouseLeave={()=>setPreviewOp(save.equippedSkin)}>
+          {OPERATORS.map(o=>(
+          <button key={o.id} className="card" style={{borderColor:o.accent}}
+            onMouseEnter={()=>setPreviewOp(o.id)} onFocus={()=>setPreviewOp(o.id)}
+            onClick={()=>equipSkin(o.id)}>
+            <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
+            <b>{o.name}</b><small>{o.rarity.toUpperCase()} · {save.equippedSkin===o.id?'EQUIPPED':save.owned.includes(o.id)?'OWNED':'FREE'}</small>
+            <small>{o.desc}</small></button>))}
+        </div>
+        <h3>ABILITIES [X]</h3>
+        <div className="grid">{ABILITIES.map(a=>(
+          <button key={a.id} className="card" style={{borderColor:a.accent}}
+            onClick={()=>{claim(a.id);setSave(s=>({...s,equippedAbility:a.id}))}}>
+            <b>{a.icon} {a.name}</b><small>{a.rarity.toUpperCase()} · {(a.cooldownMs/1000)}s cooldown</small>
+            <small>{a.desc}</small></button>))}
+        </div></section>)}
+      {tab==='store'&&(<section><h2>STORE — FREE</h2>
+        <p className="sub">Everything free · planned prices struck through · no card, no payment, ever.
+          Hover any operator or weapon look to preview it live on the turntable.</p>
+        <div className="preview-chip" style={{borderColor:previewLookData?.accent??previewOpData.accent}}>
+          {previewLookData
+            ?<>{previewLook===save.equippedWeaponLook?'EQUIPPED LOOK':'PREVIEWING LOOK'} · {previewLookData.name}
+              <small>{previewLookData.desc}</small></>
+            :<>OPERATOR · {previewOpData.name}<small>Hover a weapon look to preview it beside your operator</small></>}
+        </div>
+        <div className="preview-stage">
+        {storeCat==='banners'
+          ?<AssetPreview category="banner" id={previewBanner} height={200} accent={STORE.banners.find(b=>b.id===previewBanner)?.accent??'#ff2d95'}/>
+          :previewLookData
+          ?<AssetPreview category="weaponLook" id={previewLookData.id} height={200} accent={previewLookData.accent}/>
+          :<AssetPreview category="operator" id={previewOp} height={200} accent={previewOpData.accent}/>}
+          <span className="preview-hint">⟳ drag to orbit · animated preview</span>
+        </div>
+        <button className="tile big" onClick={claimEverything}>
+          <b>🎁 CLAIM EVERYTHING + DREAM PASS</b><small><s>{STORE.dreamPass.usd}</s> FREE</small></button>
+        <nav className="store-cats">{(['operators','weapons','pass','banners','bundles'] as const).map(c=>(
+          <button key={c} className={storeCat===c?'scat on':'scat'} onClick={()=>setStoreCat(c)}>{c.toUpperCase()}</button>))}</nav>
+        {storeCat==='operators'&&(<><h3>OPERATORS</h3>
+        <div className="grid" onMouseLeave={()=>setPreviewOp(save.equippedSkin)}>
+          {OPERATORS.map(o=>(
+          <div key={o.id} className="card" style={{borderColor:o.accent}}
+            onMouseEnter={()=>setPreviewOp(o.id)} onClick={()=>setPreviewOp(o.id)}>
+            <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
+            <b>{o.name}</b>
+            <small><s>{o.usd}</s> <b className="free">FREE</b> · {o.skin.kind}</small>
+            <button onClick={()=>equipSkin(o.id)}>
+              {save.equippedSkin===o.id?'EQUIPPED':save.owned.includes(o.id)?'EQUIP':'CLAIM + EQUIP FREE'}</button></div>))}
+        </div>
+</>)}
+        {storeCat==='weapons'&&(<><h3>WEAPON LOOKS</h3>
+        <div className="grid" onMouseLeave={()=>setPreviewLook(save.equippedWeaponLook)}>
+          {WEAPON_LOOKS.map(l=>(
+          <div key={l.id} className="card" style={{borderColor:l.accent}}
+            onMouseEnter={()=>setPreviewLook(l.id)} onClick={()=>setPreviewLook(l.id)}>
+            <CardThumb category="weaponLook" id={l.id} accent={l.accent} label={l.name}/>
+            <b>{l.icon} {l.name}</b>
+            <small><s>{l.usd}</s> <b className="free">FREE</b> · {l.rarity}</small>
+            <small>{l.desc}</small>
+            <button onClick={()=>equipLook(l.id)}>
+              {save.equippedWeaponLook===l.id?'EQUIPPED':save.owned.includes(l.id)?'EQUIP LOOK':'CLAIM + EQUIP FREE'}</button></div>))}
+          <div className="card" style={{borderColor:'#8b7bb8'}}>
+            <b>STOCK FINISH</b><small>Operator-accent glow, no look equipped</small>
+            <button onClick={()=>equipLook(null)}>
+              {save.equippedWeaponLook===null?'EQUIPPED':'EQUIP STOCK'}</button></div>
+        </div>
+        <h3>WEAPON INSPECT — STATS (pinned to sim content)</h3>
+        <div className="grid">{WEAPONS.map(w=>(
+          <div key={w.id} className="card" style={{borderColor:w.design.glow}}>
+            <CardThumb category="weapon" id={w.id} accent={w.design.glow} label={w.name}/>
+            <b>{w.name}</b>
+            <small>DMG {w.dmg}{w.pellets>1?`×${w.pellets}`:''} · MAG {w.mag} · {w.auto?'AUTO':'SEMI'}</small>
+            {[['Damage',Math.min(100,w.dmg*w.pellets)],['Fire rate',Math.min(100,13000/w.rateMs)],
+              ['Magazine',Math.min(100,w.mag*2.6)],['Control',Math.max(5,100-w.spread*900)]].map(([k,v])=>(
+              <div key={k as string} className="stat-row"><span>{k}</span>
+                <i><b style={{width:`${v}%`,background:w.design.glow}}/></i></div>))}
+          </div>))}</div>
+</>)}
+        {storeCat==='pass'&&(<><h3>DREAM PASS — FREE TIERS</h3>
+        <div className="grid">{dreamPassTiers(save.totalKills,completed,save.bestWave,save.passTiersClaimed).tiers.map(t=>(
+          <div key={t.tier} className="card" style={{borderColor:'#ffc440'}}>
+            <b>TIER {t.tier} — ● {t.rewardCoins}</b><small>{t.requiredPoints} pts · {t.status.toUpperCase()}</small>
+            <button disabled={!t.available||save.passTiersClaimed.includes(t.tier)}
+              onClick={()=>setSave(s=>({...s,coins:s.coins+t.rewardCoins,
+                passTiersClaimed:[...s.passTiersClaimed,t.tier]}))}>
+              {save.passTiersClaimed.includes(t.tier)?'CLAIMED':t.available?'CLAIM FREE':'LOCKED'}</button>
+          </div>))}</div>
+</>)}
+        {storeCat==='banners'&&(<><h3>BANNERS — EQUIP</h3>
+        <div className="grid" onMouseLeave={()=>setPreviewBanner(save.equippedBanner)}>{STORE.banners.map(i=>(
+          <div key={i.id} className="card" style={{borderColor:i.accent}}
+            onMouseEnter={()=>setPreviewBanner(i.id)} onClick={()=>setPreviewBanner(i.id)}>
+            <CardThumb category="banner" id={i.id} accent={i.accent} label={i.name}/>
+            <b>{i.icon} {i.name}</b>
+            <small>{i.desc}</small>
+            <small><s>{i.usd}</s> <b className="free">FREE</b></small>
+            <button onClick={()=>setSave(s=>({...s,equippedBanner:i.id,
+              owned:[...new Set([...s.owned,i.id])]}))}>
+              {save.equippedBanner===i.id?'EQUIPPED':'CLAIM + EQUIP FREE'}</button></div>))}
+        </div>
+</>)}
+        {storeCat==='bundles'&&(<><h3>BUNDLES / X SHARDS</h3>
+        <div className="grid">{[...STORE.bundles,...STORE.shardPacks].map(i=>(
+          <div key={i.id} className="card" style={{borderColor:i.accent}}><b>{i.icon} {i.name}</b>
+            <small><s>{i.usd}</s> <b className="free">FREE</b></small>
+            <button onClick={()=>claim(i.id)}>{save.owned.includes(i.id)?'OWNED':'CLAIM FREE'}</button></div>))}
+        </div></>)}</section>)}
+    </main>
+    <footer className="promptbar">
+      <span>{prompts.select}</span><span>{prompts.nav}</span><span>{prompts.tabs}</span><span>{prompts.back}</span>
+      <span className="device">{device.toUpperCase()} · all inputs live · {BUILD_VERSION}</span>
+    </footer></>)}
+    {showControls&&!playing&&(
+      <div className="pause-overlay" role="dialog" aria-label="Controls map">
+        <div className="pause-panel controls-panel">
+          <div className="kicker">EVERY BUTTON, EVERY DEVICE</div>
+          <h2>🎮 CONTROLS MAP</h2>
+          <ControlsMap device={device}/>
+          <div className="pause-actions">
+            <button onClick={()=>setShowControls(false)}>DONE</button>
+          </div>
+        </div>
+      </div>)}
+    {playing&&hud&&(<>
+      <div className="hud">
+        <span>✕ {op.name}</span>
+        <span className={hud.onBeat?'beat on':'beat'}>● 120 BPM{hud.onBeat?' · RESONANCE':''}</span>
+        <span>🎯 {hud.kills} DOWN · ☠ {hud.deaths}</span>
+        <span>{hud.goalLabel}</span>
+        {!completion&&<button className="pause-btn" aria-label="Pause (Esc or P)"
+          onClick={()=>setPaused(true)}>❚❚ <span>PAUSE</span></button>}
+      </div>
+      {hud.campaign&&!completion&&(
+      <div className="objective-card">
+        <div className="obj-kicker">CHAPTER {hud.campaign.chapter} — {hud.campaign.title.toUpperCase()}
+          · OBJECTIVE {hud.campaign.objectiveIndex}/{hud.campaign.objectiveTotal}
+          · ⏱ {hud.campaign.clock} / {formatClock(hud.campaign.parSec)} PAR</div>
+        <div className="obj-label">
+          <span className="obj-arrow" style={{transform:
+            `rotate(${hud.campaign.bearingRad}rad)`}}>◆</span>
+          {hud.campaign.label}</div>
+        <div className="obj-progress">{hud.campaign.progress}
+          {' · '}{Math.round(hud.campaign.distM)}m</div>
+        <div className="obj-hint">{hud.campaign.hint}</div>
+        <div className="obj-comms">{hud.campaign.comms}</div>
+      </div>)}
+      {hud.campaign&&hud.campaign.toastSeq>0&&!completion&&(
+        <div key={hud.campaign.toastSeq} className="checkpoint-toast">
+          {hud.campaign.toast}</div>)}
+      {hud.mp&&!paused&&(<div className="mp-hud">
+        <b>🌐 ROOM {hud.mp.code}</b> · {hud.mp.pingMs}ms
+        {hud.mp.status!=='connected'&&<div>⚠ {hud.mp.status}…</div>}
+        {[...hud.mp.players].sort((x,y)=>y.kills-x.kills).slice(0,8).map(pl=>(
+          <div key={pl.id}>{pl.alive?'●':'☠'} {pl.bot?'🤖 ':''}{pl.name}
+            {' — '}{pl.kills}K / {pl.deaths}D</div>))}
+        {hud.mp.feed.slice(0,3).map((f,i)=><div key={i} style={{opacity:0.75}}>{f}</div>)}
+      </div>)}
+      {hud.envPrompt&&!paused&&!completion&&(
+        <div className={`env-prompt${hud.inCover?' cover':''}${hud.inRiver?' river':''}`}>
+          {hud.envPrompt}</div>)}
+      <div className="crosshair" style={{'--spread':`${6+Math.min(16,hud.speed*1.6)}px`} as React.CSSProperties}>
+        <i className="ch t"/><i className="ch b"/><i className="ch l"/><i className="ch r"/><i className="ch dot"/>
+      </div>
+      {hud.hitSeq>0&&<div key={hud.hitSeq}
+        className={`hitmarker${hud.hitKill?' kill':''}${hud.hitResonance?' resonance':''}`}>
+        {hud.hitHeadshot?'✕':'╳'}</div>}
+      {hud.hurtSeq>0&&<div key={`hurt${hud.hurtSeq}`} className="hurt-arc"
+        style={{transform:`translate(-50%,-50%) rotate(${hud.hurtAngle}rad)`}}/>}
+      <div className="hud-bl">
+        <div className="bar shield"><span style={{width:`${hud.shield}%`}}/><b>SHIELD {hud.shield}</b></div>
+        <div className="bar health"><span style={{width:`${hud.health}%`}}/><b>HP {hud.health}</b></div>
+        <div className="bar matter"><span style={{width:`${hud.matter}%`}}/><b>MATTER {hud.matter} · Q/E WEAVE</b></div>
+        <div className="move-state">
+          <span className={hud.abilityReady?'ready':''}>[X] {hud.abilityName} {hud.abilityReady?'● READY':'○…'}</span>
+          <span className={hud.dashReady?'ready':''}>DASH {hud.dashReady?'●':'○'}</span>
+          <span>{hud.sliding?'SLIDING':hud.sprinting?'SPRINT':`${hud.speed.toFixed(1)} m/s`}</span>
+        </div>
+      </div>
+      <div className="hud-br">
+        <div className="weapon-slots">{WEAPONS.map((w,i)=>(
+          <span key={w.id} className={i===hud.weaponIndex?'slot on':'slot'}>{i+1}</span>))}</div>
+        <div className="weapon-name">{hud.weaponName}
+          {equippedLook&&equippedLook.weaponId===WEAPONS[hud.weaponIndex]?.id
+            ?` · ${equippedLook.name.split('—')[1]?.trim()??''}`:''}</div>
+        <div className="ammo">{hud.reloading?'RELOADING…':<>{hud.ammo}<small> / {hud.mag}</small></>}</div>
+      </div>
+      {hud.br&&!completion&&(<>
+        <div className="kill-feed">{hud.br.killFeed.map((k,i)=>
+          <div key={`${k}-${i}`}>{k}</div>)}</div>
+        {hud.br.toastSeq>0&&<div key={hud.br.toastSeq}
+          className="checkpoint-toast">{hud.br.toast}</div>}
+      </>)}
+      {hud.br?.finished&&!completion&&(
+      <div className="pause-overlay" role="dialog" aria-label="Battle Royale result">
+        <div className="pause-panel complete-panel">
+          <div className="kicker">BATTLE ROYALE — BOT LOBBY</div>
+          <h2>{hud.br.placement===1?'🏆 LAST DREAMER STANDING':`#${hud.br.placement} OF ${hud.br.total}`}</h2>
+          <p className="sub">{hud.kills} eliminations · {hud.br.alive} still dreaming
+            {hud.br.winnerName&&hud.br.placement!==1?` · winner ${hud.br.winnerName}`:''}
+            {' '}· placement coins banked</p>
+          <div className="kill-feed static">{hud.br.killFeed.map((k,i)=>
+            <div key={`${k}-${i}`}>{k}</div>)}</div>
+          <button className="tile big" onClick={()=>start('br')}>
+            <b>▶ DROP AGAIN</b><small>Fresh lobby, same arena</small></button>
+          <button className="tile" onClick={()=>start('practice')}>
+            <b>🎯 PRACTICE WAVES</b><small>Offline wave training</small></button>
+          <div className="pause-actions">
+            <button onClick={exitToMenu}>BACK TO MENU</button>
+          </div>
+        </div>
+      </div>)}
+      {hud.needsClick&&device==='keyboard'&&!paused&&!completion&&!hud.br?.finished&&(
+        <div className="click-to-play"><b>CLICK TO PLAY</b>
+          <small>Mouse aim + fire · WASD move · Shift sprint · Alt dash · Ctrl slide · Esc/P pause</small></div>)}
+      {hud.aimMode==='drag'&&device==='keyboard'&&!paused&&!completion&&(
+        <button className="drag-chip" onClick={()=>input.requestAim()}>
+          DRAG AIM — hold + drag to aim/fire · click to lock mouse</button>)}
+      <footer className="promptbar game">
+        {GAME_PROMPTS[device].map(p=><span key={p}>{p}</span>)}
+        <span className="device">{device.toUpperCase()} · all inputs live</span>
+      </footer>
+      <VirtualGamepad visible={(((device==='touch'||touchSeen))&&!paused&&!completion&&!hud.br?.finished)||rearrange}
+        rearrange={rearrange} settings={settings}
+        onLayoutChange={layout=>patchSettings({layout})}/>
+      {completion&&(
+      <div className="pause-overlay" role="dialog" aria-label="Chapter complete">
+        <div className="pause-panel complete-panel">
+          <div className="kicker">CHAPTER {completion.result.chapter} COMPLETE</div>
+          <h2>🏰 {CAMPAIGN.find(c=>c.id===completion.result.chapter)?.title.toUpperCase()} COMPLETE</h2>
+          <div className="complete-stars">{'★'.repeat(completion.stars)}
+            {'☆'.repeat(3-completion.stars)}</div>
+          <p className="sub">Time {formatClock(completion.result.timeSec)} (par {formatClock(CAMPAIGN.find(c=>c.id===completion.result.chapter)?.parTimeSec??120)}) ·
+            {' '}{completion.result.kills} down · {completion.result.deaths} deaths
+            {completion.rewardCoins>0?` · +● ${completion.rewardCoins}`:' · replay — reward already claimed'}</p>
+          {completion.newlyUnlockedArenas.map(a=>(
+            <div key={a} className="unlock-banner">
+              🔓 {WORLDS.find(w=>w.id===a)?.name.toUpperCase()} ARENA UNLOCKED
+              <small>Arena Slayer is open — progress saved on this device.</small></div>))}
+          <button className="tile big" onClick={()=>start('br')}>
+            <b>▶ PLAY BATTLE ROYALE</b>
+            <small>Bot lobby in the layer you just earned · waves live in Practice</small></button>
+          {completion.result.chapter<6&&(
+          <button className="tile big" onClick={()=>start('campaign',completion.result.chapter+1)}>
+            <b>▶ NEXT — CHAPTER {completion.result.chapter+1}</b>
+            <small>{CAMPAIGN[completion.result.chapter]?.title} · {CAMPAIGN[completion.result.chapter]?.goal.label}</small></button>)}
+          <button className="tile" onClick={()=>start('campaign',completion.result.chapter)}>
+            <b>↻ REPLAY CHAPTER {completion.result.chapter}</b><small>Beat your time for 3★</small></button>
+          <div className="pause-actions">
+            <button onClick={exitToMenu}>BACK TO MENU</button>
+          </div>
+        </div>
+      </div>)}
+      {paused&&!rearrange&&!completion&&!hud.br?.finished&&(
+      <div className="pause-overlay" role="dialog" aria-label="Pause menu">
+        <div className="pause-panel">
+          <div className="kicker">{kind==='campaign'?'CAMPAIGN · PAUSED':'ARENA · LIVE MENU'}</div>
+          <h2>{kind==='campaign'?'❚❚ PAUSED':'❚❚ LIVE MENU'}</h2>
+          <p className="sub">{kind==='campaign'
+            ?'Campaign sim is frozen — nothing moves, shoots, or ticks until you resume.'
+            :'The match keeps running behind this menu — bots, ring, beat and damage are live. Resume fast.'}</p>
+          <button className="tile big" onClick={()=>resume(true)}><b>▶ RESUME</b>
+            <small>{device==='gamepad'?'Start':device==='touch'?'Tap':'Esc / P'} also resumes</small></button>
+          <button className="tile" onClick={()=>start(kind)}><b>↻ RESTART {kind==='campaign'?'CHAPTER':'ARENA'}</b>
+            <small>{kind==='campaign'?'Back to Point A — checkpoints reset':kind==='br'?'Fresh 12-dreamer lobby, full shield':'Fresh waves, full shield'}</small></button>
+          <button className="tile" onClick={()=>setRearrange(true)}><b>✥ REARRANGE BUTTONS</b>
+            <small>Settings mode: hold any touch button 3 seconds, then drag it. In-game, holding FIRE only fires.</small></button>
+          <h3>CONTROLS</h3>
+          <Slider label="Mouse sensitivity" value={settings.mouseSensitivity}
+            min={0.2} max={3} step={0.05} format={v=>`${v.toFixed(2)}×`}
+            onChange={v=>patchSettings({mouseSensitivity:v})}/>
+          <Slider label="ADS sensitivity" value={settings.adsSensitivity}
+            min={0.3} max={1.2} step={0.05} format={v=>`${v.toFixed(2)}×`}
+            onChange={v=>patchSettings({adsSensitivity:v})}/>
+          <Slider label="Touch look sensitivity" value={settings.touchSensitivity}
+            min={0.3} max={3} step={0.05} format={v=>`${v.toFixed(2)}×`}
+            onChange={v=>patchSettings({touchSensitivity:v})}/>
+          <Slider label="Controller look sensitivity" value={settings.gamepadSensitivity}
+            min={0.3} max={3} step={0.05} format={v=>`${v.toFixed(2)}×`}
+            onChange={v=>patchSettings({gamepadSensitivity:v})}/>
+          <Slider label="Touch button size" value={settings.buttonScale}
+            min={0.75} max={1.35} step={0.05} format={v=>`${Math.round(v*100)}%`}
+            onChange={v=>patchSettings({buttonScale:v})}/>
+          <Slider label="Touch button opacity" value={settings.buttonOpacity}
+            min={0.35} max={1} step={0.05} format={v=>`${Math.round(v*100)}%`}
+            onChange={v=>patchSettings({buttonOpacity:v})}/>
+          <h3>CONTROLS MAP — EVERY BUTTON</h3>
+          <ControlsMap device={device}/>
+          <h3>GAME / AUDIO / ACCESSIBILITY</h3>
+          <label className="ctl-row"><span>Difficulty</span>
+            <select value={save.difficulty} onChange={e=>setSave(s=>({...s,
+              difficulty:e.target.value as Save['difficulty']}))}>
+              <option value="rookie">Rookie</option>
+              <option value="standard">Standard</option>
+              <option value="nightmare">Nightmare</option></select><b/></label>
+          <Slider label="Audio volume" value={save.audioVolume} min={0} max={1} step={0.05}
+            format={v=>`${Math.round(v*100)}%`}
+            onChange={v=>{setSave(s=>({...s,audioVolume:v}));audio.setVolume(v)}}/>
+          <label className="ctl-row check"><span>Mute audio</span>
+            <input type="checkbox" checked={save.muted}
+              onChange={e=>{setSave(s=>({...s,muted:e.target.checked}));audio.setMuted(e.target.checked)}}/></label>
+          <label className="ctl-row check"><span>Reduced flash</span>
+            <input type="checkbox" checked={save.reducedFlash}
+              onChange={e=>setSave(s=>({...s,reducedFlash:e.target.checked}))}/></label>
+          <label className="ctl-row check"><span>Reduced motion (bob)</span>
+            <input type="checkbox" checked={save.reducedMotion}
+              onChange={e=>setSave(s=>({...s,reducedMotion:e.target.checked}))}/></label>
+          <div className="pause-actions">
+            <button onClick={()=>{const b=new Blob([exportSave(save)],{type:'application/json'});
+              const a=document.createElement('a');a.href=URL.createObjectURL(b);
+              a.download='dreamfall-save.json';a.click()}}>EXPORT SAVE</button>
+            <button onClick={()=>{const i=document.createElement('input');i.type='file';
+              i.accept='.json';i.onchange=async()=>{const f=i.files?.[0];if(!f)return;
+                const imported=importSave(await f.text());
+                if(imported)setSave(imported);else alert('Save file not recognized — current save kept.')};
+              i.click()}}>IMPORT SAVE</button>
+            <button onClick={()=>{const b=new Blob([bugReport(save,{world:sessionWorld,
+              chapter:kind==='campaign'?chapterId:undefined,build:BUILD_VERSION})],
+              {type:'application/json'});const a=document.createElement('a');
+              a.href=URL.createObjectURL(b);a.download='dreamfall-bug-report.json';a.click()}}>
+              BUG REPORT</button>
+          </div>
+          <p className="sub">Known issues: bots only (no multiplayer yet), procedural art,
+            synth audio, phone perf varies — quality scaler adapts resolution/shadows/bloom.
+            Build {BUILD_VERSION}.</p>
+          <label className="ctl-row check"><span>Invert Y (look)</span>
+            <input type="checkbox" checked={settings.invertY}
+              onChange={e=>patchSettings({invertY:e.target.checked})}/></label>
+          <div className="pause-actions">
+            <button onClick={()=>patchSettings({...DEFAULT_SETTINGS,
+              layout:structuredClone(DEFAULT_LAYOUT)})}>RESET CONTROLS</button>
+            <button className="danger" onClick={exitToMenu}>EXIT TO MENU</button>
+          </div>
+        </div>
+      </div>)}
+      {rearrange&&(
+      <div className="rearrange-bar" role="dialog" aria-label="Rearrange buttons">
+        <b>✥ REARRANGE</b>
+        <span>Hold any button <b>3 seconds</b> until it lifts, drag, release to place. Layout saves automatically.</span>
+        <button onClick={()=>patchSettings({layout:structuredClone(DEFAULT_LAYOUT)})}>RESET LAYOUT</button>
+        <button className="done" onClick={()=>setRearrange(false)}>DONE</button>
+      </div>)}
+    </>)}
+  </div>);
+}

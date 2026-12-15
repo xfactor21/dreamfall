@@ -1,0 +1,302 @@
+{
+  "weaponLooks": [
+    {
+      "id": "w-neonx",
+      "name": "Pulse Rifle — Neon X",
+      "rarity": "epic",
+      "desc": "Hot pink cells, cyan X engraving. Cosmetic only.",
+      "coins": 900,
+      "shards": 400,
+      "usd": "$4.99",
+      "icon": "🔫",
+      "accent": "#ff2d95",
+      "weaponId": "pulse-rifle",
+      "finish": "neon",
+      "pattern": "x-engraving",
+      "palette": {
+        "body": "#2a1240",
+        "trim": "#22d3ee",
+        "glow": "#ff2d95"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-gold",
+      "name": "Scattergun — Gilded Dream",
+      "rarity": "legendary",
+      "desc": "Gold dream-matter inlay. Same fair damage.",
+      "coins": 1600,
+      "shards": 800,
+      "usd": "$7.99",
+      "icon": "💥",
+      "accent": "#ffc440",
+      "weaponId": "scattergun",
+      "finish": "gilded",
+      "pattern": "dream-inlay",
+      "palette": {
+        "body": "#6e4a14",
+        "trim": "#ffe9a8",
+        "glow": "#ffc440"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-keytar",
+      "name": "Keytar Blaster — Encore",
+      "rarity": "legendary",
+      "desc": "Stage-ready resonance cannon look.",
+      "coins": 1800,
+      "shards": 900,
+      "usd": "$9.99",
+      "icon": "🎹",
+      "accent": "#ff78dc",
+      "weaponId": "keytar-blaster",
+      "finish": "stage",
+      "pattern": "encore-keys",
+      "palette": {
+        "body": "#5e1e6e",
+        "trim": "#ffffff",
+        "glow": "#ff78dc"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-void",
+      "name": "Pulse Rifle — Voidglass",
+      "rarity": "rare",
+      "desc": "Translucent void-glass receiver.",
+      "coins": 700,
+      "shards": 300,
+      "usd": "$4.99",
+      "icon": "🔫",
+      "accent": "#22d3ee",
+      "weaponId": "pulse-rifle",
+      "finish": "voidglass",
+      "pattern": "code-etch",
+      "palette": {
+        "body": "#123a4a",
+        "trim": "#67e8f9",
+        "glow": "#22d3ee"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-royal",
+      "name": "Monolith Lance — Royal Card",
+      "rarity": "legendary",
+      "desc": "Pink card-suit inlay on the long lance.",
+      "coins": 1900,
+      "shards": 900,
+      "usd": "$9.99",
+      "icon": "♠",
+      "accent": "#ff2d95",
+      "weaponId": "monolith-lance",
+      "finish": "royal-card",
+      "pattern": "spade-inlay",
+      "palette": {
+        "body": "#3d0f2e",
+        "trim": "#f5f0ff",
+        "glow": "#ff2d95"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-surfer",
+      "name": "Keytar Blaster — Wake Rider",
+      "rarity": "epic",
+      "desc": "Cyan storm-glass keys. Surf the drop.",
+      "coins": 1500,
+      "shards": 700,
+      "usd": "$7.99",
+      "icon": "🌊",
+      "accent": "#22d3ee",
+      "weaponId": "keytar-blaster",
+      "finish": "storm-glass",
+      "pattern": "wave",
+      "palette": {
+        "body": "#0f4a5e",
+        "trim": "#a5f3fc",
+        "glow": "#22d3ee"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-burrow",
+      "name": "Scattergun — Burrow Bloom",
+      "rarity": "rare",
+      "desc": "Moss-wrapped twin bore, glowing spore caps. Cosmetic only.",
+      "coins": 800,
+      "shards": 350,
+      "usd": "$4.99",
+      "icon": "🍄",
+      "accent": "#78ffaa",
+      "weaponId": "scattergun",
+      "finish": "mosswood",
+      "pattern": "spores",
+      "palette": {
+        "body": "#2c4a2e",
+        "trim": "#8a6a3f",
+        "glow": "#78ffaa"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-gearheart",
+      "name": "Monolith Lance — Gearheart",
+      "rarity": "epic",
+      "desc": "Brass gearwork along the prongs, gold resonance cell.",
+      "coins": 1400,
+      "shards": 650,
+      "usd": "$7.99",
+      "icon": "⚙",
+      "accent": "#ffc440",
+      "weaponId": "monolith-lance",
+      "finish": "brasswork",
+      "pattern": "gears",
+      "palette": {
+        "body": "#3d2810",
+        "trim": "#c9973f",
+        "glow": "#ffc440"
+      },
+      "preview": "weapon"
+    }
+  ],
+  "banners": [
+    {
+      "id": "bn-x",
+      "name": "Banner — The ✕",
+      "rarity": "common",
+      "desc": "Hot pink ✕ on violet. The original mark.",
+      "coins": 500,
+      "shards": 200,
+      "usd": "$2.99",
+      "icon": "✕",
+      "accent": "#ff2d95"
+    },
+    {
+      "id": "bn-void",
+      "name": "Banner — Neon Void",
+      "rarity": "rare",
+      "desc": "Ringed planet over a cyan grid horizon.",
+      "coins": 900,
+      "shards": 400,
+      "usd": "$4.99",
+      "icon": "🌀",
+      "accent": "#22d3ee"
+    },
+    {
+      "id": "bn-burrow",
+      "name": "Banner — Burrow Bloom",
+      "rarity": "rare",
+      "desc": "Glowing mushrooms under root arches.",
+      "coins": 900,
+      "shards": 400,
+      "usd": "$4.99",
+      "icon": "🍄",
+      "accent": "#78ffaa"
+    },
+    {
+      "id": "bn-clock",
+      "name": "Banner — Gearheart",
+      "rarity": "epic",
+      "desc": "Brass gears, gold light, time to wake.",
+      "coins": 1300,
+      "shards": 600,
+      "usd": "$6.99",
+      "icon": "⚙",
+      "accent": "#ffc440"
+    },
+    {
+      "id": "bn-royal",
+      "name": "Banner — Royal Card",
+      "rarity": "legendary",
+      "desc": "The card knight crest. Play your hand.",
+      "coins": 2000,
+      "shards": 1000,
+      "usd": "$9.99",
+      "icon": "♠",
+      "accent": "#ff78dc"
+    },
+    {
+      "id": "bn-wake",
+      "name": "Banner — Wake Rider",
+      "rarity": "epic",
+      "desc": "Surfing the storm wall into sunrise.",
+      "coins": 1500,
+      "shards": 700,
+      "usd": "$7.99",
+      "icon": "🌊",
+      "accent": "#67e8f9"
+    }
+  ],
+  "bundles": [
+    {
+      "id": "b-starter",
+      "name": "First Dream Bundle",
+      "rarity": "rare",
+      "desc": "Dream Rookie skin + Neon X rifle + 500 Chaos Coins.",
+      "shards": 600,
+      "usd": "$4.99",
+      "icon": "🌙",
+      "accent": "#67e8f9"
+    },
+    {
+      "id": "b-void",
+      "name": "Neon Void Bundle",
+      "rarity": "epic",
+      "desc": "Void Assassin + Voidglass rifle + Wake-surf trail.",
+      "shards": 1400,
+      "usd": "$14.99",
+      "icon": "🌀",
+      "accent": "#a855f7"
+    },
+    {
+      "id": "b-legend",
+      "name": "Legend of the Layers",
+      "rarity": "legendary",
+      "desc": "Clockwork Knight + Keytar Dreamer + Gilded Scattergun + Den throne.",
+      "shards": 3200,
+      "usd": "$39.99",
+      "icon": "👑",
+      "accent": "#ffc440"
+    }
+  ],
+  "shardPacks": [
+    {
+      "id": "s-500",
+      "name": "500 X Shards",
+      "rarity": "common",
+      "usd": "$4.99",
+      "amount": 500,
+      "icon": "◆",
+      "accent": "#67e8f9"
+    },
+    {
+      "id": "s-1200",
+      "name": "1,200 X Shards",
+      "rarity": "rare",
+      "usd": "$9.99",
+      "amount": 1200,
+      "icon": "◆◆",
+      "accent": "#22d3ee"
+    },
+    {
+      "id": "s-2800",
+      "name": "2,800 X Shards",
+      "rarity": "epic",
+      "usd": "$19.99",
+      "amount": 2800,
+      "icon": "💎",
+      "accent": "#a855f7"
+    }
+  ],
+  "dreamPass": {
+    "id": "pass",
+    "name": "Dream Pass — Season 1",
+    "usd": "$9.99",
+    "tiersPlanned": 100,
+    "free": true
+  },
+  "freeClaimLoop": true,
+  "note": "v5 spec: everything FREE, planned prices struck through, no payment anywhere."
+}

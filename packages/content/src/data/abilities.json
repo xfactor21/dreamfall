@@ -1,0 +1,74 @@
+[
+  {
+    "id": "ab-nova",
+    "name": "Nova Pulse",
+    "rarity": "epic",
+    "desc": "[X] Shockwave: damage + knockback around you. Passive: +10% dash recharge.",
+    "coins": 1800,
+    "shards": 800,
+    "usd": "$7.99",
+    "icon": "\ud83d\udca5",
+    "accent": "#ff2d95",
+    "cooldownMs": 10000
+  },
+  {
+    "id": "ab-bloom",
+    "name": "Heal Bloom",
+    "rarity": "rare",
+    "desc": "[X] Restore 45 health + 30 shield in a burst of dream petals.",
+    "coins": 1400,
+    "shards": 600,
+    "usd": "$5.99",
+    "icon": "\ud83c\udf38",
+    "accent": "#78ffaa",
+    "cooldownMs": 16000
+  },
+  {
+    "id": "ab-dilate",
+    "name": "Time Dilate",
+    "rarity": "legendary",
+    "desc": "[X] Nightmares move and fire at 45% speed for 4 seconds. You do not.",
+    "coins": 2600,
+    "shards": 1200,
+    "usd": "$12.99",
+    "icon": "\u23f3",
+    "accent": "#a855f7",
+    "cooldownMs": 18000
+  },
+  {
+    "id": "ab-echo",
+    "name": "Echo Encore",
+    "rarity": "epic",
+    "desc": "[X] Deploy your echo clone on demand \u2014 bots chase the encore.",
+    "coins": 1900,
+    "shards": 850,
+    "usd": "$8.99",
+    "icon": "\ud83d\udc65",
+    "accent": "#22d3ee",
+    "cooldownMs": 14000
+  },
+  {
+    "id": "ab-matter",
+    "name": "Matter Storm",
+    "rarity": "rare",
+    "desc": "[X] Instantly refill Dream Matter + drop a free dream-wall ahead.",
+    "coins": 1300,
+    "shards": 550,
+    "usd": "$5.99",
+    "icon": "\ud83e\uddf1",
+    "accent": "#ffc440",
+    "cooldownMs": 12000
+  },
+  {
+    "id": "ab-resonance",
+    "name": "Resonance Amp",
+    "rarity": "legendary",
+    "desc": "Passive: Resonance window widens (\u00b195ms \u2192 \u00b1150ms) and pays \u00d71.75. [X] Beat blast.",
+    "coins": 2800,
+    "shards": 1300,
+    "usd": "$12.99",
+    "icon": "\ud83c\udfb5",
+    "accent": "#ff78dc",
+    "cooldownMs": 12000
+  }
+]

@@ -1,0 +1,96 @@
+import {OPERATORS,WORLDS,WEAPON_LOOKS,STORE,ABILITIES} from '@dreamfall/content';
+
+/** Player save (localStorage `dreamfall-demo-v2`, v5-compatible key).
+ *  Arena unlocks are NOT stored separately: they derive from
+ *  campaign.completed via content isArenaUnlocked() — clear Ch.1 Gearheart
+ *  Run to unlock the Clock arena, Ch.2 → Void, Ch.3 → Burrow. A fresh save
+ *  has no arena unlocked (Chris: complete the first campaign first);
+ *  ?play=1 deep links bypass gating for playtests/screenshots only. */
+export interface Save{
+  coins:number; shards:number; owned:string[];
+  equippedSkin:string; equippedAbility:string;
+  /** Store weapon look id (WEAPON_LOOKS) or null = stock finish. */
+  equippedWeaponLook:string|null;
+  arena:string; pass:boolean; totalKills:number; bestWave:number;
+  equippedBanner:string; passTiersClaimed:number[];
+  difficulty:'rookie'|'standard'|'nightmare';
+  audioVolume:number; muted:boolean; reducedFlash:boolean; reducedMotion:boolean;
+  campaign:{unlocked:number;completed:number[];stars:Record<string,number>};
+}
+export const SAVE_KEY='dreamfall-demo-v2';
+export const DEFAULT_SAVE:Save={
+  coins:1500,shards:300,owned:['rookie'],equippedSkin:'rookie',
+  equippedAbility:'ab-nova',equippedWeaponLook:null,
+  arena:'clock',pass:false,totalKills:0,bestWave:0,
+  equippedBanner:'bn-x',passTiersClaimed:[],difficulty:'standard',
+  audioVolume:0.8,muted:false,reducedFlash:false,reducedMotion:false,
+  campaign:{unlocked:1,completed:[],stars:{}},
+};
+/** Defensive merge: unknown/corrupt fields fall back, nested campaign is
+ *  merged (not replaced), ids are validated against content so a stale save
+ *  can never equip a skin/look/arena that no longer exists. */
+export function mergeSave(raw:unknown):Save{
+  const s=structuredClone(DEFAULT_SAVE);
+  if(!raw||typeof raw!=='object')return s;
+  const r=raw as Partial<Save>;
+  if(typeof r.coins==='number'&&Number.isFinite(r.coins))s.coins=r.coins;
+  if(typeof r.shards==='number'&&Number.isFinite(r.shards))s.shards=r.shards;
+  if(Array.isArray(r.owned))s.owned=[...new Set(r.owned.filter(x=>typeof x==='string'))];
+  if(r.equippedSkin&&OPERATORS.some(o=>o.id===r.equippedSkin))s.equippedSkin=r.equippedSkin;
+  if(typeof r.equippedAbility==='string')s.equippedAbility=r.equippedAbility;
+  if(r.equippedWeaponLook===null)s.equippedWeaponLook=null;
+  else if(r.equippedWeaponLook&&WEAPON_LOOKS.some(l=>l.id===r.equippedWeaponLook))
+    s.equippedWeaponLook=r.equippedWeaponLook;
+  if(r.arena&&WORLDS.some(w=>w.id===r.arena))s.arena=r.arena;
+  if(typeof r.pass==='boolean')s.pass=r.pass;
+  if(typeof r.totalKills==='number'&&Number.isFinite(r.totalKills))s.totalKills=r.totalKills;
+  if(typeof r.bestWave==='number'&&Number.isFinite(r.bestWave))s.bestWave=r.bestWave;
+  const c=r.campaign;
+  if(c&&typeof c==='object'){
+    if(typeof c.unlocked==='number')s.campaign.unlocked=Math.max(1,Math.min(6,c.unlocked));
+    if(Array.isArray(c.completed))
+      s.campaign.completed=[...new Set(c.completed.filter(
+        (x):x is number=>typeof x==='number'&&x>=1&&x<=6))].sort((a,b)=>a-b);
+    if(c.stars&&typeof c.stars==='object')s.campaign.stars={...c.stars};
+    // Completing a chapter always implies the next is unlocked, even if an
+    // old save recorded completion without the unlock bump.
+    for(const done of s.campaign.completed)
+      s.campaign.unlocked=Math.max(s.campaign.unlocked,Math.min(6,done+1));
+  }
+  if(typeof r.equippedBanner==='string'&&STORE.banners.some(b=>b.id===r.equippedBanner))s.equippedBanner=r.equippedBanner;
+  if(Array.isArray(r.passTiersClaimed))s.passTiersClaimed=[...new Set(r.passTiersClaimed.filter((x):x is number=>typeof x==='number'&&x>=1&&x<=20))];
+  if(r.difficulty==='rookie'||r.difficulty==='standard'||r.difficulty==='nightmare')s.difficulty=r.difficulty;
+  if(typeof r.audioVolume==='number'&&Number.isFinite(r.audioVolume))s.audioVolume=Math.max(0,Math.min(1,r.audioVolume));
+  if(typeof r.muted==='boolean')s.muted=r.muted;
+  if(typeof r.reducedFlash==='boolean')s.reducedFlash=r.reducedFlash;
+  if(typeof r.reducedMotion==='boolean')s.reducedMotion=r.reducedMotion;
+  if(!ABILITIES.some(a=>a.id===s.equippedAbility))s.equippedAbility='ab-nova';
+  if(!s.owned.includes(s.equippedSkin))s.owned.push(s.equippedSkin);
+  if(s.equippedWeaponLook&&!s.owned.includes(s.equippedWeaponLook))
+    s.owned.push(s.equippedWeaponLook);
+  return s;
+}
+export function loadSave():Save{
+  try{
+    const raw=localStorage.getItem(SAVE_KEY);
+    if(raw)return mergeSave(JSON.parse(raw));
+  }catch{/* fresh save */}
+  return structuredClone(DEFAULT_SAVE);
+}
+export function persistSave(s:Save){
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify(s))}catch{/* private mode */}
+}
+export const playerLevel=(s:Save)=>
+  1+Math.floor((s.totalKills*10+s.bestWave*50+s.campaign.completed.length*200)/500);
+
+/** C5: save export/import + corruption fallback (mergeSave validates). */
+export const exportSave=(s:Save)=>JSON.stringify({game:'DREAMFALL',version:2,exportedAt:new Date().toISOString(),save:s},null,2);
+export function importSave(text:string):Save|null{
+  try{const raw=JSON.parse(text);return mergeSave(raw?.save??raw)}catch{return null}
+}
+export function bugReport(s:Save,ctx:{world:string;chapter?:number;build:string}){
+  return JSON.stringify({game:'DREAMFALL',build:ctx.build,at:new Date().toISOString(),
+    device:navigator.userAgent,world:ctx.world,chapter:ctx.chapter??null,
+    campaign:s.campaign,bestWave:s.bestWave,totalKills:s.totalKills,
+    difficulty:s.difficulty},null,2);
+}

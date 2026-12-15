@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "declaration": true,
+    "sourceMap": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noUncheckedIndexedAccess": true,
+    "paths": {
+      "@dreamfall/sim": [
+        "./packages/sim/src/index.ts"
+      ],
+      "@dreamfall/protocol": [
+        "./packages/protocol/src/index.ts"
+      ],
+      "@dreamfall/content": [
+        "./packages/content/src/index.ts"
+      ],
+      "@dreamfall/ui-kit": [
+        "./packages/ui-kit/src/index.ts"
+      ]
+    }
+  }
+}

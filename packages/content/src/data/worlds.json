@@ -1,0 +1,409 @@
+[
+  {
+    "id": "void",
+    "name": "Neon Void",
+    "bg": "#0d0524",
+    "fog": "#1c0a3d",
+    "sky": [
+      "#24104d",
+      "#10062a",
+      "#05020f"
+    ],
+    "ground": [
+      "#1d0f3d",
+      "#170b30",
+      "rgba(34,211,238,0.55)"
+    ],
+    "block": "#4a2c7a",
+    "trim": [
+      "#ff2d95",
+      "#22d3ee"
+    ],
+    "planet": "#6d3aa8",
+    "ring": "#ff78dc",
+    "prop": "crystal",
+    "pad": "#22d3ee",
+    "arenaRadius": 46,
+    "blocks": [
+      [
+        -14,
+        10,
+        6,
+        2.8,
+        2.4
+      ],
+      [
+        14,
+        10,
+        6,
+        2.8,
+        2.4
+      ],
+      [
+        -20,
+        -8,
+        3,
+        4.4,
+        3
+      ],
+      [
+        20,
+        -8,
+        3,
+        4.4,
+        3
+      ],
+      [
+        -9,
+        -20,
+        5,
+        2.2,
+        2.2
+      ],
+      [
+        11,
+        -22,
+        5,
+        2.2,
+        2.2
+      ],
+      [
+        -16,
+        -16,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        16,
+        -16,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        -26,
+        18,
+        3,
+        5.5,
+        3
+      ],
+      [
+        26,
+        18,
+        3,
+        5.5,
+        3
+      ],
+      [
+        0,
+        24,
+        7,
+        2.4,
+        2.4
+      ]
+    ],
+    "pads": [
+      [
+        -24,
+        -24
+      ],
+      [
+        24,
+        -24
+      ],
+      [
+        0,
+        8
+      ]
+    ],
+    "theme": "neon-code",
+    "tagline": "Neon rivers of living code under a ringed planet",
+    "landscape": [
+      "rivers of code",
+      "floating data islands",
+      "server monoliths",
+      "code waterfalls",
+      "crystal clusters"
+    ],
+    "ambient": "rising code glyphs",
+    "surface": "obsidian circuit glass",
+    "landmark": "Codefall Spire",
+    "unlock": {
+      "byChapter": 2,
+      "defaultUnlocked": false
+    }
+  },
+  {
+    "id": "burrow",
+    "name": "Burrow Floor",
+    "bg": "#04120a",
+    "fog": "#082416",
+    "sky": [
+      "#0b3520",
+      "#071f12",
+      "#030f08"
+    ],
+    "ground": [
+      "#0f2c1c",
+      "#0b2115",
+      "rgba(120,255,170,0.5)"
+    ],
+    "block": "#2c5e40",
+    "trim": [
+      "#78ffaa",
+      "#ffc440"
+    ],
+    "planet": "#2c6e4c",
+    "ring": "#78ffaa",
+    "prop": "mushroom",
+    "pad": "#78ffaa",
+    "arenaRadius": 46,
+    "blocks": [
+      [
+        -12,
+        14,
+        7,
+        2.4,
+        2.4
+      ],
+      [
+        12,
+        14,
+        7,
+        2.4,
+        2.4
+      ],
+      [
+        -18,
+        -2,
+        3,
+        3.6,
+        6
+      ],
+      [
+        18,
+        -2,
+        3,
+        3.6,
+        6
+      ],
+      [
+        -7,
+        -16,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        7,
+        -16,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        0,
+        2,
+        5,
+        3.2,
+        5
+      ],
+      [
+        -24,
+        24,
+        3,
+        5,
+        3
+      ],
+      [
+        24,
+        24,
+        3,
+        5,
+        3
+      ],
+      [
+        -26,
+        -22,
+        4,
+        2.2,
+        4
+      ],
+      [
+        26,
+        -22,
+        4,
+        2.2,
+        4
+      ]
+    ],
+    "pads": [
+      [
+        -20,
+        -26
+      ],
+      [
+        20,
+        -26
+      ],
+      [
+        -14,
+        26
+      ]
+    ],
+    "theme": "burrow-forest",
+    "tagline": "Root arches, giant mushrooms and firefly light",
+    "landscape": [
+      "giant mushrooms",
+      "root arches",
+      "dream pond",
+      "fern beds",
+      "burrow mounds",
+      "canopy trees"
+    ],
+    "ambient": "fireflies + spores",
+    "surface": "mossy stone + roots",
+    "landmark": "Mother Mushroom",
+    "unlock": {
+      "byChapter": 3,
+      "defaultUnlocked": false
+    }
+  },
+  {
+    "id": "clock",
+    "name": "Clockwork Tower",
+    "bg": "#0a0602",
+    "fog": "#201404",
+    "sky": [
+      "#3a2a0a",
+      "#1c1204",
+      "#090500"
+    ],
+    "ground": [
+      "#2a1e0c",
+      "#201606",
+      "rgba(255,196,64,0.55)"
+    ],
+    "block": "#54401e",
+    "trim": [
+      "#ffc440",
+      "#22d3ee"
+    ],
+    "planet": "#8a5f2c",
+    "ring": "#ffc440",
+    "prop": "gear",
+    "pad": "#ffc440",
+    "arenaRadius": 46,
+    "blocks": [
+      [
+        0,
+        16,
+        9,
+        3,
+        2.6
+      ],
+      [
+        0,
+        -14,
+        9,
+        3,
+        2.6
+      ],
+      [
+        -16,
+        1,
+        2.6,
+        3.4,
+        10
+      ],
+      [
+        16,
+        1,
+        2.6,
+        3.4,
+        10
+      ],
+      [
+        -9,
+        26,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        9,
+        26,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        -24,
+        -18,
+        3,
+        5.5,
+        3
+      ],
+      [
+        24,
+        -18,
+        3,
+        5.5,
+        3
+      ],
+      [
+        -24,
+        20,
+        3,
+        4.4,
+        3
+      ],
+      [
+        24,
+        20,
+        3,
+        4.4,
+        3
+      ],
+      [
+        0,
+        1,
+        4,
+        1.4,
+        4
+      ]
+    ],
+    "pads": [
+      [
+        -24,
+        0
+      ],
+      [
+        24,
+        0
+      ],
+      [
+        0,
+        29
+      ]
+    ],
+    "theme": "steampunk-cyberpunk",
+    "tagline": "Brass gears, neon trim and a tower that keeps the beat",
+    "landscape": [
+      "clock tower",
+      "ring bridges",
+      "corner towers",
+      "gear skyline",
+      "steam stacks",
+      "pipe aqueduct"
+    ],
+    "ambient": "steam + sparks",
+    "surface": "riveted brass plate",
+    "landmark": "Clockwork Tower",
+    "unlock": {
+      "byChapter": 1,
+      "defaultUnlocked": false
+    }
+  }
+]

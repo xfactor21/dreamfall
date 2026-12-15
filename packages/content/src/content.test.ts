@@ -1,0 +1,53 @@
+import {describe,it,expect} from 'vitest';
+import {OPERATORS,WORLDS,WEAPONS,WEAPON_LOOKS,CAMPAIGN,BETA_LEVEL_1,
+  ARENA_UNLOCKS,isArenaUnlocked,completeChapter,looksForWeapon} from './index';
+
+describe('beta content data',()=>{
+  it('every operator has a designed, distinct skin kind',()=>{
+    const kinds=OPERATORS.map(o=>o.skin.kind);
+    expect(new Set(kinds).size).toBe(OPERATORS.length);
+    for(const o of OPERATORS)expect(o.skin.headgear.length).toBeGreaterThan(2);
+  });
+  it('every weapon look binds to a real weapon; every weapon has a look',()=>{
+    for(const l of WEAPON_LOOKS)
+      expect(WEAPONS.some(w=>w.id===l.weaponId),l.id).toBe(true);
+    for(const w of WEAPONS)expect(looksForWeapon(w.id).length).toBeGreaterThan(0);
+  });
+  it('each world has a unique theme + landscape',()=>{
+    expect(new Set(WORLDS.map(w=>w.theme)).size).toBe(3);
+    for(const w of WORLDS)expect(w.landscape.length).toBeGreaterThanOrEqual(5);
+  });
+  it('chapter 1 is the linear A→B Gearheart Run (mega upgrade)',()=>{
+    expect(CAMPAIGN[0]).toMatchObject({arena:'clock',mode:'linear-ab',parTimeSec:265});
+    expect(BETA_LEVEL_1.start.id).toBe('A');
+    expect(BETA_LEVEL_1.finish.id).toBe('B');
+    expect(BETA_LEVEL_1.objectives).toHaveLength(4);
+    expect(BETA_LEVEL_1.objectives.reduce((s,o)=>s+o.parTimeSec,0)).toBe(120);
+    expect(BETA_LEVEL_1.route.length).toBeGreaterThanOrEqual(8);
+    for(const o of BETA_LEVEL_1.objectives){
+      expect(o.spawns.length).toBeGreaterThanOrEqual(o.kind==='resonant'?2:1);
+      for(const s of o.spawns)
+        expect(OPERATORS.some(op=>op.id===s.operatorId),s.operatorId).toBe(true);
+    }
+  });
+  it('Clock arena unlocks by clearing chapter 1 (and only then)',()=>{
+    expect(ARENA_UNLOCKS.find(a=>a.arena==='clock')?.byChapter).toBe(1);
+    expect(isArenaUnlocked('clock',[])).toBe(false);
+    expect(isArenaUnlocked('clock',[1])).toBe(true);
+    expect(isArenaUnlocked('void',[1])).toBe(false);
+    expect(isArenaUnlocked('void',[1,2])).toBe(true);
+    expect(isArenaUnlocked('burrow',[1,2,3])).toBe(true);
+  });
+  it('completeChapter pays + unlocks once; replay is free of both',()=>{
+    const fresh={unlocked:1,completed:[],stars:{}};
+    const done=completeChapter(fresh,1,110);
+    expect(done.rewardCoins).toBe(600);
+    expect(done.newlyUnlockedArenas).toEqual(['clock']);
+    expect(done.newlyUnlockedChapter).toBe(2);
+    expect(done.progress).toMatchObject({unlocked:2,completed:[1],stars:{'1':3}});
+    const replay=completeChapter(done.progress,1,90);
+    expect(replay.rewardCoins).toBe(0);
+    expect(replay.newlyUnlockedArenas).toEqual([]);
+    expect(replay.progress.completed).toEqual([1]);
+  });
+});

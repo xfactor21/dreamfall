@@ -1,0 +1,125 @@
+import {describe, expect, it} from 'vitest';
+import * as THREE from 'three';
+import {OPERATORS, WEAPONS, WEAPON_LOOKS} from '@dreamfall/content';
+import {
+  ASSET_MANIFEST, allAssetRefs, assetEntry, assetIds, parseAssetId,
+  resolveAssetUrl,
+} from './manifest';
+import {createAssetLoader, normalizeToHeight} from './loader';
+import {proceduralFallback} from './fallback';
+
+const meshCount = (g: THREE.Object3D) => {
+  let n = 0; g.traverse((o) => { if (o instanceof THREE.Mesh) n++; }); return n;
+};
+
+describe('asset manifest', () => {
+  it('covers 12 operators, 4 weapons, 8 looks, 9 enemies, 6 props', () => {
+    expect(assetIds('operator')).toHaveLength(12);
+    expect(assetIds('weapon')).toHaveLength(4);
+    expect(assetIds('weaponLook')).toHaveLength(8);
+    expect(assetIds('enemy')).toHaveLength(9);
+    expect(assetIds('prop')).toHaveLength(6);
+    expect(assetIds('banner')).toHaveLength(6);
+    expect(assetIds('terrain')).toHaveLength(8);
+    expect(ASSET_MANIFEST.counts.total).toBe(39);
+  });
+  it('matches content ids (operators, weapons, looks)', () => {
+    expect(assetIds('operator').sort()).toEqual(OPERATORS.map((o) => o.id).sort());
+    expect(assetIds('weapon').sort()).toEqual(WEAPONS.map((w) => w.id).sort());
+    expect(assetIds('weaponLook').sort()).toEqual(WEAPON_LOOKS.map((l) => l.id).sort());
+    for (const look of WEAPON_LOOKS)
+      expect(assetEntry('weaponLook', look.id)?.weaponId).toBe(look.weaponId);
+  });
+  it('has 3 enemies per level and well-formed .glb paths', () => {
+    for (const level of ['clock', 'burrow', 'void'])
+      expect(Object.values(ASSET_MANIFEST.enemies)
+        .filter((e) => e.level === level)).toHaveLength(3);
+    for (const ref of allAssetRefs()) {
+      const entry = assetEntry(ref.category, ref.id)!;
+      expect(entry.path).toMatch(/^(operators|weapons|enemies|props)(\/(banners|terrain|extras))?\/[\w-]+\.glb$/);
+      expect(entry.url).toBe(`models/${entry.path}`);
+      expect(entry.bytes).toBeGreaterThan(1000);
+    }
+  });
+  it('parses asset ids and resolves urls', () => {
+    expect(parseAssetId('operator:ego')).toEqual({category: 'operator', id: 'ego'});
+    expect(parseAssetId('enemy:nope')).toBeUndefined();
+    expect(parseAssetId('banner:bn-x')).toEqual({category:'banner',id:'bn-x'});
+    expect(parseAssetId('terrain:dream-gate')).toEqual({category:'terrain',id:'dream-gate'});
+    expect(parseAssetId('ego')).toBeUndefined();
+    expect(resolveAssetUrl({category: 'operator', id: 'ego'}, '/models/'))
+      .toBe('/models/operators/ego.glb');
+    expect(resolveAssetUrl({category: 'prop', id: 'jump-pad'}, 'https://cdn.example/m'))
+      .toBe('https://cdn.example/m/props/jump-pad.glb');
+  });
+});
+
+describe('procedural fallbacks', () => {
+  it('builds a non-empty group for every manifest asset', () => {
+    for (const ref of allAssetRefs())
+      expect(meshCount(proceduralFallback(ref)), `${ref.category}:${ref.id}`)
+        .toBeGreaterThan(2);
+  });
+  it('operator fallback stands ~1.9m+ at origin facing +Z', () => {
+    const box = new THREE.Box3().setFromObject(
+      proceduralFallback({category: 'operator', id: 'ego'}));
+    expect(box.min.y).toBeGreaterThan(-0.05);
+    expect(box.max.y).toBeGreaterThan(1.9);
+  });
+});
+
+describe('asset loader', () => {
+  it('returns glb clones and caches the master', async () => {
+    let calls = 0;
+    const loader = createAssetLoader({
+      baseUrl: '/models/',
+      loadGltf: async () => {
+        calls++;
+        const g = new THREE.Group();
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+        return g;
+      },
+    });
+    const a = await loader.loadOperator('ego');
+    const b = await loader.loadOperator('ego');
+    expect(a.source).toBe('glb');
+    expect(a.url).toBe('/models/operators/ego.glb');
+    expect(calls).toBe(1);
+    expect(a.group).not.toBe(b.group);
+    expect(meshCount(a.group)).toBe(1);
+  });
+  it('falls back procedurally when the GLB fails, and retries next load', async () => {
+    let calls = 0;
+    const loader = createAssetLoader({
+      loadGltf: async () => { calls++; throw new Error('404'); },
+    });
+    const a = await loader.loadEnemy('cog-sentry');
+    expect(a.source).toBe('fallback');
+    expect(meshCount(a.group)).toBeGreaterThan(2);
+    await loader.loadEnemy('cog-sentry');
+    expect(calls).toBe(2); // failure not cached
+  });
+  it('weapon look wins over base weapon; unknown id falls back', async () => {
+    const seen: string[] = [];
+    const loader = createAssetLoader({
+      baseUrl: '/models/',
+      loadGltf: async (url) => { seen.push(url); return new THREE.Group(); },
+    });
+    await loader.loadWeapon('pulse-rifle', 'w-neonx');
+    await loader.loadWeapon('pulse-rifle');
+    expect(seen).toEqual(['/models/weapons/w-neonx.glb', '/models/weapons/pulse-rifle.glb']);
+    const unknown = await loader.loadById('operator:does-not-exist');
+    expect(unknown.source).toBe('fallback');
+    await expect(loader.load({category: 'operator', id: 'nope'}, {fallback: false}))
+      .rejects.toThrow();
+  });
+  it('normalizeToHeight scales and grounds a group', () => {
+    const g = new THREE.Group();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1));
+    mesh.position.y = 3; g.add(mesh);
+    normalizeToHeight(g, 1);
+    const box = new THREE.Box3().setFromObject(g);
+    expect(box.max.y - box.min.y).toBeCloseTo(1, 5);
+    expect(box.min.y).toBeCloseTo(0, 5);
+  });
+});

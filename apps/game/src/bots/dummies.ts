@@ -1,0 +1,437 @@
+import * as THREE from 'three';
+import {OPERATORS,operatorById} from '@dreamfall/content';
+import {operatorMesh} from '../characters/operatorMesh';
+import {resolveCircle,segmentBlocked,type SolidBox} from '../worlds/physics';
+
+/** Bot FSM enemies (upgraded from target dummies; class/exports kept for
+ *  Game.ts compatibility). States: patrol → engage → strafe → cover →
+ *  engage …, with retreat at low HP. Ground-plane movement only: a bot's
+ *  y is always its spawn.y (no falling, no bob), XZ is leashed around the
+ *  spawn so bots stay on their platform/arena patch.
+ *  Honest limits: NO navmesh / obstacle avoidance — "cover" is a lateral
+ *  reposition + duck (hitbox shrinks), real cover still comes from Game
+ *  raycasting return fire against world colliders. Bots don't path around
+ *  walls and will slide along the leash circle if their target is beyond it. */
+export interface DummyShot{from:THREE.Vector3;to:THREE.Vector3;damage:number;
+  /** Who the shot was aimed at; decoy shots always carry damage 0. */
+  target?:'player'|'decoy'}
+/** Spawn spec; health/operatorId optional so campaign encounter data
+ *  (content CampaignSpawn) drops straight in: new Dummies(obj.spawns,{respawn:false}) */
+export interface DummySpawn{x:number;z:number;y:number;patrol:number;
+  health?:number;operatorId?:string;
+  /** Per-spawn boss flag (overrides opts.boss for this spawn). */
+  boss?:boolean;
+  /** Visual/hitbox scale; defaults 1.9 for a boss, else 1. */
+  scale?:number;
+  /** Per-spawn enemy-archetype tuning (worlds/linear/enemies.ts): multipliers
+   *  on the difficulty table so a rusher/sniper/brute actually fight
+   *  differently, not just wear a different skin. All default 1. */
+  speedMul?:number; fireIntervalMul?:number; damageMul?:number;
+  aggroMul?:number;
+  /** Preferred combat range in metres (default 14, boss 11). Rushers ~5,
+   *  snipers ~26. */
+  preferredRange?:number}
+export type BotDifficulty='rookie'|'standard'|'nightmare';
+export type BotState='patrol'|'engage'|'strafe'|'cover'|'retreat'|'dead';
+export interface DummiesOptions{
+  respawn?:boolean;
+  difficulty?:BotDifficulty;
+  /** Every spawn is a boss (intended for a single-boss wave). Per-spawn
+   *  DummySpawn.boss overrides this either way. */
+  boss?:boolean;
+  /** Time-Dilate multiplier for living bots (1 = normal, 0.35 = dilated).
+   *  Clamped 0.05–1.5. Dead/respawn timers run unscaled. */
+  slowFactor?:number;
+  /** Mega Upgrade A4: shared world solids — bots resolve against walls/
+   *  props/terrain exactly like the player (no through-wall movement). */
+  solids?:()=>SolidBox[];
+  /** Ground height fn (terrain + decks/stairs); bots ride it. */
+  ground?:(x:number,z:number,feetY:number)=>number;
+  /** Line-of-sight: blocked shots are never fired. */
+  losBlocked?:(a:{x:number;y:number;z:number},b:{x:number;y:number;z:number})=>boolean;
+}
+export interface BotTuning{speed:number;fireIntervalMs:number;damage:number;
+  /** Aim spread multiplier (lower = tighter). */ spread:number;
+  reactionMs:number;telegraphMs:number;aggroRange:number}
+export const BOT_DIFFICULTY:Record<BotDifficulty,BotTuning>={
+  rookie:   {speed:2.2,fireIntervalMs:3400,damage:4, spread:1.5, reactionMs:900,telegraphMs:520,aggroRange:26},
+  standard: {speed:3.2,fireIntervalMs:2400,damage:7, spread:1.0, reactionMs:550,telegraphMs:420,aggroRange:32},
+  nightmare:{speed:4.4,fireIntervalMs:1500,damage:11,spread:0.62,reactionMs:280,telegraphMs:280,aggroRange:40},
+};
+export const BOSS_SCALE=1.9;
+export const BOSS_HEALTH=720; // when boss && no explicit spawn.health
+export const BOSS_NOVA_CHARGE_MS=9000;
+
+export interface BotStateInput{
+  state:BotState;
+  healthFrac:number;       // 0..1
+  distToTarget:number;     // metres, XZ
+  stateMs:number;          // ms spent in current state
+  alerted?:boolean;        // recently damaged / decoy present
+  aggroRange?:number;     // default 32
+  boss?:boolean;           // bosses never retreat
+}
+/** Pure FSM transition — unit-tested in bots.test.ts. Hysteresis: aggro at
+ *  aggroRange, de-aggro at aggroRange+8; retreat entered ≤25% HP, left on
+ *  timer/distance so a bot with no healing can't retreat forever. */
+export function nextBotState(i:BotStateInput):BotState{
+  if(i.healthFrac<=0)return 'dead';
+  const aggro=i.aggroRange??32, leash=aggro+8;
+  const low=i.healthFrac<=0.25&&!i.boss;
+  switch(i.state){
+    case 'dead': return 'patrol'; // respawned (health restored by caller)
+    case 'patrol':
+      return (i.distToTarget<=aggro||i.alerted)?'engage':'patrol';
+    case 'engage':
+      if(low)return 'retreat';
+      if(i.distToTarget>leash&&!i.alerted)return 'patrol';
+      if(i.distToTarget<7||i.stateMs>=1500)return 'strafe';
+      return 'engage';
+    case 'strafe':
+      if(low)return 'retreat';
+      if(i.distToTarget>leash&&!i.alerted)return 'patrol';
+      if(i.stateMs>=1900)return 'cover';
+      return 'strafe';
+    case 'cover':
+      if(low&&i.stateMs>=600)return 'retreat';
+      if(i.distToTarget>leash&&!i.alerted)return 'patrol';
+      if(i.stateMs>=1300)return 'engage';
+      return 'cover';
+    case 'retreat':
+      if(i.stateMs>=2600||i.distToTarget>aggro)return 'cover';
+      return 'retreat';
+  }
+}
+
+interface Dummy{
+  group:THREE.Group; hit:THREE.Mesh; bar:THREE.Mesh; barBg:THREE.Mesh;
+  spawn:DummySpawn; boss:boolean; scale:number;
+  health:number; maxHealth:number; phase:number; flashMs:number;
+  dead:boolean; deadMs:number; shootMs:number; telegraph:THREE.Mesh;
+  state:BotState; stateMs:number; alertedMs:number;
+  waypoint:THREE.Vector3; waypointSeq:number; strafeDir:1|-1;
+  crouch:number; novaMs:number;
+  mul:{speed:number;fire:number;damage:number;aggro:number};
+  wantRange:number;
+  mats:{m:THREE.MeshStandardMaterial;e:THREE.Color;i:number}[];
+}
+const MAX_HEALTH=120;
+const clamp=(v:number,a:number,b:number)=>Math.min(b,Math.max(a,v));
+/** Deterministic pseudo-random in [0,1) from an integer seed. */
+const seeded=(n:number)=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+const angleLerp=(a:number,b:number,k:number)=>{
+  let d=(b-a)%(Math.PI*2);
+  if(d>Math.PI)d-=Math.PI*2; if(d<-Math.PI)d+=Math.PI*2;
+  return a+d*clamp(k,0,1);
+};
+
+export class Dummies{
+  group=new THREE.Group();
+  hitMeshes:THREE.Object3D[]=[];
+  private list:Dummy[]=[];
+  kills=0;
+  private respawn:boolean;
+  private difficulty:BotDifficulty;
+  private slowFactor:number;
+  private decoy:THREE.Vector3|null=null;
+  private defaultBoss=false;
+  private solidsFn?:()=>SolidBox[];
+  private groundFn?:(x:number,z:number,feetY:number)=>number;
+  private losFn?:DummiesOptions['losBlocked'];
+  constructor(spawns:DummySpawn[],opts:DummiesOptions={}){
+    this.respawn=opts.respawn??true;
+    this.difficulty=opts.difficulty??'standard';
+    this.slowFactor=clamp(opts.slowFactor??1,0.05,1.5);
+    this.defaultBoss=opts.boss??false;
+    this.solidsFn=opts.solids;this.groundFn=opts.ground;this.losFn=opts.losBlocked;
+    this.addSpawns(spawns);
+  }
+  /** Append spawns live (linear-campaign reinforcements/ambush triggers)
+   *  without resetting kills or existing bots. */
+  addSpawns(spawns:DummySpawn[]){
+    const base=this.list.length;
+    spawns.forEach((spawn,j)=>{
+      const i=base+j;
+      const boss=spawn.boss??this.defaultBoss;
+      const scale=spawn.scale??(boss?BOSS_SCALE:1);
+      const op=spawn.operatorId?operatorById(spawn.operatorId)
+        :OPERATORS[(i*2+1)%OPERATORS.length]!;
+      const group=operatorMesh(op);
+      const startY=this.groundFn?this.groundFn(spawn.x,spawn.z,spawn.y):spawn.y;
+      group.position.set(spawn.x,startY,spawn.z);
+      group.scale.setScalar(scale);
+      const hit=new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.46,1.15,4,10),
+        new THREE.MeshBasicMaterial({visible:false}));
+      hit.position.y=1.05; group.add(hit);
+      const barBg=new THREE.Mesh(new THREE.PlaneGeometry(0.95,0.11),
+        new THREE.MeshBasicMaterial({color:'#0d0524',transparent:true,opacity:0.75,depthTest:false}));
+      barBg.position.y=2.62; barBg.renderOrder=9; group.add(barBg);
+      const bar=new THREE.Mesh(new THREE.PlaneGeometry(0.9,0.07),
+        new THREE.MeshBasicMaterial({color:boss?'#ff2d95':'#78ffaa',depthTest:false}));
+      bar.position.set(0,2.62,0.01); bar.renderOrder=10; group.add(bar);
+      const telegraph=new THREE.Mesh(new THREE.SphereGeometry(0.09,10,10),
+        new THREE.MeshBasicMaterial({color:'#ff2d95'}));
+      telegraph.position.set(0.14,1.34,0.95); telegraph.visible=false;
+      group.add(telegraph);
+      const mats:Dummy['mats']=[];
+      group.traverse(o=>{
+        if(o instanceof THREE.Mesh&&o.material instanceof THREE.MeshStandardMaterial){
+          o.material=o.material.clone(); mats.push({m:o.material,e:o.material.emissive.clone(),i:o.material.emissiveIntensity});
+        }
+      });
+      const hp=spawn.health??(boss?BOSS_HEALTH:MAX_HEALTH);
+      const dummy:Dummy={group,hit,bar,barBg,spawn,boss,scale,health:hp,
+        maxHealth:hp,phase:i*1.7,flashMs:0,dead:false,deadMs:0,
+        shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*700,telegraph,mats,
+        state:'patrol',stateMs:0,alertedMs:0,
+        waypoint:new THREE.Vector3(spawn.x,spawn.y,spawn.z),waypointSeq:i*13+1,
+        strafeDir:i%2?1:-1,crouch:0,novaMs:0,
+        mul:{speed:spawn.speedMul??1,fire:spawn.fireIntervalMul??1,
+          damage:spawn.damageMul??1,aggro:spawn.aggroMul??1},
+        wantRange:spawn.preferredRange??(boss?11:14)};
+      dummy.waypoint=this.patrolPoint(dummy);
+      hit.userData.dummy=dummy;
+      this.list.push(dummy); this.hitMeshes.push(hit);
+      this.group.add(group);
+    });
+  }
+  private patrolPoint(d:Dummy):THREE.Vector3{
+    const a=seeded(d.waypointSeq++)*Math.PI*2;
+    const r=Math.max(1.5,d.spawn.patrol)*(0.45+seeded(d.waypointSeq++)*0.55);
+    return new THREE.Vector3(d.spawn.x+Math.cos(a)*r,d.spawn.y,
+      d.spawn.z+Math.sin(a)*r);
+  }
+  // ---- integration API -------------------------------------------------
+  setSlowFactor(f:number){this.slowFactor=clamp(f,0.05,1.5)}
+  getSlowFactor(){return this.slowFactor}
+  setDifficulty(d:BotDifficulty){this.difficulty=d}
+  getDifficulty(){return this.difficulty}
+  /** Echo decoy: living bots target this point instead of the player
+   *  (movement, facing and fire; decoy shots carry damage 0). null clears. */
+  setDecoy(pos:THREE.Vector3|null){this.decoy=pos?pos.clone():null}
+  get hasDecoy(){return this.decoy!==null}
+  /** Feet positions (y = spawn.y) of living bots, cloned. */
+  positions():THREE.Vector3[]{
+    return this.list.filter(d=>!d.dead).map(d=>d.group.position.clone());
+  }
+  get hasBoss(){return this.list.some(d=>d.boss)}
+  bossAlive():boolean{return this.list.some(d=>d.boss&&!d.dead)}
+  bossPosition():THREE.Vector3|null{
+    const b=this.list.find(d=>d.boss&&!d.dead);
+    return b?b.group.position.clone():null;
+  }
+  /** 0..1 nova charge of the (first) living boss; 0 when no living boss. */
+  get novaCharge():number{
+    const b=this.list.find(d=>d.boss&&!d.dead);
+    return b?clamp(b.novaMs/BOSS_NOVA_CHARGE_MS,0,1):0;
+  }
+  /** True once a boss has fully charged its nova (only charges while
+   *  engage/strafe). Integration polls this, plays audio.bossNova(),
+   *  applies AoE, then calls consumeNova(). Never auto-fires. */
+  novaReady():boolean{return this.novaCharge>=1}
+  consumeNova():boolean{
+    const b=this.list.find(d=>d.boss&&!d.dead&&d.novaMs>=BOSS_NOVA_CHARGE_MS);
+    if(!b)return false;
+    b.novaMs=0; return true;
+  }
+  /** Debug/HUD snapshot of every bot. */
+  states(){return this.list.map(d=>({state:d.dead?'dead' as BotState:d.state,
+    health:Math.max(0,d.health),maxHealth:d.maxHealth,
+    healthFrac:clamp(d.health/d.maxHealth,0,1),boss:d.boss,
+    position:d.group.position.clone()}))}
+  // ---- combat ----------------------------------------------------------
+  /** Apply damage; returns true on kill. headshot = hit above shoulders. */
+  damage(hitMesh:THREE.Object3D,amount:number,headshot:boolean):boolean{
+    const d=hitMesh.userData.dummy as Dummy|undefined;
+    if(!d||d.dead)return false;
+    d.health-=amount*(headshot?2:1);
+    d.flashMs=90; d.alertedMs=6000;
+    if(d.health<=0){
+      d.dead=true; d.deadMs=2600; d.state='dead'; d.stateMs=0; this.kills++;
+      d.bar.visible=d.barBg.visible=false; d.telegraph.visible=false;
+      return true;
+    }
+    return false;
+  }
+  /** Living bots — campaign objective clear check (need<=0 when 0). */
+  get aliveCount(){return this.list.filter(d=>!d.dead).length}
+  get totalCount(){return this.list.length}
+  /** Free GPU resources when a campaign wave is replaced/removed. */
+  dispose(){
+    this.group.traverse(o=>{
+      if(o instanceof THREE.Mesh){
+        o.geometry.dispose();
+        const m=o.material as THREE.Material|THREE.Material[];
+        (Array.isArray(m)?m:[m]).forEach(x=>x.dispose());
+      }
+    });
+    this.group.clear(); this.list=[]; this.hitMeshes=[]; this.decoy=null;
+  }
+  isAlive(hitMesh:THREE.Object3D):boolean{
+    const d=hitMesh.userData.dummy as Dummy|undefined;
+    return !!d&&!d.dead;
+  }
+  /** AoE damage at a point (destructible fall): returns kill count. */
+  damageAt(x:number,z:number,radius:number,amount:(dist:number)=>number):number{
+    let kills=0;
+    for(const d of this.list){
+      if(d.dead)continue;
+      const dist=Math.hypot(d.group.position.x-x,d.group.position.z-z);
+      if(dist<=radius&&this.damage(d.hit,amount(dist),false))kills++;
+    }
+    return kills;
+  }
+  update(dt:number,t:number,playerPos:THREE.Vector3,camera:THREE.Camera):DummyShot[]{
+    const shots:DummyShot[]=[];
+    const tune=BOT_DIFFICULTY[this.difficulty];
+    const sdt=dt*this.slowFactor; // dilated clock for living bots
+    const target=this.decoy??playerPos;
+    for(const d of this.list){
+      if(d.dead){
+        d.deadMs-=dt*1000;
+        d.group.rotation.x=Math.max(-Math.PI/2,d.group.rotation.x-dt*5);
+        if(d.deadMs<700)d.group.position.y=d.spawn.y-(700-d.deadMs)/700*1.6;
+        if(!this.respawn&&d.deadMs<=0){d.group.visible=false;continue}
+        if(d.deadMs<=0){ // respawn fresh at spawn point
+          d.dead=false; d.health=d.maxHealth; d.group.rotation.x=0;
+          d.group.position.set(d.spawn.x,d.spawn.y,d.spawn.z);
+          d.group.scale.set(d.scale,d.scale,d.scale); d.crouch=0;
+          d.state='patrol'; d.stateMs=0; d.alertedMs=0; d.novaMs=0;
+          d.shootMs=tune.reactionMs;
+          d.waypoint=this.patrolPoint(d);
+          d.bar.visible=d.barBg.visible=true;
+        }
+        continue;
+      }
+      const pos=d.group.position;
+      const dx=target.x-pos.x, dz=target.z-pos.z;
+      const dist=Math.hypot(dx,dz);
+      const ux=dist>0.001?dx/dist:0, uz=dist>0.001?dz/dist:1;
+      d.stateMs+=sdt*1000;
+      d.alertedMs=Math.max(0,d.alertedMs-sdt*1000);
+      const next=nextBotState({state:d.state,healthFrac:d.health/d.maxHealth,
+        distToTarget:dist,stateMs:d.stateMs,
+        alerted:d.alertedMs>0||this.decoy!==null,
+        aggroRange:tune.aggroRange*d.mul.aggro+(d.boss?8:0),boss:d.boss});
+      if(next!==d.state){
+        d.state=next; d.stateMs=0;
+        if(next==='engage')d.shootMs=Math.max(d.shootMs,tune.reactionMs);
+        if(next==='strafe'&&seeded(d.waypointSeq++)>0.5)d.strafeDir=d.strafeDir===1?-1:1;
+        if(next==='cover'){ // lateral cover point, biased away from target
+          const side=d.strafeDir;
+          d.waypoint.set(pos.x-uz*side*4.5-ux*2.5,d.spawn.y,
+            pos.z+ux*side*4.5-uz*2.5);
+        }
+      }
+      // --- movement (ground plane, leashed around spawn) ---
+      const speed=tune.speed*d.mul.speed*(d.boss?0.72:1);
+      let mx=0,mz=0,moveSpeed=0,faceYaw=Math.atan2(dx,dz);
+      switch(d.state){
+        case 'patrol':{
+          const wx=d.waypoint.x-pos.x, wz=d.waypoint.z-pos.z;
+          const wd=Math.hypot(wx,wz);
+          if(wd<0.6)d.waypoint=this.patrolPoint(d);
+          else{mx=wx/wd;mz=wz/wd;moveSpeed=speed*0.5;faceYaw=Math.atan2(wx,wz)}
+          break}
+        case 'engage':{ // close to preferred range, back off if crowded
+          const want=d.wantRange;
+          if(dist>want+1.5){mx=ux;mz=uz;moveSpeed=speed}
+          else if(dist<want-4){mx=-ux;mz=-uz;moveSpeed=speed*0.7}
+          break}
+        case 'strafe':{ // orbit the target, holding the range band
+          const want=d.wantRange;
+          const radial=clamp((dist-want)/6,-1,1);
+          mx=-uz*d.strafeDir+ux*radial; mz=ux*d.strafeDir+uz*radial;
+          const m=Math.hypot(mx,mz)||1; mx/=m; mz/=m; moveSpeed=speed*0.9;
+          break}
+        case 'cover':{
+          const wx=d.waypoint.x-pos.x, wz=d.waypoint.z-pos.z;
+          const wd=Math.hypot(wx,wz);
+          if(wd>0.5){mx=wx/wd;mz=wz/wd;moveSpeed=speed*1.05}
+          break}
+        case 'retreat':{ // break away toward spawn side, faster
+          const sx=d.spawn.x-pos.x, sz=d.spawn.z-pos.z;
+          const sd=Math.hypot(sx,sz)||1;
+          mx=-ux*0.75+sx/sd*0.55; mz=-uz*0.75+sz/sd*0.55;
+          const m=Math.hypot(mx,mz)||1; mx/=m; mz/=m; moveSpeed=speed*1.3;
+          break}
+        case 'dead': break;
+      }
+      pos.x+=mx*moveSpeed*sdt; pos.z+=mz*moveSpeed*sdt;
+      const leash=Math.max(d.spawn.patrol+14,26);
+      const lx=pos.x-d.spawn.x, lz=pos.z-d.spawn.z, ld=Math.hypot(lx,lz);
+      if(ld>leash){pos.x=d.spawn.x+lx/ld*leash;pos.z=d.spawn.z+lz/ld*leash}
+      // A4: collide with the same solids as the player; ride terrain/decks.
+      if(this.solidsFn)resolveCircle(pos,0.45*d.scale,pos.y,this.solidsFn());
+      if(this.groundFn){
+        const g=this.groundFn(pos.x,pos.z,pos.y);
+        const dy=g-pos.y;
+        pos.y+=Math.max(-sdt*10,Math.min(sdt*6.5,dy));
+      }else pos.y=d.spawn.y;
+      d.group.rotation.y=angleLerp(d.group.rotation.y,faceYaw,sdt*7);
+      d.group.rotation.z=moveSpeed>0?Math.sin(t*7+d.phase)*0.035:0;
+      // cover duck (real: hitbox shrinks with the group)
+      const crouchTarget=d.state==='cover'?1:0;
+      d.crouch+=(crouchTarget-d.crouch)*clamp(sdt*8,0,1);
+      d.group.scale.set(d.scale,d.scale*(1-d.crouch*0.24),d.scale);
+      // boss nova charge (engage/strafe only)
+      if(d.boss&&(d.state==='engage'||d.state==='strafe'))
+        d.novaMs=Math.min(BOSS_NOVA_CHARGE_MS,d.novaMs+sdt*1000);
+      // health bar billboard + width/colour
+      const frac=clamp(d.health/d.maxHealth,0,1);
+      d.bar.scale.x=Math.max(0.001,frac);
+      d.bar.position.x=-(1-frac)*0.45;
+      (d.bar.material as THREE.MeshBasicMaterial).color.set(
+        d.boss?'#ff2d95':frac>0.5?'#78ffaa':frac>0.25?'#ffc440':'#ff2d95');
+      d.barBg.lookAt(camera.position); d.bar.lookAt(camera.position);
+      // hit flash
+      if(d.flashMs>0){
+        d.flashMs-=sdt*1000;
+        const on=d.flashMs>0;
+        for(const rec of d.mats){
+          if(on){rec.m.emissive.set('#ffffff');rec.m.emissiveIntensity=0.85}
+          else{rec.m.emissive.copy(rec.e);rec.m.emissiveIntensity=rec.i}
+        }
+      }
+      // telegraphed return fire — engage/strafe only, never from cover/retreat
+      const losClear=!this.losFn||!this.losFn(
+        {x:pos.x,y:pos.y+1.34*d.scale,z:pos.z},
+        {x:target.x,y:target.y,z:target.z});
+      const canFire=(d.state==='engage'||d.state==='strafe')
+        &&dist<Math.max(42,d.wantRange+14)&&losClear;
+      if(canFire)d.shootMs-=sdt*1000;
+      d.telegraph.visible=canFire&&d.shootMs<tune.telegraphMs;
+      if(d.telegraph.visible){
+        const s=1+(tune.telegraphMs-d.shootMs)/tune.telegraphMs*1.6;
+        d.telegraph.scale.setScalar(s);
+      }
+      if(canFire&&d.shootMs<=0){
+        d.shootMs=tune.fireIntervalMs*d.mul.fire*(0.8+Math.random()*0.5)*(d.boss?0.8:1);
+        const from=pos.clone().add(new THREE.Vector3(0,1.34*d.scale,0));
+        const spread=(0.5+dist*0.035)*tune.spread*(d.boss?0.8:1);
+        const aim=target.clone();
+        const to=aim.add(new THREE.Vector3(
+          (Math.random()-0.5)*spread*2,(Math.random()-0.5)*spread,
+          (Math.random()-0.5)*spread*2));
+        const hitTarget=to.distanceTo(target)<0.85;
+        shots.push({from,to:hitTarget?target.clone():to,
+          damage:this.decoy?0:hitTarget?tune.damage*d.mul.damage*(0.75+Math.random()*0.5):0,
+          target:this.decoy?'decoy':'player'});
+      }
+    }
+    // Separation: enemies never stack into one capsule (or into walls).
+    const alive=this.list.filter(d=>!d.dead);
+    for(let i=0;i<alive.length;i++)for(let j=i+1;j<alive.length;j++){
+      const a=alive[i]!.group.position,b=alive[j]!.group.position;
+      const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
+      if(d>0.001&&d<1.25&&Math.abs(a.y-b.y)<1.6){
+        const push=(1.25-d)/2,ux=dx/d,uz=dz/d;
+        a.x-=ux*push;a.z-=uz*push;b.x+=ux*push;b.z+=uz*push;
+      }
+    }
+    if(this.solidsFn)for(const d of alive)
+      resolveCircle(d.group.position,0.45*d.scale,d.group.position.y,this.solidsFn());
+    return shots;
+  }
+}
