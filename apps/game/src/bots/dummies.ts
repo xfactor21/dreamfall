@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
+import {HatterBrain,type HatterClip,type HatterEvent} from './hatter';
 import {resolveCircle,segmentBlocked,type SolidBox} from '../worlds/physics';
 import {proceduralEnemy,enemyVisualSpec,
   type EnemyMotion,type EnemyVisualSpec} from '../assets/fallback';
@@ -131,6 +133,12 @@ interface Dummy{
   mul:{speed:number;fire:number;damage:number;aggro:number};
   wantRange:number;
   mats:{m:THREE.MeshStandardMaterial;e:THREE.Color;i:number}[];
+  /** Mad Hatter v3 authored rig (only enemyId mad-hatter-brute). */
+  hatter?:{brain:HatterBrain;mixer:THREE.AnimationMixer;
+    actions:Map<string,THREE.AnimationAction>;current:string;
+    hatMeshes:THREE.Object3D[];hareMeshes:THREE.Object3D[];
+    proj?:{mesh:THREE.Group;from:THREE.Vector3;to:THREE.Vector3;
+      t:number;leg:'out'|'back';hitDone:boolean}};
 }
 const MAX_HEALTH=120;
 const clamp=(v:number,a:number,b:number)=>Math.min(b,Math.max(a,v));
@@ -159,8 +167,8 @@ export const resolveEnemyId=(spawn:DummySpawn,index:number,boss:boolean):string=
 /** Shared GLB masters per enemy id (canonical + Wonderland extras — the
  *  extras live outside the canonical manifest table, so resolve the path
  *  from both). Every dummy clones; failure keeps the procedural mesh. */
-const enemyGlbCache=new Map<string,Promise<THREE.Group>>();
-function loadEnemyGlb(enemyId:string):Promise<THREE.Group>{
+const enemyGlbCache=new Map<string,Promise<{root:THREE.Group;animations:THREE.AnimationClip[]}>>();
+function loadEnemyGlb(enemyId:string):Promise<{root:THREE.Group;animations:THREE.AnimationClip[]}>{
   let pending=enemyGlbCache.get(enemyId);
   if(!pending){
     const entry=(ASSET_MANIFEST.enemies as Record<string,{path:string}>)[enemyId]
@@ -174,7 +182,7 @@ function loadEnemyGlb(enemyId:string):Promise<THREE.Group>{
         `${base.endsWith('/')?base:`${base}/`}models/${entry.path}`);
       const root=new THREE.Group(); root.add(gltf.scene);
       root.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
-      return root;
+      return {root,animations:gltf.animations};
     })();
     enemyGlbCache.set(enemyId,pending);
     pending.catch(()=>{if(enemyGlbCache.get(enemyId)===pending)
@@ -262,9 +270,9 @@ export class Dummies{
       this.refreshMats(dummy);
       // Swap the distinct procedural mesh for the sculpted GLB when it
       // loads; offline/single-file keeps the fallback (never an operator).
-      void loadEnemyGlb(enemyId).then(master=>{
+      void loadEnemyGlb(enemyId).then(({root:master,animations})=>{
         if(this.disposed||!this.list.includes(dummy))return;
-        const clone=master.clone(true) as THREE.Group;
+        const clone=cloneSkinned(master) as THREE.Group;
         clone.traverse(o=>{if(o instanceof THREE.Mesh)
           o.userData.sharedGeometry=true});
         disposeEnemySkin(visual); // fallback rig mixer/skeleton
@@ -278,7 +286,26 @@ export class Dummies{
             }});
         }
         visual.add(clone);
-        dummy.anim=collectEnemyParts(visual);
+        if(enemyId==='mad-hatter-brute'&&animations.length){
+          // Authored Blender rig: play its clips, never re-skin it.
+          dummy.anim=[];
+          const mixer=new THREE.AnimationMixer(clone);
+          const actions=new Map<string,THREE.AnimationAction>();
+          for(const clip of animations){
+            const a=mixer.clipAction(clip);
+            a.setLoop(clip.name==='skip_maniacal'||clip.name==='hop'
+              ?THREE.LoopRepeat:THREE.LoopOnce,Infinity);
+            a.clampWhenFinished=true; actions.set(clip.name,a);
+          }
+          const hatMeshes:THREE.Object3D[]=[],hareMeshes:THREE.Object3D[]=[];
+          clone.traverse(o=>{
+            if(o.name.endsWith('-hat'))hatMeshes.push(o);
+            if(o.name.endsWith('-hare')){hareMeshes.push(o);o.visible=false}
+          });
+          dummy.hatter={brain:new HatterBrain(),mixer,actions,
+            current:'',hatMeshes,hareMeshes};
+          this.playHatterClip(dummy,'hop');
+        }else dummy.anim=collectEnemyParts(visual);
         dummy.glb=true;
         this.refreshMats(dummy);
       }).catch(()=>{/* procedural fallback stays */});
@@ -315,6 +342,16 @@ export class Dummies{
    *  (movement, facing and fire; decoy shots carry damage 0). null clears. */
   setDecoy(pos:THREE.Vector3|null){this.decoy=pos?pos.clone():null}
   get hasDecoy(){return this.decoy!==null}
+  /** Mad Hatter events for Game (riddle/toasts/confusion). Drained by caller. */
+  hatterEvents:HatterEvent[]=[];
+  private playHatterClip(d:Dummy,name:HatterClip){
+    const h=d.hatter; if(!h||h.current===name)return;
+    const next=h.actions.get(name); if(!next)return;
+    const prev=h.actions.get(h.current);
+    next.reset().setEffectiveWeight(1).play();
+    if(prev&&prev!==next)prev.crossFadeTo(next,0.18,false);
+    h.current=name;
+  }
   /** Feet positions (y = spawn.y) of living bots, cloned. */
   positions():THREE.Vector3[]{
     return this.list.filter(d=>!d.dead).map(d=>d.group.position.clone());
@@ -350,6 +387,10 @@ export class Dummies{
   damage(hitMesh:THREE.Object3D,amount:number,headshot:boolean):boolean{
     const d=hitMesh.userData.dummy as Dummy|undefined;
     if(!d||d.dead)return false;
+    if(d.hatter){
+      amount*=d.hatter.brain.damageMul(headshot);
+      this.hatterEvents.push(...d.hatter.brain.onHit(headshot));
+    }
     d.health-=amount*(headshot?2:1);
     d.flashMs=90; d.alertedMs=6000; d.hitMs=340;
     if(d.health<=0){
@@ -424,6 +465,11 @@ export class Dummies{
             rec.m.transparent=false}
           d.state='patrol'; d.stateMs=0; d.alertedMs=0; d.novaMs=0;
           d.hitMs=0; d.fireMs=0; resetEnemyParts(d.anim);
+          if(d.hatter){d.hatter.brain.reset();
+            d.hatter.hareMeshes.forEach(m=>m.visible=false);
+            d.hatter.hatMeshes.forEach(m=>m.visible=true);
+            if(d.hatter.proj){this.group.remove(d.hatter.proj.mesh);
+              d.hatter.proj=undefined}}
           d.shootMs=tune.reactionMs;
           d.waypoint=this.patrolPoint(d);
           d.bar.visible=d.barBg.visible=true;
@@ -451,7 +497,7 @@ export class Dummies{
         }
       }
       // --- movement (ground plane, leashed around spawn) ---
-      const speed=tune.speed*d.mul.speed*(d.boss?0.72:1);
+      const speed=tune.speed*d.mul.speed*(d.boss?0.72:1)*(d.hatter?d.hatter.brain.speedMul():1);
       let mx=0,mz=0,moveSpeed=0,faceYaw=Math.atan2(dx,dz);
       switch(d.state){
         case 'patrol':{
@@ -563,10 +609,69 @@ export class Dummies{
       }
       d.hitMs=Math.max(0,d.hitMs-sdt*1000);
       d.fireMs=Math.max(0,d.fireMs-sdt*1000);
+      if(d.hatter){
+        const h=d.hatter, engaged=d.state==='engage'||d.state==='strafe';
+        for(const ev of h.brain.update(sdt*1000,d.health/d.maxHealth,engaged)){
+          this.hatterEvents.push(ev);
+          if(ev.type==='heal')d.health=Math.min(d.maxHealth,d.health+(ev.amount??0));
+          if(ev.type==='summon-hare')h.hareMeshes.forEach(m=>m.visible=true);
+          if(ev.type==='hare-tea'&&canFire){
+            const from=pos.clone().add(new THREE.Vector3(0.95,1.5,0)
+              .multiplyScalar(d.scale)
+              .applyAxisAngle(new THREE.Vector3(0,1,0),d.group.rotation.y));
+            const hitTarget=Math.random()<0.55;
+            shots.push({from,to:target.clone(),
+              damage:this.decoy?0:hitTarget?tune.damage*0.8:0,
+              target:this.decoy?'decoy':'player'});
+          }
+        }
+        this.playHatterClip(d,h.brain.clip);
+        h.mixer.update(sdt);
+        // Boomerang hat projectile: out to the player's spot, back home.
+        if(h.proj){
+          const pr=h.proj; pr.t+=sdt/0.85;
+          const dest=pr.leg==='out'?pr.to
+            :pos.clone().add(new THREE.Vector3(0,2.6*d.scale,0));
+          pr.mesh.position.lerpVectors(pr.from,dest,Math.min(1,pr.t));
+          pr.mesh.position.y+=Math.sin(Math.min(1,pr.t)*Math.PI)*0.7;
+          pr.mesh.rotation.y+=sdt*14;
+          if(!pr.hitDone&&pr.mesh.position.distanceTo(target)<1.0){
+            pr.hitDone=true;
+            shots.push({from:pr.mesh.position.clone(),to:target.clone(),
+              damage:this.decoy?0:tune.damage*1.6,
+              target:this.decoy?'decoy':'player'});
+          }
+          if(pr.t>=1){
+            if(pr.leg==='out'){pr.leg='back';pr.t=0;pr.hitDone=false;
+              pr.from=pr.mesh.position.clone()}
+            else{this.group.remove(pr.mesh);h.proj=undefined;
+              h.hatMeshes.forEach(m=>m.visible=true);
+              this.hatterEvents.push(...h.brain.hatCaught())}
+          }
+        }
+      }
       animateEnemyParts(d.anim,{speed:groundSpeed,phase:d.gaitPhase,t,
         dt:sdt,state:d.state,aiming:d.telegraph.visible,
         hit:d.hitMs/340,fire:d.fireMs/200});
-      if(canFire&&d.shootMs<=0){
+      if(canFire&&d.shootMs<=0&&d.hatter&&!d.hatter.proj&&
+          seeded(d.waypointSeq++)<0.55&&d.hatter.brain.tryHatThrow().length){
+        d.fireMs=200;
+        d.shootMs=tune.fireIntervalMs*d.mul.fire*1.4;
+        const h=d.hatter;
+        h.hatMeshes.forEach(m=>m.visible=false);
+        const mesh=new THREE.Group();
+        const green=new THREE.MeshStandardMaterial({color:'#1d7a3a',
+          roughness:0.55});
+        const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.05,20),green);
+        const crown=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.27,0.5,20),green);
+        crown.position.y=0.27; mesh.add(brim,crown);
+        mesh.position.copy(pos).add(new THREE.Vector3(0,2.6*d.scale,0));
+        this.group.add(mesh);
+        h.proj={mesh,from:mesh.position.clone(),
+          to:target.clone().add(new THREE.Vector3(0,0.4,0)),
+          t:0,leg:'out',hitDone:false};
+        this.hatterEvents.push({type:'hat-thrown'});
+      }else if(canFire&&d.shootMs<=0){
         d.fireMs=200;
         d.shootMs=tune.fireIntervalMs*d.mul.fire*(0.8+Math.random()*0.5)*(d.boss?0.8:1);
         const from=pos.clone().add(new THREE.Vector3(...d.spec.muzzle)

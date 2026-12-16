@@ -2802,11 +2802,44 @@ function main() {
   manifest.extras.limitedOperators[limited.id] = emit('operators', limited.id,
     buildOperator(limited), {name: limited.name, kind: 'royal',
       origin: 'feet', forward: '+Z'}, `operator:${limited.id}`);
-  for (const enemy of WONDERLAND_ENEMIES)
-    manifest.extras.wonderlandEnemies[enemy.id] = emit('enemies', enemy.id,
-      buildEnemy(enemy, enemy.palette),
-      {name: enemy.name, level: enemy.level, role: enemy.role, motion: enemy.motion,
-        origin: 'feet', forward: '+Z'}, `enemy:${enemy.id}`);
+  for (const enemy of WONDERLAND_ENEMIES) {
+    const meta = {name: enemy.name, level: enemy.level, role: enemy.role,
+      motion: enemy.motion, origin: 'feet', forward: '+Z'};
+    // Authored (Blender) override: assets/authored/<id>.glb wins over the
+    // procedural build and is never regenerated away (Mad Hatter v3).
+    const authored = join(ROOT, 'assets/authored', `${enemy.id}.glb`);
+    const authoredB64 = `${authored}.b64`; // binary can't ride the
+    // GitHub connector push; base64 text can, decoded here at build.
+    if (existsSync(authored) || existsSync(authoredB64)) {
+      const rel = `enemies/${enemy.id}.glb`;
+      mkdirSync(join(MODELS, 'enemies'), {recursive: true});
+      const buf = existsSync(authored) ? readFileSync(authored)
+        : Buffer.from(readFileSync(authoredB64, 'utf8'), 'base64');
+      writeFileSync(join(MODELS, rel), buf);
+      const jsonLen = buf.readUInt32LE(12);
+      const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString());
+      let triangles = 0, vertices = 0;
+      for (const mesh of gltf.meshes) for (const prim of mesh.primitives) {
+        vertices += gltf.accessors[prim.attributes.POSITION].count;
+        triangles += (prim.indices !== undefined
+          ? gltf.accessors[prim.indices].count
+          : gltf.accessors[prim.attributes.POSITION].count) / 3;
+      }
+      written.push({id: enemy.id, rel, bytes: buf.length, triangles,
+        vertices, parts: gltf.meshes.length,
+        materials: gltf.materials?.length ?? 0,
+        bounds: {min: [0, 0, 0], max: [0, 3.44, 0]}});
+      manifest.assets[`enemy:${enemy.id}`] = rel;
+      manifest.extras.wonderlandEnemies[enemy.id] = {...meta, path: rel,
+        url: `models/${rel}`, bytes: buf.length, triangles, vertices,
+        parts: gltf.meshes.length, materials: gltf.materials?.length ?? 0,
+        bounds: {min: [0, 0, 0], max: [0, 3.44, 0]}, authored: true,
+        animations: (gltf.animations ?? []).map((a) => a.name)};
+    } else {
+      manifest.extras.wonderlandEnemies[enemy.id] = emit('enemies', enemy.id,
+        buildEnemy(enemy, enemy.palette), meta, `enemy:${enemy.id}`);
+    }
+  }
 
   const canonical = Object.keys(manifest.operators).length +
     Object.keys(manifest.weapons).length + Object.keys(manifest.weaponLooks).length +

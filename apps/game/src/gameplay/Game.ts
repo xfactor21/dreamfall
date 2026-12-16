@@ -247,7 +247,7 @@ export class Game{
     const chapter=chapterDef;
     let objectiveIndex=0,resonantKills=0,campaignKills=0,objectiveHits=0;
     let shardsCollected=0,weavesBuilt=0,bossKills=0,abilityCooldownMs=0;
-    let dilateMs=0,echoMs=0,bossNovaMs=6000,bossEnraged=false;
+    let dilateMs=0,echoMs=0,confusionMs=0,bossNovaMs=6000,bossEnraged=false;
     let bossPrevFrac=1,bossPhaseSeen=1;
     const spentObjectives=new Set<string>();
     const weaveMeshes:{mesh:THREE.Mesh;lifeMs:number;solid?:SolidBox}[]=[];
@@ -1113,6 +1113,8 @@ export class Game{
         // arena platform collision can never leak into campaign maps.
         const moveMul=(WEAPONS[weaponIndex]?.moveMul??0.9)/0.9;
         frame.moveX*=moveMul;frame.moveY*=moveMul;
+        if(confusionMs>0){confusionMs-=STEP_MS;
+          frame.moveX*=-1;frame.moveY*=-1} // Hatter riddle confusion
         stepPlayer(player,frame,STEP_MS,world.id,
           linear?{collision:'none'}:{});
         if(linear&&built.bounds){
@@ -1398,6 +1400,20 @@ export class Game{
           hud.hurtAngle=bearing-(player.yaw+Math.PI);
           hud.hurtSeq++; emitHud();
           if(player.health<=0)respawnPlayer();
+        }
+      }
+      for(const ev of dummies.hatterEvents.splice(0)){
+        if(ev.type==='riddle-start'){
+          toast='🎩 "WHY IS A RAVEN LIKE A WRITING-DESK?" — SHOOT HIM TO ANSWER';
+          toastSeq++;emitHud();
+        }else if(ev.type==='riddle-confusion'){
+          confusionMs=ev.amount??2000;
+          toast='🎩 NO ANSWER! CONTROLS INVERTED';toastSeq++;emitHud();
+        }else if(ev.type==='watch-shot'){
+          toast='⌚ WATCH SHOT — TIME STUTTERS, RIDDLE BROKEN';
+          toastSeq++;emitHud();
+        }else if(ev.type==='summon-hare'){
+          toast='🐇 THE MARCH HARE JOINS THE TEA PARTY';toastSeq++;emitHud();
         }
       }
       if(match.timeMs-lastHurtMs>4000&&player.shield<100)

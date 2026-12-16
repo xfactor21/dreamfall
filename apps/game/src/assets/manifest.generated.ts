@@ -2009,28 +2009,34 @@ export const ASSET_MANIFEST = {
         "forward": "+Z",
         "path": "enemies/mad-hatter-brute.glb",
         "url": "models/enemies/mad-hatter-brute.glb",
-        "bytes": 304092,
-        "triangles": 13307,
-        "vertices": 8259,
-        "parts": 38,
-        "materials": 17,
+        "bytes": 2172992,
+        "triangles": 40500,
+        "vertices": 27086,
+        "parts": 40,
+        "materials": 23,
         "bounds": {
           "min": [
-            -1.08,
             0,
-            -0.697
+            0,
+            0
           ],
           "max": [
-            1.019,
-            3.098,
-            0.77
-          ],
-          "size": [
-            2.099,
-            3.098,
-            1.467
+            0,
+            3.44,
+            0
           ]
-        }
+        },
+        "authored": true,
+        "animations": [
+          "backbend",
+          "dance",
+          "hat_throw",
+          "hop",
+          "riddle",
+          "skip_maniacal",
+          "summon_hare",
+          "tea_sip"
+        ]
       },
       "queen-of-hearts-eye": {
         "name": "Queen of Hearts Eye",
