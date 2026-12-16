@@ -98,6 +98,14 @@ export const ENEMY_VISUALS: Record<string, EnemyVisualSpec> = {
   'mad-hatter-brute':  {motion:'ground',hover:0,   bobAmp:0.025,hitY:1.35,hitRadius:0.6, hitLength:1.5, barY:3.45,muzzle:[-0.78,2.3,0.72]},
   'queen-of-hearts-eye':{motion:'hover',hover:0.3, bobAmp:0.09,hitY:1.55,hitRadius:0.58,hitLength:1.1, barY:2.95,muzzle:[0,1.62,0.72]},
   'dreamworld-wraith': {motion:'hover', hover:0.24,bobAmp:0.09,hitY:1.6, hitRadius:0.44,hitLength:1.5, barY:3.05,muzzle:[0.59,0.85,0.72]},
+  // 0.9 Ch.5/Ch.6 roster — procedural-first (no GLB yet; fallback IS the mesh)
+  'thread-wraith':     {motion:'fly',   hover:0.5, bobAmp:0.16,hitY:1.5, hitRadius:0.42,hitLength:0.7, barY:2.7, muzzle:[0,1.5,0.7]},
+  'echo-archer':       {motion:'ground',hover:0,   bobAmp:0.02,hitY:1.35,hitRadius:0.42,hitLength:1.5, barY:2.9, muzzle:[0.5,1.55,0.9]},
+  'spool-golem':       {motion:'ground',hover:0,   bobAmp:0.03,hitY:1.15,hitRadius:0.68,hitLength:1.1, barY:2.6, muzzle:[0,1.25,0.95]},
+  'shard-bat':         {motion:'fly',   hover:0.55,bobAmp:0.17,hitY:1.5, hitRadius:0.44,hitLength:0.5, barY:2.55,muzzle:[0,1.42,0.66]},
+  'monolith-acolyte':  {motion:'ground',hover:0,   bobAmp:0.03,hitY:1.35,hitRadius:0.44,hitLength:1.5, barY:2.9, muzzle:[0.42,1.45,0.95]},
+  'husk-brute':        {motion:'ground',hover:0,   bobAmp:0.02,hitY:1.3, hitRadius:0.64,hitLength:1.4, barY:3.0, muzzle:[0,1.5,0.75]},
+  'monolith-warden':   {motion:'hover', hover:0.25,bobAmp:0.07,hitY:1.45,hitRadius:0.66,hitLength:1.5, barY:3.3, muzzle:[0,1.65,0.85]},
 };
 export const enemyVisualSpec = (enemyId: string): EnemyVisualSpec =>
   ENEMY_VISUALS[enemyId] ?? {motion:'ground',hover:0,bobAmp:0.03,hitY:1.1,
@@ -118,6 +126,13 @@ const ENEMY_PALETTES: Record<string, Palette & {cloth: string}> = {
   'mad-hatter-brute':  {body:'#3a2a5e',trim:'#ffc440',glow:'#ff2d95',cloth:'#241640'},
   'queen-of-hearts-eye':{body:'#5e1226',trim:'#ffc440',glow:'#ff3355',cloth:'#4a0d20'},
   'dreamworld-wraith': {body:'#3b2a6e',trim:'#a855f7',glow:'#22d3ee',cloth:'#241640'},
+  'thread-wraith':     {body:'#4a2c7a',trim:'#ff78dc',glow:'#22d3ee',cloth:'#2c1650'},
+  'echo-archer':       {body:'#8a9ab8',trim:'#c8d2ff',glow:'#ff78dc',cloth:'#3a4a6e'},
+  'spool-golem':       {body:'#6e4a2c',trim:'#ffc440',glow:'#ff2d95',cloth:'#3a2a18'},
+  'shard-bat':         {body:'#1c1030',trim:'#ff2d5f',glow:'#ff7847',cloth:'#120826'},
+  'monolith-acolyte':  {body:'#241640',trim:'#ff2d5f',glow:'#ff3355',cloth:'#160b33'},
+  'husk-brute':        {body:'#3a2c3a',trim:'#ff7847',glow:'#ffc440',cloth:'#241a24'},
+  'monolith-warden':   {body:'#150a33',trim:'#ff2d5f',glow:'#ffc440',cloth:'#0d0524'},
 };
 
 /** Distinct procedural enemy mesh per archetype (Beta 6 body plans, see
@@ -500,6 +515,172 @@ export function proceduralEnemy(enemyId: string): THREE.Group {
       lathe(trim, [[0.26,0],[0.28,0.12],[0.22,0.3],[0.1,0.42]], 0, 2.1, 0, 'helm');
       ell(eye, 0, 2.06, 0.22, 0.16, 0.035, 0.05, 'visor-slit');
       ell(accent, 0, 2.5, -0.06, 0.04, 0.16, 0.3, 'helm-crest', -0.2);
+      break;
+    }
+
+    case 'thread-wraith': {
+      // ribbon body: stacked ellipsoid segments along a sine, thread tails
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5, y = 1.95 - t * 0.95, x = Math.sin(t * 5.2) * 0.22;
+        ell(i % 2 ? cloth : body, x, y, -0.05 - t * 0.2,
+          0.3 - t * 0.13, 0.17, 0.2 - t * 0.06, 'ribbon-segment');
+      }
+      ell(body, 0, 2.02, 0.12, 0.24, 0.26, 0.24, 'head');
+      ell(dark, 0, 1.98, 0.3, 0.16, 0.2, 0.12, 'void-face');
+      for (const sx of [-1, 1]) {
+        ell(eye, sx*0.08, 2.04, 0.4, 0.04, 0.06, 0.03, 'eye');
+        ell(wingM, sx*0.58, 1.86, -0.12, 0.42, 0.035, 0.2,
+          sx < 0 ? 'wing-left' : 'wing-right', 0, sx * 0.35, sx * 0.38);
+        limb(cloth, [sx*0.24,1.78,0.08], [sx*0.52,1.42,0.34], 0.07, 0.045, 'arm');
+        // scissor claws — it cuts woven structures
+        add(new THREE.ConeGeometry(0.035, 0.34, 10), trim,
+          sx*0.56, 1.34, 0.52, Math.PI / 2.3, 0, sx * 0.35);
+        add(new THREE.ConeGeometry(0.035, 0.34, 10), trim,
+          sx*0.5, 1.3, 0.54, Math.PI / 2.3, 0, sx * -0.3);
+        tubeP(accent, [[sx*0.12,1.05,-0.3],[sx*0.34,0.72,-0.5],[sx*0.2,0.42,-0.62]], 0.022, 'thread-tail');
+      }
+      orbitShards(accent, 1.62, 0.62, 5);
+      break;
+    }
+    case 'echo-archer': {
+      // frosted-glass statue that wakes: plinth feet, drawn bow
+      const glass = new THREE.MeshStandardMaterial({color: p.body,
+        roughness: 0.18, metalness: 0.1, transparent: true, opacity: 0.82,
+        emissive: p.glow, emissiveIntensity: 0.22, envMapIntensity: 1.1});
+      lathe(glass, [[0.42,0],[0.36,0.16],[0.26,0.5],[0.3,0.92],[0.24,1.3],[0.14,1.52]],
+        0, 0.08, 0, 'statue-body', 0.88);
+      ell(glass, 0, 1.86, 0.04, 0.22, 0.26, 0.23, 'head');
+      ell(dark, 0, 1.84, 0.22, 0.15, 0.18, 0.09, 'face-shadow');
+      for (const sx of [-1, 1]) ell(eye, sx*0.08, 1.9, 0.3, 0.035, 0.05, 0.03, 'eye');
+      add(new THREE.TorusGeometry(0.24, 0.035, 8, 22), accent, 0, 2.12, 0, Math.PI / 2 - 0.3);
+      ell(accent, 0, 2.3, 0.1, 0.05, 0.13, 0.05, 'circlet-star');
+      // bow arm extended, draw arm back — the telegraph silhouette
+      limb(glass, [-0.26,1.56,0.06], [-0.52,1.52,0.62], 0.09, 0.07, 'bow-arm');
+      limb(glass, [0.26,1.56,0.06], [0.44,1.5,-0.3], 0.09, 0.07, 'draw-arm');
+      const bow = add(new THREE.TorusGeometry(0.62, 0.035, 8, 26, Math.PI * 1.15),
+        trim, -0.52, 1.52, 0.72, 0, 0.2, Math.PI * 0.92);
+      bow.name = 'echo-bow';
+      limb(accent, [-0.52,2.08,0.66], [-0.52,0.96,0.66], 0.012, 0.012, 'bowstring');
+      limb(accent, [-0.5,1.52,0.68], [0.4,1.5,-0.26], 0.016, 0.016, 'echo-arrow');
+      add(new THREE.ConeGeometry(0.045, 0.18, 10), eye, -0.5, 1.52, 0.82, Math.PI / 2);
+      for (let i = 0; i < 4; i++)
+        ell(accent, Math.cos(i*1.7)*0.34, 0.5 + i*0.3, Math.sin(i*1.7)*0.3,
+          0.04, 0.04, 0.04, 'echo-mote');
+      break;
+    }
+    case 'spool-golem': {
+      // rolling spool: two flanged discs + wound glowing thread barrel
+      for (const sx of [-1, 1]) {
+        const flange = add(new THREE.CylinderGeometry(0.78, 0.78, 0.16, 26),
+          body, sx*0.52, 0.82, 0, 0, 0, Math.PI / 2);
+        flange.name = 'spool-flange';
+        const rim = add(new THREE.TorusGeometry(0.78, 0.06, 8, 30), trim,
+          sx*0.6, 0.82, 0, 0, Math.PI / 2);
+        rim.name = 'flange-rim';
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          ell(dark, sx*0.62, 0.82 + Math.cos(a)*0.52, Math.sin(a)*0.52,
+            0.07, 0.07, 0.07, 'flange-bolt');
+        }
+        limb(bodyDark, [sx*0.6,1.3,0.1], [sx*0.92,0.9,0.4], 0.15, 0.12, 'arm');
+        ell(dark, sx*0.95, 0.8, 0.48, 0.16, 0.14, 0.18, 'fist');
+      }
+      const barrel = add(new THREE.CylinderGeometry(0.58, 0.58, 0.92, 24),
+        cloth, 0, 0.82, 0, 0, 0, Math.PI / 2);
+      barrel.name = 'thread-barrel';
+      for (let i = 0; i < 7; i++)
+        add(new THREE.TorusGeometry(0.59, 0.035, 8, 28),
+          i % 2 ? accent : trim, -0.36 + i*0.12, 0.82, 0, 0, Math.PI / 2);
+      ell(accent, 0, 0.82, 0.6, 0.16, 0.16, 0.1, 'thread-core');
+      ell(bodyDark, 0, 1.78, 0.06, 0.3, 0.28, 0.3, 'head');
+      for (const sx of [-1, 1]) ell(eye, sx*0.12, 1.84, 0.32, 0.05, 0.05, 0.04, 'eye');
+      teeth(0, 1.66, 0.34, 5, 0.28, 1.1);
+      tubeP(accent, [[0.3,1.5,-0.4],[0.7,1.2,-0.8],[0.5,0.7,-1.1]], 0.03, 'loose-thread');
+      break;
+    }
+    case 'shard-bat': {
+      ell(body, 0, 1.46, 0, 0.3, 0.32, 0.42, 'body');
+      ell(bodyDark, 0, 1.58, 0.34, 0.22, 0.22, 0.24, 'head');
+      for (const sx of [-1, 1]) {
+        ell(eye, sx*0.1, 1.64, 0.54, 0.045, 0.055, 0.04, 'ember-eye');
+        add(new THREE.ConeGeometry(0.07, 0.34, 10), body,
+          sx*0.16, 1.88, 0.28, -0.2, 0, sx * -0.35);
+        // obsidian shard wings: three fanned blades per side
+        for (let i = 0; i < 3; i++) {
+          const blade = ell(i === 1 ? trim : body, sx*(0.52 + i*0.3),
+            1.62 - i*0.1, -0.08 - i*0.12, 0.34 - i*0.05, 0.03, 0.16,
+            sx < 0 ? 'wing-left' : 'wing-right', 0, sx * (0.25 + i*0.22),
+            sx * (0.3 - i*0.16));
+          blade.name = sx < 0 ? 'wing-left' : 'wing-right';
+        }
+        limb(dark, [sx*0.14,1.2,0.1], [sx*0.24,0.92,0.2], 0.04, 0.025, 'dangle-leg');
+      }
+      teeth(0, 1.5, 0.56, 5, 0.2, 0.9);
+      ell(accent, 0, 1.4, -0.48, 0.06, 0.2, 0.14, 'tail-shard', 0.8);
+      break;
+    }
+    case 'monolith-acolyte': {
+      lathe(cloth, [[0.5,0],[0.44,0.3],[0.34,0.8],[0.36,1.2],[0.26,1.5],[0.15,1.66]],
+        0, 0.04, -0.02, 'robe', 0.9);
+      tendrils(cloth, 0.4, 0.4, 6, 0.34);
+      ell(body, 0, 1.62, 0.04, 0.3, 0.3, 0.27, 'shoulders');
+      lathe(body, [[0.28,0],[0.32,0.18],[0.24,0.44],[0.1,0.64],[0.02,0.72]],
+        0, 1.72, -0.04, 'hood');
+      ell(dark, 0, 1.92, 0.14, 0.18, 0.23, 0.15, 'void-face');
+      // seam-red vertical eye slit — the telegraph read
+      ell(eye, 0, 1.94, 0.28, 0.035, 0.13, 0.04, 'seam-eye');
+      ell(accent, 0, 1.42, 0.34, 0.05, 0.2, 0.04, 'seam-sigil');
+      for (const sx of [-1, 1]) {
+        limb(cloth, [sx*0.28,1.56,0.06], [sx*0.5,1.24,0.3], 0.09, 0.065, 'arm');
+        ell(pale, sx*0.52, 1.2, 0.36, 0.08, 0.08, 0.09, 'hand');
+        ell(body, sx*0.34, 1.78, -0.3, 0.06, 0.3, 0.16, 'shard-fin', 0.6, 0, sx*0.4);
+      }
+      limb(trim, [0.42,1.1,0.36], [0.46,1.44,1.3], 0.04, 0.03, 'seam-rifle');
+      add(new THREE.ConeGeometry(0.055, 0.26, 12), eye, 0.46, 1.46, 1.42, Math.PI / 2);
+      orbitShards(eye, 1.7, 0.58, 4);
+      break;
+    }
+    case 'husk-brute': case 'monolith-warden': {
+      const warden = enemyId === 'monolith-warden';
+      ell(body, 0, 1.14, -0.04, 0.6, 0.56, 0.5, 'shell-belly');
+      ell(bodyDark, 0, 1.58, 0.06, 0.56, 0.42, 0.44, 'shell-chest');
+      // ember core glowing through the cracked seams (weak point)
+      ell(accent, 0, 1.34, 0.46, 0.17, 0.22, 0.09, 'ember-core');
+      for (const [x, y, rz] of [[-0.3,1.5,0.7],[0.3,1.52,-0.7],[-0.2,1.14,0.4],[0.24,1.12,-0.5]] as const)
+        add(new THREE.BoxGeometry(0.05, 0.42, 0.04), eye, x, y, 0.48, 0, 0, rz);
+      for (const sx of [-1, 1]) {
+        ell(bodyDark, sx*0.6, 1.74, 0.04, 0.3, 0.3, 0.3, 'shoulder-shell');
+        for (let i = 0; i < 3; i++)
+          add(new THREE.ConeGeometry(0.07, 0.4 - i*0.08, 8), body,
+            sx*(0.52 + i*0.14), 2.0 - i*0.06, -0.06, -0.3, 0, sx * -0.4);
+        limb(body, [sx*0.6,1.66,0.08], [sx*0.84,1.0,0.24], 0.2, 0.17, 'upper-arm');
+        limb(bodyDark, [sx*0.84,1.0,0.24], [sx*0.88,0.36,0.42], 0.19, 0.22, 'forearm');
+        ell(dark, sx*0.88, 0.22, 0.5, 0.24, 0.18, 0.28, 'knuckle-fist');
+        limb(bodyDark, [sx*0.33,0.74,-0.1], [sx*0.45,0.42,0.1], 0.19, 0.15, 'thigh');
+        limb(dark, [sx*0.45,0.42,0.1], [sx*0.43,0.1,-0.02], 0.14, 0.11, 'shin');
+        ell(dark, sx*0.43, 0.07, 0.12, 0.16, 0.07, 0.26, 'foot');
+        ell(eye, sx*0.11, 1.94, 0.54, 0.05, 0.05, 0.04, 'eye');
+      }
+      ell(dark, 0, 1.9, 0.32, 0.27, 0.25, 0.26, 'head');
+      ell(body, 0, 2.04, 0.44, 0.28, 0.09, 0.14, 'brow-shell');
+      teeth(0, 1.8, 0.56, 5, 0.26, 1.1); teeth(0, 1.7, 0.56, 5, 0.24, 0.9, true);
+      if (warden) {
+        // the lock worn as a crown + floating door-shard halo
+        lathe(trim, [[0.34,0],[0.38,0.14],[0.32,0.3]], 0, 2.12, 0.1, 'lock-crown');
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2;
+          add(new THREE.ConeGeometry(0.06, 0.34, 8), accent,
+            Math.cos(a)*0.33, 2.58, 0.1 + Math.sin(a)*0.33,
+            Math.sin(a)*0.2, 0, -Math.cos(a)*0.2);
+        }
+        ell(accent, 0, 2.32, 0.44, 0.09, 0.13, 0.06, 'keyhole-gem');
+        const halo = add(new THREE.TorusGeometry(0.95, 0.04, 8, 40), eye,
+          0, 1.6, -0.15, Math.PI / 2.4, 0.3);
+        halo.name = 'orbit-halo';
+        orbitShards(eye, 1.7, 1.05, 6);
+        lathe(cloth, [[0.1,0],[0.4,0.34],[0.56,0.8],[0.44,1.2],[0.26,1.44]],
+          0, 0.24, -0.34, 'void-cloak', 0.9);
+      }
       break;
     }
     default: {

@@ -10,30 +10,25 @@ import {
 } from './beta2';
 
 describe('BUILD_VERSION (C1/C5)',()=>{
-  it('is a beta semver stamp with a player-facing label',()=>{
-    expect(BUILD_VERSION).toMatch(/^\d+\.\d+\.\d+-beta\.\d+$/);
-    expect(BUILD_LABEL).toBe(`DREAMFALL Beta ${BUILD_VERSION}`);
+  it('is the 0.9.0 release stamp with a player-facing label',()=>{
+    expect(BUILD_VERSION).toBe('0.9.0');
+    expect(BUILD_LABEL).toBe(`DREAMFALL ${BUILD_VERSION}`);
   });
 });
 
 describe('chapterGoalProgress (C2/C4)',()=>{
-  it('ch2-4: linear story missions (5 sections, director-owned)',()=>{
-    for(const ch of [2,3,4]){
-      expect(chapterGoalProgress(ch,{kills:4}))
-        .toMatchObject({done:false,current:4,need:5,goalType:'linear'});
-      expect(chapterGoalProgress(ch,{kills:5}).done).toBe(true);
+  it('all chapters: linear story missions (4 sections, director-owned)',()=>{
+    for(const ch of [1,2,3,4,5,6]){
+      expect(chapterGoalProgress(ch,{kills:3}))
+        .toMatchObject({done:false,current:3,need:4,goalType:'linear'});
+      expect(chapterGoalProgress(ch,{kills:4}).done).toBe(true);
+      expect(CAMPAIGN[ch-1]!.mode).toBe('linear-ab');
     }
-    // Ch.4 is the Wonderland rescue, not the old survive trial
     expect(CAMPAIGN[3]!.title).toContain('Rabbit Hole');
-  });
-  it('ch5: 6 weaves',()=>{
-    expect(chapterGoalProgress(5,{weaves:5}).done).toBe(false);
-    expect(chapterGoalProgress(5,{weaves:6}).done).toBe(true);
-  });
-  it('ch6: 1 boss kill',()=>{
-    expect(chapterGoalProgress(6,{bossKills:0,kills:50}).done).toBe(false);
-    expect(chapterGoalProgress(6,{bossKills:1}))
-      .toMatchObject({done:true,current:1,need:1,goalType:'boss'});
+    expect(CAMPAIGN[4]!.title).toBe('Loom of Echoes');
+    expect(CAMPAIGN[5]!.title).toBe('The Black Door');
+    expect(CAMPAIGN.map(c=>c.parTimeSec))
+      .toEqual([315,310,325,335,340,355]);
   });
   it('ch1 passthrough reads kills as encounters vs content need',()=>{
     const need=CAMPAIGN[0]!.goal.need;

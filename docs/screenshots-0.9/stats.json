@@ -1,0 +1,38 @@
+{
+  "ch1-gearheart-clocktower": {
+    "calls": 749,
+    "triangles": 237073,
+    "geometries": 383,
+    "textures": 46
+  },
+  "ch2-codefall-lake-waterfall": {
+    "calls": 591,
+    "triangles": 153035,
+    "geometries": 276,
+    "textures": 61
+  },
+  "ch3-hollow-elder": {
+    "calls": 749,
+    "triangles": 205885,
+    "geometries": 353,
+    "textures": 45
+  },
+  "ch4-red-queen-castle": {
+    "calls": 567,
+    "triangles": 198999,
+    "geometries": 330,
+    "textures": 56
+  },
+  "ch5-loom-of-echoes": {
+    "calls": 807,
+    "triangles": 221259,
+    "geometries": 414,
+    "textures": 41
+  },
+  "ch6-black-door": {
+    "calls": 644,
+    "triangles": 157649,
+    "geometries": 316,
+    "textures": 45
+  }
+}

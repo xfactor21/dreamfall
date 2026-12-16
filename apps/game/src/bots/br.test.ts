@@ -171,3 +171,54 @@ describe('BrBots Three wrapper (Dummies-shaped)',()=>{
     br.dispose();
   });
 });
+
+describe('BR monument use (0.9 Phase 2)',()=>{
+  const contractMatch=async(worldId:string,seed:number)=>{
+    const {arenaContract}=await import('../worlds/monument');
+    const {platformsFor,worldById}=await import('@dreamfall/content');
+    const {solid}=await import('../worlds/physics');
+    const c=arenaContract(worldId)!;
+    const world=worldById(worldId);
+    const solids=[
+      ...world.blocks.map(([x,z,w,h,d])=>solid(x,z,w,d,0,h,'cover' as const)),
+      ...platformsFor(worldId).map(pl=>solid(pl.x,pl.z,pl.w,pl.d,
+        pl.bottom,pl.top,pl.kind==='wall'?'wall' as const:'platform' as const)),
+    ];
+    return new BrMatch({seed,solids,waypoints:c.waypoints,
+      volumes:c.volumes,zoneAnchor:c.zoneAnchor,
+      terrain:(x,z)=>worldId==='void'
+        &&Math.hypot(x,z-2)<=11?-0.85:0});
+  };
+  it('clock bots enter the tower, ride the lift, reach high ground',async()=>{
+    const m=await contractMatch('clock',99);
+    let maxY=0;
+    for(let t=0;t<240&&!m.finished;t+=0.1){
+      m.step(0.1,{pos:{x:0,y:0.8,z:34},alive:true});
+      for(const b of m.bots)if(b.alive)maxY=Math.max(maxY,b.pos.y);
+    }
+    expect(m.stats.doorEntries).toBeGreaterThan(0);
+    expect(m.stats.liftRides+m.stats.bridgeCrossings).toBeGreaterThan(0);
+    expect(maxY).toBeGreaterThan(4); // bridges / bell chamber height
+  });
+  it('void bots use the lake and climb toward the falls ledge',async()=>{
+    const m=await contractMatch('void',123);
+    let maxY=0,minY=0;
+    for(let t=0;t<240&&!m.finished;t+=0.1){
+      m.step(0.1,{pos:{x:0,y:0,z:34},alive:true});
+      for(const b of m.bots)if(b.alive){
+        maxY=Math.max(maxY,b.pos.y);minY=Math.min(minY,b.pos.y);
+      }
+    }
+    expect(m.stats.lakeEntries).toBeGreaterThan(0);
+    expect(minY).toBeLessThan(-0.3); // down in the lake basin
+    expect(maxY).toBeGreaterThan(2.5); // up the waterfall platforms
+  });
+  it('late ring centres on the monument anchor',async()=>{
+    const m=await contractMatch('clock',5);
+    // fast-forward through zone phases with a harmless player
+    for(let t=0;t<420&&m.zonePhase<4;t+=0.25)
+      m.step(0.25,{pos:{x:0,y:8.6,z:0},alive:true});
+    expect(m.zonePhase).toBeGreaterThanOrEqual(3);
+    expect(Math.hypot(m.zone.center.x,m.zone.center.z)).toBeLessThan(6);
+  });
+});

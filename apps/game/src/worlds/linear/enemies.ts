@@ -110,6 +110,50 @@ export const ENEMY_TYPES:EnemyType[]=[
    preferredRange:11,assetId:'queen-of-hearts-eye',
    tell:'"Off with their heads" — huge, furious, guards Alice personally.',
    counterplay:'Use the cage bars as cover; wind the key between her volleys.'},
+  // --- Ch.5 Dreamweaver Atelier (The Loom of Echoes) ----------------------
+  {id:'thread-wraith',assetId:'thread-wraith',name:'Thread Wraith',
+   levelId:'ch5-loom-of-echoes',role:'rusher',operatorId:'void',
+   motion:'fly',hoverHeight:0.5,health:80,scale:0.95,patrol:6,
+   speedMul:1.5,fireIntervalMul:0.65,damageMul:0.6,aggroMul:1.2,
+   preferredRange:6,
+   tell:'A ribbon body strafing in sine waves — it cuts woven structures.',
+   counterplay:'Kill it before it unravels your bridge; lead the sine.'},
+  {id:'echo-archer',assetId:'echo-archer',name:'Echo Archer',
+   levelId:'ch5-loom-of-echoes',role:'sniper',operatorId:'singer',
+   motion:'ground',health:110,scale:1,patrol:2.5,
+   speedMul:0.75,fireIntervalMul:1.8,damageMul:2.2,aggroMul:1.5,
+   preferredRange:24,
+   tell:'A frozen statue that wakes, draws, and looses — long telegraph.',
+   counterplay:'Break line of sight on the draw; it re-freezes between shots.'},
+  {id:'spool-golem',assetId:'spool-golem',name:'Spool Golem',
+   levelId:'ch5-loom-of-echoes',role:'brute',operatorId:'mono',
+   motion:'ground',health:400,scale:1.18,patrol:2.5,
+   speedMul:0.6,fireIntervalMul:1.3,damageMul:2.1,aggroMul:0.95,
+   preferredRange:10,
+   tell:'A rolling spool the size of a cart, wound with glowing thread.',
+   counterplay:'Dreamweave a wall in its lane; shoot the thread core.'},
+  // --- Ch.6 Nightmare Monolith (The Black Door) ---------------------------
+  {id:'shard-bat',assetId:'shard-bat',name:'Shard Bat',
+   levelId:'ch6-black-door',role:'rusher',operatorId:'nightmare',
+   motion:'fly',hoverHeight:0.55,health:65,scale:0.9,patrol:6.5,
+   speedMul:1.7,fireIntervalMul:0.55,damageMul:0.5,aggroMul:1.25,
+   preferredRange:4.5,
+   tell:'Obsidian wings, ember eyes — fast, fragile, dives on the climb.',
+   counterplay:'Scattergun or one Resonance shot; never stop climbing for it.'},
+  {id:'monolith-acolyte',assetId:'monolith-acolyte',name:'Monolith Acolyte',
+   levelId:'ch6-black-door',role:'rifleman',operatorId:'mono',
+   motion:'ground',health:135,scale:1.02,patrol:3.5,
+   speedMul:0.95,fireIntervalMul:0.95,damageMul:1.2,aggroMul:1.05,
+   preferredRange:15,
+   tell:'Obsidian robe, seam-red telegraph — the Door\'s rifleman.',
+   counterplay:'Use the broken ring as cover; punish the telegraph.'},
+  {id:'husk-brute',assetId:'husk-brute',name:'Husk Brute',
+   levelId:'ch6-black-door',role:'brute',operatorId:'nightmare',
+   motion:'ground',health:440,scale:1.22,patrol:2,
+   speedMul:0.55,fireIntervalMul:1.3,damageMul:2.3,aggroMul:1,
+   preferredRange:10,
+   tell:'Cracked shell, ember core glowing through the seams.',
+   counterplay:'Kite it around the ring; the core is the weak point.'},
 ];
 
 export const enemyTypeById=(id:string)=>ENEMY_TYPES.find(e=>e.id===id);
@@ -123,6 +167,12 @@ export interface EnemyPlacement{
   typeId:string; x:number; z:number; y?:number; wave?:number;
   /** Overrides the archetype health (set-pieces / weakened finale adds). */
   health?:number;
+  /** Phased boss (Red Queen / Monolith Warden): nova + phase summons. */
+  boss?:boolean;
+  /** Visual/hitbox scale override (boss variants of a roster type). */
+  scale?:number;
+  /** Mesh override (the Warden wears its own body plan). */
+  assetId?:string;
 }
 
 /** Placement → Dummies spawn spec. Throws on unknown typeId: level data
@@ -131,8 +181,9 @@ export function placementToSpawn(p:EnemyPlacement):DummySpawn{
   const t=enemyTypeById(p.typeId);
   if(!t)throw new Error(`unknown enemy type: ${p.typeId}`);
   return{x:p.x,z:p.z,y:p.y??0,patrol:t.patrol,
-    health:p.health??t.health,operatorId:t.operatorId,enemyId:t.assetId,
-    motion:t.motion,hoverHeight:t.hoverHeight,scale:t.scale,
+    health:p.health??t.health,operatorId:t.operatorId,
+    enemyId:p.assetId??t.assetId,boss:p.boss,
+    motion:t.motion,hoverHeight:t.hoverHeight,scale:p.scale??t.scale,
     speedMul:t.speedMul,fireIntervalMul:t.fireIntervalMul,
     damageMul:t.damageMul,aggroMul:t.aggroMul,
     preferredRange:t.preferredRange};

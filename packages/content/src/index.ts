@@ -103,15 +103,20 @@ export function completeChapter(progress:CampaignProgress,chapterId:number,timeS
 export const nextChapter=(progress:CampaignProgress)=>
   CAMPAIGN.find(c=>!progress.completed.includes(c.id)&&c.id<=progress.unlocked);
 
-/** Phase 1 arena geometry contract. ONE source of truth shared by the sim
- *  (collision) and the client world builder (visuals), so what you see is
- *  what you can stand on. Clockwork Tower is the Phase 1 greybox+visual
- *  arena: central plaza + clock tower, elevated ring bridges, 4 corner
- *  towers, cardinal staircases. Void/Burrow keep their v5 block layouts (collision) under their own
- *  themed landscape dressing (worlds/buildWorld.ts).
+/** Arena geometry contract (0.9 Phase 1: ALL six worlds). ONE source of
+ *  truth shared by the sim (collision) and the client world builder
+ *  (visuals), so what you see is what you can stand on. Clock = enterable
+ *  Gearheart tower (door-gap walls, bridge walkways, bell-chamber deck
+ *  with a lift opening); Void = centre code-lake basin + Matrix-waterfall
+ *  floating platforms to the high ledge; Burrow/Wonderland/Weave/Monolith
+ *  get designed decks/steps/high ground ahead of their monument phases.
+ *  Moving platforms, hazard/water volumes and bot waypoint graphs live in
+ *  apps/game/src/worlds/monument.ts (arenaContract) and are test-checked
+ *  against these static tops so the two never drift apart.
  *  Coordinates: x east, z south, top = walkable surface height (metres).
- *  kind 'towerBase' is a solid obstacle (top is its roof, unreachable). */
-export type PlatformKind='plaza'|'bridge'|'tower'|'step'|'towerBase';
+ *  kind 'wall'/'towerBase' = solid obstacle (top unreachable);
+ *  'deck' = generic elevated slab; 'step' = stair tread. */
+export type PlatformKind='plaza'|'bridge'|'tower'|'step'|'towerBase'|'deck'|'wall';
 export interface Platform{x:number;z:number;w:number;d:number;top:number;bottom:number;kind:PlatformKind}
 const stairs=(dirX:number,dirZ:number):Platform[]=>{
   // 5 brass steps from the arena floor up to the ring bridge (top 4.8).
@@ -124,18 +129,43 @@ const stairs=(dirX:number,dirZ:number):Platform[]=>{
   }
   return out;
 };
-export const PHASE1_PLATFORMS:Platform[]=[
+/** Stair run climbing toward -z (north): treads from z0 southward-down. */
+const stairRun=(x:number,zTop:number,topY:number,steps:number,
+    width=3.4,run=1.5,baseY=0):Platform[]=>{
+  const out:Platform[]=[];
+  for(let i=0;i<steps;i++){
+    const top=baseY+(topY-baseY)*(steps-i)/steps;
+    out.push({x,z:zTop+run*i+run/2,w:width,d:run,top,
+      bottom:Math.max(0,top-0.9),kind:'step'});
+  }
+  return out;
+};
+const P=(x:number,z:number,w:number,d:number,top:number,
+  kind:PlatformKind='deck',bottom?:number):Platform=>
+  ({x,z,w,d,top,bottom:bottom??Math.max(0,top-0.85),kind});
+
+export const CLOCK_PLATFORMS:Platform[]=[
   {x:0,z:0,w:18,d:18,top:0.8,bottom:0,kind:'plaza'},
   {x:0,z:10.2,w:6,d:2.4,top:0.4,bottom:0,kind:'step'},
   {x:0,z:-10.2,w:6,d:2.4,top:0.4,bottom:0,kind:'step'},
   {x:10.2,z:0,w:2.4,d:6,top:0.4,bottom:0,kind:'step'},
   {x:-10.2,z:0,w:2.4,d:6,top:0.4,bottom:0,kind:'step'},
-  {x:0,z:0,w:6.4,d:6.4,top:14,bottom:0,kind:'towerBase'},
+  // Enterable tower: 10x10 walls (top 5.2) with a 3.2m door gap per side
+  // into the gear hall. The gear lift (monument.ts) rides the centre.
+  ...([-1,1] as const).flatMap((s):Platform[]=>[
+    P(s*3.3,5,3.4,1,5.2,'wall',0),P(s*3.3,-5,3.4,1,5.2,'wall',0),
+    P(5,s*3.3,1,3.4,5.2,'wall',0),P(-5,s*3.3,1,3.4,5.2,'wall',0),
+  ]),
   // elevated ring bridges (top 4.8) — the second combat layer
   {x:0,z:-18,w:39.6,d:3.6,top:4.8,bottom:3.95,kind:'bridge'},
   {x:0,z:18,w:39.6,d:3.6,top:4.8,bottom:3.95,kind:'bridge'},
   {x:18,z:0,w:3.6,d:39.6,top:4.8,bottom:3.95,kind:'bridge'},
   {x:-18,z:0,w:3.6,d:39.6,top:4.8,bottom:3.95,kind:'bridge'},
+  // tower-to-bridge walkways (lift mid-stop height) N + S
+  P(0,-11.5,3.6,13,4.8,'bridge',3.95),P(0,11.5,3.6,13,4.8,'bridge',3.95),
+  // bell-chamber deck (top 8.6, exposed high ground) around the lift shaft
+  P(0,-3.4,9,2.6,8.6,'deck',7.9),P(0,3.4,9,2.6,8.6,'deck',7.9),
+  P(-3.4,0,2.6,4.2,8.6,'deck',7.9),P(3.4,0,2.6,4.2,8.6,'deck',7.9),
   // corner towers (top 6.2) with a hop-step from the bridges
   ...([[18,18],[18,-18],[-18,18],[-18,-18]] as const).flatMap(([x,z]):Platform[]=>[
     {x,z,w:9,d:9,top:6.2,bottom:5.35,kind:'tower'},
@@ -143,5 +173,70 @@ export const PHASE1_PLATFORMS:Platform[]=[
   ]),
   ...stairs(0,1),...stairs(0,-1),...stairs(1,0),...stairs(-1,0),
 ];
-/** Platforms that exist in a given world (Phase 1: clock only). */
-export const platformsFor=(worldId:string):Platform[]=>worldId==='clock'?PHASE1_PLATFORMS:[];
+/** Back-compat name (Phase 1 greybox contract, now the full tower). */
+export const PHASE1_PLATFORMS=CLOCK_PLATFORMS;
+
+export const VOID_PLATFORMS:Platform[]=[
+  // code-lake basin floor (below arena grade; water surface 0.32)
+  P(0,2,19,19,-0.85,'deck',-1.3),
+  // waterfall floating platforms (static ones; de-rez shards between
+  // them are moving platforms in monument.ts) climbing the north face
+  P(-9,-30,3.4,3,1.3),P(-1,-33.5,3.4,3,3.7),P(6,-36,3.4,3,6.1),
+  P(-1,-38,3.4,3,8.5),
+  // exposed high ledge under the spire + summit step
+  P(0,-40,15,6,11,'deck',10.1),P(0,-38.8,4,1.8,9.7,'step',8.9),
+  // side decks over the rivers (rotation-lane high spots)
+  P(20,14,7,6,3.2),P(-20,14,7,6,3.2),
+  ...stairRun(20,17,3.2,4,3.4,1.5),...stairRun(-20,17,3.2,4,3.4,1.5),
+];
+export const BURROW_PLATFORMS:Platform[]=[
+  P(24,26,12,12,-0.6,'deck',-1.05),          // pond basin
+  P(0,-30,11,9,7.4,'deck',6.6),               // Mother cap high ground
+  P(7,-24,6,6,5.4,'deck',4.7),                // cap-ring decks (spore lifts)
+  P(-7,-24,6,6,5.4,'deck',4.7),
+  // canopy branch ring: cap-ring decks linked around the hollow trunk
+  P(12,-18,7,4.4,5.4,'bridge',4.7),P(-12,-18,7,4.4,5.4,'bridge',4.7),
+  P(0,-15.5,9,4,5.4,'bridge',4.7),
+  P(18,8,7,6,3),P(-18,8,7,6,3),               // root decks
+  ...stairRun(18,11,3,4),...stairRun(-18,11,3,4),
+  ...stairRun(12,-13.5,5.4,6),...stairRun(-12,-13.5,5.4,6),
+];
+export const WONDERLAND_PLATFORMS:Platform[]=[
+  // tea-moat ring basin around the castle (four strips, hall stays dry)
+  P(0,10.5,26,3,-0.55,'deck',-1),P(0,-10.5,26,3,-0.55,'deck',-1),
+  P(-11.5,0,3,18,-0.55,'deck',-1),P(11.5,0,3,18,-0.55,'deck',-1),
+  // reachable ramparts + turret tops (castle walls are 6m in buildWorld)
+  P(0,-8,19,2.2,6.4,'deck',5.7),P(0,8,19,2.2,6.4,'deck',5.7),
+  P(-9,0,2.2,17,6.4,'deck',5.7),P(9,0,2.2,17,6.4,'deck',5.7),
+  // turret balconies (jump from rampart) — exposed castle high ground
+  P(9,-8,5,5,7.6,'deck',7),P(-9,-8,5,5,7.6,'deck',7),
+  P(9,8,5,5,7.6,'deck',7),P(-9,8,5,5,7.6,'deck',7),
+  ...stairRun(0,1.5,6.4,8,3,1.5),              // hall stair to rampart
+];
+export const WEAVE_PLATFORMS:Platform[]=[
+  P(-7,-24,6,6,6.4),P(7,-24,6,6,6.4),         // spool-tower decks
+  P(0,-24,8,5,8.8,'deck',8),                  // warp-curtain top
+  P(-14,-10,6,6,4.6),P(14,-10,6,6,4.6),       // shuttle docks
+  // thread bridges: docks up to the spool decks (the Loom's verb)
+  P(11,-17,6,9,5.4,'bridge',4.7),P(-11,-17,6,9,5.4,'bridge',4.7),
+  ...stairRun(-14,-7,4.6,6),...stairRun(14,-7,4.6,6),
+  ...stairRun(-7,-21,6.4,8),...stairRun(7,-21,6.4,8),
+];
+export const MONOLITH_PLATFORMS:Platform[]=[
+  P(9,-20,7,7,6.8),P(-9,-20,7,7,6.8),         // broken-ring platforms
+  P(0,-30,10,6,10.4,'deck',9.6),               // summit perch
+  // shard spiral up the Door's face (east side; west is the updraft)
+  P(15,-11,4.4,4.4,3.4),P(14,-19,4.4,4.4,5.1),
+  P(-15,-11,4.4,4.4,3.4),
+  ...stairRun(0,-27,10.4,5,3.4,1.5,6.8),
+  ...stairRun(-9,-16.5,6.8,8),
+  ...stairRun(15,-8.5,3.4,4),
+];
+export const ARENA_PLATFORMS:Record<string,Platform[]>={
+  clock:CLOCK_PLATFORMS,void:VOID_PLATFORMS,burrow:BURROW_PLATFORMS,
+  wonderland:WONDERLAND_PLATFORMS,weave:WEAVE_PLATFORMS,
+  monolith:MONOLITH_PLATFORMS,
+};
+/** Platforms that exist in a given world (0.9: every arena). */
+export const platformsFor=(worldId:string):Platform[]=>
+  ARENA_PLATFORMS[worldId]??[];

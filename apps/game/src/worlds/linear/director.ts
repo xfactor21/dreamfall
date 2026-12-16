@@ -1,5 +1,5 @@
 import type {EnemyPlacement} from './enemies';
-import type {LinearLevel,LinearSection,StoryBeat,Vec} from './levels';
+import type {LinearLevel,LinearSection,MonumentPhase,StoryBeat,Vec} from './levels';
 
 /** Pure linear-campaign director (no Three/DOM): section gating, objective
  *  rules, defense/charge timers, reinforcement trickle, ambush triggers,
@@ -18,7 +18,7 @@ import type {LinearLevel,LinearSection,StoryBeat,Vec} from './levels';
  *     (alive=0 before the spawn must never read as "cleared") */
 export interface DirectorInput{
   dtSec:number;
-  playerPos:{x:number;z:number};
+  playerPos:{x:number;z:number;y?:number};
   /** Living enemies of the current section (Game's Dummies.aliveCount). */
   alive:number;
   /** Enemies spawned so far this section (for "x / y DOWN" labels). */
@@ -27,6 +27,9 @@ export interface DirectorInput{
    *  exactly as it already resets resonantKills per objective. */
   resonantKills:number;
   shardsCollected:number;
+  /** Shootable-objective hits this phase (bell strikes on the beat).
+   *  Game counts only valid hits (on-beat, in the bell chamber). */
+  objectiveHits?:number;
 }
 export type DirectorEvent=
   |{type:'section-enter';sectionIndex:number;sectionId:string;
@@ -37,6 +40,9 @@ export type DirectorEvent=
   |{type:'triggered';sectionIndex:number;sectionId:string;
     placements:EnemyPlacement[]}
   |{type:'reinforcements';sectionIndex:number;sectionId:string;wave:number;
+    placements:EnemyPlacement[]}
+  |{type:'monument-phase';sectionIndex:number;sectionId:string;
+    phaseIndex:number;phaseId:string;label:string;checkpoint:Vec;
     placements:EnemyPlacement[]}
   |{type:'section-complete';sectionIndex:number;sectionId:string;
     beats:StoryBeat[];sectionTimeSec:number}
@@ -57,6 +63,7 @@ export class LinearDirector{
   private holdSec=0;
   private triggered=false;
   private spawnedWaves=new Set<number>();
+  private phaseIdx=0;
 
   constructor(level:LinearLevel){this.level=level}
 
@@ -72,8 +79,18 @@ export class LinearDirector{
   /** Defend/charge hold progress in seconds (0 for other kinds). */
   get holdProgressSec(){return this.holdSec}
   get ambushTriggered(){return this.triggered}
-  /** Where death respawns the player right now. */
-  get checkpoint():Vec{return{...this.section.checkpoint}}
+  /** Current monument phase (null outside monument sections). */
+  get monumentPhase():MonumentPhase|null{
+    const s=this.section;
+    return s.kind==='monument'?(s.phases?.[this.phaseIdx]??null):null;
+  }
+  get monumentPhaseIndex(){return this.phaseIdx}
+  /** Where death respawns the player right now — inside a monument this
+   *  is the current phase checkpoint (threshold / summit / exit), never
+   *  the level start. */
+  get checkpoint():Vec{
+    return{...(this.monumentPhase?.checkpoint??this.section.checkpoint)};
+  }
   /** Waves already emitted for the current section (0 = opening spawn). */
   get wavesSpawned():number[]{return[...this.spawnedWaves].sort((a,b)=>a-b)}
 
@@ -83,6 +100,7 @@ export class LinearDirector{
   private enterEvents():DirectorEvent[]{
     const s=this.section;
     this.sectionElapsed=0; this.holdSec=0; this.triggered=false;
+    this.phaseIdx=0;
     this.spawnedWaves=new Set();
     const armed=!!s.trigger;
     if(!armed)this.spawnedWaves.add(0);
@@ -105,9 +123,60 @@ export class LinearDirector{
     return this.enterEvents();
   }
 
+  /** Is the current objective (section, or monument phase) complete?
+   *  Monument phases reuse the section rules; reach phases also require
+   *  the player's height to match the waypoint, so walking the hall
+   *  floor under the bell deck never completes the climb. */
+  private objectiveDone(
+      obj:{kind:string;need?:number;durationSec?:number;
+        waypoint:{x:number;z:number;y:number;radius:number};
+        placements?:EnemyPlacement[]},
+      input:DirectorInput):boolean{
+    const dist=Math.hypot(obj.waypoint.x-input.playerPos.x,
+      obj.waypoint.z-input.playerPos.z);
+    switch(obj.kind){
+      case 'resonant':
+        // Monument resonant (bell): strikes only — the bell is always
+        // shootable, so this cannot soft-lock, and killing the swarm
+        // must not skip the gate verb.
+        if(this.section.kind==='monument')
+          return (input.objectiveHits??0)>=(obj.need??1);
+        return input.resonantKills>=(obj.need??1)||input.alive<=0;
+      case 'reach':{
+        if(dist>obj.waypoint.radius)return false;
+        const py=input.playerPos.y;
+        return py===undefined||Math.abs(py-obj.waypoint.y)<=2.4;
+      }
+      case 'collect':
+        return input.shardsCollected>=(obj.need??1);
+      case 'destroy':
+        // Shootable objectives (seal crystals / echo statues): Game
+        // counts each destroyed object once; always shootable, so the
+        // gate cannot soft-lock.
+        return (input.objectiveHits??0)>=(obj.need??1);
+      case 'defend':{
+        if(this.holdSec>=(obj.durationSec??0))return true;
+        const waves=new Set((obj.placements??this.section.placements)
+          .map(p=>p.wave??0));
+        return [...waves].every(w=>this.spawnedWaves.has(w))
+          &&input.alive<=0&&this.sectionElapsed>1;
+      }
+      case 'charge':
+        return this.holdSec>=(obj.durationSec??0);
+      case 'clear':
+      default:
+        return input.alive<=0&&this.spawnedWaves.has(
+          this.section.kind==='monument'?this.phaseIdx:0);
+    }
+  }
   private sectionDone(input:DirectorInput,distToWaypoint:number):boolean{
     const s=this.section;
     if(s.trigger&&!this.triggered)return false;
+    if(s.kind==='monument'){
+      const phase=this.monumentPhase;
+      return !!phase&&this.phaseIdx>=(s.phases?.length??1)-1
+        &&this.objectiveDone(phase,input);
+    }
     switch(s.kind){
       case 'resonant':
         return input.resonantKills>=(s.need??1)||input.alive<=0;
@@ -153,7 +222,7 @@ export class LinearDirector{
     // Reinforcement trickle (defend/charge set-pieces): wave n at
     // n × trickleIntervalSec of section time, regardless of ring state —
     // leaving the ring pauses your timer, not theirs.
-    if(!s.trigger||this.triggered){
+    if(s.kind!=='monument'&&(!s.trigger||this.triggered)){
       const interval=s.trickleIntervalSec??20;
       const waves=[...new Set(s.placements.map(p=>p.wave??0))]
         .filter(w=>w>0).sort((a,b)=>a-b);
@@ -165,10 +234,28 @@ export class LinearDirector{
         }
       }
     }
-    // Hold timer: only runs while the player stands in the ring.
-    if((s.kind==='defend'||s.kind==='charge')
-      &&dist<=s.waypoint.radius)
+    // Hold timer: only runs while the player stands in the ring
+    // (section ring, or the current monument phase ring).
+    const holdObj=this.monumentPhase??s;
+    const holdDist=Math.hypot(holdObj.waypoint.x-input.playerPos.x,
+      holdObj.waypoint.z-input.playerPos.z);
+    if((holdObj.kind==='defend'||holdObj.kind==='charge')
+      &&holdDist<=holdObj.waypoint.radius)
       this.holdSec+=dt;
+
+    // Monument phase advance: composite gate, ordered sub-objectives.
+    if(s.kind==='monument'&&this.monumentPhase
+        &&this.phaseIdx<(s.phases?.length??1)-1
+        &&this.objectiveDone(this.monumentPhase,input)){
+      this.phaseIdx++;
+      this.holdSec=0;
+      const phase=this.monumentPhase!;
+      this.spawnedWaves.add(this.phaseIdx);
+      events.push({type:'monument-phase',sectionIndex:this.index,
+        sectionId:s.id,phaseIndex:this.phaseIdx,phaseId:phase.id,
+        label:phase.label,checkpoint:{...phase.checkpoint},
+        placements:this.wavePlacements(s,this.phaseIdx)});
+    }
 
     if(this.sectionDone(input,dist)){
       events.push({type:'section-complete',sectionIndex:this.index,
@@ -189,10 +276,40 @@ export class LinearDirector{
   /** HUD progress line for the current section, e.g. "3 / 5 DOWN",
    *  "HOLD 0:23 / 1:00", "OVERLOAD 41%", "◆ 18m". */
   progressLabel(input:Pick<DirectorInput,
-    'alive'|'totalSpawned'|'resonantKills'|'shardsCollected'|'playerPos'>):string{
+    'alive'|'totalSpawned'|'resonantKills'|'shardsCollected'|'playerPos'
+    |'objectiveHits'>):string{
     const s=this.section;
     if(this.finishedFlag)return'✓ POINT B';
     if(s.trigger&&!this.triggered)return'⚠ AMBUSH AHEAD — PUSH IN';
+    const phase=this.monumentPhase;
+    if(phase){
+      const tag=`${this.phaseIdx+1}/${s.phases?.length??1}`;
+      switch(phase.kind){
+        case 'resonant':
+          return`🔔 ${phase.id==='bell-chamber'?'BELL':'RESONANCE'} ${Math.min(input.objectiveHits??0,phase.need??1)} / ${phase.need??1} · ${tag}`;
+        case 'collect':
+          return`DREAM SHARDS ${Math.min(input.shardsCollected,phase.need??1)} / ${phase.need??1} · ${tag}`;
+        case 'destroy':
+          return`◆ OBJECTIVES ${Math.min(input.objectiveHits??0,phase.need??1)} / ${phase.need??1} · ${tag}`;
+        case 'charge':{
+          const pct=Math.min(100,Math.floor(
+            this.holdSec/(phase.durationSec??1)*100));
+          return`PYLON ${pct}% · ${tag}`;
+        }
+        case 'reach':{
+          const d=Math.hypot(phase.waypoint.x-input.playerPos.x,
+            phase.waypoint.z-input.playerPos.z);
+          return`◆ ${Math.max(0,Math.round(d))}m · ${tag}`;
+        }
+        case 'defend':
+          return`HOLD ${mmss(this.holdSec)} / ${mmss(phase.durationSec??0)} · ${tag}`;
+        case 'clear':
+        default:{
+          const down=Math.max(0,input.totalSpawned-input.alive);
+          return`${down} / ${input.totalSpawned} DOWN · ${tag}`;
+        }
+      }
+    }
     switch(s.kind){
       case 'resonant':
         return`RESONANCE KILLS ${Math.min(input.resonantKills,s.need??1)} / ${s.need??1}`;

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import {OPERATORS,WEAPONS,operatorById} from '@dreamfall/content';
-import {operatorMesh} from '../characters/operatorMesh';
-import {resolveCircle,segmentBlocked,type SolidBox} from '../worlds/physics';
+import {operatorMesh,animateOperator} from '../characters/operatorMesh';
+import {resolveCircle,segmentBlocked,groundHeightAt,
+  type SolidBox} from '../worlds/physics';
+import {findPath,nearestNode,nodeById,volumeEffects,
+  type Volume,type WaypointGraph} from '../worlds/monument';
 import {BOT_DIFFICULTY,nextBotState,
   type BotDifficulty,type BotState} from './dummies';
 
@@ -22,10 +25,13 @@ import {BOT_DIFFICULTY,nextBotState,
  *     (group/hitMeshes/damage/isAlive/aliveCount/positions/update/
  *     dispose) so Game.ts can swap modes with a small, contained diff.
  *
- *  Honest limits: ground-plane movement (y=0, no bridge/platform
- *  pathing — same limit as Dummies), no navmesh/obstacle avoidance,
- *  no loot drops yet (fixed weapon per bot), bot aim is a hit-chance
- *  roll, not simulated projectiles. */
+ *  0.9: bots pathfind the arena waypoint graph (monument.ts) — doors,
+ *  gear lift, bridges, bell chamber; lake, waterfall platforms, high
+ *  ledge — with real height, volume effects (lake drain/covert, hazard
+ *  knockback, lift pads) and a monument-anchored endgame ring.
+ *  Honest limits: graph pathing, not a navmesh; no loot drops yet
+ *  (fixed weapon per bot); bot aim is a hit-chance roll, not simulated
+ *  projectiles. */
 export interface BrZonePhase{waitSec:number;shrinkSec:number;
   radius:number;dps:number}
 export const BR_ZONE_PHASES:BrZonePhase[]=[
@@ -56,10 +62,16 @@ export interface BrConfig{
   /** Mega Upgrade A4: arena solids — bots collide like the player and
    *  never fire through walls (bot-vs-bot included). */
   solids?:SolidBox[];
+  /** 0.9 arena contract: bot waypoint graph + volumes + ring anchor. */
+  waypoints?:WaypointGraph;
+  volumes?:Volume[];
+  zoneAnchor?:{x:number;z:number};
+  /** Basin-aware arena terrain height (lake/pond/moat floors). */
+  terrain?:(x:number,z:number)=>number;
 }
 export interface BrCombatant{
   id:string; name:string; operatorId:string; weaponId:string;
-  pos:{x:number;z:number}; health:number; shield:number; alive:boolean;
+  pos:{x:number;y:number;z:number}; health:number; shield:number; alive:boolean;
   kills:number; placement:number|null; state:BotState;
   targetId:string|null; shootMs:number;
 }
@@ -96,6 +108,7 @@ const WEAPON_RANGE:Record<string,number>={
 interface BotInternal extends BrCombatant{
   stateMs:number; strafeDir:1|-1; lastHurtSec:number;
   lastAttackerId:string|null; waypoint:{x:number;z:number};
+  path:string[]; pathIdx:number; lastNodeKind:string;
 }
 
 export class BrMatch{
@@ -106,6 +119,13 @@ export class BrMatch{
   private arenaRadius:number;
   private phases:BrZonePhase[];
   private solids:SolidBox[];
+  private graph?:WaypointGraph;
+  private volumes:Volume[];
+  private zoneAnchor?:{x:number;z:number};
+  private terrainFn:(x:number,z:number)=>number;
+  /** Monument-use evidence (tests + honest reporting): node kinds entered. */
+  readonly stats={liftRides:0,lakeEntries:0,highGroundVisits:0,
+    doorEntries:0,bridgeCrossings:0};
   private phaseIndex=-1;           // -1 = pre-first-shrink wait
   private phaseClock=0;            // sec in current wait/shrink segment
   private shrinking=false;
@@ -126,6 +146,10 @@ export class BrMatch{
     this.arenaRadius=cfg.arenaRadius??46;
     this.phases=cfg.zonePhases??BR_ZONE_PHASES;
     this.solids=cfg.solids??[];
+    this.graph=cfg.waypoints;
+    this.volumes=cfg.volumes??[];
+    this.zoneAnchor=cfg.zoneAnchor;
+    this.terrainFn=cfg.terrain??(()=>0);
     this.playerName=cfg.playerName??'xFactor';
     this.zone={center:{x:0,z:0},radius:this.arenaRadius-2,dps:0};
     this.zoneFrom={center:{x:0,z:0},radius:this.zone.radius};
@@ -141,12 +165,13 @@ export class BrMatch{
       const bot:BotInternal={
         id:`br-${i+1}`,name:CALLSIGNS[i%CALLSIGNS.length]!,
         operatorId:op.id,weaponId:weapon.id,
-        pos:{x:Math.cos(a)*spawnR,z:Math.sin(a)*spawnR},
+        pos:{x:Math.cos(a)*spawnR,y:0,z:Math.sin(a)*spawnR},
         health:BR_MAX_HEALTH,shield:BR_MAX_SHIELD,alive:true,kills:0,
         placement:null,state:'patrol',targetId:null,
         shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*450,
         stateMs:0,strafeDir:i%2?1:-1,lastHurtSec:-99,
-        lastAttackerId:null,waypoint:{x:0,z:0}};
+        lastAttackerId:null,waypoint:{x:0,z:0},path:[],pathIdx:0,
+        lastNodeKind:''};
       bot.waypoint=this.zoneWaypoint(bot);
       if(this.solids.length)resolveCircle(bot.pos,0.45,0,this.solids);
       this.internals.push(bot); this.bots.push(bot);
@@ -176,6 +201,27 @@ export class BrMatch{
   }
 
   private zoneWaypoint(bot:BotInternal){
+    // Graph rotation: pick a node inside the ring (high ground and the
+    // lake are weighted — bots demonstrably use the monument), then
+    // pathfind there from the nearest node.
+    if(this.graph){
+      const inside=this.graph.nodes.filter(n=>
+        Math.hypot(n.x-this.zone.center.x,n.z-this.zone.center.z)
+          <=this.zone.radius);
+      if(inside.length){
+        const weighted=inside.flatMap(n=>
+          n.kind==='high'||n.kind==='lake'||n.kind==='summit'
+            ?[n,n,n]:n.kind==='bridge'||n.kind==='lift'?[n,n]:[n]);
+        const dest=weighted[Math.floor(this.rng()*weighted.length)]!;
+        const from=nearestNode(this.graph,bot.pos);
+        if(from){
+          const path=findPath(this.graph,from.id,dest.id);
+          if(path.length){bot.path=path;bot.pathIdx=0;
+            return{x:dest.x,z:dest.z}}
+        }
+      }
+    }
+    bot.path=[];bot.pathIdx=0;
     const a=this.rng()*Math.PI*2;
     const r=this.zone.radius*0.55*this.rng();
     return{x:this.zone.center.x+Math.cos(a)*r,
@@ -257,12 +303,19 @@ export class BrMatch{
         const phase=this.phases[this.phaseIndex]!;
         this.zoneFrom={center:{...this.zone.center},radius:this.zone.radius};
         // New center stays inside the old ring (fair rotation).
-        const a=this.rng()*Math.PI*2;
-        const maxShift=Math.max(0,this.zone.radius-phase.radius)*0.7;
-        const shift=maxShift*this.rng();
-        this.zoneTo={radius:phase.radius,center:{
-          x:this.zone.center.x+Math.cos(a)*shift,
-          z:this.zone.center.z+Math.sin(a)*shift}};
+        // Monument endgame: late rings centre on the tower / lake edge
+        // so the final fight happens through the monument.
+        if(this.zoneAnchor&&phase.radius<=12){
+          this.zoneTo={radius:phase.radius,
+            center:{...this.zoneAnchor}};
+        }else{
+          const a=this.rng()*Math.PI*2;
+          const maxShift=Math.max(0,this.zone.radius-phase.radius)*0.7;
+          const shift=maxShift*this.rng();
+          this.zoneTo={radius:phase.radius,center:{
+            x:this.zone.center.x+Math.cos(a)*shift,
+            z:this.zone.center.z+Math.sin(a)*shift}};
+        }
         this.zone.dps=phase.dps;
         events.push({type:'zone-phase',phase:this.phaseIndex+1,
           radius:phase.radius,dps:phase.dps,atSec:this.elapsedSec});
@@ -281,7 +334,7 @@ export class BrMatch{
     }
   }
 
-  step(dtSec:number,player:{pos:{x:number;z:number};alive:boolean}):
+  step(dtSec:number,player:{pos:{x:number;y?:number;z:number};alive:boolean}):
       BrStepResult{
     const dt=clamp(dtSec,0,0.25);
     const shots:BrShot[]=[]; const events:BrEvent[]=[...this.pending];
@@ -310,8 +363,15 @@ export class BrMatch{
       // Target: nearest living opponent (bots fight each other), with a
       // grudge bonus for whoever shot them last.
       let target:{id:string;pos:{x:number;z:number};dist:number}|null=null;
-      const consider=(id:string,pos:{x:number;z:number})=>{
+      const covertAt=(pos:{x:number;y?:number;z:number})=>{
+        if(!this.volumes.length)return false;
+        const y=pos.y??0;
+        return volumeEffects(this.volumes,{x:pos.x,y,z:pos.z},
+          y+0.5,this.elapsedSec).covert;
+      };
+      const consider=(id:string,pos:{x:number;y?:number;z:number})=>{
         const dist=Math.hypot(pos.x-bot.pos.x,pos.z-bot.pos.z);
+        if(dist>9&&covertAt(pos))return; // submerged = hidden
         const score=dist-(bot.lastAttackerId===id?9:0);
         if(dist<=aggro&&(!target||score<target.dist))
           target={id,pos,dist:score};
@@ -319,7 +379,8 @@ export class BrMatch{
       for(const other of this.internals)
         if(other!==bot&&other.alive)consider(other.id,other.pos);
       // Slight player bias: avatar bots notice the human dreamer.
-      if(this.playerAlive){
+      if(this.playerAlive&&!(Math.hypot(player.pos.x-bot.pos.x,
+          player.pos.z-bot.pos.z)>9&&covertAt(player.pos))){
         const dist=Math.hypot(player.pos.x-bot.pos.x,
           player.pos.z-bot.pos.z)*0.85;
         const cur=target as {id:string;pos:{x:number;z:number};dist:number}|null;
@@ -354,12 +415,37 @@ export class BrMatch{
         const dx=x-bot.pos.x,dz2=z-bot.pos.z,d=Math.hypot(dx,dz2)||1;
         return{ux:dx/d,uz:dz2/d,d};
       };
+      let pathNodeY:number|null=null;
       if(outsideZone||!target||realDist>26){
-        if(Math.hypot(bot.waypoint.x-bot.pos.x,
-          bot.waypoint.z-bot.pos.z)<2.5)
+        // Follow the waypoint graph (lift rides, waterfall climb, lake
+        // rotation); fall back to a zone point off-graph.
+        let node=this.graph&&bot.pathIdx<bot.path.length
+          ?nodeById(this.graph,bot.path[bot.pathIdx]!):undefined;
+        if(node&&Math.hypot(node.x-bot.pos.x,node.z-bot.pos.z)<1.4
+            &&Math.abs(node.y-bot.pos.y)<1.6){
+          if(node.kind&&node.kind!==bot.lastNodeKind){
+            if(node.kind==='lift')this.stats.liftRides++;
+            if(node.kind==='lake')this.stats.lakeEntries++;
+            if(node.kind==='high'||node.kind==='summit')
+              this.stats.highGroundVisits++;
+            if(node.kind==='door')this.stats.doorEntries++;
+            if(node.kind==='bridge')this.stats.bridgeCrossings++;
+            bot.lastNodeKind=node.kind;
+          }
+          bot.pathIdx++;
+          node=bot.pathIdx<bot.path.length
+            ?nodeById(this.graph!,bot.path[bot.pathIdx]!):undefined;
+        }
+        if(!node&&Math.hypot(bot.waypoint.x-bot.pos.x,
+            bot.waypoint.z-bot.pos.z)<2.5)
           bot.waypoint=this.zoneWaypoint(bot);
-        const t=toward(bot.waypoint.x,bot.waypoint.z);
+        node=this.graph&&bot.pathIdx<bot.path.length
+          ?nodeById(this.graph,bot.path[bot.pathIdx]!):undefined;
+        const dest=node??bot.waypoint;
+        const t=toward(dest.x,dest.z);
         mx=t.ux; mz=t.uz; speed*=outsideZone?1.25:0.95;
+        if(node)pathNodeY=node.y;
+        if(t.d<0.6){mx=0;mz=0} // riding the lift: hold position, rise
       }else{
         const t=toward(target.pos.x,target.pos.z);
         if(bot.state==='retreat'){mx=-t.ux;mz=-t.uz;speed*=1.3}
@@ -378,16 +464,44 @@ export class BrMatch{
         }
       }
       bot.pos.x+=mx*speed*dt; bot.pos.z+=mz*speed*dt;
-      if(this.solids.length)resolveCircle(bot.pos,0.45,0,this.solids);
+      if(pathNodeY!==null){
+        // vertical travel along the graph edge (lift / climb / descent)
+        const dy=pathNodeY-bot.pos.y;
+        const maxStep=(Math.abs(dy)>2?1.15:3.2)*dt;
+        bot.pos.y+=Math.max(-maxStep*2.2,Math.min(maxStep,dy));
+      }else if(this.solids.length){
+        const g=groundHeightAt(bot.pos.x,bot.pos.z,bot.pos.y+0.4,
+          this.solids,this.terrainFn);
+        if(bot.pos.y>g+0.05)bot.pos.y=Math.max(g,bot.pos.y-9*dt);
+        else if(g>bot.pos.y&&g-bot.pos.y<=0.95)bot.pos.y=g;
+      }
+      if(this.volumes.length){
+        const fx=volumeEffects(this.volumes,bot.pos,bot.pos.y+0.5,
+          this.elapsedSec);
+        const volDps=fx.dps+fx.drainDps;
+        if(volDps>0){
+          this.applyDamage(bot,volDps*dt,
+            {id:'zone',name:'The Monument',weaponId:'zone'});
+          if(!bot.alive)continue;
+        }
+        bot.pos.x+=fx.knockback.x*dt*2.2;
+        bot.pos.z+=fx.knockback.z*dt*2.2;
+        if(fx.liftVel>0)bot.pos.y+=fx.liftVel*dt*0.55;
+        if(fx.gravityAccel>0)bot.pos.y+=2.6*dt; // gravity pulse ride
+      }
+      if(this.solids.length)
+        resolveCircle(bot.pos,0.45,bot.pos.y,this.solids);
       const r=Math.hypot(bot.pos.x,bot.pos.z),maxR=this.arenaRadius-1;
       if(r>maxR){bot.pos.x*=maxR/r;bot.pos.z*=maxR/r}
 
       // Fire: telegraphed cadence from the difficulty table; hit chance
       // falls with distance and difficulty spread. Bot-vs-bot resolves
       // here; player shots are emitted for Game's cover check.
+      const targetY=target?.id==='player'?(player.pos.y??0)
+        :this.internals.find(b=>b.id===target?.id)?.pos.y??0;
       const losClear=!target||!this.solids.length||!segmentBlocked(
-        {x:bot.pos.x,y:1.34,z:bot.pos.z},
-        {x:target.pos.x,y:1.25,z:target.pos.z},this.solids);
+        {x:bot.pos.x,y:bot.pos.y+1.34,z:bot.pos.z},
+        {x:target.pos.x,y:targetY+1.25,z:target.pos.z},this.solids);
       const canFire=!!target&&!outsideZone&&losClear
         &&(bot.state==='engage'||bot.state==='strafe')&&realDist<42;
       if(canFire){
@@ -401,8 +515,8 @@ export class BrMatch{
           // capped so it never one-shots shield+health), difficulty-scaled.
           const dmg=Math.min(weapon.dmg*weapon.pellets,46)*0.9
             *(0.75+this.rng()*0.5)*(tune.damage/7);
-          const from={x:bot.pos.x,y:1.34,z:bot.pos.z};
-          const to={x:target!.pos.x,y:1.25,z:target!.pos.z};
+          const from={x:bot.pos.x,y:bot.pos.y+1.34,z:bot.pos.z};
+          const to={x:target!.pos.x,y:targetY+1.25,z:target!.pos.z};
           if(target!.id==='player'){
             shots.push({fromId:bot.id,from,to,targetId:'player',
               damage:hit?dmg:0,hit,weaponId:bot.weaponId});
@@ -430,7 +544,8 @@ export class BrMatch{
         b.pos.x+=ux*push;b.pos.z+=uz*push;
       }
     }
-    if(this.solids.length)for(const b of alive)resolveCircle(b.pos,0.45,0,this.solids);
+    if(this.solids.length)for(const b of alive)
+      resolveCircle(b.pos,0.45,b.pos.y,this.solids);
     events.push(...this.pending); this.pending=[];
     const playerDz=Math.hypot(player.pos.x-this.zone.center.x,
       player.pos.z-this.zone.center.z);
@@ -444,7 +559,8 @@ export class BrMatch{
 // Three wrapper — Dummies-shaped so Game.ts swaps modes with a small diff.
 // ---------------------------------------------------------------------------
 interface BrMesh{group:THREE.Group;hit:THREE.Mesh;bar:THREE.Mesh;
-  barBg:THREE.Mesh;telegraph:THREE.Mesh;bot:BrCombatant;deadMs:number}
+  barBg:THREE.Mesh;telegraph:THREE.Mesh;bot:BrCombatant;deadMs:number;
+  prevX:number;prevZ:number;gaitPhase:number}
 export class BrBots{
   group=new THREE.Group();
   hitMeshes:THREE.Object3D[]=[];
@@ -476,7 +592,8 @@ export class BrBots{
         new THREE.MeshBasicMaterial({color:'#ff2d95'}));
       telegraph.position.set(0.14,1.34,0.95); telegraph.visible=false;
       group.add(telegraph);
-      this.meshes.push({group,hit,bar,barBg,telegraph,bot,deadMs:0});
+      this.meshes.push({group,hit,bar,barBg,telegraph,bot,deadMs:0,
+        prevX:bot.pos.x,prevZ:bot.pos.z,gaitPhase:0});
       this.hitMeshes.push(hit); this.group.add(group);
     }
   }
@@ -495,7 +612,7 @@ export class BrBots{
   get kills(){return this.match.bots.filter(b=>!b.alive).length}
   positions():THREE.Vector3[]{
     return this.match.bots.filter(b=>b.alive)
-      .map(b=>new THREE.Vector3(b.pos.x,0,b.pos.z));
+      .map(b=>new THREE.Vector3(b.pos.x,b.pos.y,b.pos.z));
   }
   isAlive(hitMesh:THREE.Object3D):boolean{
     const bot=this.match.botById(hitMesh.userData.brId as string);
@@ -508,10 +625,11 @@ export class BrBots{
       {headshot,weaponId}).killed;
   }
   update(dt:number,_t:number,playerPos:THREE.Vector3,
-    camera:THREE.Camera):BrShot[]{
+    camera:THREE.Camera,playerFeetY=0):BrShot[]{
     const target=this.decoy??playerPos;
     const result=this.match.step(dt*this.slowFactor,
-      {pos:{x:target.x,z:target.z},alive:this.playerAliveFlag});
+      {pos:{x:target.x,y:this.decoy?0:playerFeetY,z:target.z},
+       alive:this.playerAliveFlag});
     this.lastEvents=result.events;
     this.lastPlayerZoneDps=this.decoy?0:result.playerZoneDps;
     const tune=BOT_DIFFICULTY.standard;
@@ -524,7 +642,14 @@ export class BrBots{
         m.bar.visible=m.barBg.visible=m.telegraph.visible=false;
         continue;
       }
-      m.group.position.set(bot.pos.x,0,bot.pos.z);
+      const spd=dt>0?Math.hypot(bot.pos.x-m.prevX,bot.pos.z-m.prevZ)/dt:0;
+      m.prevX=bot.pos.x;m.prevZ=bot.pos.z;
+      m.gaitPhase+=dt*(2.2+spd*1.9);
+      m.group.position.set(bot.pos.x,
+        bot.pos.y+Math.abs(Math.sin(m.gaitPhase))*0.05
+          *Math.min(1,spd/3),bot.pos.z);
+      animateOperator(m.group,{speed:spd,phase:m.gaitPhase,t:_t,
+        aiming:!!bot.targetId});
       const targetBot=bot.targetId&&bot.targetId!=='player'
         ?this.match.botById(bot.targetId):null;
       const face=targetBot?targetBot.pos

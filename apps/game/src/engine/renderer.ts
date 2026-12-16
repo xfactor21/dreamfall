@@ -55,6 +55,9 @@ export function createRenderer(canvas:HTMLCanvasElement){
   renderer.toneMappingExposure=1.32;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.setClearColor(0x07030f,1);
+  // Draw-call audit: accumulate across composer passes; Game resets
+  // per frame and publishes window.__dreamfallStats.
+  renderer.info.autoReset=false;
   // innerWidth/innerHeight stay the single source of truth — Game's camera
   // aspect uses the same values, so canvas and projection never disagree.
   // orientation/fullscreen changes also fire resize in modern browsers, but

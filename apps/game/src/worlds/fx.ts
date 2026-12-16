@@ -1,0 +1,535 @@
+import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+/** DREAMFALL 0.9 engine foundations (Phase 1 graphics, §4 of
+ *  docs/MONUMENTAL-REDESIGN-0.9.md): image-based lighting from each
+ *  world's sky gradient, generated PBR normal/roughness maps from the
+ *  same procedural drawings as the albedo, a soft round-sprite particle
+ *  system (replacing square PointsMaterial points), a real water shader
+ *  (glyph scroll + fresnel + ripple rings + shore foam), and geometry /
+ *  material caches so monument density does not mint a new
+ *  RoundedBoxGeometry + material per box() call.
+ *  Everything is procedural canvas/GLSL — zero external assets, and every
+ *  system degrades by quality tier without touching collision/gates. */
+
+const rng=(seed:number)=>()=>{seed=(seed*1664525+1013904223)>>>0;
+  return seed/4294967296};
+
+// ---------------------------------------------------------------------------
+// Geometry + material caches (draw-call / memory budget, §4.5)
+// ---------------------------------------------------------------------------
+const geoCache=new Map<string,THREE.BufferGeometry>();
+export function roundedBoxGeo(w:number,h:number,d:number):THREE.BufferGeometry{
+  const key=`rb:${w.toFixed(2)},${h.toFixed(2)},${d.toFixed(2)}`;
+  let geo=geoCache.get(key);
+  if(!geo){
+    const r=Math.min(0.16,Math.min(w,h,d)*0.3);
+    geo=r>0.015?new RoundedBoxGeometry(w,h,d,2,r)
+      :new THREE.BoxGeometry(w,h,d);
+    geoCache.set(key,geo);
+  }
+  return geo;
+}
+export function cylinderGeo(rt:number,rb:number,h:number,seg=24):
+    THREE.BufferGeometry{
+  const key=`cy:${rt.toFixed(2)},${rb.toFixed(2)},${h.toFixed(2)},${seg}`;
+  let geo=geoCache.get(key);
+  if(!geo){geo=new THREE.CylinderGeometry(rt,rb,h,seg);geoCache.set(key,geo)}
+  return geo;
+}
+export const geometryCacheSize=()=>geoCache.size;
+
+const glowCache=new Map<string,THREE.MeshStandardMaterial>();
+/** Shared emissive material per colour+intensity (trim/glow discipline:
+ *  normalised intensities so bloom separates glow from lit surface). */
+export function glowMaterial(color:string,intensity=1.4):
+    THREE.MeshStandardMaterial{
+  const key=`${color}:${intensity.toFixed(2)}`;
+  let m=glowCache.get(key);
+  if(!m){
+    m=new THREE.MeshStandardMaterial({color,emissive:color,
+      emissiveIntensity:intensity,roughness:0.4,metalness:0.05,
+      envMapIntensity:0.5});
+    glowCache.set(key,m);
+  }
+  return m;
+}
+
+// ---------------------------------------------------------------------------
+// IBL environment: equirect canvas from the world sky gradient + accent
+// light blobs (planet/sun). scene.environment picks this up through
+// three's internal PMREM conversion — brass/obsidian/marble finally have
+// something to reflect (§4.1, the cheapest big visual win).
+// ---------------------------------------------------------------------------
+export function environmentTexture(top:string,mid:string,horizon:string,
+    accent:string):THREE.Texture{
+  const cv=document.createElement('canvas');cv.width=512;cv.height=256;
+  const c=cv.getContext('2d')!;
+  const g=c.createLinearGradient(0,0,0,256);
+  g.addColorStop(0,top);g.addColorStop(0.42,mid);
+  g.addColorStop(0.58,horizon);g.addColorStop(0.72,mid);
+  g.addColorStop(1,'#0a0518');
+  c.fillStyle=g;c.fillRect(0,0,512,256);
+  // bright accent sources so metal reflections have direction + sparkle
+  const blob=(x:number,y:number,r:number,color:string,a:number)=>{
+    const rg=c.createRadialGradient(x,y,2,x,y,r);
+    rg.addColorStop(0,color);rg.addColorStop(1,'rgba(0,0,0,0)');
+    c.globalAlpha=a;c.fillStyle=rg;
+    c.beginPath();c.arc(x,y,r,0,7);c.fill();c.globalAlpha=1;
+  };
+  blob(120,92,86,accent,0.95);       // planet / key light
+  blob(392,118,58,'#ffffff',0.75);   // moon / fill
+  blob(256,150,120,horizon,0.55);    // horizon bounce
+  blob(40,60,44,'#22d3ee',0.5);
+  const tex=new THREE.CanvasTexture(cv);
+  tex.mapping=THREE.EquirectangularReflectionMapping;
+  tex.colorSpace=THREE.SRGBColorSpace;
+  return tex;
+}
+/** Apply IBL to a scene + set a sane default env intensity. Materials
+ *  opt up (brass 1.1, obsidian 1.2) or down (moss 0.25) individually. */
+export function applyEnvironment(scene:THREE.Scene,top:string,mid:string,
+    horizon:string,accent:string,intensity=0.85){
+  scene.environment=environmentTexture(top,mid,horizon,accent);
+  scene.environmentIntensity=intensity;
+}
+
+// ---------------------------------------------------------------------------
+// Generated PBR maps: normal + roughness derived from a height drawing
+// (plate seams become grooves, bark becomes relief, glyphs vary gloss).
+// ---------------------------------------------------------------------------
+function heightCanvas(size:number,
+    draw:(c:CanvasRenderingContext2D,s:number)=>void):HTMLCanvasElement{
+  const cv=document.createElement('canvas');cv.width=cv.height=size;
+  const c=cv.getContext('2d')!;
+  c.fillStyle='#808080';c.fillRect(0,0,size,size);
+  draw(c,size);
+  return cv;
+}
+export function normalMapFromHeight(cv:HTMLCanvasElement,strength=2.2,
+    repeat=1):THREE.Texture{
+  const s=cv.width;
+  const src=cv.getContext('2d')!.getImageData(0,0,s,s).data;
+  const out=document.createElement('canvas');out.width=out.height=s;
+  const oc=out.getContext('2d')!;
+  const img=oc.createImageData(s,s);
+  const hAt=(x:number,y:number)=>
+    src[(((y+s)%s)*s+((x+s)%s))*4]!/255;
+  for(let y=0;y<s;y++)for(let x=0;x<s;x++){
+    const dx=(hAt(x-1,y)-hAt(x+1,y))*strength;
+    const dy=(hAt(x,y-1)-hAt(x,y+1))*strength;
+    const inv=1/Math.hypot(dx,dy,1);
+    const i=(y*s+x)*4;
+    img.data[i]=(-dx*inv*0.5+0.5)*255;
+    img.data[i+1]=(dy*inv*0.5+0.5)*255;
+    img.data[i+2]=(inv*0.5+0.5)*255;
+    img.data[i+3]=255;
+  }
+  oc.putImageData(img,0,0);
+  const tex=new THREE.CanvasTexture(out);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(repeat,repeat);
+  tex.anisotropy=8;
+  return tex;
+}
+export function roughnessMapFromHeight(cv:HTMLCanvasElement,
+    base=0.72,contrast=0.5,repeat=1):THREE.Texture{
+  const s=cv.width;
+  const src=cv.getContext('2d')!.getImageData(0,0,s,s).data;
+  const out=document.createElement('canvas');out.width=out.height=s;
+  const oc=out.getContext('2d')!;
+  const img=oc.createImageData(s,s);
+  for(let i=0;i<s*s;i++){
+    const h=src[i*4]!/255;
+    const v=Math.max(0.05,Math.min(1,base+(0.5-h)*contrast))*255;
+    img.data[i*4]=img.data[i*4+1]=img.data[i*4+2]=v;
+    img.data[i*4+3]=255;
+  }
+  oc.putImageData(img,0,0);
+  const tex=new THREE.CanvasTexture(out);
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(repeat,repeat);
+  tex.anisotropy=8;
+  return tex;
+}
+/** Riveted-plate PBR pair (clock brass/steel): seam grooves + rivets. */
+export function platePbr(repeat=3){
+  const cv=heightCanvas(256,(c,s)=>{
+    const r=rng(7);
+    for(let i=0;i<900;i++){
+      const v=110+Math.floor(r()*40);
+      c.fillStyle=`rgb(${v},${v},${v})`;c.fillRect(r()*s,r()*s,3,3);
+    }
+    c.strokeStyle='#2a2a2a';c.lineWidth=5;c.strokeRect(2,2,s-4,s-4);
+    c.beginPath();c.moveTo(s/2,0);c.lineTo(s/2,s);
+    c.moveTo(0,s/2);c.lineTo(s,s/2);c.stroke();
+    c.fillStyle='#e8e8e8';
+    for(const [x,y] of [[14,14],[s-14,14],[14,s-14],[s-14,s-14],
+        [s/2,14],[s/2,s-14],[14,s/2],[s-14,s/2]] as const){
+      c.beginPath();c.arc(x,y,5,0,7);c.fill();
+    }
+  });
+  return{normalMap:normalMapFromHeight(cv,2.4,repeat),
+    roughnessMap:roughnessMapFromHeight(cv,0.42,0.55,repeat)};
+}
+/** Bark/moss PBR pair (burrow/wonderland organic relief). */
+export function barkPbr(repeat=3){
+  const cv=heightCanvas(256,(c,s)=>{
+    const r=rng(55);
+    for(let x=0;x<s;x+=8){
+      const v=70+Math.floor(r()*90);
+      c.fillStyle=`rgb(${v},${v},${v})`;
+      c.fillRect(x+r()*4,0,4+r()*6,s);
+    }
+    for(let i=0;i<240;i++){
+      const v=120+Math.floor(r()*70);
+      c.fillStyle=`rgba(${v},${v},${v},0.5)`;
+      c.beginPath();c.arc(r()*s,r()*s,4+r()*18,0,7);c.fill();
+    }
+  });
+  return{normalMap:normalMapFromHeight(cv,2.8,repeat),
+    roughnessMap:roughnessMapFromHeight(cv,0.9,0.3,repeat)};
+}
+/** Code-glyph PBR pair (void obsidian: glyphs are polished inlay). */
+export function codePbr(repeat=2){
+  const cv=heightCanvas(256,(c,s)=>{
+    const r=rng(123);
+    c.font='700 15px monospace';c.textAlign='center';
+    const glyphs='01<>/{}[]=+*#ﾊﾐﾋｰｳｼﾅﾓﾆｻﾜﾂｵﾘｱﾎﾃﾏｹﾒｴｶｷﾑﾕﾗｾﾈｽﾀﾇﾇ';
+    for(let x=10;x<s;x+=18)for(let y=12;y<s;y+=17){
+      if(r()<0.32)continue;
+      c.fillStyle='#d8d8d8';
+      c.fillText(glyphs[Math.floor(r()*glyphs.length)]!,x,y);
+    }
+  });
+  return{normalMap:normalMapFromHeight(cv,1.4,repeat),
+    roughnessMap:roughnessMapFromHeight(cv,0.34,0.7,repeat)};
+}
+/** Radial brushed-metal normal for the bell (concentric lathe marks). */
+export function brushedMetalPbr(repeat=1){
+  const cv=heightCanvas(256,(c,s)=>{
+    const r=rng(3);
+    for(let i=0;i<2600;i++){
+      const v=105+Math.floor(r()*46);
+      c.fillStyle=`rgb(${v},${v},${v})`;
+      c.fillRect(0,r()*s,s,1);
+    }
+  });
+  return{normalMap:normalMapFromHeight(cv,1.1,repeat),
+    roughnessMap:roughnessMapFromHeight(cv,0.3,0.45,repeat)};
+}
+
+// ---------------------------------------------------------------------------
+// Soft particles: shader points, round sprite, per-particle size/alpha/
+// phase. One pooled system per field (ambient motes, steam, spores,
+// embers, mist, splash glyphs). Tier-scaled via setCount (draw range).
+// ---------------------------------------------------------------------------
+export interface SoftParticles{
+  points:THREE.Points;
+  update:(t:number)=>void;
+  setCount:(n:number)=>void;
+}
+export function softParticles(opts:{
+  count:number;color:string;size?:number;opacity?:number;
+  area:{x:number;zMin:number;zMax:number;height:number;yBase?:number};
+  seed?:number;drift?:number;rise?:number;
+}):SoftParticles{
+  const {count}=opts;
+  const r=rng(opts.seed??7);
+  const pos=new Float32Array(count*3);
+  const seedAttr=new Float32Array(count);
+  const sizeAttr=new Float32Array(count);
+  for(let i=0;i<count;i++){
+    pos[i*3]=(r()-0.5)*2*opts.area.x;
+    pos[i*3+1]=(opts.area.yBase??0.4)+r()*opts.area.height;
+    pos[i*3+2]=opts.area.zMin+r()*(opts.area.zMax-opts.area.zMin);
+    seedAttr[i]=r()*Math.PI*2;
+    sizeAttr[i]=0.55+r()*0.9;
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('aSeed',new THREE.BufferAttribute(seedAttr,1));
+  geo.setAttribute('aSize',new THREE.BufferAttribute(sizeAttr,1));
+  const mat=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    uniforms:{
+      uTime:{value:0},
+      uColor:{value:new THREE.Color(opts.color)},
+      uSize:{value:(opts.size??0.16)*220},
+      uOpacity:{value:opts.opacity??0.75},
+      uDrift:{value:opts.drift??0.9},
+      uRise:{value:opts.rise??0},
+      uHeight:{value:opts.area.height},
+      uYBase:{value:opts.area.yBase??0.4},
+    },
+    vertexShader:/* glsl */`
+      attribute float aSeed; attribute float aSize;
+      uniform float uTime,uSize,uDrift,uRise,uHeight,uYBase;
+      varying float vAlpha;
+      void main(){
+        vec3 p=position;
+        p.x+=sin(uTime*0.35+aSeed*3.1)*uDrift;
+        p.z+=cos(uTime*0.28+aSeed*2.3)*uDrift;
+        p.y+=sin(uTime*0.6+aSeed*4.7)*0.45;
+        if(uRise>0.001){
+          float span=max(uHeight,0.001);
+          p.y=uYBase+mod(p.y-uYBase+uTime*uRise*(0.6+fract(aSeed)*0.7),span);
+        }
+        vec4 mv=modelViewMatrix*vec4(p,1.0);
+        gl_PointSize=uSize*aSize/max(1.0,-mv.z);
+        vAlpha=0.55+0.45*sin(uTime*1.4+aSeed*5.3);
+        gl_Position=projectionMatrix*mv;
+      }`,
+    fragmentShader:/* glsl */`
+      uniform vec3 uColor; uniform float uOpacity;
+      varying float vAlpha;
+      void main(){
+        float d=distance(gl_PointCoord,vec2(0.5));
+        float a=smoothstep(0.5,0.05,d);
+        a*=a; // soft round falloff, no square points
+        gl_FragColor=vec4(uColor,a*uOpacity*vAlpha);
+      }`,
+  });
+  const points=new THREE.Points(geo,mat);
+  points.frustumCulled=false;
+  return{
+    points,
+    update:(t:number)=>{mat.uniforms.uTime!.value=t},
+    setCount:(n:number)=>geo.setDrawRange(0,Math.max(0,Math.min(count,n))),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Water shader: scrolling glyph cells + fresnel + ripple rings + shore
+// foam. One shader for code lake / rivers / tea moat / pond (§4.2);
+// per-world uniforms (glyph density, colours, flow direction).
+// ---------------------------------------------------------------------------
+export interface WaterRig{
+  material:THREE.ShaderMaterial;
+  update:(t:number)=>void;
+  /** Splash/shot ripple at world (x,z). */
+  ripple:(x:number,z:number,t:number)=>void;
+}
+export function createWater(opts:{
+  deep:string;shallow:string;glyph:string;
+  glyphDensity?:number;flow?:number;opacity?:number;
+  /** Plane size in metres, for shore-foam edge fade. */
+  sizeX:number;sizeZ:number;centerX?:number;centerZ?:number;
+  /** Circular lake: radial shore fade instead of rectangular. */
+  round?:boolean;
+}):WaterRig{
+  const ripples=Array.from({length:8},()=>new THREE.Vector4(0,0,-99,0));
+  let rippleIdx=0;
+  const material=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,
+    uniforms:{
+      uTime:{value:0},
+      uDeep:{value:new THREE.Color(opts.deep)},
+      uShallow:{value:new THREE.Color(opts.shallow)},
+      uGlyph:{value:new THREE.Color(opts.glyph)},
+      uDensity:{value:opts.glyphDensity??1},
+      uFlow:{value:opts.flow??0.35},
+      uOpacity:{value:opts.opacity??0.88},
+      uSize:{value:new THREE.Vector2(opts.sizeX,opts.sizeZ)},
+      uCenter:{value:new THREE.Vector2(opts.centerX??0,opts.centerZ??0)},
+      uRipples:{value:ripples},uRound:{value:opts.round?1:0},
+    },
+    vertexShader:/* glsl */`
+      varying vec3 vWorld; varying vec2 vUv;
+      void main(){
+        vUv=uv;
+        vec4 wp=modelMatrix*vec4(position,1.0);
+        vWorld=wp.xyz;
+        gl_Position=projectionMatrix*viewMatrix*wp;
+      }`,
+    fragmentShader:/* glsl */`
+      uniform float uTime,uDensity,uFlow,uOpacity;
+      uniform vec3 uDeep,uShallow,uGlyph;
+      uniform vec2 uSize,uCenter; uniform float uRound;
+      uniform vec4 uRipples[8];
+      varying vec3 vWorld; varying vec2 vUv;
+      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      void main(){
+        vec2 p=vWorld.xz;
+        // living-code glyph cells scrolling with the flow
+        vec2 cell=vec2(p.x*1.4*uDensity,
+          (p.y+uTime*uFlow*3.0)*1.4*uDensity);
+        vec2 id=floor(cell); vec2 f=fract(cell);
+        float h=hash(id);
+        float glyph=step(0.45,h)
+          *step(0.3,f.x)*step(f.x,0.7)*step(0.15,f.y)*step(f.y,0.85)
+          *step(0.35,hash(id+7.0)+0.35*sin(uTime*2.0+h*40.0));
+        // gentle wave normal perturbation for fresnel sparkle
+        float wave=sin(p.x*1.7+uTime*1.6)*sin(p.y*1.9-uTime*1.3);
+        vec3 viewDir=normalize(cameraPosition-vWorld);
+        float fres=pow(1.0-max(viewDir.y,0.0),2.2);
+        vec3 col=mix(uDeep,uShallow,0.35+0.3*wave+fres*0.45);
+        col+=uGlyph*glyph*(0.55+0.45*sin(uTime*3.0+h*30.0));
+        // ripple rings from shots / splashes / surfacing
+        float ring=0.0;
+        for(int i=0;i<8;i++){
+          vec4 rp=uRipples[i];
+          float age=uTime-rp.z;
+          if(age<0.0||age>2.4)continue;
+          float d=distance(p,rp.xy);
+          ring+=smoothstep(0.35,0.0,abs(d-age*2.6))
+            *(1.0-age/2.4)*rp.w;
+        }
+        col+=uGlyph*ring*0.9;
+        // shore foam: glyph-bright edge fade near the plane border
+        vec2 e=abs(p-uCenter)/(uSize*0.5);
+        float edge=mix(max(e.x,e.y),
+          length(p-uCenter)/(uSize.x*0.5),uRound);
+        float foam=smoothstep(0.86,0.995,edge)
+          *(0.5+0.5*sin(uTime*2.4+p.x*3.0+p.y*2.0));
+        col+=uGlyph*foam*0.5;
+        float alpha=uOpacity*(0.82+fres*0.18)
+          *smoothstep(1.02,0.97,edge);
+        gl_FragColor=vec4(col,alpha);
+      }`,
+  });
+  return{
+    material,
+    update:(t:number)=>{material.uniforms.uTime!.value=t},
+    ripple:(x:number,z:number,t:number)=>{
+      ripples[rippleIdx++%8]!.set(x,z,t,1);
+    },
+  };
+}
+
+/** Fake volumetric light shaft: additive cone, fresnel-faded edges.
+ *  Monument windows / canopy gaps / door seam (§4.1). */
+export function lightShaft(color:string,radiusTop:number,
+    radiusBottom:number,height:number,opacity=0.16):THREE.Mesh{
+  const geo=new THREE.CylinderGeometry(radiusTop,radiusBottom,height,20,1,true);
+  const mat=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,
+    blending:THREE.AdditiveBlending,
+    uniforms:{uColor:{value:new THREE.Color(color)},
+      uOpacity:{value:opacity},uHeight:{value:height}},
+    vertexShader:/* glsl */`
+      varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld;
+      void main(){vUv=uv;
+        vNormal=normalize(mat3(modelMatrix)*normal);
+        vec4 wp=modelMatrix*vec4(position,1.0); vWorld=wp.xyz;
+        gl_Position=projectionMatrix*viewMatrix*wp;}`,
+    fragmentShader:/* glsl */`
+      uniform vec3 uColor; uniform float uOpacity;
+      varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld;
+      void main(){
+        vec3 viewDir=normalize(cameraPosition-vWorld);
+        float rim=abs(dot(normalize(vNormal),viewDir));
+        float a=uOpacity*pow(rim,1.6)*smoothstep(0.0,0.35,vUv.y)
+          *smoothstep(1.0,0.75,vUv.y);
+        gl_FragColor=vec4(uColor,a);
+      }`,
+  });
+  const mesh=new THREE.Mesh(geo,mat);
+  mesh.renderOrder=5;
+  return mesh;
+}
+
+// ---------------------------------------------------------------------------
+// Moving-platform visuals: mesh + live SolidBox per def. The builder owns
+// the rig; Game reads poses from monument.ts for carry. De-rez platforms
+// flicker in their warning window and drop their solid when vanished.
+// ---------------------------------------------------------------------------
+import {platformPoseAt,type MovingPlatformDef} from './monument';
+import {solid,type SolidBox} from './physics';
+
+export interface MovingPlatformRig{
+  solids:SolidBox[];
+  group:THREE.Group;
+  update:(t:number)=>void;
+}
+export function createMovingPlatforms(
+    defs:readonly MovingPlatformDef[],
+    opts:{deck:THREE.Material;trim:THREE.Material;
+      derez?:THREE.Material}):MovingPlatformRig{
+  const group=new THREE.Group();
+  const solids:SolidBox[]=[];
+  const items=defs.map(def=>{
+    const mesh=new THREE.Group();
+    const slab=new THREE.Mesh(
+      roundedBoxGeo(def.w,def.thickness,def.d),
+      def.kind==='derez'?(opts.derez??opts.deck):opts.deck);
+    slab.castShadow=true;slab.receiveShadow=true;mesh.add(slab);
+    const trim=new THREE.Mesh(
+      roundedBoxGeo(def.w+0.12,0.09,def.d+0.12),opts.trim);
+    trim.position.y=def.thickness/2-0.02;mesh.add(trim);
+    if(def.kind==='lift'){
+      const gear=new THREE.Mesh(
+        new THREE.TorusGeometry(Math.min(def.w,def.d)*0.34,0.14,8,20),
+        opts.trim);
+      gear.rotation.x=Math.PI/2;
+      gear.position.y=-def.thickness/2-0.22;mesh.add(gear);
+      mesh.userData.gear=gear;
+    }
+    if(def.kind==='pendulum'||def.kind==='shuttle'){
+      const glowDisc=new THREE.Mesh(
+        new THREE.CircleGeometry(Math.min(def.w,def.d)*0.42,20),
+        new THREE.MeshBasicMaterial({color:'#22d3ee',transparent:true,
+          opacity:0.5,side:THREE.DoubleSide,depthWrite:false,
+          blending:THREE.AdditiveBlending}));
+      glowDisc.rotation.x=Math.PI/2;
+      glowDisc.position.y=-def.thickness/2-0.12;mesh.add(glowDisc);
+    }
+    group.add(mesh);
+    const s=solid(def.from.x,def.from.z,def.w,def.d,
+      def.from.y-def.thickness,def.from.y,'platform',def.id);
+    solids.push(s);
+    // pendulum chains to a fixed anchor above the swing midpoint
+    let chains:THREE.Mesh[]=[];
+    if(def.kind==='pendulum'){
+      const chainMat=new THREE.MeshStandardMaterial({color:'#7a5a24',
+        roughness:0.45,metalness:0.85});
+      chains=[-1,1].map(()=>{
+        const ch=new THREE.Mesh(
+          new THREE.CylinderGeometry(0.045,0.045,1,6),chainMat);
+        group.add(ch);return ch;
+      });
+    }
+    return{def,mesh,solid:s,chains};
+  });
+  const anchor=new THREE.Vector3(),top=new THREE.Vector3(),
+    mid=new THREE.Vector3(),dir=new THREE.Vector3(),
+    up=new THREE.Vector3(0,1,0);
+  const update=(t:number)=>{
+    for(const it of items){
+      const pose=platformPoseAt(it.def,t);
+      it.mesh.position.set(pose.x,pose.y-it.def.thickness/2,pose.z);
+      const gear=it.mesh.userData.gear as THREE.Mesh|undefined;
+      if(gear)gear.rotation.z=t*1.4;
+      if(it.def.kind==='derez'){
+        const flicker=pose.warning
+          ?(Math.sin(t*46)>0?0.85:0.18):pose.active?0.92:0;
+        it.mesh.visible=flicker>0;
+        it.mesh.traverse(o=>{
+          const m=(o as THREE.Mesh).material as
+            THREE.MeshStandardMaterial|undefined;
+          if(m&&'opacity' in m){m.transparent=true;m.opacity=flicker}
+        });
+      }
+      if(pose.active){
+        it.solid.minX=pose.x-it.def.w/2;it.solid.maxX=pose.x+it.def.w/2;
+        it.solid.minZ=pose.z-it.def.d/2;it.solid.maxZ=pose.z+it.def.d/2;
+        it.solid.bottom=pose.y-it.def.thickness;it.solid.top=pose.y;
+      }else{
+        it.solid.bottom=-200;it.solid.top=-199; // vanished: no solid
+      }
+      if(it.chains.length){
+        anchor.set((it.def.from.x+it.def.to.x)/2,
+          Math.max(it.def.from.y,it.def.to.y)+7.5,
+          (it.def.from.z+it.def.to.z)/2);
+        it.chains.forEach((ch,i)=>{
+          top.set(pose.x+(i?1:-1)*it.def.w*0.36,pose.y,pose.z);
+          mid.addVectors(anchor,top).multiplyScalar(0.5);
+          dir.subVectors(anchor,top);
+          ch.position.copy(mid);
+          ch.scale.set(1,dir.length(),1);
+          ch.quaternion.setFromUnitVectors(up,dir.normalize());
+        });
+      }
+    }
+  };
+  update(0);
+  return{solids,group,update};
+}

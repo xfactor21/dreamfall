@@ -16,7 +16,7 @@ for(const p of ['package.json','pnpm-workspace.yaml','tsconfig.base.json','READM
   ok(existsSync(join(root,p)),'exists '+p);
 const data=n=>JSON.parse(readFileSync(join(root,'packages/content/src/data',n),'utf8'));
 ok(data('operators.json').length===12,'12 operators');
-ok(data('worlds.json').length===3,'3 worlds');
+ok(data('worlds.json').length===6,'6 worlds');
 ok(data('weapons.json').length===4,'4 weapons');
 ok(data('abilities.json').length===6,'6 abilities');
 ok(data('campaign.json').length===6,'6 campaign chapters');

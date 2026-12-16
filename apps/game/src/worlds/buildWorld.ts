@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {platformsFor,type CampaignLevel,type Platform,type World} from '@dreamfall/content';
 import type {SolidBox,DestructibleState,TerrainTheme} from './physics';
+import type {MovingPlatformDef,Volume,WaypointGraph} from './monument';
+import {arenaContract,VOID_LAKE} from './monument';
+import {solid} from './physics';
+import {applyEnvironment,softParticles,createWater,platePbr,barkPbr,
+  codePbr,roundedBoxGeo,cylinderGeo,glowMaterial,
+  createMovingPlatforms,lightShaft,type WaterRig} from './fx';
 
 /** Beta arena builder — each world has its OWN themed landscape, not a
  *  recolour: Clock = steampunk×cyberpunk (brass gears, clock tower, ring
@@ -38,6 +44,19 @@ export interface BuiltWorld{
   destructibles?:DestructibleState[];
   damageDestructible?:(id:string,amount:number)=>
     {result:'hit'|'fallen'|'already-down';x:number;z:number}|null;
+  /** 0.9 monument framework: kinematic platforms (carry in Game),
+   *  hazard/water/lift volumes, BR bot waypoint graph. */
+  movingPlatforms?:MovingPlatformDef[];
+  volumes?:Volume[];
+  waypoints?:WaypointGraph;
+  /** Campaign monument phase changed (gate thirds / falls parting). */
+  setMonumentPhase?:(phaseIndex:number)=>void;
+  /** Shootable monument objective hit (bell clang visual/audio cue). */
+  objectiveHit?:(id:string,onBeat:boolean,key?:string)=>void;
+  /** Boss phase changed (2 at 66%, 3 at 33%): flare monument hazards. */
+  setBossPhase?:(phase:number)=>void;
+  /** Splash/shot ripple on the water shader. */
+  waterRipple?:(x:number,z:number,t:number)=>void;
 }
 export interface BuildWorldOptions{campaignLevel?:CampaignLevel}
 
@@ -158,7 +177,7 @@ function gearGeometry(teeth=12,rOut=1,rIn=0.78,depth=0.22){
 }
 
 export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
-  const isClock=world.id==='clock',isVoid=world.id==='void',isBurrow=world.id==='burrow'||world.id==='wonderland';
+  const isClock=world.id==='clock',isVoid=world.id==='void',isBurrow=world.id==='burrow';
   const isWonder=world.id==='wonderland',isWeave=world.id==='weave',isMono=world.id==='monolith';
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(world.bg);
@@ -172,36 +191,50 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
 
   // ---- materials (shared) ----
   const std=(o:THREE.MeshStandardMaterialParameters)=>new THREE.MeshStandardMaterial(o);
-  const matDarkMetal=std({map:isBurrow?barkTex():isVoid?codeTex('#0a0620',['#3b2a7a','#22d3ee','#ff2d95'],2)
-    :plateTex('#241640','#120826',2),roughness:isBurrow?0.92:0.62,metalness:isBurrow?0.02:0.55});
+  const matDarkMetal=std({map:isBurrow||isWonder?barkTex()
+    :isVoid||isMono?codeTex('#0a0620',['#3b2a7a','#22d3ee','#ff2d95'],2)
+    :plateTex('#241640','#120826',2),
+    roughness:isBurrow||isWonder?0.92:0.62,
+    metalness:isBurrow||isWonder?0.02:0.55});
   const matBlock=std({map:isBurrow?mossTex(world.block,1)
-    :isVoid?codeTex('#120830',['#22d3ee','#ff78dc','#a855f7'],1)
+    :isWonder?plateTex('#6e3a6e','rgba(255,179,217,0.35)',1)
+    :isWeave?plateTex('#3d2a5e','rgba(255,45,149,0.4)',1)
+    :isVoid||isMono?codeTex('#120830',['#22d3ee','#ff78dc','#a855f7'],1)
     :plateTex('#4a3470','rgba(0,0,0,0.45)',1),
     roughness:isBurrow?0.9:0.5,metalness:isBurrow?0.02:0.45,
-    emissive:isVoid?'#1c0a3d':'#000000',emissiveIntensity:isVoid?0.7:0});
-  const matBrass=std({color:BRASS,roughness:0.34,metalness:0.9});
-  const matBrassDark=std({color:'#7a5a24',roughness:0.45,metalness:0.85});
-  const matDeck=std({map:plateTex('#2c1c52','#160b33',3),roughness:0.58,metalness:0.6});
-  const glow=(color:string,i=1.4)=>std({color,emissive:color,emissiveIntensity:i,roughness:0.4});
+    emissive:isVoid||isMono?'#1c0a3d':isWeave?'#2a0a2e':'#000000',
+    emissiveIntensity:isVoid||isMono?0.7:isWeave?0.45:0});
+  const matBrass=std({color:BRASS,...platePbr(1),roughness:0.3,
+    metalness:0.94,envMapIntensity:1.25});
+  const matBrassDark=std({color:'#7a5a24',roughness:0.42,metalness:0.88,
+    envMapIntensity:1.05});
+  const matDeck=std({map:plateTex('#2c1c52','#160b33',3),...platePbr(3),
+    roughness:0.5,metalness:0.65,envMapIntensity:0.95});
+  const glow=(color:string,i=1.4)=>glowMaterial(color,i);
+  const contract=arenaContract(world.id);
+  const arenaAnims:((dt:number,t:number)=>void)[]=[];
+  const extraSolids:SolidBox[]=[]; // monument cover/statues/hedges (0.9)
+  let bossPhaseVisual=1;
+  let arenaWater:WaterRig|null=null;
   const matPink=glow(PINK),matCyan=glow(CYAN),matViolet=glow(VIOLET,1.1),
         matTrimA=glow(trimA),matTrimB=glow(trimB);
   const matBark=std({map:barkTex(),roughness:0.95,metalness:0});
   const matMoss=std({map:mossTex('#173d26',2),roughness:0.95,metalness:0});
   const matStone=std({map:mossTex('#3d4a42',1),roughness:0.9,metalness:0.05});
-  const matObsidian=std({color:'#150a33',roughness:0.22,metalness:0.75});
+  const matObsidian=std({color:'#150a33',...codePbr(2),roughness:0.2,
+    metalness:0.78,envMapIntensity:1.2});
   const matLeaf=std({color:'#175c36',roughness:0.9,metalness:0,
     emissive:'#0b3520',emissiveIntensity:0.35});
   const box=(w:number,h:number,d:number,m:THREE.Material,x=0,y=0,z=0)=>{
-    const r=Math.min(0.16,Math.min(w,h,d)*0.3);
-    const mesh=new THREE.Mesh(
-      r>0.015?new RoundedBoxGeometry(w,h,d,2,r):new THREE.BoxGeometry(w,h,d),m);
-    mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true;
-    scene.add(mesh); return mesh;
+    const mesh=new THREE.Mesh(roundedBoxGeo(w,h,d),m);
+    mesh.position.set(x,y,z); mesh.castShadow=h>=0.45&&w>=0.45&&d>=0.45;
+    mesh.receiveShadow=true; scene.add(mesh); return mesh;
   };
   const cyl=(rt:number,rb:number,h:number,m:THREE.Material,x=0,y=0,z=0,seg=24)=>{
-    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);
-    mesh.position.set(x,y,z); mesh.castShadow=true; mesh.receiveShadow=true;
-    scene.add(mesh); return mesh;
+    const mesh=new THREE.Mesh(cylinderGeo(rt,rb,h,seg),m);
+    mesh.position.set(x,y,z);
+    mesh.castShadow=h>=0.8&&Math.max(rt,rb)>=0.2;
+    mesh.receiveShadow=true; scene.add(mesh); return mesh;
   };
   const edges=(mesh:THREE.Mesh,color:string,opacity=0.55)=>{
     const e=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry,42),
@@ -276,6 +309,9 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
         gl_FragColor=vec4(c,1.0);}`,
   }));
   scene.add(sky);
+  // 0.9 IBL from the world sky (brass/obsidian/marble reflections)
+  applyEnvironment(scene,world.sky[0]!,world.sky[1]!,world.sky[2]!,
+    trimA,0.85);
   {
     const r=rng(42),pos=new Float32Array(900*3);
     for(let i=0;i<900;i++){
@@ -317,14 +353,55 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
   }
 
   // ---- ground: plated disc + emissive inlay rings + outer apron ----
-  const ground=new THREE.Mesh(new THREE.CircleGeometry(world.arenaRadius,64),
-    std({map:isWonder?plateTex('#4d1c5e','rgba(255,209,232,0.35)',18):isBurrow?mossTex(world.ground[0]!,16)
+  // 0.9 basins (code lake / pond / tea moat) are real depressions: the
+  // ground disc gets a hole so the basin floor + water read from above.
+  const basinHole=isVoid?{x:VOID_LAKE.x,z:VOID_LAKE.z,r:VOID_LAKE.radius}
+    :world.id==='burrow'?{x:24,z:26,r:6.4}
+    :isWonder?{x:0,z:0,r:13}:null;
+  const groundGeo=(()=>{
+    if(!basinHole)return new THREE.CircleGeometry(world.arenaRadius,64);
+    const shape=new THREE.Shape();
+    shape.absarc(0,0,world.arenaRadius,0,Math.PI*2,false);
+    const hole=new THREE.Path();
+    // shape XY maps to world XZ after rotateX(-PI/2): y_shape = -z_world
+    hole.absarc(basinHole.x,-basinHole.z,basinHole.r,0,Math.PI*2,true);
+    shape.holes.push(hole);
+    return new THREE.ShapeGeometry(shape,48);
+  })();
+  const groundMat=std({map:isWonder?plateTex('#4d1c5e','rgba(255,209,232,0.35)',18):isBurrow?mossTex(world.ground[0]!,16)
       :isVoid?codeTex('#0d0524',['#24104d','#22d3ee','#ff2d95'],18)
       :plateTex('#38245c','rgba(0,0,0,0.5)',22),
+      ...(isVoid?codePbr(18):isBurrow?barkPbr(16):platePbr(18)),
       roughness:isBurrow?0.95:0.5,metalness:isBurrow?0:0.55,
-      emissive:isVoid?'#140838':'#000000',emissiveIntensity:isVoid?0.55:0}));
+      envMapIntensity:isBurrow?0.35:0.8,
+      emissive:isVoid?'#140838':'#000000',emissiveIntensity:isVoid?0.55:0});
+  if(basinHole&&groundMat.map)groundMat.map.repeat.set(0.42,0.42);
+  const ground=new THREE.Mesh(groundGeo,groundMat);
   ground.rotation.x=-Math.PI/2; ground.receiveShadow=true;
   scene.add(ground); colliders.push(ground);
+  if(basinHole){ // basin walls + floor so the depression has depth
+    const floorY=isVoid?VOID_LAKE.floorY:isWonder?-0.55:-0.6;
+    const wall=new THREE.Mesh(
+      new THREE.CylinderGeometry(basinHole.r,basinHole.r*0.92,
+        Math.abs(floorY)+0.35,40,1,true),
+      std({color:isVoid?'#120826':isWonder?'#3a1030':'#12301e',
+        roughness:0.6,metalness:0.3,side:THREE.BackSide,
+        envMapIntensity:0.7}));
+    wall.position.set(basinHole.x,floorY/2+0.1,basinHole.z);
+    scene.add(wall);
+    const floor=new THREE.Mesh(new THREE.CircleGeometry(basinHole.r,40),
+      std({color:isVoid?'#0d0524':isWonder?'#2a0a2e':'#0f2c1c',
+        roughness:0.4,metalness:0.35,envMapIntensity:0.8}));
+    floor.rotation.x=-Math.PI/2;
+    floor.position.set(basinHole.x,floorY,basinHole.z);
+    floor.receiveShadow=true;scene.add(floor);
+    if(isWonder){ // castle hall floor stays dry inside the moat ring
+      const hall=box(18,0.24,16,std({map:plateTex('#5e2a4d',
+        'rgba(255,209,232,0.4)',6),roughness:0.45,metalness:0.3,
+        envMapIntensity:0.8}),0,-0.1,0);
+      hall.receiveShadow=true;
+    }
+  }
   const apron=new THREE.Mesh(new THREE.RingGeometry(world.arenaRadius,150,48),
     std({color:isBurrow?'#06180e':isVoid?'#05020f':'#0a0518',roughness:1}));
   apron.rotation.x=-Math.PI/2; apron.position.y=-0.06; scene.add(apron);
@@ -413,6 +490,91 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       const m=box(4+r()*4,h,4,matBlock,Math.cos(a)*d,h/2-1,Math.sin(a)*d);
       m.castShadow=m.receiveShadow=false; m.rotation.y=-a;
     }
+  }else if(isWonder){ // rose hedge + card towers + checker skyline
+    const r=rng(41);
+    for(let i=0;i<28;i++){
+      const a=i/28*Math.PI*2,rr=R-0.4;
+      const hedge=blob(3.2,matLeaf,Math.cos(a)*rr,0.7,Math.sin(a)*rr,i+11,0.68);
+      hedge.scale.x=1.3;hedge.castShadow=false;
+      if(i%2===0)for(let j=0;j<4;j++){
+        const rose=new THREE.Mesh(new THREE.SphereGeometry(0.3,10,8),matPink);
+        rose.position.set(Math.cos(a)*(rr-1.8)+(r()-0.5)*2,1.5+r(),
+          Math.sin(a)*(rr-1.8)+(r()-0.5)*2);scene.add(rose);
+      }
+      if(i%4===0){
+        const card=box(3.2,5.6,0.35,std({color:i%8?'#f5e6ff':'#2a0a2e',
+          roughness:0.65,envMapIntensity:0.6}),
+          Math.cos(a)*(rr-1.4),2.8,Math.sin(a)*(rr-1.4));
+        card.rotation.y=-a+Math.PI/2;card.castShadow=false;
+      }
+    }
+    for(let i=0;i<16;i++){
+      const a=r()*Math.PI*2,d=72+r()*42,h=13+r()*20;
+      const tower=cyl(2.4,3.2,h,std({color:'#5e2a5e',roughness:0.85}),
+        Math.cos(a)*d,h/2-1,Math.sin(a)*d,14);
+      tower.castShadow=false;
+      const cone=new THREE.Mesh(new THREE.ConeGeometry(3.8,5,14),glow(PINK,0.35));
+      cone.position.set(Math.cos(a)*d,h+1.4,Math.sin(a)*d);scene.add(cone);
+    }
+  }else if(isWeave){ // thread curtain ring + spool skyline + echo halos
+    const r=rng(53);
+    for(let i=0;i<32;i++){
+      const a=i/32*Math.PI*2,rr=R-0.4;
+      const spool=cyl(0.7,0.9,5.6,matBlock,Math.cos(a)*rr,2.8,Math.sin(a)*rr,12);
+      spool.castShadow=false;
+      for(const fy of[0.4,5.2]){
+        const flange=cyl(1.25,1.25,0.35,matDarkMetal,
+          Math.cos(a)*rr,fy,Math.sin(a)*rr,16);flange.castShadow=false;
+      }
+      if(i%2===0){
+        const thread=cyl(0.045,0.045,6.4,i%4?matPink:matCyan,
+          Math.cos(a)*(rr-1.5),3.2,Math.sin(a)*(rr-1.5),6);
+        thread.castShadow=false;
+      }
+      if(i%4===0){
+        const halo=new THREE.Mesh(new THREE.TorusGeometry(1.7,0.09,8,32),
+          i%8?matCyan:matPink);
+        halo.position.set(Math.cos(a)*(rr-2.6),5.4,Math.sin(a)*(rr-2.6));
+        halo.rotation.y=-a+Math.PI/2;scene.add(halo);
+        spinners.push({o:halo,axis:'z',speed:0.55});
+      }
+    }
+    for(let i=0;i<14;i++){
+      const a=r()*Math.PI*2,d=72+r()*44,h=15+r()*24;
+      const tower=cyl(2,3,h,matBlock,Math.cos(a)*d,h/2-1,Math.sin(a)*d,14);
+      tower.castShadow=false;
+      const orb=new THREE.Mesh(new THREE.SphereGeometry(1.1,14,12),
+        i%2?matCyan:matPink);
+      orb.position.set(Math.cos(a)*d,h+1.2,Math.sin(a)*d);scene.add(orb);
+      bobbers.push({o:orb,y:h+1.2,phase:i,amp:0.35});
+    }
+  }else if(isMono){ // obsidian shard ring + ember pylons + broken arcs
+    const r=rng(67);
+    for(let i=0;i<34;i++){
+      const a=i/34*Math.PI*2,rr=R-0.3,h=5+((i*29)%6);
+      const shard=new THREE.Mesh(new THREE.ConeGeometry(1.7,h,5),matObsidian);
+      shard.position.set(Math.cos(a)*rr,h/2-0.4,Math.sin(a)*rr);
+      shard.rotation.y=-a;shard.castShadow=false;scene.add(shard);
+      const seam=box(0.14,h*0.72,0.14,glow('#ff2d5f',1.2),
+        Math.cos(a)*(rr-1.15),h*0.4,Math.sin(a)*(rr-1.15));
+      seam.castShadow=false;
+      if(i%5===0){
+        const ember=new THREE.Mesh(new THREE.OctahedronGeometry(0.42),
+          glow('#ff7a2d',1.5));
+        ember.scale.y=1.8;ember.position.set(Math.cos(a)*(rr-2.4),4.8,
+          Math.sin(a)*(rr-2.4));scene.add(ember);
+        spinners.push({o:ember,axis:'y',speed:0.9});
+        bobbers.push({o:ember,y:4.8,phase:i,amp:0.3});
+      }
+    }
+    for(let i=0;i<12;i++){
+      const a=r()*Math.PI*2,d=76+r()*42,h=18+r()*26;
+      const pylon=box(3.6,h,3.6,matObsidian,Math.cos(a)*d,h/2-1,Math.sin(a)*d);
+      pylon.castShadow=pylon.receiveShadow=false;pylon.rotation.y=-a;
+      const tip=new THREE.Mesh(new THREE.OctahedronGeometry(1),glow('#ff2d5f',1));
+      tip.scale.y=2.2;tip.position.set(Math.cos(a)*d,h+1.4,Math.sin(a)*d);
+      scene.add(tip);
+    }
   }else{ // burrow: root-arch hedge ring + canopy forest + hills
     const r=rng(21);
     for(let i=0;i<26;i++){
@@ -474,6 +636,34 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
         spinners.push({o:shard,axis:'y',speed:1.1});
         bobbers.push({o:shard,y:h+1,phase:x,amp:0.22});
       }
+    }else if(isWonder){ // card slab + rose cap + suit pip
+      box(w+0.1,0.16,d+0.1,matPink,x,h+0.08,z).castShadow=false;
+      box(w*0.72,h*0.72,0.06,std({color:'#f5e6ff',roughness:0.65}),
+        x,h*0.5,z+d/2+0.04).castShadow=false;
+      const pip=new THREE.Mesh(new THREE.OctahedronGeometry(0.34),matPink);
+      pip.scale.y=1.35;pip.position.set(x,h+0.55,z);scene.add(pip);
+      spinners.push({o:pip,axis:'y',speed:0.8});
+    }else if(isWeave){ // spool cap + wound thread rings
+      box(w+0.1,0.14,d+0.1,matCyan,x,h+0.07,z).castShadow=false;
+      for(let i=0;i<3;i++){
+        const wrap=new THREE.Mesh(new THREE.TorusGeometry(Math.max(w,d)*0.42,0.07,8,28),
+          i%2?matPink:matCyan);
+        wrap.rotation.x=Math.PI/2;wrap.position.set(x,h*0.3+i*h*0.22,z);
+        scene.add(wrap);
+      }
+      const orb=new THREE.Mesh(new THREE.SphereGeometry(0.3,12,10),matTrimB);
+      orb.position.set(x,h+0.5,z);scene.add(orb);
+      bobbers.push({o:orb,y:h+0.5,phase:x,amp:0.14});
+    }else if(isMono){ // obsidian slab + seam + levitating shard
+      box(w+0.1,0.14,d+0.1,glow('#ff2d5f',1.1),x,h+0.07,z).castShadow=false;
+      box(0.14,h*0.78,0.06,glow('#ff2d5f',1.5),x,h*0.5,z+d/2+0.04).castShadow=false;
+      if(h>=3.4){
+        const shard=new THREE.Mesh(new THREE.OctahedronGeometry(0.42),
+          glow('#ff2d5f',1.3));
+        shard.scale.y=2;shard.position.set(x,h+1,z);scene.add(shard);
+        spinners.push({o:shard,axis:'y',speed:1});
+        bobbers.push({o:shard,y:h+1,phase:x,amp:0.2});
+      }
     }else{
       box(w+0.1,0.14,d+0.1,matTrimA,x,h+0.07,z).castShadow=false;
       box(w*0.7,0.1,0.06,matCyan,x,h*0.55,z+d/2+0.04).castShadow=false;
@@ -507,20 +697,51 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     river([[-44,16],[-22,8],[-4,12],[16,4],[44,-4]],3.4,0.5);
     river([[-30,-44],[-14,-22],[2,-26],[18,-14],[34,-30]],2.7,-0.42);
     river([[26,44],[18,24],[24,6],[36,-12]],2.4,0.62);
-    // codefall curtain behind the north spire
-    const tex=codeTex('#05020f',['#22d3ee','#ff78dc','#a855f7'],3);
-    flowTex.push({tex,speed:0.8});
-    const curtain=new THREE.Mesh(new THREE.PlaneGeometry(26,17),
-      new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:0.4,
-        side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
-    curtain.position.set(0,8.5,-41); scene.add(curtain);
+    // 0.9 centre code lake: hazard-or-hide (submerge covert, integrity
+    // drain stops camping) with the living-code water shader
+    arenaWater=createWater({deep:'#03101f',shallow:'#0a3a5e',glyph:CYAN,
+      glyphDensity:2.4,flow:0.5,opacity:0.9,round:true,
+      sizeX:VOID_LAKE.radius*2,sizeZ:VOID_LAKE.radius*2,
+      centerX:VOID_LAKE.x,centerZ:VOID_LAKE.z});
+    const lake=new THREE.Mesh(
+      new THREE.CircleGeometry(VOID_LAKE.radius,44),arenaWater.material);
+    lake.rotation.x=-Math.PI/2;
+    lake.position.set(VOID_LAKE.x,VOID_LAKE.surfaceY,VOID_LAKE.z);
+    scene.add(lake);
+    const shore=new THREE.Mesh(new THREE.TorusGeometry(VOID_LAKE.radius,0.22,8,56),
+      matObsidian);
+    shore.rotation.x=Math.PI/2;shore.scale.z=0.4;
+    shore.position.set(VOID_LAKE.x,0.08,VOID_LAKE.z);scene.add(shore);
+    const shoreGlow=new THREE.Mesh(
+      new THREE.TorusGeometry(VOID_LAKE.radius+0.35,0.07,8,56),matCyan);
+    shoreGlow.rotation.x=Math.PI/2;
+    shoreGlow.position.set(VOID_LAKE.x,0.1,VOID_LAKE.z);scene.add(shoreGlow);
+    // Matrix waterfall = the arena's north side wall: cliff + layered
+    // falling-glyph curtains behind the floating-platform climb
+    const cliff=box(34,17,2,matObsidian,0,8.5,-39.6);colliders.push(cliff);
+    for(const [z,op,sp] of [[-38.4,0.55,0.9],[-37.9,0.34,1.25]] as const){
+      const tex=codeTex('#05020f',['#22d3ee','#ff78dc','#a855f7'],3);
+      flowTex.push({tex,speed:sp});
+      const curtain=new THREE.Mesh(new THREE.PlaneGeometry(30,16),
+        new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:op,
+          side:THREE.DoubleSide,depthWrite:false,
+          blending:THREE.AdditiveBlending}));
+      curtain.position.set(0,8,z); scene.add(curtain);
+    }
+    const mist=softParticles({color:'#67e8f9',count:180,
+      area:{x:14,zMin:-38,zMax:-24,height:4,yBase:0.3},size:0.3,
+      seed:63,drift:1,rise:0.5,opacity:0.5});
+    scene.add(mist.points);
+    arenaAnims.push((_dt,t)=>mist.update(t));
   }
   if(isBurrow){
     // dream pond (south-east), lily pads + glow reeds; flat visual, walkable edge
+    arenaWater=createWater({deep:'#062a1e',shallow:'#0d5e4a',
+      glyph:'#78ffaa',glyphDensity:0.3,flow:0.18,opacity:0.88,round:true,
+      sizeX:12.8,sizeZ:12.8,centerX:24,centerZ:26});
     const pond=new THREE.Mesh(new THREE.CircleGeometry(6.4,36),
-      std({color:'#0d4a3a',roughness:0.15,metalness:0.4,
-        emissive:'#0b5e4a',emissiveIntensity:0.5,transparent:true,opacity:0.92}));
-    pond.rotation.x=-Math.PI/2; pond.position.set(24,0.04,26); scene.add(pond);
+      arenaWater.material);
+    pond.rotation.x=-Math.PI/2; pond.position.set(24,0.18,26); scene.add(pond);
     const rim=new THREE.Mesh(new THREE.TorusGeometry(6.4,0.28,8,40),matStone);
     rim.rotation.x=Math.PI/2; rim.position.set(24,0.1,26); rim.scale.z=0.4; scene.add(rim);
     const rp=rng(4);
@@ -570,7 +791,18 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
   };
   const buildPlatform=(p:Platform)=>{
     const h=p.top-p.bottom;
-    if(p.kind==='towerBase')return; // central tower built separately below
+    if(p.kind==='towerBase'||p.kind==='wall')return; // monument walls below
+    if(p.kind==='deck'){
+      if(p.top<0)return; // basin floor rendered with the ground hole
+      const deck=box(p.w,h,p.d,isVoid||isMono?matObsidian:isBurrow?matStone:isWonder?std({color:'#6e3a6e',roughness:0.72,envMapIntensity:0.65}):isWeave?std({color:'#4a2c5e',roughness:0.68,envMapIntensity:0.7}):matDeck,
+        p.x,p.bottom+h/2,p.z);
+      colliders.push(deck);edges(deck,trimB,0.45);
+      box(p.w+0.15,0.1,p.d+0.15,matTrimB,p.x,p.top+0.02,p.z).castShadow=false;
+      if(p.bottom>1.2)for(const sx of[-1,1])for(const sz of[-1,1])
+        cyl(0.32,0.5,p.bottom,matDarkMetal,
+          p.x+sx*(p.w/2-0.7),p.bottom/2,p.z+sz*(p.d/2-0.7),10);
+      return;
+    }
     const deck=box(p.w,h,p.d,p.kind==='step'?matBlock:matDeck,p.x,p.bottom+h/2,p.z);
     colliders.push(deck);
     if(p.kind==='plaza'){
@@ -648,87 +880,146 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
   // ---- central clock tower (clock) / monolith spire (other worlds) ----
   const clockHands:THREE.Object3D[]=[];
   if(isClock){
-    const base=box(6.4,5,6.4,matDarkMetal,0,2.5,0); edges(base,BRASS,0.5); colliders.push(base);
-    const tier=box(5.2,4,5.2,matBlock,0,7,0); edges(tier,CYAN,0.4); colliders.push(tier);
-    const housing=box(5.8,4.2,5.8,matDarkMetal,0,11.1,0); edges(housing,PINK,0.55); colliders.push(housing);
-    const spire=new THREE.Mesh(new THREE.ConeGeometry(4.4,4.6,4),
-      std({map:plateTex('#3a1c6e','#1d0f3d',2),roughness:0.5,metalness:0.55}));
-    spire.position.y=15.5; spire.rotation.y=Math.PI/4; spire.castShadow=true; scene.add(spire);
+    // 0.9 ENTERABLE Gearheart tower: door-gap walls into the gear hall,
+    // gear lift (contract moving platform) to bridge walkways + the
+    // exposed bell-chamber deck, clock housing + spire above.
+    for(const sx of[-1,1])for(const sz of[-1,1]){
+      const pillar=box(1.5,13.5,1.5,matDarkMetal,sx*5,6.75,sz*5);
+      edges(pillar,BRASS,0.5);colliders.push(pillar);
+      cyl(0.3,0.3,9,matBrassDark,sx*5.9,4.5,sz*5.9,10);
+    }
+    // wall segments matching content 'wall' platforms (3.2m door gaps)
+    for(const sg of[-1,1]){
+      for(const [x,z,w,d] of [[sg*3.3,5,3.4,1],[sg*3.3,-5,3.4,1],
+          [5,sg*3.3,1,3.4],[-5,sg*3.3,1,3.4]] as const){
+        const wall=box(w,5.2,d,matBlock,x,2.6,z);
+        edges(wall,CYAN,0.3);colliders.push(wall);
+        box(w===1?1.2:w,0.28,d===1?1.2:d,matBrass,x,5.35,z)
+          .castShadow=false;
+      }
+    }
+    // door lintels + glowing door frames (4 entries read at a glance)
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2;
+      const lintel=box(4.4,1.1,1.1,matDarkMetal,
+        Math.sin(a)*5,5.75,Math.cos(a)*5);
+      lintel.rotation.y=a;colliders.push(lintel);
+      const frame=box(3.4,0.22,0.24,matPink,
+        Math.sin(a)*5.55,5.1,Math.cos(a)*5.55);
+      frame.rotation.y=a;frame.castShadow=false;
+    }
+    // gear hall: great gears turning on the interior walls (moving cover)
+    for(const sx of[-4.3,4.3]){
+      const g=gear(sx,3.1,0,1.9,matBrass,sx<0?0.5:-0.5,0,Math.PI/2);
+      g.castShadow=true;
+    }
+    gear(0,3.4,4.4,1.35,matBrassDark,-0.45);
+    gear(0,3.4,-4.4,1.35,matBrassDark,0.45);
+    // bell-chamber housing ring above the deck + clock faces + spire
+    for(const sg of[-1,1]){
+      const hw1=box(10,3.6,1,matDarkMetal,0,11.2,sg*5);
+      const hw2=box(1,3.6,10,matDarkMetal,sg*5,11.2,0);
+      edges(hw1,PINK,0.4);edges(hw2,PINK,0.4);
+      colliders.push(hw1,hw2);
+    }
+    const spire=new THREE.Mesh(new THREE.ConeGeometry(6.4,5.2,4),
+      std({map:plateTex('#3a1c6e','#1d0f3d',2),...platePbr(2),
+        roughness:0.5,metalness:0.55,envMapIntensity:0.9}));
+    spire.position.y=15.6; spire.rotation.y=Math.PI/4;
+    spire.castShadow=true; scene.add(spire);
     const finial=new THREE.Mesh(new THREE.OctahedronGeometry(0.8),matPink);
-    finial.position.y=18.4; scene.add(finial);
+    finial.position.y=18.9; scene.add(finial);
     spinners.push({o:finial,axis:'y',speed:0.8});
-    bobbers.push({o:finial,y:18.4,phase:0,amp:0.22});
+    bobbers.push({o:finial,y:18.9,phase:0,amp:0.22});
+    // the bell itself, exposed on the chamber deck (audio tell in BR:
+    // Game clangs it when a shot lands near the high ground)
+    const bell=new THREE.Mesh(new THREE.LatheGeometry(
+      [[0.2,0],[0.72,-0.4],[1.0,-1.05],[1.16,-1.7],[1.3,-1.95],[1.2,-2.08]]
+        .map(([r=0,h=0])=>new THREE.Vector2(r,h)),26),
+      std({color:'#ffc440',roughness:0.28,metalness:0.95,
+        emissive:'#ffc440',emissiveIntensity:0.25,envMapIntensity:1.4}));
+    bell.position.set(2.8,11.6,2.8);bell.castShadow=true;
+    bell.userData.monumentObjective='bell';
+    scene.add(bell);colliders.push(bell);
+    box(3.4,0.4,0.6,matDarkMetal,2.8,11.8,2.8).castShadow=false;
     const face=clockTex();
     for(let i=0;i<4;i++){
       const a=i*Math.PI/2;
-      const dial=new THREE.Mesh(new THREE.CircleGeometry(2.35,40),
-        std({map:face,emissive:'#ffffff',emissiveMap:face,emissiveIntensity:0.55}));
-      dial.position.set(Math.sin(a)*2.93,11.1,Math.cos(a)*2.93);
+      const dial=new THREE.Mesh(new THREE.CircleGeometry(1.85,36),
+        std({map:face,emissive:'#ffffff',emissiveMap:face,
+          emissiveIntensity:0.55}));
+      dial.position.set(Math.sin(a)*5.53,11.2,Math.cos(a)*5.53);
       dial.rotation.y=a; scene.add(dial);
-      const rim=new THREE.Mesh(new THREE.TorusGeometry(2.4,0.13,10,44),matBrass);
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(1.9,0.12,10,40),
+        matBrass);
       rim.position.copy(dial.position); rim.rotation.y=a; scene.add(rim);
-      // hands on every face, all driven by match time (120 BPM second hand!)
       const handG=new THREE.Group();
-      handG.position.set(Math.sin(a)*3.02,11.1,Math.cos(a)*3.02); handG.rotation.y=a;
-      const hour=box(0.16,1.25,0.05,matPink,0,0,0); hour.position.set(0,0.5,0);
-      const minute=box(0.11,1.95,0.05,matCyan,0,0,0); minute.position.set(0,0.82,0.02);
+      handG.position.set(Math.sin(a)*5.62,11.2,Math.cos(a)*5.62);
+      handG.rotation.y=a;
+      const hour=box(0.14,1.0,0.05,matPink,0,0,0); hour.position.set(0,0.4,0);
+      const minute=box(0.1,1.55,0.05,matCyan,0,0,0);
+      minute.position.set(0,0.66,0.02);
       const hourPivot=new THREE.Group(),minPivot=new THREE.Group();
       hourPivot.add(hour); minPivot.add(minute);
       scene.remove(hour); scene.remove(minute);
       handG.add(hourPivot,minPivot); scene.add(handG);
       clockHands.push(hourPivot,minPivot);
     }
-    // flanking great gears + corner pipes + buttress fins
-    gear(4.6,6.4,0,2.5,matBrass,0.28,0,Math.PI/2);
-    gear(-4.6,6.4,0,2.5,matBrass,-0.28,0,Math.PI/2);
-    gear(0,3.4,4.4,1.6,matBrassDark,-0.45);
-    gear(0,3.4,-4.4,1.6,matBrassDark,0.45);
-    for(const sx of[-1,1])for(const sz of[-1,1]){
-      cyl(0.3,0.3,9,matBrassDark,sx*3.35,4.5,sz*3.35,10);
-      const elbow=new THREE.Mesh(new THREE.TorusGeometry(0.55,0.3,8,12,Math.PI/2),matBrass);
-      elbow.position.set(sx*3.35,9,sz*3.35); scene.add(elbow);
-      const fin=box(0.35,4.6,1.7,matBlock,sx*3.6,2.3,sz*3.6);
-      fin.rotation.y=Math.atan2(sx,sz);
-    }
-    // glowing windows up the tiers (instanced)
+    // pendulum sweeping the south plaza (timed knockback hazard volume)
+    const pendPivot=new THREE.Group();
+    pendPivot.position.set(0,10.5,12.5);scene.add(pendPivot);
+    const rod=cyl(0.09,0.09,8.6,matBrassDark,0,0,0,8);
+    rod.position.set(0,-4.3,0);scene.remove(rod);pendPivot.add(rod);
+    const bob=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.5,0.55,26),
+      matBrass);
+    bob.rotation.x=Math.PI/2;bob.position.y=-8.6;bob.castShadow=true;
+    pendPivot.add(bob);
+    const bobGlow=new THREE.Mesh(new THREE.TorusGeometry(1.5,0.12,8,30),
+      matPink);
+    bobGlow.position.y=-8.6;pendPivot.add(bobGlow);
+    arenaAnims.push((_dt,t)=>{
+      pendPivot.rotation.z=Math.sin(t*Math.PI/2)*0.62;
+    });
+    const shaft=lightShaft('#ffc440',2.2,4,10,0.1);
+    shaft.position.set(0,8,0);scene.add(shaft);
+    // glowing windows on the housing (instanced)
     const winGeo=new THREE.PlaneGeometry(0.42,0.72);
-    const wins=new THREE.InstancedMesh(winGeo,glow('#ffc440',1.6),48);
+    const wins=new THREE.InstancedMesh(winGeo,glow('#ffc440',1.6),32);
     const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
     let wi=0;
-    for(let i=0;i<4;i++)for(let j=0;j<12;j++){
-      const a=i*Math.PI/2,y=1.4+(j%6)*1.45,off=-1.6+Math.floor(j/6)*3.2;
-      const r=y<5?3.22:2.62;
+    for(let i=0;i<4;i++)for(let j=0;j<8;j++){
+      const a=i*Math.PI/2,y=10.1+(j%2)*2.1,off=-3.6+Math.floor(j/2)*2.4;
       e.set(0,a,0); q.setFromEuler(e);
       m4.compose(new THREE.Vector3(
-        Math.sin(a)*r+Math.cos(a)*off,y,Math.cos(a)*r-Math.sin(a)*off),
-        q,new THREE.Vector3(1,1,1));
+        Math.sin(a)*5.53+Math.cos(a)*off,y,
+        Math.cos(a)*5.53-Math.sin(a)*off),q,new THREE.Vector3(1,1,1));
       wins.setMatrixAt(wi++,m4);
     }
     scene.add(wins);
   }else if(isVoid){ // Codefall Spire: obsidian monolith, orbiting data rings
-    const spire=box(3.4,13,3.4,matObsidian,0,6.5,-30); edges(spire,trimA,0.75); colliders.push(spire);
+    const spire=box(3.4,15,3.4,matObsidian,0,17.5,-43); edges(spire,trimA,0.75); colliders.push(spire);
     const tex=codeTex('#05020f',['#22d3ee','#ff78dc'],2);
     flowTex.push({tex,speed:0.7});
     const face=new THREE.Mesh(new THREE.PlaneGeometry(3,11.5),
       new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:0.85,
         depthWrite:false,blending:THREE.AdditiveBlending}));
-    face.position.set(0,6.5,-28.25); scene.add(face);
+    face.position.set(0,17.5,-41.25); scene.add(face);
     for(let i=0;i<3;i++){
       const ringM=new THREE.Mesh(new THREE.TorusGeometry(3.4-i*0.55,0.09,8,44),
         i%2?matPink:matCyan);
-      ringM.position.set(0,10.5+i*1.7,-30); ringM.rotation.x=Math.PI/2.4;
+      ringM.position.set(0,21.5+i*1.7,-43); ringM.rotation.x=Math.PI/2.4;
       scene.add(ringM); spinners.push({o:ringM,axis:'z',speed:0.4+i*0.22});
     }
     const orb=new THREE.Mesh(new THREE.OctahedronGeometry(1),matTrimA);
-    orb.position.set(0,16.2,-30); scene.add(orb);
+    orb.position.set(0,26.5,-43); scene.add(orb);
     spinners.push({o:orb,axis:'y',speed:0.7});
-    bobbers.push({o:orb,y:16.2,phase:0,amp:0.35});
+    bobbers.push({o:orb,y:26.5,phase:0,amp:0.35});
     for(const sx of[-1,1]){ // flanking server pylons
-      const py=box(1.6,7.5,1.6,matBlock,sx*5.4,3.75,-30);
+      const py=box(1.6,7.5,1.6,matBlock,sx*8.4,14.75,-40);
       edges(py,CYAN,0.5); colliders.push(py);
       const tip=new THREE.Mesh(new THREE.OctahedronGeometry(0.4),matPink);
-      tip.position.set(sx*5.4,8.3,-30); scene.add(tip);
-      bobbers.push({o:tip,y:8.3,phase:sx,amp:0.25});
+      tip.position.set(sx*8.4,19.3,-40); scene.add(tip);
+      bobbers.push({o:tip,y:19.3,phase:sx,amp:0.25});
     }
   }else if(world.id==='burrow'){ // Mother Mushroom landmark
     const stem=cyl(1.7,2.6,8.5,matStone,0,4.25,-30,14); colliders.push(stem);
@@ -757,6 +1048,46 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     crown.position.set(0,13.6,-30); scene.add(crown);
     spinners.push({o:crown,axis:'y',speed:0.6});
     bobbers.push({o:crown,y:13.6,phase:0,amp:0.3});
+    // 0.9 Hollow Elder arena: hollow trunk shell around Mother stem with
+    // S/E/W door gaps, root tunnels, twin spore geysers, canopy branches.
+    for(let i=0;i<14;i++){
+      const a=i/14*Math.PI*2;
+      const deg=((a*180/Math.PI)+360)%360;
+      const nearDoor=[90,0,180].some(d=>Math.abs(deg-d)<17);
+      if(nearDoor)continue;
+      const seg=box(3.1,7.2,0.85,matBark,Math.cos(a)*6.4,3.6,-30+Math.sin(a)*6.4);
+      seg.rotation.y=-a+Math.PI/2;colliders.push(seg);
+      extraSolids.push(solid(Math.cos(a)*6.4,-30+Math.sin(a)*6.4,2.6,2.6,0,7.2,'wall'));
+    }
+    const heartwood=cyl(0.75,1.05,6.8,glow('#78ffaa',0.9),0,3.4,-30,14);
+    colliders.push(heartwood);
+    for(const sx of[-1,1]){
+      const arch=new THREE.Mesh(new THREE.TorusGeometry(2.5,0.42,9,22,Math.PI),matBark);
+      arch.position.set(sx*16,0.2,-6);arch.rotation.y=Math.PI/2;
+      arch.castShadow=true;scene.add(arch);
+      const tunnelGlow=new THREE.Mesh(new THREE.TorusGeometry(2.1,0.09,8,24,Math.PI),matTrimA);
+      tunnelGlow.position.copy(arch.position);tunnelGlow.rotation.y=Math.PI/2;
+      scene.add(tunnelGlow);
+      // spore geyser visual synced to lift volume (period 12)
+      const mound=blob(1.7,matMoss,sx*7,0.25,-24,sx*3,0.55);
+      mound.castShadow=false;
+      const disc=new THREE.Mesh(new THREE.CircleGeometry(1.25,24),
+        glow('#78ffaa',1.5));
+      disc.rotation.x=-Math.PI/2;disc.position.set(sx*7,0.55,-24);scene.add(disc);
+      const spores=softParticles({color:'#b8ffd0',count:90,
+        area:{x:1.4,zMin:-25.4,zMax:-22.6,height:5.4,yBase:0.6},size:0.24,
+        seed:sx>0?71:72,drift:0.4,rise:1.6,opacity:0.75});
+      spores.points.position.x=sx*7;scene.add(spores.points);
+      arenaAnims.push((_dt,t)=>spores.update(t));
+      const branch=box(7,0.55,4.4,matBark,sx*12,5.12,-18);
+      colliders.push(branch);
+      for(let j=0;j<3;j++)
+        blob(1.25,matLeaf,sx*(10+j*2),5.85,-19.5+(j%2)*2.6,sx+j,0.62);
+    }
+    const southBranch=box(9,0.55,4,matBark,0,5.12,-15.5);colliders.push(southBranch);
+    for(let j=0;j<4;j++)blob(1.15,matLeaf,-3+j*2,5.8,-16.6+(j%2)*2,j+9,0.62);
+    const capGlow=new THREE.PointLight('#78ffaa',55,34,1.8);
+    capGlow.position.set(0,8.8,-30);scene.add(capGlow);
   }
 
 
@@ -790,6 +1121,47 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       const pot=new THREE.Mesh(new THREE.SphereGeometry(.55,16,12),glow('#22d3ee',.5));
       pot.position.set(x-.6,1.55,z);pot.scale.y=.85;scene.add(pot);
     }
+    // tea-moat ring water (hazard-or-hide: covert + slow, no drain)
+    arenaWater=createWater({deep:'#2a0a1e',shallow:'#6e2a3a',
+      glyph:'#ffb3d9',glyphDensity:0.35,flow:0.22,opacity:0.88,
+      sizeX:26,sizeZ:24,centerX:0,centerZ:0});
+    for(const [x,z,w,d] of [[0,10.5,26,3],[0,-10.5,26,3],
+        [-11.5,0,3,18],[11.5,0,3,18]] as const){
+      const strip=new THREE.Mesh(new THREE.PlaneGeometry(w,d),
+        arenaWater.material);
+      strip.rotation.x=-Math.PI/2;strip.position.set(x,0.15,z);
+      scene.add(strip);
+    }
+    // 0.9 castle arena: rampart/turret balconies match platform contract,
+    // courtyard hedge cover, secret west door, banners/stained glass.
+    for(const sx of[-1,1])for(const sz of[-1,1]){
+      const balcony=cyl(2.75,2.75,0.42,wallM,sx*9,7.38,sz*8,22);
+      colliders.push(balcony);
+      const railRing=new THREE.Mesh(new THREE.TorusGeometry(2.65,0.07,8,32),matTrimB);
+      railRing.rotation.x=Math.PI/2;railRing.position.set(sx*9,8.25,sz*8);
+      scene.add(railRing);
+    }
+    for(const [x,z] of [[-4,-3],[4,-3],[-4,4],[4,4],[0,0]] as const){
+      if(x===0&&z===0)continue;
+      const hedge=blob(1.65,matLeaf,x,0.75,z,x+z,0.72);colliders.push(hedge);
+      extraSolids.push(solid(x,z,2.7,2.7,0,1.7,'cover'));
+      for(let j=0;j<4;j++){
+        const rose=new THREE.Mesh(new THREE.SphereGeometry(0.24,10,8),matPink);
+        rose.position.set(x+(j%2?0.8:-0.8),1.35,z+(j<2?0.7:-0.7));scene.add(rose);
+      }
+    }
+    const secret=box(0.35,3.6,2.6,std({color:'#2a0a2e',roughness:0.7,
+      emissive:PINK,emissiveIntensity:0.22}),-9.15,1.8,0);
+    secret.castShadow=false;
+    const secretRing=new THREE.Mesh(new THREE.TorusGeometry(1.05,0.08,8,28),matTrimB);
+    secretRing.position.set(-9.45,1.9,0);secretRing.rotation.y=Math.PI/2;
+    scene.add(secretRing);
+    for(const sx of[-5.5,5.5]){
+      const banner=box(1.7,3.4,0.12,glow('#ff2d95',0.55),sx,4.2,-8.65);
+      banner.castShadow=false;
+      const glass=box(1.5,2.4,0.1,glow(sx<0?CYAN:'#ffc440',0.9),sx,3.8,8.65);
+      glass.castShadow=false;
+    }
     // checkerboard court ring
     for(let i=0;i<16;i++){const a=i/16*Math.PI*2;
       box(3.4,.12,3.4,std({color:i%2?'#f5e6ff':'#2a0a2e',roughness:.6}),
@@ -807,6 +1179,59 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       const ringM=new THREE.Mesh(new THREE.TorusGeometry(3,.12,8,36),matCyan);
       ringM.position.set(x,4.6,z);ringM.rotation.x=Math.PI/2.3;scene.add(ringM);
       spinners.push({o:ringM,axis:'z',speed:.6})}
+    // 0.9 Loom arena: warp curtain divider (centre gap), thread bridges,
+    // echo statue cover, ghost replay, thread flowers.
+    const curtainThreads:THREE.Object3D[]=[];
+    for(let i=0;i<25;i++){
+      const x=-13.2+i*1.1;
+      if(Math.abs(x)<2.4)continue;
+      const thread=cyl(0.04,0.04,8.2,i%2?matPink:matCyan,x,4.1,-18,6);
+      thread.castShadow=false;curtainThreads.push(thread);
+    }
+    box(11,0.4,0.4,matBlock,-7.7,8.35,-18);
+    box(11,0.4,0.4,matBlock,7.7,8.35,-18);
+    extraSolids.push(solid(-7.7,-18,11,0.7,0,8.2,'wall'));
+    extraSolids.push(solid(7.7,-18,11,0.7,0,8.2,'wall'));
+    arenaAnims.push((_dt,t)=>{
+      curtainThreads.forEach((th,i)=>{th.rotation.z=Math.sin(t*1.7+i)*0.045});
+    });
+    for(const sx of[-1,1]){
+      const bridge=box(6,0.5,9,std({color:'#6e4a2c',roughness:0.78}),
+        sx*11,5.15,-17);colliders.push(bridge);
+      for(const ex of[-2.7,2.7]){
+        const railLine=cyl(0.045,0.045,9,sx<0?matCyan:matPink,
+          sx*11+ex,6.15,-17,6);
+        railLine.rotation.x=Math.PI/2;railLine.castShadow=false;
+      }
+      // echo statue cover at contract nodes
+      const statue=cyl(0.55,0.85,3.1,std({color:'#8a9ab8',roughness:0.2,
+        transparent:true,opacity:0.9,emissive:PINK,emissiveIntensity:0.3,
+        envMapIntensity:1.1}),sx*16,1.55,6,16);
+      colliders.push(statue);
+      extraSolids.push(solid(sx*16,6,1.7,1.7,0,3.1,'cover'));
+      const head=new THREE.Mesh(new THREE.SphereGeometry(0.42,16,12),
+        glow('#cfe4ff',0.8));
+      head.position.set(sx*16,3.55,6);scene.add(head);
+      const halo=new THREE.Mesh(new THREE.TorusGeometry(0.72,0.06,8,28),matCyan);
+      halo.rotation.x=Math.PI/2;halo.position.set(sx*16,4.25,6);scene.add(halo);
+      spinners.push({o:halo,axis:'y',speed:0.9});
+      for(let j=0;j<5;j++){
+        const fx=sx*(14+j*1.6),fz=10+(j%2)*2;
+        cyl(0.05,0.07,0.9,matLeaf,fx,0.45,fz,6).castShadow=false;
+        const bloom=new THREE.Mesh(new THREE.TorusGeometry(0.32,0.09,8,20),
+          j%2?matPink:matCyan);
+        bloom.position.set(fx,1.05,fz);bloom.rotation.x=Math.PI/2.4;scene.add(bloom);
+      }
+    }
+    const ghost=new THREE.Mesh(new THREE.CapsuleGeometry(0.42,1.05,6,16),
+      std({color:'#cfe4ff',transparent:true,opacity:0.42,roughness:0.2,
+        emissive:CYAN,emissiveIntensity:0.8,depthWrite:false}));
+    ghost.position.set(0,5.8,-14);scene.add(ghost);
+    arenaAnims.push((_dt,t)=>{
+      ghost.position.set(Math.cos(t*0.55)*7,5.8+Math.sin(t*2)*0.25,
+        -14+Math.sin(t*0.55)*5);
+      ghost.rotation.y=-t*0.55;
+    });
   }
   if(isMono){
     const door=box(10,18,1.2,matObsidian,0,9,-32);colliders.push(door);edges(door,'#ff2d5f',.9);
@@ -817,10 +1242,54 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       spinners.push({o:shard,axis:'y',speed:.7});bobbers.push({o:shard,y:15,phase:sx,amp:.3})}
     for(let i=0;i<12;i++){const a=i/12*Math.PI*2;
       blob(1.6,matObsidian,Math.cos(a)*24,.6,Math.sin(a)*24,i+3,.7)}
+    // 0.9 Black Door arena: shard spiral visuals match platforms, seam
+    // beam synced to volume period, ember updraft + gravity column,
+    // broken ring. Boss phase flares seam/beam.
+    for(const [x,y,z] of [[15,3.4,-11],[14,5.1,-19],[-15,3.4,-11]] as const){
+      const shard=box(4.4,0.55,4.4,matObsidian,x,y-0.28,z);colliders.push(shard);
+      const tip=new THREE.Mesh(new THREE.ConeGeometry(1.7,2.6,5),matObsidian);
+      tip.rotation.x=Math.PI;tip.position.set(x,y-1.85,z);scene.add(tip);
+      const trim=box(4.55,0.12,4.55,glow('#ff2d5f',1.15),x,y+0.03,z);
+      trim.castShadow=false;
+    }
+    const seamMat=glow('#ff2d5f',1.7);
+    const seam=box(0.55,16,0.3,seamMat,0,8,-31.2);seam.castShadow=false;
+    const beamMat=new THREE.MeshBasicMaterial({color:'#ff2d5f',
+      transparent:true,opacity:0.12,depthWrite:false,
+      blending:THREE.AdditiveBlending});
+    const beam=new THREE.Mesh(new THREE.CylinderGeometry(1.35,1.35,24,18,1,true),beamMat);
+    beam.rotation.x=Math.PI/2;beam.position.set(0,9.4,-18);scene.add(beam);
+    arenaAnims.push((_dt,t)=>{
+      const active=(t%8)/8<0.22;
+      beamMat.opacity=(active?0.34:0.07)*(1+(bossPhaseVisual-1)*0.45);
+      seam.scale.x=1+(bossPhaseVisual-1)*0.55+Math.sin(t*2.2)*0.08;
+    });
+    const updraft=softParticles({color:'#ff9a4d',count:150,
+      area:{x:2.2,zMin:-22,zMax:-18,height:7,yBase:0.4},size:0.28,seed:83,
+      drift:0.3,rise:2.2,opacity:0.8});
+    updraft.points.position.x=9;scene.add(updraft.points);
+    const gravityCol=new THREE.Mesh(
+      new THREE.CylinderGeometry(2.25,2.25,5.7,24,1,true),
+      new THREE.MeshBasicMaterial({color:'#a855f7',transparent:true,
+        opacity:0.12,side:THREE.DoubleSide,depthWrite:false,
+        blending:THREE.AdditiveBlending}));
+    gravityCol.position.set(0,9.65,-26.25);scene.add(gravityCol);
+    arenaAnims.push((_dt,t)=>{
+      updraft.update(t);
+      const active=(t%8)/8<0.45;
+      (gravityCol.material as THREE.MeshBasicMaterial).opacity=
+        active?0.3:0.07;
+    });
+    const broken=new THREE.Mesh(new THREE.TorusGeometry(8.5,0.45,9,48,Math.PI*1.25),
+      matObsidian);
+    broken.rotation.x=Math.PI/2;broken.rotation.z=0.7;
+    broken.position.set(0,6.9,-24);broken.castShadow=true;scene.add(broken);
+    const emberLight=new THREE.PointLight('#ff5a3c',60,40,1.8);
+    emberLight.position.set(0,7,-26);scene.add(emberLight);
   }
   // visual pass: rounded organic caps on every cover block (all worlds)
   for(const [x,z,w,h,d] of world.blocks){
-    const cap=blob(Math.max(w,d)*.52,world.id==='clock'?matBrassDark:isWonder?glow('#b83a7a',.25):matLeaf,x,h+.12,z,x-z,.28);
+    const cap=blob(Math.max(w,d)*.52,world.id==='clock'?matBrassDark:isWonder?glow('#b83a7a',.25):isWeave?glow('#7a3aff',.35):isMono?matObsidian:isVoid?matObsidian:matLeaf,x,h+.12,z,x-z,.28);
     cap.scale.x=w/Math.max(w,d);cap.scale.z=d/Math.max(w,d);cap.castShadow=false;
   }
 
@@ -922,6 +1391,106 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
             bobbers.push({o:shard,y:shard.position.y,phase:x+i,amp:0.2});
           }
         }
+      }else if(isWonder){ // rose bushes, card stacks, tea sets, lamps
+        if(kind<0.36){
+          const bush=blob(0.85+r()*0.6,matLeaf,x,0.55,z,x+z,0.72);
+          bush.castShadow=true;
+          for(let i=0;i<4;i++){
+            const rose=new THREE.Mesh(new THREE.SphereGeometry(0.2,10,8),matPink);
+            rose.position.set(x+(r()-0.5)*1.2,0.95+r()*0.4,z+(r()-0.5)*1.2);
+            scene.add(rose);
+          }
+        }else if(kind<0.6){
+          const card=box(1.15,1.7,0.14,std({color:r()>0.5?'#f5e6ff':'#2a0a2e',
+            roughness:0.65}),x,0.85,z);
+          card.rotation.y=r()*3;card.rotation.z=(r()-0.5)*0.18;colliders.push(card);
+          const pip=new THREE.Mesh(new THREE.OctahedronGeometry(0.24),matPink);
+          pip.scale.y=1.35;pip.position.set(x,1.95,z);scene.add(pip);
+        }else if(kind<0.82){
+          cyl(0.85,0.85,0.16,matStone,x,0.72,z,18);
+          cyl(0.16,0.28,0.72,matStone,x,0.36,z,10);
+          const pot=new THREE.Mesh(new THREE.SphereGeometry(0.34,14,10),
+            r()>0.5?matCyan:matPink);
+          pot.position.set(x-0.3,1.05,z);pot.scale.y=0.85;scene.add(pot);
+          const cup=cyl(0.24,0.16,0.3,glow('#ffffff',0.45),x+0.38,0.98,z,12);
+          cup.rotation.z=0.35;
+        }else{
+          cyl(0.08,0.13,2.6,matDarkMetal,x,1.3,z,8);
+          const orb=new THREE.Mesh(new THREE.SphereGeometry(0.3,14,12),matTrimB);
+          orb.position.set(x,2.85,z);scene.add(orb);
+          bobbers.push({o:orb,y:2.85,phase:x+z,amp:0.12});
+        }
+      }else if(isWeave){ // thread flowers, mini spools, echo motes, statues
+        if(kind<0.36){
+          for(let i=0;i<5;i++){
+            const fx=x+(r()-0.5)*1.4,fz=z+(r()-0.5)*1.4;
+            cyl(0.045,0.065,0.85,matLeaf,fx,0.42,fz,6).castShadow=false;
+            const bloom=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.085,8,20),
+              i%2?matPink:matCyan);
+            bloom.position.set(fx,0.98,fz);bloom.rotation.x=Math.PI/2.4;
+            scene.add(bloom);
+          }
+        }else if(kind<0.6){
+          cyl(0.55,0.55,1.15,matBlock,x,0.58,z,16);
+          cyl(0.78,0.78,0.18,matDarkMetal,x,0.09,z,18);
+          cyl(0.78,0.78,0.18,matDarkMetal,x,1.08,z,18);
+          for(let i=0;i<3;i++){
+            const wrap=new THREE.Mesh(new THREE.TorusGeometry(0.58,0.06,8,24),
+              i%2?matPink:matCyan);
+            wrap.rotation.x=Math.PI/2;wrap.position.set(x,0.35+i*0.28,z);
+            scene.add(wrap);
+          }
+        }else if(kind<0.82){
+          const statue=cyl(0.34,0.52,1.9,std({color:'#8a9ab8',roughness:0.2,
+            transparent:true,opacity:0.88,emissive:PINK,emissiveIntensity:0.28,
+            envMapIntensity:1.1}),x,0.95,z,14);
+          colliders.push(statue);
+          const head=new THREE.Mesh(new THREE.SphereGeometry(0.3,14,10),
+            glow('#cfe4ff',0.75));
+          head.position.set(x,2.2,z);scene.add(head);
+        }else{
+          cyl(0.07,0.12,2.4,matDarkMetal,x,1.2,z,8);
+          const orb=new THREE.Mesh(new THREE.OctahedronGeometry(0.32),
+            r()>0.5?matCyan:matPink);
+          orb.position.set(x,2.7,z);scene.add(orb);
+          spinners.push({o:orb,axis:'y',speed:1.1});
+          bobbers.push({o:orb,y:2.7,phase:x,amp:0.16});
+        }
+      }else if(isMono){ // obsidian shards, ember rocks, seam pylons
+        if(kind<0.4){
+          for(let i=0;i<3;i++){
+            const h=0.9+r()*1.9;
+            const shard=new THREE.Mesh(new THREE.OctahedronGeometry(0.44),
+              matObsidian);
+            shard.scale.set(0.72,h,0.72);
+            shard.position.set(x+(r()-0.5)*0.9,h*0.42,z+(r()-0.5)*0.9);
+            shard.rotation.set((r()-0.5)*0.45,r()*3,(r()-0.5)*0.45);
+            shard.castShadow=true;scene.add(shard);
+          }
+          const seam=new THREE.Mesh(new THREE.OctahedronGeometry(0.22),
+            glow('#ff2d5f',1.4));
+          seam.scale.y=2;seam.position.set(x,1.15,z);scene.add(seam);
+        }else if(kind<0.66){
+          const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(0.65+r()*0.7),
+            matObsidian);
+          rock.position.set(x,0.45,z);rock.rotation.set(r()*3,r()*3,r()*3);
+          rock.castShadow=rock.receiveShadow=true;scene.add(rock);colliders.push(rock);
+          const ember=new THREE.Mesh(new THREE.OctahedronGeometry(0.24),
+            glow('#ff7a2d',1.5));
+          ember.position.set(x,1.25,z);scene.add(ember);
+          bobbers.push({o:ember,y:1.25,phase:x+z,amp:0.14});
+        }else if(kind<0.86){
+          const pylon=box(0.7,2.6,0.7,matObsidian,x,1.3,z);
+          pylon.rotation.y=r()*3;colliders.push(pylon);
+          box(0.12,2.1,0.06,glow('#ff2d5f',1.5),x,1.3,z+0.38).castShadow=false;
+        }else{
+          cyl(0.08,0.13,2.5,matObsidian,x,1.25,z,8);
+          const orb=new THREE.Mesh(new THREE.OctahedronGeometry(0.32),
+            glow('#ff2d5f',1.4));
+          orb.scale.y=1.7;orb.position.set(x,2.85,z);scene.add(orb);
+          spinners.push({o:orb,axis:'y',speed:1});
+          bobbers.push({o:orb,y:2.85,phase:x,amp:0.15});
+        }
       }else{ // clock: crates, boiler barrels, crystals, lamps
         if(kind<0.34){
           const sz=0.9+r()*0.9;
@@ -975,24 +1544,15 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     }
   }
 
-  // ---- ambient particles: steam (clock) / rising code (void) / fireflies (burrow) ----
-  const pCount=300,pPos=new Float32Array(pCount*3),pSeed=new Float32Array(pCount);
-  {
-    const r=rng(31);
-    for(let i=0;i<pCount;i++){
-      if(isClock){const a=r()*Math.PI*2,d=3.6+r()*2.2;
-        pPos.set([Math.cos(a)*d,r()*9,Math.sin(a)*d],i*3);}
-      else{const a=r()*Math.PI*2,d=r()*42;
-        pPos.set([Math.cos(a)*d,0.4+r()*(isVoid?13:5),Math.sin(a)*d],i*3);}
-      pSeed[i]=r();
-    }
-  }
-  const pGeo=new THREE.BufferGeometry();
-  pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));
-  scene.add(new THREE.Points(pGeo,new THREE.PointsMaterial({
-    color:isBurrow?'#c8ffb0':isVoid?'#67e8f9':'#9fd8ff',
-    size:isBurrow?0.2:0.3,transparent:true,opacity:isBurrow?0.85:0.45,
-    depthWrite:false,blending:THREE.AdditiveBlending})));
+  // ---- ambient particles: soft round sprites (0.9, was square points)
+  const amb=softParticles({
+    color:isBurrow?'#c8ffb0':isVoid?'#67e8f9':isWonder?'#ffb3d9'
+      :isWeave?'#ff9fd2':isMono?'#ff9a4d':'#ffd98a',
+    count:320,area:{x:42,zMin:-42,zMax:42,
+      height:isVoid?13:isClock||isMono?10:isWeave?8:5.5,yBase:0.4},
+    size:isBurrow?0.2:0.3,seed:31,drift:isBurrow?1.2:0.6,
+    rise:isBurrow?0:isMono?1.6:0.8,opacity:isBurrow?0.85:0.5});
+  scene.add(amb.points);
 
   // ---- campaign A→B route (opt-in): gates, ribbon, objective beacons ----
   const beacons:{ring:THREE.Mesh;beam:THREE.Mesh;label:string}[]=[];
@@ -1098,25 +1658,61 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       clockHands[i]!.rotation.z=-t*0.05;
       clockHands[i+1]!.rotation.z=-(t%2)/2*Math.PI*2;
     }
-    const arr=pGeo.attributes.position!.array as Float32Array;
-    for(let i=0;i<pCount;i++){
-      const seed=pSeed[i]!;
-      if(isBurrow){ // fireflies wander
-        arr[i*3]=arr[i*3]!+Math.sin(elapsed*0.7+seed*20)*dt*0.7;
-        arr[i*3+1]=arr[i*3+1]!+Math.cos(elapsed*0.9+seed*14)*dt*0.35;
-        arr[i*3+2]=arr[i*3+2]!+Math.cos(elapsed*0.6+seed*17)*dt*0.7;
-        if(arr[i*3+1]!<0.3)arr[i*3+1]=0.3;
-        if(arr[i*3+1]!>5.5)arr[i*3+1]=5.5;
-      }else{ // steam / code rises and recycles
-        arr[i*3+1]=arr[i*3+1]!+dt*(0.7+seed*1.1);
-        arr[i*3]=arr[i*3]!+Math.sin(elapsed*0.8+seed*9)*dt*0.25;
-        const top=isClock?10:14;
-        if(arr[i*3+1]!>top)arr[i*3+1]=0.3;
-      }
-    }
-    pGeo.attributes.position!.needsUpdate=true;
+    amb.update(t);
+    arenaWater?.update(t);
+    platformRig?.update(t);
+    for(const fn of arenaAnims)fn(dt,t);
+  };
+  // 0.9 arena contract runtime: explicit solids (blocks + platforms +
+  // landmark walls), basin-aware terrain, moving platforms, volumes,
+  // bot waypoint graph — Game/BR consume these, never collider AABBs.
+  const arenaSolids:SolidBox[]=[
+    ...world.blocks.map(([x,z,w,h,d])=>solid(x,z,w,d,0,h,'cover')),
+    ...platformsFor(world.id).map(pl=>solid(pl.x,pl.z,pl.w,pl.d,
+      pl.bottom,pl.top,pl.kind==='wall'?'wall':'platform')),
+  ];
+  if(isVoid)arenaSolids.push(solid(0,-39.6,34,2,0,17,'wall'));
+  if(isClock)for(const sg of[-1,1]){ // bell housing ring above the deck
+    arenaSolids.push(solid(0,sg*5,10,1,9.4,13,'wall'));
+    arenaSolids.push(solid(sg*5,0,1,10,9.4,13,'wall'));
+  }
+  if(world.id==='burrow')arenaSolids.push(solid(0,-30,4.4,4.4,0,8.5,'prop'));
+  if(isWonder){
+    for(const [x,z,w,d] of [[-5.5,-8,7,1],[5.5,-8,7,1],[-5.5,8,7,1],
+        [5.5,8,7,1],[-9,-4.5,1,7],[-9,4.5,1,7],[9,-4.5,1,7],
+        [9,4.5,1,7]] as const)
+      arenaSolids.push(solid(x,z,w,d,0,6,'wall'));
+  }
+  if(isWeave)for(const sx of[-1,1])
+    arenaSolids.push(solid(sx*7,-24,2.6,2.6,0,12,'prop'));
+  if(isMono)arenaSolids.push(solid(0,-32,10,1.2,0,18,'wall'));
+  arenaSolids.push(...extraSolids);
+  const platformRig=contract?.movingPlatforms.length
+    ?createMovingPlatforms(contract.movingPlatforms,{
+      deck:isClock?matBrass:matObsidian,
+      trim:glow(trimA,1.3),
+      derez:std({color:'#3d1c7a',roughness:0.25,metalness:0.4,
+        emissive:PINK,emissiveIntensity:0.75,transparent:true,
+        envMapIntensity:1}),
+    }):null;
+  if(platformRig){
+    scene.add(platformRig.group);
+    arenaSolids.push(...platformRig.solids);
+  }
+  const arenaTerrain=(x:number,z:number):number=>{
+    if(isVoid&&Math.hypot(x-VOID_LAKE.x,z-VOID_LAKE.z)<=VOID_LAKE.radius)
+      return VOID_LAKE.floorY;
+    if(world.id==='burrow'&&Math.hypot(x-24,z-26)<=6.4)return -0.6;
+    if(isWonder&&Math.abs(x)<=13&&Math.abs(z)<=12
+      &&!(Math.abs(x)<=9&&Math.abs(z)<=8))return -0.55;
+    return 0;
   };
   return{scene,theme:world.theme,colliders,dummySpawns,
     route:opts.campaignLevel?{levelId:opts.campaignLevel.id,beaconCount:beacons.length}:undefined,
-    setObjective,update};
+    setObjective,update,solids:arenaSolids,terrain:arenaTerrain,
+    movingPlatforms:contract?.movingPlatforms??[],
+    volumes:contract?.volumes??[],
+    waypoints:contract?.waypoints,
+    waterRipple:(x:number,z:number,t:number)=>arenaWater?.ripple(x,z,t),
+    setBossPhase:(phase:number)=>{bossPhaseVisual=phase}};
 }

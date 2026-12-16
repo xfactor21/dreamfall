@@ -116,6 +116,7 @@ export function nextBotState(i:BotStateInput):BotState{
 
 interface Dummy{
   group:THREE.Group; visual:THREE.Group; enemyId:string;
+  shadow:THREE.Mesh; prevX:number; prevZ:number; gaitPhase:number;
   spec:EnemyVisualSpec; anim:AnimPart[]; glb:boolean; baseY:number;
   hit:THREE.Mesh; bar:THREE.Mesh; barBg:THREE.Mesh;
   spawn:DummySpawn; boss:boolean; scale:number;
@@ -263,8 +264,17 @@ export class Dummies{
         new THREE.MeshBasicMaterial({color:'#ff2d95'}));
       telegraph.position.set(...spec.muzzle); telegraph.visible=false;
       group.add(telegraph);
+      // contact shadow blob (grounding on every tier, §4.1) + boss ring
+      const shadow=new THREE.Mesh(new THREE.CircleGeometry(
+        boss?0.95:0.62,20),
+        new THREE.MeshBasicMaterial({color:boss?'#ff2d95':'#000000',
+          transparent:true,opacity:boss?0.4:0.34,depthWrite:false}));
+      shadow.rotation.x=-Math.PI/2;shadow.position.y=0.04;
+      shadow.renderOrder=1;group.add(shadow);
       const hp=spawn.health??(boss?BOSS_HEALTH:MAX_HEALTH);
-      const dummy:Dummy={group,visual,enemyId,spec,anim:collectAnimParts(visual),
+      const dummy:Dummy={group,visual,enemyId,shadow,
+        prevX:spawn.x,prevZ:spawn.z,gaitPhase:i*1.7,
+        spec,anim:collectAnimParts(visual),
         glb:false,baseY:startY,hit,bar,barBg,spawn,boss,scale,health:hp,
         maxHealth:hp,phase:i*1.7,flashMs:0,dead:false,deadMs:0,
         shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*700,telegraph,mats:[],
@@ -414,6 +424,15 @@ export class Dummies{
       if(d.dead){
         d.deadMs-=dt*1000;
         d.group.rotation.x=Math.max(-Math.PI/2,d.group.rotation.x-dt*5);
+        // dream-dissolve: emissive burn + shrink as the body sinks
+        const burn=d.deadMs<1400?1-d.deadMs/1400:0;
+        for(const rec of d.mats){
+          rec.m.emissive.set('#ff2d95');
+          rec.m.emissiveIntensity=burn*1.6;
+          rec.m.transparent=burn>0;rec.m.opacity=1-burn*0.85;
+        }
+        const shrink=1-burn*0.35;
+        d.group.scale.set(d.scale*shrink,d.scale*shrink,d.scale*shrink);
         if(d.deadMs<700)d.group.position.y=d.baseY-(700-d.deadMs)/700*1.6;
         if(!this.respawn&&d.deadMs<=0){d.group.visible=false;continue}
         if(d.deadMs<=0){ // respawn fresh at spawn point
@@ -421,6 +440,9 @@ export class Dummies{
           d.group.position.set(d.spawn.x,d.baseY,d.spawn.z);
           d.visual.position.y=0; d.visual.rotation.set(0,0,0);
           d.group.scale.set(d.scale,d.scale,d.scale); d.crouch=0;
+          for(const rec of d.mats){rec.m.emissive.copy(rec.e);
+            rec.m.emissiveIntensity=rec.i;rec.m.opacity=1;
+            rec.m.transparent=false}
           d.state='patrol'; d.stateMs=0; d.alertedMs=0; d.novaMs=0;
           d.shootMs=tune.reactionMs;
           d.waypoint=this.patrolPoint(d);
@@ -501,14 +523,29 @@ export class Dummies{
       // --- visual life: hover/bob/bank + wing/rotor/orbit/paw animation.
       // Subgroup offset only — ground position/physics unchanged. ---
       const fly=d.spec.motion==='fly',hover=d.spec.motion==='hover';
+      // measured velocity drives gait/bank/pitch (no more gliding)
+      const vx=sdt>0?(pos.x-d.prevX)/sdt:0,vz=sdt>0?(pos.z-d.prevZ)/sdt:0;
+      d.prevX=pos.x;d.prevZ=pos.z;
+      const groundSpeed=Math.hypot(vx,vz);
+      d.gaitPhase+=sdt*(2.2+groundSpeed*1.9);
       const bob=fly||hover?Math.sin(t*(fly?2.6:2.0)+d.phase)*d.spec.bobAmp
-        :moveSpeed>0?Math.abs(Math.sin(t*7+d.phase))*d.spec.bobAmp:0;
+        :Math.abs(Math.sin(d.gaitPhase))*d.spec.bobAmp
+          *Math.min(1,groundSpeed/2.5);
       d.visual.position.y=d.spec.hover+bob;
+      const heading=Math.atan2(vx,vz);
+      let relHeading=heading-d.group.rotation.y;
+      while(relHeading>Math.PI)relHeading-=Math.PI*2;
+      while(relHeading<-Math.PI)relHeading+=Math.PI*2;
       const bank=(fly?Math.sin(t*1.7+d.phase)*0.09:hover?Math.sin(t*1.3+d.phase)*0.05:0)
+        +clamp(Math.sin(relHeading)*groundSpeed*0.045,-0.3,0.3)
         +(d.state==='strafe'?d.strafeDir*(fly?0.2:0.08):0);
       d.visual.rotation.z+=(bank-d.visual.rotation.z)*clamp(sdt*6,0,1);
-      d.visual.rotation.x+=(((d.state==='engage'||d.state==='strafe')&&(fly||hover)?0.1:0)
-        -d.visual.rotation.x)*clamp(sdt*5,0,1);
+      const pitch=((d.state==='engage'||d.state==='strafe')&&(fly||hover)?0.1:0)
+        +clamp(Math.cos(relHeading)*groundSpeed*0.028,0,0.22)
+        +(d.flashMs>0?-0.14:0); // hit flinch
+      d.visual.rotation.x+=(pitch-d.visual.rotation.x)*clamp(sdt*7,0,1);
+      (d.shadow.material as THREE.MeshBasicMaterial).opacity=
+        (d.boss?0.4:0.34)*(fly?0.55:1);
       for(const part of d.anim){
         if(part.kind==='wing')
           part.o.rotation.z=part.baseRz

@@ -19,6 +19,8 @@ import {placementsToSpawns} from '../worlds/linear/enemies';
 import {buildLinearMap} from '../worlds/linear/map';
 import {resolveCircle,groundHeightAt,segmentBlocked,coverNear,inRiver,
   fallDamageAt,type SolidBox} from '../worlds/physics';
+import {platformPoseAt,platformCarryDelta,standingOnPlatform,
+  volumeEffects,arenaContract,bossPhasesCrossed} from '../worlds/monument';
 import {input,type AimMode} from '../input/InputManager';
 import {objectiveProgress,yawToward,formatClock} from './campaign';
 import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
@@ -186,11 +188,15 @@ export class Game{
     let dummies=makeDummies(
       isCampaign?(linear||level?[]:spawnPlanForChapter(chapterId))
         :isPractice?arenaSpawns():[],
-      {respawn:false,difficulty,boss:chapterId===6&&isCampaign});
+      {respawn:false,difficulty});
     scene.add(dummies.group);
     // BR: player-avatar bots fighting each other + player (offline).
+    const contract=arenaContract(world.id);
     const br=isBr?new BrBots({difficulty,playerOperatorId:opts.operatorId,
-      playerName:'xFactor',seed:Date.now()%100000,solids:arenaSolids}):null;
+      playerName:'xFactor',seed:Date.now()%100000,
+      solids:built.solids??arenaSolids,
+      waypoints:built.waypoints,volumes:built.volumes,
+      zoneAnchor:contract?.zoneAnchor,terrain:built.terrain}):null;
     if(br)scene.add(br.group);
     let brKills=0,brPlacement:number|null=null,brFinished=false,
       brRewardFired=false,lastBrAttacker:string|undefined,
@@ -221,13 +227,28 @@ export class Game{
     }else{ // south-corridor spawn: clean sightline to the landmark
       player.pos={x:0,y:0,z:34}; player.yaw=0; player.pitch=0;
     }
+    // Screenshot/playtest deep link: ?shot=x,y,z,yaw,pitch places the
+    // player camera for headless verification shots (monument audits).
+    try{
+      const shot=new URLSearchParams(location.search).get('shot');
+      if(shot){
+        const [sx,sy,sz,syaw,spitch]=shot.split(',').map(Number);
+        if([sx,sy,sz].every(v=>Number.isFinite(v))){
+          player.pos={x:sx!,y:sy!,z:sz!};
+          player.yaw=Number.isFinite(syaw)?syaw!:0;
+          player.pitch=Number.isFinite(spitch)?spitch!:0;
+        }
+      }
+    }catch{/* non-browser test env */}
     input.attach(canvas);
 
     // --- campaign state ---
     const chapter=chapterDef;
-    let objectiveIndex=0,resonantKills=0,campaignKills=0;
+    let objectiveIndex=0,resonantKills=0,campaignKills=0,objectiveHits=0;
     let shardsCollected=0,weavesBuilt=0,bossKills=0,abilityCooldownMs=0;
     let dilateMs=0,echoMs=0,bossNovaMs=6000,bossEnraged=false;
+    let bossPrevFrac=1,bossPhaseSeen=1;
+    const spentObjectives=new Set<string>();
     const weaveMeshes:{mesh:THREE.Mesh;lifeMs:number;solid?:SolidBox}[]=[];
     const shardMeshes:THREE.Mesh[]=[];
     if(isCampaign&&chapterId===3){
@@ -258,15 +279,17 @@ export class Game{
       for(const sp of pickups){
         const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.55),
           new THREE.MeshBasicMaterial({color:'#22d3ee'}));
-        m.position.set(sp.x,terrainFn(sp.x,sp.z)+1.4,sp.z);
+        m.position.set(sp.x,sp.y+0.9,sp.z);
         m.userData.baseY=m.position.y;scene.add(m);shardMeshes.push(m);
       }
     };
     const applyDirector=(events:DirectorEvent[])=>{
       for(const ev of events){
         if(ev.type==='section-enter'){
-          objectiveIndex=ev.sectionIndex; resonantKills=0;
+          objectiveIndex=ev.sectionIndex; resonantKills=0; objectiveHits=0;
           shardsCollected=0; sectionSpawned=ev.placements.length;
+          bossPrevFrac=1;bossPhaseSeen=1;bossEnraged=false;
+          spentObjectives.clear();
           scene.remove(dummies.group); dummies.dispose();
           dummies=makeDummies(placementsToSpawns(ev.placements),
             {respawn:false,difficulty});
@@ -278,6 +301,15 @@ export class Game{
           if(ev.beats[0])commsOverride=
             `${ev.beats[0].speaker}: “${ev.beats[0].line}”`;
           toast=`CHECKPOINT — ${sec.title.toUpperCase()}`; toastSeq++;
+        }else if(ev.type==='monument-phase'){
+          const spawns=placementsToSpawns(ev.placements);
+          sectionSpawned+=spawns.length;
+          dummies.addSpawns(spawns);
+          checkpoint={...ev.checkpoint};
+          objectiveHits=0;
+          built.setMonumentPhase?.(ev.phaseIndex);
+          toast=`🏛 ${ev.label.toUpperCase()}`;toastSeq++;
+          audio.checkpoint();emitHud();
         }else if(ev.type==='triggered'||ev.type==='reinforcements'){
           const spawns=placementsToSpawns(ev.placements);
           sectionSpawned+=spawns.length;
@@ -331,16 +363,19 @@ export class Game{
       if(!isCampaign)return null;
       if(linear&&director){
         const sec=director.section;
-        const wp=finished?linear.finish:sec.waypoint;
+        const wp=finished?linear.finish:(director.monumentPhase?.waypoint??sec.waypoint);
         const dx=wp.x-player.pos.x,dz=wp.z-player.pos.z;
+        const phase=director.monumentPhase;
         return{chapter:chapter.id,title:linear.title,
           objectiveIndex:director.sectionIndex+1,
           objectiveTotal:director.sectionTotal,
-          label:finished?`${linear.title.toUpperCase()} COMPLETE — POINT B`:sec.label,
-          hint:sec.hint,
+          label:finished?`${linear.title.toUpperCase()} COMPLETE — POINT B`
+            :phase?`${sec.monumentName??sec.title} — ${phase.label}`:sec.label,
+          hint:phase?phase.hint:sec.hint,
           progress:finished?'✓ POINT B':director.progressLabel({
             alive:dummies.aliveCount,totalSpawned:sectionSpawned,
-            resonantKills,shardsCollected,playerPos:player.pos}),
+            resonantKills,shardsCollected,playerPos:player.pos,
+            objectiveHits}),
           distM:Math.hypot(dx,dz),
           bearingRad:Math.atan2(-dx,-dz)-player.yaw,
           elapsedSec:director.elapsedSec,parSec:linear.parTimeSec,
@@ -574,8 +609,11 @@ export class Game{
     raycaster.far=160;
     // Environmental state (A4): cover / river covert / destructibles.
     let envInCover=false,envInRiver=false,envPrompt='';
-    const envDamageMul=()=>envInCover&&envInRiver?0.2
-      :envInCover?0.3:envInRiver?0.55:1;
+    let envCovert=false,envSubmerged=false,wasInWater=false;
+    let lastKnownPos=new THREE.Vector3(0,1.6,34);
+    const envDamageMul=()=>envSubmerged?0.15
+      :envInCover&&envInRiver?0.2
+      :envInCover?0.3:envCovert?0.4:envInRiver?0.55:1;
     const shoot=()=>{
       if(mp&&!mpWasAlive)return; // dead: server respawn pending
       const w=WEAPONS[weaponIndex]!;
@@ -635,6 +673,41 @@ export class Game{
             w.id==='monolith-lance'?0.95:0.5);
           spawnBurst(hit.point,resonance.onBeat?'#ffc440':'#ff9fd2',
             enemyAlive(hit.object)?7:12);
+          const monumentObj=hit.object.userData.monumentObjective as
+            string|undefined;
+          if(monumentObj==='bell'){
+            const inChamber=player.pos.y>7;
+            built.objectiveHit?.('bell',resonance.onBeat&&inChamber);
+            if(!inChamber){
+              toast='🔔 THE BELL ONLY WINDS FROM THE BELL CHAMBER';
+            }else if(resonance.onBeat){
+              objectiveHits++;
+              toast=`🔔 BELL STRUCK ON THE BEAT — ${Math.min(objectiveHits,3)} / 3`;
+              audio.checkpoint();
+            }else{
+              toast='🔔 CLANG — OFF BEAT. STRIKE WHEN THE RING TURNS GOLD';
+            }
+            toastSeq++;emitHud();
+          }else if(monumentObj==='seal-crystal'
+            ||monumentObj==='echo-statue'||monumentObj==='leaf-cover'){
+            const key=(hit.object.userData.objectiveKey as string|undefined)
+              ??monumentObj;
+            if(!spentObjectives.has(key)){
+              spentObjectives.add(key);
+              built.objectiveHit?.(monumentObj,resonance.onBeat,key);
+              if(monumentObj==='leaf-cover'){
+                toast='🍃 LEAF COVER SHREDDED';audio.checkpoint();
+              }else{
+                objectiveHits++;
+                const need=director?.monumentPhase?.need??3;
+                toast=monumentObj==='seal-crystal'
+                  ?`◆ SEAL CRYSTAL SHATTERED — ${Math.min(objectiveHits,need)} / ${need}`
+                  :`◆ ECHO STATUE SILENCED — ${Math.min(objectiveHits,need)} / ${need}`;
+                audio.checkpoint();
+              }
+              toastSeq++;emitHud();
+            }
+          }
           const destId=hit.object.userData.destructibleId as string|undefined;
           if(destId&&built.damageDestructible){
             const res=built.damageDestructible(destId,
@@ -874,8 +947,24 @@ export class Game{
         post.render(scene,camera); // frozen frame; clock does not advance
         return;
       }
+      const prevElapsed=elapsed;
       elapsed+=dt;
+      renderer.info.reset();
       built.update(dt,elapsed);
+      // 0.9 moving-platform carry: a standing rider inherits the
+      // platform's motion (gear lifts, pendulum bridge, shuttle).
+      if(this.mode==='play'&&built.movingPlatforms?.length){
+        for(const def of built.movingPlatforms){
+          const pose=platformPoseAt(def,prevElapsed);
+          if(standingOnPlatform(def,pose,player.pos.x,player.pos.z,
+              player.pos.y)){
+            const d=platformCarryDelta(def,prevElapsed,elapsed);
+            player.pos.x+=d.x;player.pos.y+=d.y;player.pos.z+=d.z;
+            if(d.y!==0&&player.vel.y<0)player.vel.y=0;
+            player.grounded=true;
+          }
+        }
+      }
 
       if(this.mode==='menu'){
         hero.visible=true; weaponView.group.visible=false;
@@ -946,7 +1035,7 @@ export class Game{
              Math.abs(player.pos.z-preResolve.z))player.vel.x=0;
           else player.vel.z=0;
         }
-        if(linear){
+        if(linear||built.solids){
           const g=groundFn(player.pos.x,player.pos.z,
             Math.max(prevPos.y,player.pos.y));
           if(player.pos.y<=g+0.03&&player.vel.y<=0.5){
@@ -957,7 +1046,7 @@ export class Game{
             player.grounded=false; // walked off a deck/stair edge
           }
           // slope feel: uphill bleeds speed, downhill feeds it
-          if(player.grounded){
+          if(player.grounded&&linear){
             const slope=g-terrainFn(prevPos.x,prevPos.z);
             if(slope>0.02){player.vel.x*=0.985;player.vel.z*=0.985}
           }
@@ -1004,16 +1093,81 @@ export class Game{
         envInCover=!!cover&&spd<1.7&&player.grounded;
         envInRiver=!!linear&&inRiver(linear.theme,player.pos.x,
           player.pos.z,player.pos.y);
+        // 0.9 volumes: hazard lanes, code-lake covert/drain, lift pads
+        const volFx=built.volumes?.length
+          ?volumeEffects(built.volumes,player.pos,
+            player.pos.y+(player.sliding?0.92:1.62),elapsed)
+          :null;
+        envCovert=!!volFx?.covert;
+        envSubmerged=!!volFx?.submerged;
+        if(volFx?.inWater){
+          envInRiver=true;
+          if(!wasInWater)built.waterRipple?.(player.pos.x,player.pos.z,
+            elapsed);
+          player.vel.x*=0.985;player.vel.z*=0.985;
+        }else if(wasInWater){
+          // surfacing splashes glyphs that ping your position
+          built.waterRipple?.(player.pos.x,player.pos.z,elapsed);
+          lastKnownPos.copy(playerEye);
+        }
+        wasInWater=!!volFx?.inWater;
+        if(volFx&&!awaitingClick&&!player.dead){
+          const volDps=volFx.dps+volFx.drainDps;
+          if(volDps>0){
+            const dmg=volDps*dt;
+            const absorbed=Math.min(player.shield,dmg);
+            player.shield-=absorbed;player.health-=dmg-absorbed;
+            lastHurtMs=match.timeMs;
+            if(player.health<=0)respawnPlayer();
+          }
+          if(volFx.knockback.x||volFx.knockback.z){
+            player.vel.x+=volFx.knockback.x*dt*3.2;
+            player.vel.z+=volFx.knockback.z*dt*3.2;
+          }
+          if(volFx.liftVel>0&&player.grounded){
+            player.vel.y=volFx.liftVel;player.grounded=false;
+          }
+          if(volFx.gravityAccel>0){
+            // Gravity pulse: sim gravity is 23, column accel 36, so net
+            // upward ~+13/s^2 while the pulse is active. Steer to land.
+            player.vel.y+=(volFx.gravityAccel-23)*dt;
+            if(player.vel.y>7)player.vel.y=7;
+            player.grounded=false;
+          }
+        }
+        if(!envCovert)lastKnownPos.copy(playerEye);
+        // fall-through safety: never soft-lock below the world
+        if(player.pos.y<-8){
+          player.pos={...checkpoint};
+          player.pos.y=groundFn(player.pos.x,player.pos.z,
+            player.pos.y+3);
+          player.vel={x:0,y:0,z:0};
+        }
         const nearStem=built.destructibles?.some(d=>!d.fallen
           &&Math.hypot(d.x-player.pos.x,d.z-player.pos.z)<17);
-        envPrompt=envInCover?'🛡 IN COVER — enemy fire −70% · peek to shoot'
+        const activeIds=volFx?.activeIds??[];
+        envPrompt=volFx&&volFx.gravityAccel>0
+          ?'🌀 GRAVITY PULSE — ride it up, steer to the shard'
+          :volFx?.gravityIdle
+          ?'🌀 GRAVITY COLUMN IDLE — wait for the pulse'
+          :activeIds.some(id=>id.includes('seam'))
+          ?'◆ SEAM BEAM — leave the centre lane'
+          :activeIds.some(id=>id.includes('thread-saw'))
+          ?'◆ THREAD-SAW CURTAIN — use the centre gap'
+          :activeIds.some(id=>id.includes('geyser'))
+          ?'🍄 SPORE GEYSER — ride the lift'
+          :activeIds.some(id=>id.includes('tea'))
+          ?'☕ TEA MOAT — covert, slower wading'
+          :envSubmerged?'🌊 SUBMERGED — covert, integrity draining · surface to breathe'
+          :envCovert?'🌊 IN THE CODE LAKE — covert · slide/Ctrl to submerge fully'
+          :envInCover?'🛡 IN COVER — enemy fire −70% · peek to shoot'
           :envInRiver?'🌊 IN THE RIVER — covert, enemy fire −45% · slower wading'
           :cover?'🛡 HIDE — tuck behind cover and stay low'
           :nearStem?'🎯 SHOOT THE GLOWING STEM — drop the pillar on them'
           :'';
       }
       if(br&&!awaitingClick){
-        const shots=br.update(dt,elapsed,playerEye,camera);
+        const shots=br.update(dt,elapsed,playerEye,camera,player.pos.y);
         zoneRing.position.x=br.match.zone.center.x;
         zoneRing.position.z=br.match.zone.center.z;
         zoneRing.scale.set(br.match.zone.radius,1,br.match.zone.radius);
@@ -1065,7 +1219,8 @@ export class Game{
         }
         if(br.lastEvents.length)emitHud();
       }
-      for(const shot of awaitingClick||br?[]:dummies.update(dt,elapsed,playerEye,camera)){
+      for(const shot of awaitingClick||br?[]:dummies.update(dt,elapsed,
+          envCovert?lastKnownPos:playerEye,camera)){
         spawnTracer(shot.from,shot.to,'#22d3ee');
         // Cover matters: world geometry blocks return fire (no wall-hacks).
         let blocked=false;
@@ -1116,14 +1271,47 @@ export class Game{
         if(Math.hypot(m.position.x-player.pos.x,m.position.z-player.pos.z)<2.1
           &&Math.abs(player.pos.y-m.position.y)<2.6){
           m.visible=false;shardsCollected++;audio.checkpoint();
-          toast=`DREAM SHARD ${shardsCollected} / ${director?director.section.need??8:8}`;toastSeq++;emitHud();
+          toast=`DREAM SHARD ${shardsCollected} / ${director?.monumentPhase?.need??director?.section.need??8}`;toastSeq++;emitHud();
         }
       }
-      // Boss nova + enrage (Ch.6): FSM charges nova, Game applies AoE.
-      if(isCampaign&&chapterId===6&&dummies.bossAlive()){
+      // Boss phases (0.9): Queen + Warden summon ranks at 66%/33%;
+      // nova/enrage generalized to any campaign boss placement.
+      if(isCampaign&&dummies.bossAlive()){
         const bossState=dummies.states().find(x=>x.boss);
-        if(bossState&&!bossEnraged&&bossState.healthFrac<=0.35){
-          bossEnraged=true;toast='MONOLITH ENRAGED';toastSeq++;audio.bossNova();emitHud();
+        if(bossState){
+          const crossed=bossPhasesCrossed(bossPrevFrac,bossState.healthFrac);
+          bossPrevFrac=bossState.healthFrac;
+          for(const phase of crossed){
+            if(phase<=bossPhaseSeen)continue;
+            bossPhaseSeen=phase;
+            built.setBossPhase?.(phase);
+            const adds=chapterId===4
+              ?placementsToSpawns([
+                {typeId:'card-knight',x:-8,z:-60,y:0,wave:2},
+                {typeId:'card-knight',x:8,z:-60,y:0,wave:2},
+                ...(phase===3?[{typeId:'cheshire-drone',x:0,z:-58,y:0,wave:2}]:[]),
+              ])
+              :chapterId===6
+              ?placementsToSpawns([
+                {typeId:'monolith-acolyte',x:-10,z:-60,y:0,wave:0},
+                {typeId:'monolith-acolyte',x:10,z:-60,y:0,wave:0},
+                ...(phase===3?[{typeId:'shard-bat',x:0,z:-62,y:2,wave:0}]:[]),
+              ])
+              :[];
+            if(adds.length){
+              sectionSpawned+=adds.length;
+              dummies.addSpawns(adds);
+            }
+            toast=chapterId===4
+              ?`♥ THE RED QUEEN SUMMONS HER RANKS — PHASE ${phase}`
+              :`◆ THE MONOLITH WARDEN CRACKS — PHASE ${phase}`;
+            toastSeq++;audio.bossNova();emitHud();
+          }
+          if(!bossEnraged&&bossState.healthFrac<=0.35){
+            bossEnraged=true;
+            toast=chapterId===4?'♥ THE RED QUEEN ENRAGED':'◆ MONOLITH ENRAGED';
+            toastSeq++;audio.bossNova();emitHud();
+          }
         }
         if(dummies.novaReady()&&dummies.consumeNova()){
           const bossPos=dummies.bossPosition()!;
@@ -1131,7 +1319,8 @@ export class Game{
           spawnSpark(bossPos.clone().add(new THREE.Vector3(0,1.6,0)),'#ff2d95',
             opts.reducedFlash?1.6:5);
           const dist=bossPos.distanceTo(new THREE.Vector3(player.pos.x,player.pos.y,player.pos.z));
-          toast=dist<11?'MONOLITH NOVA — HIT!':'MONOLITH NOVA — DODGED';toastSeq++;
+          const novaName=chapterId===4?'QUEEN NOVA':'MONOLITH NOVA';
+          toast=dist<11?`${novaName} — HIT!`:`${novaName} — DODGED`;toastSeq++;
           if(dist<11&&!player.dead){
             const dmg=bossEnraged?26:18;lastHurtMs=match.timeMs;
             const absorbed=Math.min(player.shield,dmg);
@@ -1154,7 +1343,8 @@ export class Game{
       if(!awaitingClick){
         if(director&&!finished)applyDirector(director.update({
           dtSec:dt,playerPos:player.pos,alive:dummies.aliveCount,
-          totalSpawned:sectionSpawned,resonantKills,shardsCollected}));
+          totalSpawned:sectionSpawned,resonantKills,shardsCollected,
+          objectiveHits}));
         else checkCampaign();
       }
 
@@ -1235,6 +1425,19 @@ export class Game{
         emitHud();
       }
       post.render(scene,camera);
+      // Draw-call audit hook (headless screenshot verification).
+      try{
+        const w=window as unknown as Record<string,unknown>;
+        if(location.search.includes('shot=')&&elapsed>0.25
+            &&!w.__shotDataUrl)
+          w.__shotDataUrl=renderer.domElement.toDataURL('image/png');
+        w.__dreamfallStats={
+          calls:renderer.info.render.calls,
+          triangles:renderer.info.render.triangles,
+          geometries:renderer.info.memory.geometries,
+          textures:renderer.info.memory.textures,
+        };
+      }catch{/* ignore */}
     };
     this.raf=requestAnimationFrame(loop);
     this.dispose=()=>{

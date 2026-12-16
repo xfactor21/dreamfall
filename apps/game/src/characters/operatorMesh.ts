@@ -26,12 +26,22 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   const kind=op.skin?.kind??'rookie';
   const bulky=op.skin?.silhouette==='bulky', slim=op.skin?.silhouette==='slim';
   const gown=op.skin?.silhouette==='gown';
-  const mat=(color:string,rough=0.6,metal=0.35)=>
-    new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+  // 0.9 skin finishes by rarity: matte common -> satin rare -> metallic
+  // epic -> iridescent-trim legendary (envMapIntensity rides the IBL).
+  const rarity=op.rarity??'common';
+  const finish=rarity==='legendary'?{rough:0.32,metal:0.72,env:1.25}
+    :rarity==='epic'?{rough:0.42,metal:0.58,env:1.0}
+    :rarity==='rare'?{rough:0.55,metal:0.42,env:0.8}
+    :{rough:0.68,metal:0.28,env:0.6};
+  const mat=(color:string,rough=finish.rough,metal=finish.metal)=>
+    new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal,
+      envMapIntensity:finish.env});
   const c1=mat(op.c1),c2=mat(op.c2),dark=mat('#1a1030',0.5);
-  const trim=mat(op.skin?.trim??op.accent,0.4,0.6);
+  const trim=mat(op.skin?.trim??op.accent,0.32,0.85);
+  trim.envMapIntensity=finish.env+0.25;
   const accent=new THREE.MeshStandardMaterial({color:op.accent,
-    emissive:op.accent,emissiveIntensity:1.25,roughness:0.4});
+    emissive:op.accent,emissiveIntensity:1.25,roughness:0.35,
+    metalness:0.2,envMapIntensity:0.7});
   const pale=mat('#e8e4ff',0.45,0.1);
   const add:Add=(geo,m,x,y,z,rx=0,ry=0,rz=0)=>{
     const mesh=new THREE.Mesh(geo,m);
@@ -51,9 +61,11 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       add(new THREE.OctahedronGeometry(0.045),accent,Math.cos(a)*0.44,0.35,Math.sin(a)*0.44);}
   }else{
     for(const sx of[-1,1]){
-      add(new THREE.CapsuleGeometry(0.14*W,0.52,6,14),c2,sx*0.19*W,0.48,0);
+      const leg=add(new THREE.CapsuleGeometry(0.14*W,0.52,6,14),c2,sx*0.19*W,0.48,0);
+      leg.name=sx<0?'leg-l':'leg-r';
       const boot=add(new THREE.CapsuleGeometry(0.105,0.2,5,14),dark,
         sx*0.19*W,0.09,0.07,Math.PI/2);
+      boot.name=sx<0?'boot-l':'boot-r';
       boot.scale.z=0.78;
       add(new THREE.SphereGeometry(0.13*W,16,12),c2,sx*0.19*W,0.82,0.04); // knee joint
       add(new THREE.TorusGeometry(0.155*W,0.04,8,20),accent,
@@ -112,7 +124,8 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   for(const sx of[-1,1]){
     add(new THREE.SphereGeometry(0.21*W,20,15),bulky?trim:c2,sx*0.48*W,1.52,0);
     if(bulky)add(new THREE.TorusGeometry(0.2*W,0.045,8,20),accent,sx*0.48*W,1.52,0,0,Math.PI/2);
-    add(new THREE.CapsuleGeometry(0.11,0.42,6,14),c1,sx*0.44*W,1.18,0.14,0.9,0,sx*0.35);
+    const arm=add(new THREE.CapsuleGeometry(0.11,0.42,6,14),c1,sx*0.44*W,1.18,0.14,0.9,0,sx*0.35);
+    arm.name=sx<0?'arm-l':'arm-r';
     add(new THREE.SphereGeometry(0.095,14,11),trim,sx*0.52*W,1.27,0); // elbow joint
     add(new THREE.SphereGeometry(0.1,14,11),dark,sx*0.3*W,1.02,0.38); // glove
   }
@@ -234,8 +247,52 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   // antenna with accent tip (comms read, all skins)
   add(new THREE.CylinderGeometry(0.016,0.016,0.42,6),dark,0.3*W,2.12,-0.08,0,0,-0.3);
   add(new THREE.SphereGeometry(0.05,10,10),accent,0.37*W,2.32,-0.08);
-  g.userData={operatorId:op.id,skinKind:kind,accent:op.accent};
+  g.userData={operatorId:op.id,skinKind:kind,accent:op.accent,
+    previewPose:op.skin?.previewPose??'hero',accentMat:accent,rarity};
   return g;
+}
+
+/** Procedural locomotion for operator meshes (BR bots, MP remotes,
+ *  menu preview): leg/arm swing from ground speed, body bob + lean,
+ *  beat-pulsing accent trim. NOT skeletal animation — named-part
+ *  procedural gait, honest to the stack. `phase` is caller-owned
+ *  (advance by speed*dt) so stride matches travel. */
+export function animateOperator(group:THREE.Group,
+    opts:{speed:number;phase:number;t:number;aiming?:boolean}){
+  const k=Math.min(1,Math.abs(opts.speed)/4.5);
+  const swing=Math.sin(opts.phase)*0.62*k;
+  const set=(name:string,rx:number)=>{
+    const o=group.getObjectByName(name);
+    if(o)o.rotation.x=rx;
+  };
+  set('leg-l',swing); set('leg-r',-swing);
+  set('boot-l',swing*0.7); set('boot-r',-swing*0.7);
+  if(!opts.aiming){set('arm-l',0.9-swing*0.55);set('arm-r',0.9+swing*0.55)}
+  if(k>0.03)group.rotation.x=k*0.07; // forward lean at speed
+  const accent=group.userData.accentMat as
+    THREE.MeshStandardMaterial|undefined;
+  if(accent){ // trim breathes on the 120 BPM beat (0.5 s period)
+    const beat=1-Math.abs(((opts.t%0.5)/0.5)*2-1);
+    accent.emissiveIntensity=1.05+beat*0.55;
+  }
+}
+/** Idle preview poses from content skin.previewPose (menu/store). */
+export function poseOperator(group:THREE.Group,t:number){
+  const pose=(group.userData.previewPose as string)??'hero';
+  const breathe=Math.sin(t*1.8)*0.02;
+  group.rotation.x=pose==='crouch'?0.32:pose==='lurk'?0.18
+    :pose==='scout'?0.1:breathe;
+  group.rotation.z=pose==='stage'?Math.sin(t*2.4)*0.06
+    :pose==='guard'?0.03:0;
+  const armL=group.getObjectByName('arm-l');
+  const armR=group.getObjectByName('arm-r');
+  if(armL)armL.rotation.x=pose==='stage'?2.4+Math.sin(t*2.4)*0.3
+    :pose==='guard'?1.25:0.9;
+  if(armR)armR.rotation.x=pose==='stage'?0.4:pose==='guard'?1.25:0.9;
+  const legL=group.getObjectByName('leg-l');
+  const legR=group.getObjectByName('leg-r');
+  if(legL)legL.rotation.x=pose==='crouch'?-0.5:pose==='scout'?0.3:0;
+  if(legR)legR.rotation.x=pose==='crouch'?0.45:pose==='scout'?-0.25:0;
 }
 
 /** Dispose geometries/materials under a group (preview swaps, world rebuilds). */
@@ -268,7 +325,8 @@ export function setOperatorSkin(group:THREE.Group,operatorId:string):THREE.Group
   disposeObject(group); group.clear();
   for(const child of[...fresh.children])group.add(child);
   group.position.copy(pos); group.rotation.copy(rot); group.scale.copy(scale);
-  group.userData={operatorId:op.id,skinKind:op.skin.kind,accent:op.accent};
+  group.userData={operatorId:op.id,skinKind:op.skin.kind,accent:op.accent,
+    previewPose:op.skin.previewPose};
   return group;
 }
 
@@ -296,6 +354,9 @@ export function updateOperatorPreview(root:THREE.Group,dt:number,t:number){
   if(!inner)return;
   inner.rotation.y+=dt*(root.userData.spin as number??0.6);
   inner.position.y=Math.sin(t*1.8)*0.035;
+  const mesh=inner.children[0] as THREE.Group|undefined;
+  if(mesh){poseOperator(mesh,t);
+    animateOperator(mesh,{speed:0,phase:0,t,aiming:true})}
   const shard=inner.getObjectByName('float-shard');
   if(shard){shard.rotation.y+=dt*1.6;shard.position.y=2.15+Math.sin(t*2.2)*0.07}
 }

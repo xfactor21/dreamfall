@@ -421,8 +421,10 @@ export function App(){
               {playable?(done?'↻ REPLAY':'▶ PLAY'):'🔒 LOCKED'}</button></div>)})}
         <p className="sub">The Alice thread: Gearheart Run (steal the key) → Codefall Run
           (her voice in the signal) → Rootway (follow her trail) → Down the Rabbit Hole
-          (rescue her from the Red Queen) → Dreamweaver Trial → Nightmare Monolith.
-          Ch.1–4 linear A→B (~2 min); every chapter unlocks its own BR arena.</p>
+          (rescue her from the Red Queen) → Loom of Echoes (re-weave her thread)
+          → The Black Door (untie the lock). All six chapters are linear A→B
+          missions built around a monumental mid-level section (~5–6 min par);
+          every chapter unlocks its own BR arena.</p>
       </section>)}
       {tab==='operators'&&(<section><h2>OPERATORS — 12 DREAMERS</h2>
         <div className="preview-chip" style={{borderColor:previewOpData.accent}}>

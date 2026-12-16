@@ -121,7 +121,7 @@ export function coverNear(pos:Vec2,feetY:number,
 // Route spine stays near-flat (combat readability); hills rise toward the
 // walls and around section edges so elevation/hiding spots are real.
 // ---------------------------------------------------------------------------
-export type TerrainTheme='clock'|'void'|'burrow'|'wonderland'|'arena';
+export type TerrainTheme='clock'|'void'|'burrow'|'wonderland'|'weave'|'monolith'|'arena';
 const gauss=(x:number,z:number,cx:number,cz:number,r:number,h:number)=>{
   const d2=(x-cx)*(x-cx)+(z-cz)*(z-cz);
   return h*Math.exp(-d2/(r*r));
@@ -136,11 +136,15 @@ const HILLS:Record<TerrainTheme,[number,number,number,number][]> = {
     [-16,-40,9,2.7],[16,-60,10,3.2],[-14,-72,8,2.4]],
   wonderland:[[-16,44,9,2.7],[16,26,9,3.0],[-17,4,10,2.6],[17,-20,9,3.1],
     [-16,-42,8,2.5],[16,-62,10,2.9]],
+  weave:[[-16,44,9,2.4],[16,28,8,2.6],[-17,4,10,2.8],[17,-18,9,2.5],
+    [-16,-42,8,2.7],[16,-62,10,2.4]],
+  monolith:[[-16,44,9,2.8],[16,26,8,2.4],[-17,2,10,3.0],[17,-20,9,2.7],
+    [-16,-44,8,2.5],[16,-64,10,2.9]],
   arena:[],
 };
 /** River band centre z per theme (crosses the route; bridge + wade). */
 export const RIVER_Z:Record<TerrainTheme,number|null>={
-  clock:-2,void:-8,burrow:-4,wonderland:-10,arena:null,
+  clock:-2,void:-8,burrow:-4,wonderland:-10,weave:-6,monolith:null,arena:null,
 };
 export const RIVER_HALF=3.4;   // half-width of the channel
 export const RIVER_DEPTH=1.05; // channel floor below bank level

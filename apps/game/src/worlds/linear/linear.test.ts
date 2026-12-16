@@ -7,10 +7,10 @@ import {LinearDirector} from './director';
 import {WAVE_MODE,MODE_TAXONOMY,arenaWave} from '../../gameplay/beta2';
 
 describe('linear level data (mega upgrade A2/A3)',()=>{
-  it('Ch1 Clock / Ch2 Void / Ch3 Burrow / Ch4 Wonderland all validate',()=>{
-    expect(LINEAR_LEVELS.map(l=>l.chapter)).toEqual([1,2,3,4]);
+  it('all six chapters validate (0.9 monumental redesign)',()=>{
+    expect(LINEAR_LEVELS.map(l=>l.chapter)).toEqual([1,2,3,4,5,6]);
     expect(LINEAR_LEVELS.map(l=>l.theme))
-      .toEqual(['clock','void','burrow','wonderland']);
+      .toEqual(['clock','void','burrow','wonderland','weave','monolith']);
     for(const level of LINEAR_LEVELS)
       expect(validateLinearLevel(level),level.id).toEqual([]);
   });
@@ -38,7 +38,7 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
         expect(t.assetId,t.id).toBeTruthy(); // GLB swap-ready
       }
     }
-    expect(ENEMY_TYPES).toHaveLength(12);
+    expect(ENEMY_TYPES).toHaveLength(18);
   });
   it('Ch1 ends holding the Clocktower door; Ch4 frees Alice',()=>{
     const kinds=CH1_GEARHEART_RUN.sections.map(s=>s.kind);
@@ -49,19 +49,24 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
       .map(p=>p.wave??0);
     expect(new Set(waves)).toEqual(new Set([0,1,2]));
     const finale=CH4_WONDERLAND.sections.at(-1)!;
-    expect(finale.kind).toBe('charge');
+    expect(finale.kind).toBe('monument');
     expect(finale.label).toContain('Alice');
-    expect(finale.placements.some(p=>p.typeId==='red-queen')).toBe(true);
+    expect(finale.phases?.map(ph=>ph.kind)).toEqual(['charge','clear','charge']);
+    const queen=finale.placements.find(p=>p.typeId==='red-queen');
+    expect(queen?.boss).toBe(true);
     expect(CH4_WONDERLAND.sections.map(s=>s.title)).toEqual([
       'Hall of Doors','Mushroom Forest','Mad Tea Party',
-      'Croquet Court','Free Alice']);
+      "The Red Queen's Castle"]);
   });
   it('objective variety across the campaign (unique missions)',()=>{
-    const kinds=new Set(LINEAR_LEVELS.flatMap(l=>l.sections.map(s=>s.kind)));
+    const kinds=new Set(LINEAR_LEVELS.flatMap(l=>[
+      ...l.sections.map(s=>s.kind),
+      ...l.sections.flatMap(s=>s.phases?.map(ph=>ph.kind)??[])]));
     expect(kinds).toEqual(new Set(
-      ['clear','resonant','defend','charge','collect','reach']));
+      ['clear','resonant','defend','charge','collect','reach','monument','destroy']));
     // no two chapters share the same objective sequence
-    const seqs=LINEAR_LEVELS.map(l=>l.sections.map(s=>s.kind).join(','));
+    const seqs=LINEAR_LEVELS.map(l=>l.sections.map(s=>s.kind==='monument'
+      ?`monument(${s.phases?.map(ph=>ph.kind).join('/')})`:s.kind).join(','));
     expect(new Set(seqs).size).toBe(seqs.length);
   });
   it('Alice storyline threads every chapter',()=>{
@@ -77,6 +82,10 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
     expect(sp.preferredRange).toBe(27);
     expect(sp.damageMul).toBeGreaterThan(2);
     expect(sp.operatorId).toBe('singer');
+    const warden=placementToSpawn({typeId:'husk-brute',x:0,z:-68,
+      boss:true,scale:1.9,assetId:'monolith-warden',health:950});
+    expect(warden).toMatchObject({boss:true,scale:1.9,
+      enemyId:'monolith-warden',health:950});
     expect(()=>placementToSpawn({typeId:'nope',x:0,z:0})).toThrow();
   });
   it('toCampaignLevel adapter: gates/beacons shape, wave-0 spawns only',()=>{
@@ -101,11 +110,12 @@ const input=(p:Partial<Parameters<LinearDirector['update']>[0]>={})=>({
 /** Drive a director through sections until `kind` (positions from data). */
 function advanceTo(d:LinearDirector,kind:string){
   let guard=0;
-  while(d.section.kind!==kind&&guard++<12){
+  while(d.section.kind!==kind&&guard++<24){
     const s=d.section;
     if(s.trigger)d.update(input({playerPos:{x:s.trigger.x,z:s.trigger.z},alive:3}));
-    d.update(input({playerPos:{x:s.waypoint.x,z:s.waypoint.z},alive:0,
-      resonantKills:99,shardsCollected:99,dtSec:70}));
+    const wp=d.monumentPhase?.waypoint??s.waypoint;
+    d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:0,
+      resonantKills:99,shardsCollected:99,objectiveHits:99,dtSec:70}));
   }
   expect(d.section.kind).toBe(kind);
 }
@@ -127,22 +137,22 @@ describe('LinearDirector',()=>{
     expect(d.checkpoint).toEqual(CH1_GEARHEART_RUN.sections[1]!.checkpoint);
   });
   it('reach section completes on arrival, not on kills',()=>{
-    const d=new LinearDirector(CH1_GEARHEART_RUN);
-    d.start();d.update(input({alive:0})); // yard
+    const d=new LinearDirector(linearLevelByChapter(4)!);
+    d.start();
     expect(d.section.kind).toBe('reach');
     expect(d.update(input({alive:0}))).toEqual([]); // kills alone: no
     const wp=d.section.waypoint;
-    d.update(input({playerPos:{x:wp.x,z:wp.z},alive:3}));
-    expect(d.section.kind).toBe('resonant');
+    d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
+    expect(d.section.id).toBe('mushroom-forest');
   });
   it('resonant section cannot soft-lock (full clear also completes)',()=>{
-    const d=new LinearDirector(CH1_GEARHEART_RUN);
+    const d=new LinearDirector(linearLevelByChapter(3)!);
     d.start();advanceTo(d,'resonant');
     expect(d.update(input({alive:2,resonantKills:1}))).toEqual([]);
     expect(d.progressLabel(input({alive:2,resonantKills:1})))
-      .toBe('RESONANCE KILLS 1 / 2');
+      .toBe('RESONANCE KILLS 1 / 3');
     d.update(input({alive:0,resonantKills:0}));
-    expect(d.section.id).toBe('warden-stairs');
+    expect(d.section.id).toBe('mother-guardian');
   });
   it('defense: hold timer only runs in the ring, trickle waves fire',()=>{
     const d=new LinearDirector(CH1_GEARHEART_RUN);
@@ -166,30 +176,38 @@ describe('LinearDirector',()=>{
     const events=d.update(input({dtSec:1,playerPos:{x:0,z:55},alive:0}));
     expect(events.map(e=>e.type)).toContain('level-complete');
   });
-  it('ambush section: no spawns / no completion before the trigger',()=>{
+  it('monument ambush: Hollow Elder phases gate on clear/reach/defend',()=>{
     const d=new LinearDirector(linearLevelByChapter(3)!);
     d.start();
     d.update(input({alive:0})); // fern hollow
-    expect(d.section.id).toBe('ambush-stairs');
-    const trig=d.section.trigger!;
-    expect(d.update(input({playerPos:{x:0,z:40},alive:0}))).toEqual([]);
-    expect(d.progressLabel(input({playerPos:{x:0,z:40}})))
-      .toContain('AMBUSH');
-    const events=d.update(input({
-      playerPos:{x:trig.x,z:trig.z},alive:3}));
-    expect(events[0]!.type).toBe('triggered');
-    if(events[0]!.type==='triggered')
-      expect(events[0]!.placements).toHaveLength(3);
-    const wp=d.section.waypoint;
-    d.update(input({playerPos:{x:wp.x,z:wp.z},alive:0}));
-    expect(d.section.id).toBe('shard-grove');
+    expect(d.section.id).toBe('hollow-elder');
+    expect(d.monumentPhase?.id).toBe('root-cathedral');
+    expect(d.checkpoint).toEqual({x:0,z:26,y:0});
+    expect(d.update(input({alive:2}))).toEqual([]);
+    d.update(input({alive:0}));
+    expect(d.monumentPhase?.id).toBe('canopy-crossing');
+    // trunk floor under the canopy does not complete the crossing
+    d.update(input({playerPos:{x:0,z:-18,y:0},alive:3}));
+    expect(d.monumentPhase?.id).toBe('canopy-crossing');
+    d.update(input({playerPos:{x:0,z:-18,y:8},alive:3}));
+    expect(d.monumentPhase?.id).toBe('heart-spore');
+    const wp=d.monumentPhase!.waypoint;
+    d.update(input({dtSec:45,playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
+    expect(d.section.id).toBe('resonance-roots');
   });
   it('collect + charge sections complete on their own rules',()=>{
-    const burrow=new LinearDirector(linearLevelByChapter(3)!);
-    burrow.start();advanceTo(burrow,'collect');
-    expect(burrow.update(input({shardsCollected:5}))).toEqual([]);
-    burrow.update(input({shardsCollected:6}));
-    expect(burrow.section.id).toBe('resonance-roots');
+    const loom=new LinearDirector(linearLevelByChapter(5)!);
+    loom.start();loom.update(input({alive:0})); // atelier gardens
+    expect(loom.section.id).toBe('loom-of-echoes');
+    expect(loom.monumentPhase?.id).toBe('weave-crossing');
+    expect(loom.update(input({shardsCollected:2,alive:3}))).toEqual([]);
+    loom.update(input({shardsCollected:3,alive:3}));
+    expect(loom.monumentPhase?.id).toBe('shuttle-ride');
+    loom.update(input({playerPos:{x:0,z:-19,y:5},alive:3}));
+    expect(loom.monumentPhase?.id).toBe('echo-statues');
+    expect(loom.update(input({objectiveHits:2,alive:3}))).toEqual([]);
+    loom.update(input({objectiveHits:3,alive:3}));
+    expect(loom.section.id).toBe('echo-gallery');
 
     const voidD=new LinearDirector(linearLevelByChapter(2)!);
     voidD.start();advanceTo(voidD,'charge');
@@ -200,13 +218,40 @@ describe('LinearDirector',()=>{
       playerPos:{x:wp.x,z:wp.z}}));
     expect(events.map(e=>e.type)).toContain('level-complete');
   });
-  it('Wonderland finale: charge frees Alice under Queen attack',()=>{
+  it('Wonderland finale: castle monument phases free Alice',()=>{
     const d=new LinearDirector(CH4_WONDERLAND);
-    d.start();advanceTo(d,'charge');
-    expect(d.section.id).toBe('free-alice');
-    const wp=d.section.waypoint;
-    const events=d.update(input({dtSec:25,playerPos:{x:wp.x,z:wp.z},alive:5}));
+    d.start();advanceTo(d,'monument');
+    expect(d.section.id).toBe('red-queen-castle');
+    expect(d.monumentPhase?.id).toBe('drawbridge');
+    let wp=d.monumentPhase!.waypoint;
+    d.update(input({dtSec:15,playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
+    expect(d.monumentPhase?.id).toBe('courtyard');
+    d.update(input({alive:0}));
+    expect(d.monumentPhase?.id).toBe('great-hall');
+    wp=d.monumentPhase!.waypoint;
+    const events=d.update(input({dtSec:25,
+      playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:5}));
     expect(events.map(e=>e.type)).toContain('level-complete');
+  });
+  it('Black Door: climb → seal crystals → threshold → Warden',()=>{
+    const d=new LinearDirector(linearLevelByChapter(6)!);
+    d.start();d.update(input({alive:0})); // shattered approach
+    expect(d.section.id).toBe('black-door-climb');
+    expect(d.monumentPhase?.id).toBe('shard-climb');
+    d.update(input({playerPos:{x:0,z:-13,y:0},alive:3}));
+    expect(d.monumentPhase?.id).toBe('shard-climb');
+    d.update(input({playerPos:{x:0,z:-13,y:10.4},alive:3}));
+    expect(d.monumentPhase?.id).toBe('seal-crystals');
+    expect(d.update(input({objectiveHits:2,alive:3}))).toEqual([]);
+    d.update(input({objectiveHits:3,alive:3}));
+    expect(d.monumentPhase?.id).toBe('threshold');
+    d.update(input({alive:0}));
+    expect(d.section.id).toBe('broken-ring');
+    d.update(input({alive:0}));
+    expect(d.section.id).toBe('monolith-warden');
+    const boss=d.section.placements.find(pl=>pl.boss);
+    expect(boss).toMatchObject({typeId:'husk-brute',scale:1.9,
+      assetId:'monolith-warden'});
   });
   it('death resets only the current section',()=>{
     const d=new LinearDirector(CH1_GEARHEART_RUN);
@@ -215,8 +260,72 @@ describe('LinearDirector',()=>{
     d.update(input({dtSec:10,alive:2}));
     const events=d.resetSection();
     expect(d.sectionIndex).toBe(1);
+    expect(d.monumentPhaseIndex).toBe(0);
     expect(d.sectionElapsedSec).toBe(0);
     expect(events[0]!.type).toBe('section-enter');
+  });
+});
+
+describe('monument composite gates (0.9 Phase 2)',()=>{
+  it('Ch1 clocktower: clear hall → climb → bell ×3, checkpoints move',()=>{
+    const d=new LinearDirector(CH1_GEARHEART_RUN);
+    d.start();d.update(input({alive:0})); // gear yard
+    expect(d.section.id).toBe('gearheart-clocktower');
+    expect(d.monumentPhase?.id).toBe('gear-hall');
+    expect(d.checkpoint).toEqual({x:0,z:30,y:0}); // threshold
+    // hall not clear: no advance
+    expect(d.update(input({alive:2}))).toEqual([]);
+    let ev=d.update(input({alive:0}));
+    expect(ev.map(e=>e.type)).toContain('monument-phase');
+    expect(d.monumentPhase?.id).toBe('gear-lift-climb');
+    expect(d.checkpoint).toEqual({x:0,z:8,y:0});
+    // walking the hall floor under the deck does NOT complete the climb
+    d.update(input({playerPos:{x:0,z:-17,y:0},alive:3}));
+    expect(d.monumentPhase?.id).toBe('gear-lift-climb');
+    ev=d.update(input({playerPos:{x:0,z:-17,y:4.2},alive:3}));
+    expect(ev.map(e=>e.type)).toContain('monument-phase');
+    expect(d.monumentPhase?.id).toBe('bell-chamber');
+    expect(d.checkpoint).toEqual({x:0,z:-17,y:4.2}); // summit-side
+    // killing the swarm does not skip the bell; 2 strikes is not enough
+    d.update(input({alive:0,objectiveHits:2}));
+    expect(d.section.id).toBe('gearheart-clocktower');
+    expect(d.progressLabel(input({objectiveHits:2}))).toContain('BELL 2 / 3');
+    d.update(input({alive:0,objectiveHits:3}));
+    expect(d.section.id).toBe('warden-stairs');
+  });
+  it('Ch2 lake/waterfall: collect → climb → pylon charge',()=>{
+    const d=new LinearDirector(linearLevelByChapter(2)!);
+    d.start();d.update(input({alive:0})); // causeway
+    expect(d.section.id).toBe('codefall-lake-waterfall');
+    expect(d.monumentPhase?.id).toBe('code-lake');
+    d.update(input({shardsCollected:4,alive:3}));
+    expect(d.monumentPhase?.id).toBe('code-lake');
+    d.update(input({shardsCollected:5,alive:3}));
+    expect(d.monumentPhase?.id).toBe('waterfall-climb');
+    // lake floor under the summit does not complete the climb
+    d.update(input({playerPos:{x:0,z:-14,y:-0.9},alive:3}));
+    expect(d.monumentPhase?.id).toBe('waterfall-climb');
+    d.update(input({playerPos:{x:0,z:-14,y:11},alive:3}));
+    expect(d.monumentPhase?.id).toBe('summit-pylon');
+    expect(d.checkpoint).toEqual({x:0,z:-14,y:11});
+    d.update(input({dtSec:10,playerPos:{x:0,z:20,y:0},alive:3}));
+    expect(d.holdProgressSec).toBe(0); // outside ring: paused
+    d.update(input({dtSec:16,playerPos:{x:0,z:-14,y:11},alive:3}));
+    expect(d.section.id).toBe('null-gate');
+  });
+  it('monument is main section in every chapter (final only Ch4)',()=>{
+    for(const level of LINEAR_LEVELS){
+      const monuments=level.sections.filter(s=>s.kind==='monument');
+      expect(monuments,level.id).toHaveLength(1);
+      const mi=level.sections.findIndex(s=>s.kind==='monument');
+      expect(mi,level.id).toBeGreaterThan(0);
+      if(level.chapter===4)expect(mi).toBe(level.sections.length-1);
+      else expect(mi).toBeLessThan(level.sections.length-1);
+      expect(monuments[0]!.phases).toHaveLength(3);
+      expect(monuments[0]!.parTimeSec/level.parTimeSec)
+        .toBeGreaterThanOrEqual(0.35);
+      expect(validateLinearLevel(level)).toEqual([]);
+    }
   });
 });
 

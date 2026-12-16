@@ -3,17 +3,17 @@
     "id": 1,
     "arena": "clock",
     "title": "Gearheart Run",
-    "sub": "Clockwork Tower \u00b7 linear A \u2192 B \u00b7 steal the Gearheart Key \u00b7 unlocks Clock arena",
+    "sub": "Clockwork Tower · linear A → B · Gearheart Clocktower monument · steal the Gearheart Key · unlocks Clock arena",
     "goal": {
       "type": "linear",
-      "need": 5,
-      "label": "Steal the Gearheart Key \u2014 hold the Clocktower door"
+      "need": 4,
+      "label": "Steal the Gearheart Key — hold the Clocktower door"
     },
     "reward": 600,
     "lines": [
       [
         "leXy",
-        "Oh good, you fell asleep standing up again. South gate, dreamer \u2014 point A."
+        "Oh good, you fell asleep standing up again. South gate, dreamer — point A."
       ],
       [
         "EGO",
@@ -25,7 +25,7 @@
       ]
     ],
     "mode": "linear-ab",
-    "parTimeSec": 265,
+    "parTimeSec": 315,
     "unlocks": {
       "arena": "clock",
       "chapter": 2,
@@ -38,7 +38,7 @@
       "parTimeSec": 120,
       "start": {
         "id": "A",
-        "label": "South Gate \u2014 Point A",
+        "label": "South Gate — Point A",
         "x": 0,
         "z": 38,
         "y": 0,
@@ -51,7 +51,7 @@
       },
       "finish": {
         "id": "B",
-        "label": "North Gate \u2014 Point B",
+        "label": "North Gate — Point B",
         "x": 0,
         "z": -38,
         "y": 0,
@@ -157,7 +157,7 @@
         },
         {
           "id": "ring",
-          "label": "Climb the south stairs \u2014 take the ring bridge",
+          "label": "Climb the south stairs — take the ring bridge",
           "kind": "clear",
           "need": 3,
           "parTimeSec": 30,
@@ -245,7 +245,7 @@
         },
         {
           "id": "gate",
-          "label": "Break the North Gate guard \u2014 reach Point B",
+          "label": "Break the North Gate guard — reach Point B",
           "kind": "reach",
           "need": 1,
           "parTimeSec": 30,
@@ -296,11 +296,11 @@
     "id": 2,
     "arena": "void",
     "title": "Codefall Run",
-    "sub": "Neon Void \u00b7 linear A \u2192 B \u00b7 find Alice in the signal \u00b7 unlocks Void arena",
+    "sub": "Neon Void · linear A → B · Codefall Lake/Waterfall monument · find Alice in the signal · unlocks Void arena",
     "goal": {
       "type": "linear",
-      "need": 5,
-      "label": "Overload the Codefall Spire \u2014 hear Alice"
+      "need": 4,
+      "label": "Overload the Codefall Spire — hear Alice"
     },
     "reward": 800,
     "lines": [
@@ -317,8 +317,8 @@
         "Counting also works. I counted."
       ]
     ],
-    "mode": "arena-trial",
-    "parTimeSec": 260,
+    "mode": "linear-ab",
+    "parTimeSec": 310,
     "unlocks": {
       "arena": "void",
       "chapter": 3,
@@ -329,11 +329,11 @@
     "id": 3,
     "arena": "burrow",
     "title": "Rootway",
-    "sub": "Burrow Floor \u00b7 linear A \u2192 B \u00b7 follow Alice's trail \u00b7 unlocks Burrow arena",
+    "sub": "Burrow Floor · linear A → B · Hollow Elder monument · follow Alice's trail · unlocks Burrow arena",
     "goal": {
       "type": "linear",
-      "need": 5,
-      "label": "Wake the Mother Mushroom \u2014 find the Rabbit Hole"
+      "need": 4,
+      "label": "Wake the Mother Mushroom — find the Rabbit Hole"
     },
     "reward": 900,
     "lines": [
@@ -350,8 +350,8 @@
         "Speed is a love language. Go."
       ]
     ],
-    "mode": "arena-trial",
-    "parTimeSec": 270,
+    "mode": "linear-ab",
+    "parTimeSec": 325,
     "unlocks": {
       "arena": "burrow",
       "chapter": 4,
@@ -362,29 +362,29 @@
     "id": 4,
     "arena": "wonderland",
     "title": "Down the Rabbit Hole",
-    "sub": "Wonderland \u00b7 linear A \u2192 B \u00b7 rescue Alice from the Red Queen",
+    "sub": "Wonderland · linear A → B · Red Queen Castle monument · rescue Alice",
     "goal": {
       "type": "linear",
-      "need": 5,
-      "label": "Rescue Alice \u2014 free her cage"
+      "need": 4,
+      "label": "Rescue Alice — free her cage"
     },
     "reward": 1200,
     "lines": [
       [
         "leXy",
-        "Down the rabbit hole, dreamer. Alice is close \u2014 and so is the Queen."
+        "Down the rabbit hole, dreamer. Alice is close — and so is the Queen."
       ],
       [
         "EGO",
-        "Card Knights, Cheshire drones, one very angry monarch. Stairs, river, cover \u2014 use all of it."
+        "Card Knights, Cheshire drones, one very angry monarch. Stairs, river, cover — use all of it."
       ],
       [
         "leXy",
         "Wind the Gearheart Key in the cage ring and she walks free."
       ]
     ],
-    "mode": "arena-trial",
-    "parTimeSec": 285,
+    "mode": "linear-ab",
+    "parTimeSec": 335,
     "unlocks": {
       "arena": "wonderland",
       "chapter": 5,
@@ -394,30 +394,30 @@
   {
     "id": 5,
     "arena": "weave",
-    "title": "Dreamweaver Trial",
-    "sub": "Dreamweaver Atelier \u00b7 build to win",
+    "title": "Loom of Echoes",
+    "sub": "Dreamweaver Atelier · linear A → B · Loom of Echoes monument · re-weave Alice's thread",
     "goal": {
-      "type": "weave",
-      "need": 6,
-      "label": "Dreamweave 6 structures (Q wall / E ramp)"
+      "type": "linear",
+      "need": 4,
+      "label": "Re-weave Alice's thread — silence the echo statues"
     },
-    "reward": 1200,
+    "reward": 1400,
     "lines": [
       [
         "leXy",
-        "Anyone can shoot. Dreamers build. Six structures, mid-fight, no hiding."
+        "The Queen cut Alice's thread. The Loom remembers how it went."
       ],
       [
         "EGO",
-        "Walls decay to the tempo. Ramps take the high ground. Both count."
+        "Dreamweave the chasm, ride the shuttle through the warp curtain, silence the echoes."
       ],
       [
         "leXy",
-        "Make me something pretty out there."
+        "Make me something pretty — and true — out there."
       ]
     ],
-    "mode": "arena-trial",
-    "parTimeSec": 180,
+    "mode": "linear-ab",
+    "parTimeSec": 340,
     "unlocks": {
       "arena": "weave",
       "chapter": 6,
@@ -427,14 +427,14 @@
   {
     "id": 6,
     "arena": "monolith",
-    "title": "The Nightmare Monolith",
-    "sub": "Nightmare Monolith \u00b7 BOSS",
+    "title": "The Black Door",
+    "sub": "Nightmare Monolith · linear A → B · Black Door monument · defeat the Monolith Warden",
     "goal": {
-      "type": "boss",
-      "need": 1,
-      "label": "Defeat the Nightmare Monolith"
+      "type": "linear",
+      "need": 4,
+      "label": "Untie the lock — defeat the Monolith Warden"
     },
-    "reward": 2500,
+    "reward": 1800,
     "lines": [
       [
         "EGO",
@@ -442,18 +442,18 @@
       ],
       [
         "leXy",
-        "Big, slow, furious. Break the shield, ride the beat, and do not stand in the nova."
+        "The Queen was only the jailer. Ride the gravity pulses, break the seals."
       ],
       [
         "EGO",
         "Wake up winning, dreamer. This is the one they will sing about."
       ]
     ],
-    "mode": "boss",
-    "parTimeSec": 240,
+    "mode": "linear-ab",
+    "parTimeSec": 355,
     "unlocks": {
       "arena": "monolith",
-      "note": "Monolith arena unlocked \u2014 campaign complete"
+      "note": "Monolith arena unlocked — campaign complete"
     }
   }
 ]
