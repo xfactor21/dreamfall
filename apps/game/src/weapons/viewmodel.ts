@@ -129,6 +129,10 @@ export class WeaponView{
     gloveR.scale.set(0.9,1.25,1.1);
     const gloveL=add(new THREE.SphereGeometry(0.052,16,12),gloveM,-0.01,-0.045,-len*0.52);
     gloveL.scale.set(1.05,0.85,1.3);
+    // beta8: barrel rings, rounded cheek rest, finger grooves
+    for(let i=0;i<3;i++)add(new THREE.TorusGeometry(0.042,0.009,8,20),brass,0,0.045,-len*(0.55+i*0.14));
+    const cheek=add(new THREE.SphereGeometry(0.07,16,12),violet,0,0.045,0.2);cheek.scale.set(.8,.7,1.6);
+    for(let i=0;i<3;i++)add(new THREE.TorusGeometry(0.045,0.007,6,16),cyan,0,-0.1-i*0.045,0.09+i*0.015,0.32);
     // brass gear charm on the receiver — steampunk signature
     const charm=add(new THREE.TorusGeometry(0.045,0.016,8,18),brass,0.052,0.02,-0.05);
     charm.rotation.y=Math.PI/2;

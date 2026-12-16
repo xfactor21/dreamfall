@@ -360,7 +360,7 @@
   },
   {
     "id": 4,
-    "arena": "burrow",
+    "arena": "wonderland",
     "title": "Down the Rabbit Hole",
     "sub": "Wonderland \u00b7 linear A \u2192 B \u00b7 rescue Alice from the Red Queen",
     "goal": {
@@ -386,15 +386,16 @@
     "mode": "arena-trial",
     "parTimeSec": 285,
     "unlocks": {
+      "arena": "wonderland",
       "chapter": 5,
-      "note": "Alice rescued \u2014 Dreamweaver Trial unlocked"
+      "note": "Wonderland Court arena unlocked"
     }
   },
   {
     "id": 5,
-    "arena": "void",
+    "arena": "weave",
     "title": "Dreamweaver Trial",
-    "sub": "Neon Void \u00b7 build to win",
+    "sub": "Dreamweaver Atelier \u00b7 build to win",
     "goal": {
       "type": "weave",
       "need": 6,
@@ -418,14 +419,16 @@
     "mode": "arena-trial",
     "parTimeSec": 180,
     "unlocks": {
-      "chapter": 6
+      "arena": "weave",
+      "chapter": 6,
+      "note": "Dreamweaver Atelier arena unlocked"
     }
   },
   {
     "id": 6,
-    "arena": "clock",
+    "arena": "monolith",
     "title": "The Nightmare Monolith",
-    "sub": "Clockwork Tower \u00b7 BOSS",
+    "sub": "Nightmare Monolith \u00b7 BOSS",
     "goal": {
       "type": "boss",
       "need": 1,
@@ -449,7 +452,8 @@
     "mode": "boss",
     "parTimeSec": 240,
     "unlocks": {
-      "note": "Campaign complete"
+      "arena": "monolith",
+      "note": "Monolith arena unlocked \u2014 campaign complete"
     }
   }
 ]

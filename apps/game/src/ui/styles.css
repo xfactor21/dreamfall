@@ -458,3 +458,19 @@ button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
 .splash-skip{position:absolute;right:18px;bottom:16px;color:#9be9ff;
   font:700 12px/1 system-ui;letter-spacing:2px;opacity:.75;
   text-shadow:0 1px 8px #000}
+
+/* beta8 touchpad + simplified cluster */
+.vg-touchpad{position:absolute;left:0;bottom:0;width:42%;height:58%;z-index:1;touch-action:none;background:radial-gradient(circle at 35% 70%,rgba(34,211,238,.10),transparent 65%)}
+.vg-pad-hint{position:absolute;left:18px;bottom:18px;color:rgba(255,255,255,.55);font-weight:900;letter-spacing:2px;font-size:12px;pointer-events:none}
+.vg-pad-origin,.vg-pad-nub{position:fixed;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:3}
+.vg-pad-origin{width:110px;height:110px;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.06)}
+.vg-pad-nub{width:52px;height:52px;background:rgba(255,45,149,.75);border:2px solid #fff}
+.vg-fire{width:calc(104px*var(--vg-scale));height:calc(104px*var(--vg-scale));border-radius:50%;border-color:rgba(255,45,149,.95);background:rgba(255,45,149,.28)}
+.vg-fire b{font-size:42px}.vg-small{width:calc(52px*var(--vg-scale));height:calc(52px*var(--vg-scale));border-radius:50%}
+.vg-small b{font-size:19px}.vg-small small{font-size:7px}
+.objective-tracker{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:7;background:rgba(7,3,15,.72);border:1px solid rgba(34,211,238,.7);border-radius:999px;padding:6px 14px;font-weight:900;font-size:13px;pointer-events:none;max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mission-popup{position:fixed;top:18%;left:50%;transform:translateX(-50%);z-index:8;background:rgba(7,3,15,.88);border:1px solid #ff2d95;border-radius:16px;padding:12px 18px;text-align:center;pointer-events:none;max-width:min(440px,88vw);animation:missionpop 4.5s forwards}
+.mission-popup b{display:block;font-size:17px}.mission-popup small{color:#cbb8ff}
+@keyframes missionpop{0%{opacity:0;transform:translate(-50%,-12px)}8%,82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;visibility:hidden}}
+.br-minimal{position:fixed;top:12px;left:14px;z-index:7;display:flex;gap:14px;font-weight:900;text-shadow:0 2px 8px #000;pointer-events:none}
+@media(max-width:640px){.objective-tracker{top:48px;font-size:11px}.mission-popup{top:14%}}

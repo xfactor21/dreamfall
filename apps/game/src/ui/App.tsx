@@ -390,7 +390,7 @@ export function App(){
           {equippedLook?` · ${equippedLook.name}`:' · Stock weapon'}
           {' · '}{ABILITIES.find(a=>a.id===save.equippedAbility)?.name} [X]</div>
         <p className="sub">{anyArenaUnlocked
-          ?'Ch.1–4 linear story missions (rescue Alice in Wonderland), Ch.5–6 trials/boss. Void unlocks after Ch.2, Burrow after Ch.3. BR bots fight each other; waves = Practice. Private-room online via the 🌐 ONLINE button up top: website + PC together, bots fill.'
+          ?'6 chapters, 6 arenas — each chapter unlocks its arena, incl. Wonderland castle. BR bots fight each other; waves = Practice. Private-room online via the 🌐 ONLINE button up top: website + PC together, bots fill.'
           :'First dream first: run Gearheart Run — a linear A→B mission through its own Clockwork map, ending holding the tower door — and the Clock arena unlocks for Battle Royale. Progress saves on this device.'}</p>
         <button className="tile online-tile" onClick={openOnline}
           aria-haspopup="dialog">
@@ -422,7 +422,7 @@ export function App(){
         <p className="sub">The Alice thread: Gearheart Run (steal the key) → Codefall Run
           (her voice in the signal) → Rootway (follow her trail) → Down the Rabbit Hole
           (rescue her from the Red Queen) → Dreamweaver Trial → Nightmare Monolith.
-          Ch.1–4 are true linear A→B missions; Ch.1–3 unlock their BR arenas.</p>
+          Ch.1–4 linear A→B (~2 min); every chapter unlocks its own BR arena.</p>
       </section>)}
       {tab==='operators'&&(<section><h2>OPERATORS — 12 DREAMERS</h2>
         <div className="preview-chip" style={{borderColor:previewOpData.accent}}>
@@ -634,28 +634,26 @@ export function App(){
         </div>
       </div>)}
     {playing&&hud&&(<>
-      <div className="hud">
-        <span>✕ {op.name}</span>
-        <span className={hud.onBeat?'beat on':'beat'}>● 120 BPM{hud.onBeat?' · RESONANCE':''}</span>
-        <span>🎯 {hud.kills} DOWN · ☠ {hud.deaths}</span>
-        <span>{hud.goalLabel}</span>
+      {hud.br&&!completion?(<div className="br-minimal">
+        <span>👥 {hud.br.alive} LEFT</span><span>🎯 {hud.kills} KILLS</span>
+        <span>♥ {hud.health}</span>
+        <button className="pause-btn" aria-label="Pause" onClick={()=>setPaused(true)}>❚❚</button>
+      </div>):(<div className="hud">
+        <span className={hud.onBeat?'beat on':'beat'}>● 120 BPM</span>
+        <span>🎯 {hud.kills}</span>
         {!completion&&<button className="pause-btn" aria-label="Pause (Esc or P)"
           onClick={()=>setPaused(true)}>❚❚ <span>PAUSE</span></button>}
-      </div>
-      {hud.campaign&&!completion&&(
-      <div className="objective-card">
-        <div className="obj-kicker">CHAPTER {hud.campaign.chapter} — {hud.campaign.title.toUpperCase()}
-          · OBJECTIVE {hud.campaign.objectiveIndex}/{hud.campaign.objectiveTotal}
-          · ⏱ {hud.campaign.clock} / {formatClock(hud.campaign.parSec)} PAR</div>
-        <div className="obj-label">
-          <span className="obj-arrow" style={{transform:
-            `rotate(${hud.campaign.bearingRad}rad)`}}>◆</span>
-          {hud.campaign.label}</div>
-        <div className="obj-progress">{hud.campaign.progress}
-          {' · '}{Math.round(hud.campaign.distM)}m</div>
-        <div className="obj-hint">{hud.campaign.hint}</div>
-        <div className="obj-comms">{hud.campaign.comms}</div>
       </div>)}
+      {hud.campaign&&!completion&&(<>
+        <div className="objective-tracker">
+          <span className="obj-arrow" style={{transform:`rotate(${hud.campaign.bearingRad}rad)`}}>◆</span>
+          {' '}{hud.campaign.progress} · {Math.round(hud.campaign.distM)}m · {hud.campaign.label}
+        </div>
+        <div key={`${hud.campaign.chapter}-${hud.campaign.objectiveIndex}`} className="mission-popup">
+          <small>CHAPTER {hud.campaign.chapter} · OBJECTIVE {hud.campaign.objectiveIndex}/{hud.campaign.objectiveTotal}</small>
+          <b>{hud.campaign.label}</b><small>{hud.campaign.hint}</small>
+        </div>
+      </>)}
       {hud.campaign&&hud.campaign.toastSeq>0&&!completion&&(
         <div key={hud.campaign.toastSeq} className="checkpoint-toast">
           {hud.campaign.toast}</div>)}

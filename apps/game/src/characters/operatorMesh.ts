@@ -100,6 +100,14 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       add(new THREE.ConeGeometry(0.09,0.18,4),accent,sx*0.1,1.52,0.4*W,0,0,sx*Math.PI/2);
     add(new THREE.SphereGeometry(0.05,10,10),trim,0,1.52,0.42*W);
   }
+  // beta8 sculpt: collar torus, hip spheres, belt pouches, back glow spine
+  add(new THREE.TorusGeometry(0.24*W,0.055,10,24),accent,0,1.68,0,Math.PI/2);
+  for(const sx of[-1,1]){
+    add(new THREE.SphereGeometry(0.17*W,16,12),c2,sx*0.24*W,0.88,0);
+    const pouch=add(new THREE.SphereGeometry(0.13,14,11),dark,sx*0.36*W,0.92,0.18);
+    pouch.scale.set(0.8,1,0.7);
+  }
+  for(let i=0;i<4;i++)add(new THREE.SphereGeometry(0.045,10,8),accent,0,1.05+i*0.18,-0.42);
   // ---- shoulders + arms to a stub rifle (or mic for singer) ----
   for(const sx of[-1,1]){
     add(new THREE.SphereGeometry(0.21*W,20,15),bulky?trim:c2,sx*0.48*W,1.52,0);

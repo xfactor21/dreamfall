@@ -741,6 +741,19 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       glow(VIOLET,1.8));
     hole.position.set(5.5,2.6,f.z+1);scene.add(hole);spinners.push(hole);
   }else{ // wonderland: Alice's cage + Queen's court
+
+    // Castle interior: route leads INTO castle; Alice cage + Queen inside.
+    const castleM=std({color:'#6e3a6e',roughness:.8});
+    for(const [x,z,w,d] of [[-8,f.z+4,1,18],[8,f.z+4,1,18],[-5,f.z-5,6,1],[5,f.z-5,6,1],
+      [-6,f.z+12,4,1],[6,f.z+12,4,1]] as const){
+      const m=box(w,8,d,castleM,x,4,z); }
+    for(const sx of[-1,1])for(const zz of[f.z-5,f.z+12]){
+      cyl(1.8,2.2,10,castleM,sx*8,5,zz,16,'prop');
+      const cone=new THREE.Mesh(new THREE.ConeGeometry(2.6,3.2,16),glow(RED,.45));
+      cone.position.set(sx*8,11.6,zz);cone.castShadow=true;scene.add(cone);
+    }
+    // arched doorway glow (entry)
+    box(4.4,6.4,.3,glow(GOLD,1.1),0,3.2,f.z+12.4,{solid:false,collide:false});
     // cage: gold bars in a ring, domed top, Alice inside
     const cage=new THREE.Group();cage.position.set(0,0.8,f.z+1);scene.add(cage);
     const goldMat=std({color:GOLD,roughness:0.3,metalness:0.9,

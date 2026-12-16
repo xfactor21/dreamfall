@@ -6,11 +6,11 @@ export interface ControlRow{
   action:string; keyboard:string; gamepad:string; touch:string;
 }
 export const CONTROLS_MAP:ControlRow[]=[
-  {action:'Move',keyboard:'W A S D',gamepad:'Left stick',touch:'◉ left stick'},
-  {action:'Look / aim',keyboard:'Mouse (click to lock)',gamepad:'Right stick',touch:'Drag anywhere (right side)'},
+  {action:'Move',keyboard:'W A S D',gamepad:'Left stick',touch:'Lower-left touchpad: swipe + hold'},
+  {action:'Look / aim',keyboard:'Mouse (click to lock)',gamepad:'Right stick',touch:'Swipe anywhere else'},
   {action:'Fire',keyboard:'Left mouse (hold)',gamepad:'RT',touch:'RT · FIRE button'},
   {action:'Aim down sights',keyboard:'Right mouse (hold)',gamepad:'LT',touch:'LT · ADS button'},
-  {action:'Sprint',keyboard:'Shift (hold, forward)',gamepad:'L3 (click left stick)',touch:'Push stick to the edge'},
+  {action:'Sprint',keyboard:'Shift (hold, forward)',gamepad:'L3 (click left stick)',touch:'Push touchpad swipe far'},
   {action:'Jump',keyboard:'Space',gamepad:'A',touch:'A · JUMP'},
   {action:'Dash',keyboard:'Alt',gamepad:'LB',touch:'LB · DASH'},
   {action:'Slide',keyboard:'Ctrl or C (at speed)',gamepad:'B',touch:'B · SLIDE'},

@@ -252,7 +252,7 @@ export const CH3_ROOTWAY:LinearLevel={
 export const CH4_WONDERLAND:LinearLevel={
   id:'ch4-wonderland',chapter:4,title:'Down the Rabbit Hole',theme:'wonderland',
   sub:'Wonderland · linear A → B · rescue Alice from the Red Queen',
-  worldId:'burrow',parTimeSec:285,
+  worldId:'wonderland',parTimeSec:285,
   start:{label:'Rabbit Hole — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'Alice\'s Cage — Point B',x:0,z:-68,y:0.8,radius:4.5},
   route:[{x:0,z:58,y:0},{x:6,z:40,y:0},{x:6,z:36,y:0},{x:0,z:24,y:0},
@@ -260,8 +260,8 @@ export const CH4_WONDERLAND:LinearLevel={
     {x:7,z:-14,y:0},{x:0,z:-26,y:0},{x:-7,z:-36,y:3.4},{x:-7,z:-40,y:3.4},
     {x:0,z:-52,y:0},{x:0,z:-64,y:0.8},{x:0,z:-68,y:0.8}],
   failState:FAIL,
-  rewards:{coins:1200,unlockChapter:5},
-  distinctFromArena:'No Wonderland arena yet — this is a story rescue: doors, mushroom forest, tea-party defense, croquet court, cage finale. Card Knights are limited-skin enemies here.',
+  rewards:{coins:1200,unlockArena:'wonderland',unlockChapter:5},
+  distinctFromArena:'Wonderland arena is outdoor mushroom/tea gardens around a castle; campaign leads INTO the castle where Alice cage + Red Queen finale waits.',
   sections:[
     {id:'hall-of-doors',title:'Hall of Doors',kind:'reach',parTimeSec:45,
      label:'Find the way through the Hall of Doors',hint:'Card Knights guard the checkerboard hall. The glowing door is the way — reach it.',
@@ -299,7 +299,7 @@ export const CH4_WONDERLAND:LinearLevel={
             complete:[beat('EGO','Formation broken. There — the cage. And there — her.')]}},
     {id:'free-alice',title:'Free Alice',kind:'charge',
      durationSec:20,parTimeSec:65,trickleIntervalSec:12,
-     label:'Free Alice — hold the cage ring',hint:'Stand in the ring to wind the Gearheart Key. The Red Queen will not watch quietly — use the cage bars as cover.',
+     label:'Inside the castle — free Alice, hold the cage ring',hint:'Stand in the ring to wind the Gearheart Key. The Red Queen will not watch quietly — use the cage bars as cover.',
      waypoint:{x:0,z:-64,y:0.8,radius:5.5},checkpoint:{x:0,z:-52,y:0},
      gate:'Point B — the cage opens. Alice walks free.',
      placements:[{typeId:'red-queen',x:0,z:-70,y:0,health:520},

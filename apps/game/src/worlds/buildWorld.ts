@@ -158,7 +158,8 @@ function gearGeometry(teeth=12,rOut=1,rIn=0.78,depth=0.22){
 }
 
 export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
-  const isClock=world.id==='clock',isVoid=world.id==='void',isBurrow=world.id==='burrow';
+  const isClock=world.id==='clock',isVoid=world.id==='void',isBurrow=world.id==='burrow'||world.id==='wonderland';
+  const isWonder=world.id==='wonderland',isWeave=world.id==='weave',isMono=world.id==='monolith';
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(world.bg);
   scene.fog=new THREE.Fog(new THREE.Color(world.fog),isBurrow?44:58,isBurrow?170:210);
@@ -317,7 +318,7 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
 
   // ---- ground: plated disc + emissive inlay rings + outer apron ----
   const ground=new THREE.Mesh(new THREE.CircleGeometry(world.arenaRadius,64),
-    std({map:isBurrow?mossTex(world.ground[0]!,16)
+    std({map:isWonder?plateTex('#4d1c5e','rgba(255,209,232,0.35)',18):isBurrow?mossTex(world.ground[0]!,16)
       :isVoid?codeTex('#0d0524',['#24104d','#22d3ee','#ff2d95'],18)
       :plateTex('#38245c','rgba(0,0,0,0.5)',22),
       roughness:isBurrow?0.95:0.5,metalness:isBurrow?0:0.55,
@@ -729,7 +730,7 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       tip.position.set(sx*5.4,8.3,-30); scene.add(tip);
       bobbers.push({o:tip,y:8.3,phase:sx,amp:0.25});
     }
-  }else{ // Mother Mushroom: the Burrow landmark, glow gills + spore crown
+  }else if(world.id==='burrow'){ // Mother Mushroom landmark
     const stem=cyl(1.7,2.6,8.5,matStone,0,4.25,-30,14); colliders.push(stem);
     const cap=new THREE.Mesh(new THREE.SphereGeometry(6.4,26,14,0,Math.PI*2,0,Math.PI/2),
       std({map:mossTex('#1e6e42',2),roughness:0.85,emissive:'#0b3520',emissiveIntensity:0.4}));
@@ -756,6 +757,71 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     crown.position.set(0,13.6,-30); scene.add(crown);
     spinners.push({o:crown,axis:'y',speed:0.6});
     bobbers.push({o:crown,y:13.6,phase:0,amp:0.3});
+  }
+
+
+  // ---- beta8 new arenas: Wonderland castle / Weave loom / Monolith door ----
+  if(isWonder){
+    // Castle centre: walls with 4 door gaps (indoor fight), corner turrets
+    const wallM=std({color:'#6e3a6e',roughness:.75}); const roofM=glow('#ff2d95',.35);
+    for(const [x,z,w,d] of [[-5.5,-8,7,1],[5.5,-8,7,1],[-5.5,8,7,1],[5.5,8,7,1],
+      [-9,-4.5,1,7],[-9,4.5,1,7],[9,-4.5,1,7],[9,4.5,1,7]] as const){
+      const m=box(w,6,d,wallM,x,3,z); colliders.push(m);
+      box(w===1?1.4:w,0.5,d===1?1.4:d,roofM,x,6.2,z).castShadow=false;
+    }
+    for(const sx of[-1,1])for(const sz of[-1,1]){
+      const t=cyl(2,2.4,9,wallM,sx*9,4.5,sz*8,18); colliders.push(t);
+      const cone=new THREE.Mesh(new THREE.ConeGeometry(2.9,3.4,18),roofM);
+      cone.position.set(sx*9,10.7,sz*8); cone.castShadow=true; scene.add(cone);
+      const orb=new THREE.Mesh(new THREE.SphereGeometry(.45,14,12),matTrimB);
+      orb.position.set(sx*9,13,sz*8); scene.add(orb); bobbers.push({o:orb,y:13,phase:sx+sz,amp:.2});
+    }
+    // throne + Alice cage inside, tea party + mushrooms outside
+    box(3,1,1.4,glow('#ffc440',.5),0,.5,-5.5); box(3,3.4,.6,glow('#ff2d95',.5),0,2.2,-6.2);
+    for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
+      cyl(.07,.07,3,matTrimB,Math.cos(a)*1.6,1.5,3+Math.sin(a)*1.6,8)}
+    const cageTop=new THREE.Mesh(new THREE.TorusGeometry(1.6,.12,8,28),matTrimB);
+    cageTop.rotation.x=Math.PI/2;cageTop.position.set(0,3,3);scene.add(cageTop);
+    for(const [x,z] of [[-22,18],[22,16],[-24,-18],[24,-20],[14,30]] as const)
+      mushroom(x,0,z,2.2,'#b83a7a');
+    for(const [x,z] of [[-18,-2],[18,2],[-14,26],[16,-28]] as const){
+      cyl(1.7,1.7,.25,matStone,x,1,z,20); cyl(.25,.4,1,matStone,x,.5,z,12);
+      const cup=cyl(.45,.3,.5,glow('#ffffff',.4),x+.6,1.4,z,14); cup.rotation.z=.4;
+      const pot=new THREE.Mesh(new THREE.SphereGeometry(.55,16,12),glow('#22d3ee',.5));
+      pot.position.set(x-.6,1.55,z);pot.scale.y=.85;scene.add(pot);
+    }
+    // checkerboard court ring
+    for(let i=0;i<16;i++){const a=i/16*Math.PI*2;
+      box(3.4,.12,3.4,std({color:i%2?'#f5e6ff':'#2a0a2e',roughness:.6}),
+        Math.cos(a)*15,.06,Math.sin(a)*15).castShadow=false}
+  }
+  if(isWeave){
+    for(const sx of[-1,1]){const t=cyl(1,1.6,12,matBlock,sx*7,6,-24,14);colliders.push(t);
+      const spool=cyl(2.2,2.2,1.2,glow('#a855f7',.7),sx*7,13,-24,24);spool.rotation.z=Math.PI/2;
+      spinners.push({o:spool,axis:'x',speed:.5})}
+    box(15,.5,.5,matTrimA,0,11,-24);
+    for(let i=0;i<9;i++){const x=-6+i*1.5;
+      const thread=cyl(.035,.035,9,i%2?matCyan:matPink,x,6,-24,6);thread.castShadow=false}
+    for(const [x,z] of [[-20,10],[20,8],[-18,-14],[18,-16]] as const){
+      blob(2.6,glow('#7a3aff',.35),x,2.2,z,x+z,.8);
+      const ringM=new THREE.Mesh(new THREE.TorusGeometry(3,.12,8,36),matCyan);
+      ringM.position.set(x,4.6,z);ringM.rotation.x=Math.PI/2.3;scene.add(ringM);
+      spinners.push({o:ringM,axis:'z',speed:.6})}
+  }
+  if(isMono){
+    const door=box(10,18,1.2,matObsidian,0,9,-32);colliders.push(door);edges(door,'#ff2d5f',.9);
+    box(7,14,.4,glow('#ff2d5f',.8),0,7,-31.3).castShadow=false;
+    for(const sx of[-1,1]){const p=box(2,13,2,matBlock,sx*8,6.5,-30);colliders.push(p);
+      const shard=new THREE.Mesh(new THREE.OctahedronGeometry(1),glow('#ff2d5f',1));
+      shard.scale.y=2.4;shard.position.set(sx*8,15,-30);scene.add(shard);
+      spinners.push({o:shard,axis:'y',speed:.7});bobbers.push({o:shard,y:15,phase:sx,amp:.3})}
+    for(let i=0;i<12;i++){const a=i/12*Math.PI*2;
+      blob(1.6,matObsidian,Math.cos(a)*24,.6,Math.sin(a)*24,i+3,.7)}
+  }
+  // visual pass: rounded organic caps on every cover block (all worlds)
+  for(const [x,z,w,h,d] of world.blocks){
+    const cap=blob(Math.max(w,d)*.52,world.id==='clock'?matBrassDark:isWonder?glow('#b83a7a',.25):matLeaf,x,h+.12,z,x-z,.28);
+    cap.scale.x=w/Math.max(w,d);cap.scale.z=d/Math.max(w,d);cap.castShadow=false;
   }
 
   // ---- jump pads: base, beam, orbiting holo ring ----

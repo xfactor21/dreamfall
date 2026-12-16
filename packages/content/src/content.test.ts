@@ -14,7 +14,7 @@ describe('beta content data',()=>{
     for(const w of WEAPONS)expect(looksForWeapon(w.id).length).toBeGreaterThan(0);
   });
   it('each world has a unique theme + landscape',()=>{
-    expect(new Set(WORLDS.map(w=>w.theme)).size).toBe(3);
+    expect(new Set(WORLDS.map(w=>w.theme)).size).toBe(6);
     for(const w of WORLDS)expect(w.landscape.length).toBeGreaterThanOrEqual(5);
   });
   it('chapter 1 is the linear A→B Gearheart Run (mega upgrade)',()=>{

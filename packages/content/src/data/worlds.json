@@ -405,5 +405,410 @@
       "byChapter": 1,
       "defaultUnlocked": false
     }
+  },
+  {
+    "id": "wonderland",
+    "name": "Wonderland Court",
+    "bg": "#1a0518",
+    "fog": "#2a0a2e",
+    "sky": [
+      "#3d1050",
+      "#1c0730",
+      "#0a0214"
+    ],
+    "ground": [
+      "#2e1230",
+      "#200c24",
+      "rgba(255,45,149,0.55)"
+    ],
+    "block": "#5e2a5e",
+    "trim": [
+      "#ff2d95",
+      "#ffc440"
+    ],
+    "planet": "#8a2a6e",
+    "ring": "#ff78dc",
+    "prop": "mushroom",
+    "pad": "#ffc440",
+    "arenaRadius": 46,
+    "blocks": [
+      [
+        -12,
+        14,
+        7,
+        2.4,
+        2.4
+      ],
+      [
+        12,
+        14,
+        7,
+        2.4,
+        2.4
+      ],
+      [
+        -18,
+        -2,
+        3,
+        3.6,
+        6
+      ],
+      [
+        18,
+        -2,
+        3,
+        3.6,
+        6
+      ],
+      [
+        -7,
+        -16,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        7,
+        -16,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        0,
+        2,
+        5,
+        3.2,
+        5
+      ],
+      [
+        -24,
+        24,
+        3,
+        5,
+        3
+      ],
+      [
+        24,
+        24,
+        3,
+        5,
+        3
+      ],
+      [
+        -26,
+        -22,
+        4,
+        2.2,
+        4
+      ],
+      [
+        26,
+        -22,
+        4,
+        2.2,
+        4
+      ]
+    ],
+    "pads": [
+      [
+        -20,
+        -26
+      ],
+      [
+        20,
+        -26
+      ],
+      [
+        -14,
+        26
+      ]
+    ],
+    "theme": "wonderland",
+    "tagline": "Mushroom tea-party gardens around a castle you can fight through",
+    "landscape": [
+      "castle",
+      "mushroom forest",
+      "tea party",
+      "checkerboard court",
+      "card hedges"
+    ],
+    "ambient": "floating teacups + card suits",
+    "surface": "checkerboard marble + moss",
+    "landmark": "Red Queen Castle",
+    "unlock": {
+      "byChapter": 4,
+      "defaultUnlocked": false
+    }
+  },
+  {
+    "id": "weave",
+    "name": "Dreamweaver Atelier",
+    "bg": "#120826",
+    "fog": "#1e0f45",
+    "sky": [
+      "#2c1660",
+      "#160a38",
+      "#07031a"
+    ],
+    "ground": [
+      "#24124d",
+      "#1a0d38",
+      "rgba(168,85,247,0.55)"
+    ],
+    "block": "#4a2c8a",
+    "trim": [
+      "#a855f7",
+      "#22d3ee"
+    ],
+    "planet": "#6d3aa8",
+    "ring": "#c084fc",
+    "prop": "crystal",
+    "pad": "#a855f7",
+    "arenaRadius": 46,
+    "blocks": [
+      [
+        -14,
+        10,
+        6,
+        2.8,
+        2.4
+      ],
+      [
+        14,
+        10,
+        6,
+        2.8,
+        2.4
+      ],
+      [
+        -20,
+        -8,
+        3,
+        4.4,
+        3
+      ],
+      [
+        20,
+        -8,
+        3,
+        4.4,
+        3
+      ],
+      [
+        -9,
+        -20,
+        5,
+        2.2,
+        2.2
+      ],
+      [
+        11,
+        -22,
+        5,
+        2.2,
+        2.2
+      ],
+      [
+        -16,
+        -16,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        16,
+        -16,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        -26,
+        18,
+        3,
+        5.5,
+        3
+      ],
+      [
+        26,
+        18,
+        3,
+        5.5,
+        3
+      ],
+      [
+        0,
+        24,
+        7,
+        2.4,
+        2.4
+      ]
+    ],
+    "pads": [
+      [
+        -24,
+        -24
+      ],
+      [
+        24,
+        -24
+      ],
+      [
+        0,
+        8
+      ]
+    ],
+    "theme": "dreamweaver",
+    "tagline": "Floating looms, thread bridges and walls that dream themselves",
+    "landscape": [
+      "dream looms",
+      "thread bridges",
+      "echo statues",
+      "floating spools",
+      "dream gardens"
+    ],
+    "ambient": "drifting thread motes",
+    "surface": "woven dream-thread",
+    "landmark": "Loom of Echoes",
+    "unlock": {
+      "byChapter": 5,
+      "defaultUnlocked": false
+    }
+  },
+  {
+    "id": "monolith",
+    "name": "Nightmare Monolith",
+    "bg": "#0a0210",
+    "fog": "#18042a",
+    "sky": [
+      "#2a0538",
+      "#12031f",
+      "#050109"
+    ],
+    "ground": [
+      "#1c0a2e",
+      "#14061f",
+      "rgba(255,45,95,0.5)"
+    ],
+    "block": "#3d1a52",
+    "trim": [
+      "#ff2d5f",
+      "#a855f7"
+    ],
+    "planet": "#4a145e",
+    "ring": "#ff2d5f",
+    "prop": "crystal",
+    "pad": "#ff2d5f",
+    "arenaRadius": 46,
+    "blocks": [
+      [
+        0,
+        16,
+        9,
+        3,
+        2.6
+      ],
+      [
+        0,
+        -14,
+        9,
+        3,
+        2.6
+      ],
+      [
+        -16,
+        1,
+        2.6,
+        3.4,
+        10
+      ],
+      [
+        16,
+        1,
+        2.6,
+        3.4,
+        10
+      ],
+      [
+        -9,
+        26,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        9,
+        26,
+        4.4,
+        1.6,
+        4.4
+      ],
+      [
+        -24,
+        -18,
+        3,
+        5.5,
+        3
+      ],
+      [
+        24,
+        -18,
+        3,
+        5.5,
+        3
+      ],
+      [
+        -24,
+        20,
+        3,
+        4.4,
+        3
+      ],
+      [
+        24,
+        20,
+        3,
+        4.4,
+        3
+      ],
+      [
+        0,
+        1,
+        4,
+        1.4,
+        4
+      ]
+    ],
+    "pads": [
+      [
+        -24,
+        0
+      ],
+      [
+        24,
+        0
+      ],
+      [
+        0,
+        29
+      ]
+    ],
+    "theme": "monolith",
+    "tagline": "A black door in the sky, nightmare shards and a broken ring",
+    "landscape": [
+      "monolith door",
+      "nightmare shards",
+      "broken ring",
+      "void stairs",
+      "dream gardens"
+    ],
+    "ambient": "falling nightmare embers",
+    "surface": "cracked obsidian",
+    "landmark": "The Monolith Door",
+    "unlock": {
+      "byChapter": 6,
+      "defaultUnlocked": false
+    }
   }
 ]
