@@ -171,15 +171,68 @@ export const inRiver=(theme:TerrainTheme,x:number,z:number,feetY:number)=>{
 };
 
 // ---------------------------------------------------------------------------
-// Destructibles (shoot the mushroom stem → cap falls on enemies).
+// Destructibles / interactables (0.10 Pass 5). One state type drives every
+// shootable prop so Game's existing destructibleId raycast hook works for
+// all of them: pillar (shoot the stem, cap falls), barrel/crystal
+// (explosive, chain-reacts), cover (shootable cover, no AoE — it just
+// stops being cover), hanging (crate on a chain, drops), switch (shoot
+// the orb, triggers its linked prop). `effect` tells Game/HUD what a
+// fall means; fallRadius/fallDamage keep the original AoE contract.
 // ---------------------------------------------------------------------------
+export type DestructibleKind=
+  'pillar'|'barrel'|'crystal'|'cover'|'hanging'|'switch';
+export type DestructibleEffect='fall-aoe'|'explode'|'remove-cover'
+  |'drop-aoe'|'trigger';
 export interface DestructibleState{
   id:string;hp:number;maxHp:number;fallen:boolean;
   x:number;z:number;fallRadius:number;fallDamage:number;
+  kind:DestructibleKind;effect:DestructibleEffect;
+  /** Base/centre height of the prop (hanging: drop height). */
+  y:number;
+  /** Explosives within this radius of a detonation also detonate. */
+  chainRadius:number;
+  /** Fraction of fallDamage the PLAYER takes at the same distance
+   *  (explosives are a risk to stand next to; cover/switch: 0). */
+  playerDamageMul:number;
+  /** Switch → prop it triggers when shot, regardless of distance. */
+  linkedId?:string;
+}
+const DESTRUCTIBLE_DEFAULTS:Record<DestructibleKind,{
+  hp:number;fallRadius:number;fallDamage:number;chainRadius:number;
+  playerDamageMul:number;effect:DestructibleEffect}> ={
+  pillar:{hp:70,fallRadius:6.5,fallDamage:150,chainRadius:0,
+    playerDamageMul:0.35,effect:'fall-aoe'},
+  barrel:{hp:35,fallRadius:5.5,fallDamage:120,chainRadius:6,
+    playerDamageMul:0.55,effect:'explode'},
+  crystal:{hp:50,fallRadius:6,fallDamage:140,chainRadius:7,
+    playerDamageMul:0.55,effect:'explode'},
+  cover:{hp:90,fallRadius:0,fallDamage:0,chainRadius:0,
+    playerDamageMul:0,effect:'remove-cover'},
+  hanging:{hp:30,fallRadius:5,fallDamage:130,chainRadius:0,
+    playerDamageMul:0.5,effect:'drop-aoe'},
+  switch:{hp:25,fallRadius:0,fallDamage:0,chainRadius:0,
+    playerDamageMul:0,effect:'trigger'},
+};
+export interface DestructibleOptions{
+  kind?:DestructibleKind;y?:number;fallRadius?:number;
+  fallDamage?:number;chainRadius?:number;playerDamageMul?:number;
+  linkedId?:string;
 }
 export const makeDestructible=(id:string,x:number,z:number,
-  hp=70):DestructibleState=>({id,hp,maxHp:hp,fallen:false,x,z,
-  fallRadius:6.5,fallDamage:150});
+  hp?:number,opts:DestructibleOptions={}):DestructibleState=>{
+  const kind=opts.kind??'pillar';
+  const def=DESTRUCTIBLE_DEFAULTS[kind];
+  const maxHp=hp??def.hp;
+  return{id,hp:maxHp,maxHp,fallen:false,x,z,kind,effect:def.effect,
+    y:opts.y??0,
+    fallRadius:opts.fallRadius??def.fallRadius,
+    fallDamage:opts.fallDamage??def.fallDamage,
+    chainRadius:opts.chainRadius??def.chainRadius,
+    playerDamageMul:opts.playerDamageMul??def.playerDamageMul,
+    linkedId:opts.linkedId};
+};
+export const isExplosive=(d:DestructibleState)=>
+  d.kind==='barrel'||d.kind==='crystal';
 /** Apply damage; returns 'fallen' exactly once, when it comes down. */
 export function damageDestructible(d:DestructibleState,
   amount:number):'hit'|'fallen'|'already-down'{
@@ -188,8 +241,100 @@ export function damageDestructible(d:DestructibleState,
   if(d.hp<=0){d.fallen=true;return 'fallen'}
   return 'hit';
 }
-/** Fall AoE: full damage at the trunk, tapering to 25% at the edge. */
+/** Fall/explosion AoE: full damage at the centre, tapering to 25% at
+ *  the edge. Cover/switch (radius 0) never deal AoE. */
 export function fallDamageAt(d:DestructibleState,dist:number):number{
-  if(dist>d.fallRadius)return 0;
+  if(d.fallRadius<=0||dist>d.fallRadius)return 0;
   return Math.round(d.fallDamage*(1-0.75*dist/d.fallRadius));
+}
+export const explosionDamageAt=fallDamageAt;
+/** What the player takes for standing at `dist` when it goes off —
+ *  Game integration: apply through shield like other env damage. */
+export const playerDamageAt=(d:DestructibleState,dist:number)=>
+  Math.round(fallDamageAt(d,dist)*d.playerDamageMul);
+
+/** Chain reaction, breadth-first in detonation order (excluding the
+ *  source, which the caller has already felled): an explosive triggers
+ *  every not-yet-fallen explosive within its chainRadius, and any prop
+ *  fires its linkedId target. Pillars/cover never chain-detonate, so a
+ *  blast beside a mushroom stem can't soft-lock a section by felling
+ *  scenery the route depends on. Pure: does not mutate states. */
+export function chainReaction(all:readonly DestructibleState[],
+    sourceId:string):DestructibleState[]{
+  const byId=new Map(all.map(d=>[d.id,d]));
+  const source=byId.get(sourceId);
+  if(!source)return [];
+  const out:DestructibleState[]=[];
+  const seen=new Set<string>([sourceId]);
+  const queue:DestructibleState[]=[source];
+  while(queue.length){
+    const cur=queue.shift()!;
+    const targets:DestructibleState[]=[];
+    if(cur.linkedId){
+      const linked=byId.get(cur.linkedId);
+      if(linked&&!linked.fallen&&!seen.has(linked.id))
+        targets.push(linked);
+    }
+    if(isExplosive(cur)&&cur.chainRadius>0){
+      for(const d of all){
+        if(seen.has(d.id)||d.fallen||!isExplosive(d))continue;
+        if(Math.hypot(d.x-cur.x,d.z-cur.z)<=cur.chainRadius)
+          targets.push(d);
+      }
+      targets.sort((a,b)=>
+        Math.hypot(a.x-cur.x,a.z-cur.z)-Math.hypot(b.x-cur.x,b.z-cur.z));
+    }
+    for(const t of targets){
+      if(seen.has(t.id))continue;
+      seen.add(t.id);out.push(t);queue.push(t);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Pickups (0.10 Pass 5): health/ammo/coin/matter pads in arenas + linear
+// sections. Pure state + collection rule; builders render them instanced
+// and expose collectPickups(pos,tSec) on BuiltWorld for Game to apply
+// (health→player.health, ammo→reserve/mag, coin→run coins, matter→
+// player.matter). Respawn keeps arena fights stocked without farming a
+// single pad faster than respawnSec.
+// ---------------------------------------------------------------------------
+export type PickupKind='health'|'ammo'|'coin'|'matter';
+export interface PickupState{
+  id:string;kind:PickupKind;
+  x:number;y:number;z:number;
+  amount:number;radius:number;respawnSec:number;
+  /** match-time seconds when collected; null = available. */
+  takenAt:number|null;
+}
+export const PICKUP_DEFS:Record<PickupKind,
+  {amount:number;radius:number;respawnSec:number}>={
+  health:{amount:40,radius:1.6,respawnSec:25},
+  ammo:{amount:1,radius:1.6,respawnSec:20}, // 1 = one full mag refill
+  coin:{amount:25,radius:1.8,respawnSec:35},
+  matter:{amount:50,radius:1.6,respawnSec:30},
+};
+export const makePickup=(id:string,kind:PickupKind,
+  x:number,y:number,z:number):PickupState=>{
+  const def=PICKUP_DEFS[kind];
+  return{id,kind,x,y,z,amount:def.amount,radius:def.radius,
+    respawnSec:def.respawnSec,takenAt:null};
+};
+export const pickupAvailable=(p:PickupState,tSec:number)=>
+  p.takenAt===null||tSec-p.takenAt>=p.respawnSec;
+/** Collect every available pickup within radius (horizontal; feet may
+ *  be up to 2.2m below/above the pad so deck pickups need standing on
+ *  the deck, ground pickups don't trigger from a bridge overhead).
+ *  Mutates takenAt, returns what was collected this call. */
+export function collectPickups(pickups:readonly PickupState[],
+    pos:{x:number;y:number;z:number},tSec:number):PickupState[]{
+  const got:PickupState[]=[];
+  for(const p of pickups){
+    if(!pickupAvailable(p,tSec))continue;
+    if(Math.abs(pos.y-p.y)>2.2)continue;
+    if(Math.hypot(pos.x-p.x,pos.z-p.z)>p.radius)continue;
+    p.takenAt=tSec;got.push(p);
+  }
+  return got;
 }

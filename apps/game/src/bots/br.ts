@@ -103,7 +103,8 @@ export function brRng(seed:number){
     return((t^(t>>>14))>>>0)/4294967296};
 }
 const WEAPON_RANGE:Record<string,number>={
-  'pulse-rifle':15,'scattergun':8,'keytar-blaster':13,'monolith-lance':24};
+  'pulse-rifle':15,'scattergun':8,'keytar-blaster':13,'monolith-lance':24,
+  'glitch-smg':9,'echo-burst':20,'prism-beam':16};
 
 interface BotInternal extends BrCombatant{
   stateMs:number; strafeDir:1|-1; lastHurtSec:number;
@@ -160,7 +161,8 @@ export class BrMatch{
     const angle0=this.rng()*Math.PI*2;
     for(let i=0;i<count;i++){
       const op=skins[i%skins.length]!;
-      const weapon=WEAPONS[Math.floor(this.rng()*WEAPONS.length)]!;
+      const botPool=WEAPONS.filter(w=>w.kind==='hitscan'||w.kind==='beam');
+      const weapon=botPool[Math.floor(this.rng()*botPool.length)]!;
       const a=angle0+(i/count)*Math.PI*2;
       const bot:BotInternal={
         id:`br-${i+1}`,name:CALLSIGNS[i%CALLSIGNS.length]!,

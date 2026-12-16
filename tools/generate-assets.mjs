@@ -1419,6 +1419,60 @@ function buildWeapon(weapon, palette, finish = 'standard', lookId = null) {
         1, 1, 1, 'scope-lens');
       grip(0, 0.1);
       break;
+    case 'glitch-smg':
+      A(capsule(0.075, 0.3, 14), 'body', 0, 0.02, -0.08, Math.PI / 2, 0, 0, 0.8, 1, 1, 'receiver');
+      A(cylinder(0.042, 0.042, 0.3, 14), 'dark', 0, 0.05, -0.5, Math.PI / 2, 0, 0, 1, 1, 1, 'suppressor');
+      A(torus(0.045, 0.012, 8, 18), 'glow', 0, 0.05, -0.64, 0, 0, 0, 1, 1, 1, 'muzzle-ring');
+      A(box(0.05, 0.26, 0.07), 'dark', 0, -0.18, -0.22, 0.12, 0, 0, 1, 1, 1, 'long-magazine');
+      A(box(0.06, 0.08, 0.16), 'glow', 0, -0.03, -0.12, 0, 0, 0, 1, 1, 1, 'power-cell');
+      A(box(0.07, 0.1, 0.18), 'body', 0, 0, 0.2, 0, 0, 0, 1, 1, 1, 'stock');
+      grip(0, 0.06); gear(0.07, 0.02, -0.02, 0.055);
+      break;
+    case 'echo-burst-rifle':
+      A(capsule(0.078, 0.44, 16), 'body', 0, 0.02, -0.12, Math.PI / 2, 0, 0, 0.78, 1, 1.02, 'receiver');
+      A(box(0.085, 0.12, 0.26), 'body', 0, 0, 0.27, 0, 0, 0, 1, 1, 1, 'stock');
+      A(cylinder(0.03, 0.03, 0.4, 12), 'trim', 0, 0.05, -0.58, Math.PI / 2, 0, 0, 1, 1, 1, 'barrel');
+      for (let i = 0; i < 3; i++)
+        A(torus(0.055, 0.014, 8, 18), 'glow', 0, 0.05, -0.62 - i * 0.07, 0, 0, 0, 1, 1, 1, 'echo-ring');
+      for (const sx of [-1, 1])
+        A(box(0.015, 0.12, 0.3), 'trim', sx * 0.07, 0.02, -0.3, 0, 0, sx * 0.2, 1, 1, 1, 'fin');
+      A(box(0.045, 0.08, 0.2), 'dark', 0, 0.15, -0.16, 0, 0, 0, 1, 1, 1, 'scope');
+      A(cylinder(0.028, 0.028, 0.05, 12), 'glow', 0, 0.15, -0.27, Math.PI / 2, 0, 0, 1, 1, 1, 'scope-lens');
+      A(box(0.055, 0.18, 0.07), 'dark', 0, -0.15, -0.26, 0.15, 0, 0, 1, 1, 1, 'magazine');
+      grip();
+      break;
+    case 'comet-bazooka':
+      A(cylinder(0.11, 0.11, 0.95, 20), 'body', 0, 0.06, -0.22, Math.PI / 2, 0, 0, 1, 1, 1, 'launch-tube');
+      A(cylinder(0.16, 0.11, 0.22, 20), 'trim', 0, 0.06, -0.78, Math.PI / 2, 0, 0, 1, 1, 1, 'muzzle-bell');
+      A(cylinder(0.13, 0.16, 0.18, 20), 'dark', 0, 0.06, 0.32, Math.PI / 2, 0, 0, 1, 1, 1, 'backblast-cone');
+      A(cone(0.07, 0.24, 14), 'glow', 0, 0.06, -0.72, -Math.PI / 2, 0, 0, 1, 1, 1, 'warhead');
+      for (let i = 0; i < 3; i++)
+        A(torus(0.115, 0.016, 8, 22), 'glow', 0, 0.06, -0.5 + i * 0.28, 0, 0, 0, 1, 1, 1, 'tube-ring');
+      A(box(0.05, 0.09, 0.14), 'dark', 0, 0.22, -0.3, 0, 0, 0, 1, 1, 1, 'sight');
+      A(sphere(0.028, 10, 8), 'glow', 0, 0.24, -0.36, 0, 0, 0, 1, 1, 1, 'sight-dot');
+      grip(0, 0.05); grip(0, -0.42);
+      break;
+    case 'nightmare-sword':
+      A(box(0.018, 0.11, 0.95), 'trim', 0, 0.02, -0.62, 0, 0, 0, 1, 1, 1, 'blade');
+      A(cone(0.055, 0.3, 4), 'trim', 0, 0.02, -1.24, -Math.PI / 2, Math.PI / 4, 0, 0.35, 1, 1, 'blade-tip');
+      A(box(0.01, 0.03, 0.9), 'glow', 0, 0.02, -0.62, 0, 0, 0, 1, 1, 1, 'blade-core');
+      A(box(0.3, 0.045, 0.07), 'dark', 0, 0.02, -0.12, 0, 0, 0.12, 1, 1, 1, 'crossguard');
+      for (const sx of [-1, 1])
+        A(cone(0.03, 0.14, 8), 'trim', sx * 0.17, 0.02, -0.12, 0, 0, sx * -Math.PI / 2, 1, 1, 1, 'guard-claw');
+      A(sphere(0.045, 14, 12), 'glow', 0, 0.02, -0.12, 0, 0, 0, 1, 1, 0.6, 'nightmare-eye');
+      A(cylinder(0.032, 0.036, 0.26, 12), 'rubber', 0, 0.02, 0.05, Math.PI / 2, 0, 0, 1, 1, 1, 'hilt');
+      A(octahedron(0.055), 'glow', 0, 0.02, 0.22, 0, 0, 0, 0.8, 0.8, 1.2, 'pommel-shard');
+      break;
+    case 'prism-beam':
+      A(capsule(0.08, 0.4, 16), 'body', 0, 0.02, -0.1, Math.PI / 2, 0, 0, 0.8, 1, 1.02, 'receiver');
+      A(box(0.085, 0.12, 0.24), 'body', 0, 0, 0.25, 0, 0, 0, 1, 1, 1, 'stock');
+      for (let i = 0; i < 4; i++)
+        A(torus(0.075 - i * 0.01, 0.016, 8, 20), 'trim', 0, 0.05, -0.42 - i * 0.11, 0, 0, 0, 1, 1, 1, 'coil-ring');
+      A(octahedron(0.1), 'glow', 0, 0.05, -0.92, 0, 0, 0, 0.75, 1.4, 0.75, 'prism');
+      A(cylinder(0.025, 0.025, 0.34, 10), 'dark', 0, 0.05, -0.58, Math.PI / 2, 0, 0, 1, 1, 1, 'emitter-rod');
+      A(box(0.06, 0.14, 0.09), 'glow', 0, -0.12, -0.2, 0.1, 0, 0, 1, 1, 1, 'charge-cell');
+      grip();
+      break;
     default:
       A(box(0.1, 0.14, 0.6), 'body', 0, 0, -0.15, 0, 0, 0, 1, 1, 1, 'receiver');
       grip();

@@ -1,6 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import {defaultDeviceForPointers,hasFinePointer,readPointerCapabilities,
-  shouldUseTouchDevice} from './InputManager';
+  shouldUseTouchDevice,weaponSlotForDigit,WEAPON_NEXT} from './InputManager';
+import {WEAPONS} from '@dreamfall/content';
 
 /** Beta5 regression: a touchscreen PC defaulted to touch (virtual pad up,
  *  keyboard/mouse dead) because the default keyed off `(pointer:coarse)`
@@ -48,5 +49,24 @@ describe('shouldUseTouchDevice (menu tap must not lock in touch)',()=>{
   it('any touch on a phone switches to touch',()=>{
     expect(shouldUseTouchDevice(phone,false,false)).toBe(true);
     expect(shouldUseTouchDevice(phone,true,true)).toBe(true);
+  });
+});
+
+describe('weapon keys 1..N (0.11 Pass 7 roster)',()=>{
+  it('every roster slot has a digit key, 1-based',()=>{
+    expect(WEAPONS.length).toBeLessThanOrEqual(9);
+    for(let i=0;i<WEAPONS.length;i++)
+      expect(weaponSlotForDigit(i+1)).toBe(i);
+  });
+  it('digits past the roster / zero / negative are no-ops',()=>{
+    expect(weaponSlotForDigit(WEAPONS.length+1)).toBe(-1);
+    expect(weaponSlotForDigit(0)).toBe(-1);
+    expect(weaponSlotForDigit(-3)).toBe(-1);
+    expect(weaponSlotForDigit(9,4)).toBe(-1); // old 4-weapon roster
+    expect(weaponSlotForDigit(4,4)).toBe(3);
+  });
+  it('cycle sentinel can never collide with a real slot',()=>{
+    expect(WEAPON_NEXT).toBeGreaterThanOrEqual(WEAPONS.length);
+    expect(WEAPON_NEXT).not.toBe(4); // 4 is glitch-smg now, not "next"
   });
 });

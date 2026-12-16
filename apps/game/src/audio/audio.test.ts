@@ -145,3 +145,29 @@ describe('chapter audio profiles + new API safety',()=>{
     expect(a.chapter).toBe('void');
   });
 });
+
+import {weaponVoiceFor,WEAPON_VOICES} from './engine';
+import {WEAPONS} from '@dreamfall/content';
+describe('weapon voices (0.11 Pass 7)',()=>{
+  it('every roster weapon has its own voice',()=>{
+    const voices=WEAPONS.map(w=>weaponVoiceFor(w.id));
+    expect(new Set(voices).size).toBe(WEAPONS.length);
+    expect(Object.keys(WEAPON_VOICES).sort())
+      .toEqual(WEAPONS.map(w=>w.id).sort());
+  });
+  it('legacy/loose ids still resolve; unknown falls back to pulse',()=>{
+    expect(weaponVoiceFor('lance')).toBe('lance');
+    expect(weaponVoiceFor('scatter')).toBe('scatter');
+    expect(weaponVoiceFor(undefined)).toBe('pulse');
+    expect(weaponVoiceFor('nope')).toBe('pulse');
+  });
+  it('new voices + explosion/meleeHit are safe without a context',()=>{
+    const a=new AudioEngine();
+    expect(()=>{for(const w of WEAPONS)a.fire({weapon:w.id});
+      a.explosion({x:3,y:1,z:-3});a.meleeHit();
+      a.playAt('explosion',{x:0,y:1,z:-5});
+      a.playAt('meleeHit',{x:1,y:1,z:-2});
+      a.playAt('fire',{x:0,y:1,z:-5},{weapon:'comet-bazooka'});
+    }).not.toThrow();
+  });
+});

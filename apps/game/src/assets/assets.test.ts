@@ -13,15 +13,15 @@ const meshCount = (g: THREE.Object3D) => {
 };
 
 describe('asset manifest', () => {
-  it('covers 12 operators, 4 weapons, 8 looks, 9 enemies, 6 props', () => {
+  it('covers 12 operators, 9 weapons, 13 looks, 9 enemies, 6 props', () => {
     expect(assetIds('operator')).toHaveLength(12);
-    expect(assetIds('weapon')).toHaveLength(4);
-    expect(assetIds('weaponLook')).toHaveLength(8);
+    expect(assetIds('weapon')).toHaveLength(9);
+    expect(assetIds('weaponLook')).toHaveLength(13);
     expect(assetIds('enemy')).toHaveLength(9);
     expect(assetIds('prop')).toHaveLength(6);
     expect(assetIds('banner')).toHaveLength(6);
     expect(assetIds('terrain')).toHaveLength(8);
-    expect(ASSET_MANIFEST.counts.total).toBe(39);
+    expect(ASSET_MANIFEST.counts.total).toBe(49);
   });
   it('matches content ids (operators, weapons, looks)', () => {
     expect(assetIds('operator').sort()).toEqual(OPERATORS.map((o) => o.id).sort());
@@ -135,6 +135,6 @@ describe('sculta props (0.10)', () => {
     expect(scultaPropUrl('dream-crate', '/models/'))
       .toBe('/models/props/sculta/dream-crate.glb');
     expect(scultaPropUrl('nope')).toBeUndefined();
-    expect(ASSET_MANIFEST.counts.total).toBe(39); // canonical untouched
+    expect(ASSET_MANIFEST.counts.total).toBe(49); // canonical untouched
   });
 });

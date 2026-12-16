@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {WEAPONS,weaponById,weaponIndexById,weaponLookById,type WeaponLook} from '@dreamfall/content';
 
-/** Phase 1 weapon viewmodel: procedural per-weapon silhouette (pulse rifle /
- *  scattergun / keytar blaster with keys / monolith lance with prongs),
+/** Weapon viewmodel: procedural per-weapon silhouette (pulse rifle /
+ *  scattergun / keytar with keys / lance prongs / stubby SMG / scoped
+ *  burst rifle / fat bazooka tube / nightmare blade / coil-ring beam),
  *  brass+violet steampunk-cyberpunk dressing, emissive power cell in the
  *  operator accent. Feel: walk bob, look sway, recoil spring, ADS centre
  *  lerp, sprint tilt, reload dip, muzzle flash (sprite + point light).
@@ -38,6 +39,7 @@ export class WeaponView{
   private recoil=0; private recoilVel=0;
   private bobPhase=0; private adsBlend=0; private flashMs=0;
   private sway=new THREE.Vector2();
+  private melee=false; private swingMs=-1; // sword swing anim (kick-driven)
   private lookId:string|undefined;
   constructor(weaponIndex:number,private accent='#ff2d95',lookId?:string){
     this.lookId=lookId;
@@ -101,7 +103,83 @@ export class WeaponView{
       mesh.position.set(x,y,z); mesh.rotation.x=rx; mesh.rotation.z=rz;
       this.inner.add(mesh); return mesh;
     };
-    const len=w.id==='monolith-lance'?0.95:w.id==='scattergun'?0.52:0.62;
+    const len=w.id==='monolith-lance'?0.95:w.id==='scattergun'?0.52
+      :w.id==='glitch-smg'?0.42:w.id==='echo-burst-rifle'?0.7
+      :w.id==='prism-beam'?0.58:0.62;
+    this.melee=w.kind==='melee'; this.swingMs=-1;
+    const gloveM=new THREE.MeshStandardMaterial({color:'#241640',
+      roughness:0.85,metalness:0.05});
+    const finish=(mx:number,my:number,mz:number)=>{
+      this.muzzle.position.set(mx,my,mz);
+      this.inner.add(this.muzzle);
+      this.flash.position.copy(this.muzzle.position);
+      this.inner.add(this.flash);
+      this.flashLight.position.copy(this.muzzle.position);
+      this.inner.add(this.flashLight);
+      this.recoil=0; this.recoilVel=0;
+    };
+    if(w.kind==='melee'){ // nightmare sword: blade, guard, eye charm — no gun
+      const steel=new THREE.MeshStandardMaterial({color:'#d8dcff',
+        roughness:0.22,metalness:0.9,emissive:pal.glow,
+        emissiveIntensity:0.35});
+      const blade=add(new THREE.ConeGeometry(0.062,0.92,4),steel,
+        0,0.02,-0.52,-Math.PI/2);
+      blade.scale.set(0.32,1,1); blade.rotation.y=Math.PI/4;
+      const fuller=add(new THREE.CapsuleGeometry(0.008,0.62,4,8),glowM,
+        0,0.02,-0.46,Math.PI/2);
+      fuller.scale.x=0.6;
+      // swept guard: two horns curving toward the blade
+      for(const sx of[-1,1]){
+        const horn=add(new THREE.ConeGeometry(0.02,0.22,8),brass,
+          sx*0.1,0.02,-0.1,-Math.PI/2.6,sx*0.5);
+        horn.scale.x=0.6;
+      }
+      add(new THREE.TorusGeometry(0.045,0.014,8,20),brass,0,0.02,-0.06);
+      const eye=add(new THREE.SphereGeometry(0.032,16,12),glowM,0,0.02,-0.06);
+      eye.scale.set(1,1,0.55);
+      add(new THREE.CapsuleGeometry(0.026,0.13,5,12),dark,0,0.0,0.05,Math.PI/2);
+      for(let i=0;i<3;i++)
+        add(new THREE.TorusGeometry(0.03,0.006,6,16),cyan,0,0,0.0+i*0.045);
+      const pommel=add(new THREE.OctahedronGeometry(0.04),glowM,0,0,0.17);
+      pommel.scale.z=1.6;
+      const glove=add(new THREE.SphereGeometry(0.052,16,12),gloveM,
+        0.01,-0.01,0.06);
+      glove.scale.set(0.9,1.1,1.35);
+      finish(0,0.02,-0.98); return;
+    }
+    if(w.kind==='projectile'){ // comet bazooka: fat tube, bell, warhead
+      add(new THREE.CylinderGeometry(0.105,0.115,0.98,22),dark,
+        0,0.07,-0.18,Math.PI/2);
+      add(new THREE.CylinderGeometry(0.16,0.108,0.2,22,1,true),violet,
+        0,0.07,-0.72,Math.PI/2); // flared bell muzzle
+      add(new THREE.CylinderGeometry(0.115,0.07,0.18,22),dark,
+        0,0.07,0.38,Math.PI/2); // rear vent cone
+      const warhead=add(new THREE.ConeGeometry(0.075,0.3,18),brass,
+        0,0.07,-0.78,-Math.PI/2); // comet peeking out of the bell
+      warhead.scale.set(1,1,1);
+      add(new THREE.SphereGeometry(0.035,14,10),glowM,0,0.07,-0.94);
+      for(const z of[-0.55,-0.2,0.15])
+        add(new THREE.TorusGeometry(0.115,0.016,8,26),brass,0,0.07,z);
+      add(new RoundedBoxGeometry(0.09,0.05,0.3,2,0.02),glowM,0,0.19,-0.1);
+      add(new THREE.CapsuleGeometry(0.012,0.4,4,10),cyan,
+        0.108,0.02,-0.18,Math.PI/2);
+      add(new THREE.CapsuleGeometry(0.012,0.4,4,10),cyan,
+        -0.108,0.02,-0.18,Math.PI/2);
+      // top sight + twin grips, both gloves on
+      add(new RoundedBoxGeometry(0.05,0.07,0.12,2,0.018),dark,0,0.22,-0.42);
+      add(new THREE.TorusGeometry(0.03,0.008,8,20),cyan,0,0.24,-0.42);
+      add(new THREE.CapsuleGeometry(0.036,0.11,5,12),dark,0,-0.1,0.16,0.3);
+      add(new THREE.CapsuleGeometry(0.034,0.1,5,12),dark,0,-0.09,-0.34,0.15);
+      const gR=add(new THREE.SphereGeometry(0.054,16,12),gloveM,0.01,-0.11,0.17,0.3);
+      gR.scale.set(0.9,1.2,1.1);
+      const gL=add(new THREE.SphereGeometry(0.052,16,12),gloveM,-0.01,-0.1,-0.35);
+      gL.scale.set(1.05,0.9,1.25);
+      const charm=add(new THREE.TorusGeometry(0.045,0.016,8,18),brass,
+        0.112,0.12,0.05);
+      charm.rotation.y=Math.PI/2;
+      if(look)this.applyLookPattern(look,add,glowM,brass,0.9);
+      finish(0,0.07,-0.95); return;
+    }
     // Beta 6 sculpt: capsule receiver/shroud, rounded furniture, glove
     // hands — no raw boxes in the player's face.
     const receiver=add(new THREE.CapsuleGeometry(0.075,len*0.55,6,18),dark,
@@ -124,7 +202,6 @@ export class WeaponView{
     add(new THREE.CapsuleGeometry(0.012,0.05,4,10),brass,0,0.14,-len*0.78);
     add(new RoundedBoxGeometry(0.055,0.055,0.1,2,0.02),dark,0,0.135,0.02);
     add(new THREE.TorusGeometry(0.032,0.008,8,22),cyan,0,0.16,0.02);
-    const gloveM=new THREE.MeshStandardMaterial({color:'#241640',roughness:0.85,metalness:0.05});
     const gloveR=add(new THREE.SphereGeometry(0.055,16,12),gloveM,0.01,-0.14,0.11,0.32);
     gloveR.scale.set(0.9,1.25,1.1);
     const gloveL=add(new THREE.SphereGeometry(0.052,16,12),gloveM,-0.01,-0.045,-len*0.52);
@@ -154,14 +231,46 @@ export class WeaponView{
       const shard=add(new THREE.OctahedronGeometry(0.05),glowM,0,0.16,-len*0.62);
       shard.scale.y=1.9;
     }
+    if(w.id==='glitch-smg'){ // suppressor, long curved mag, stubby stock
+      add(new THREE.CylinderGeometry(0.052,0.052,0.2,18),dark,
+        0,0.045,-len*1.02,Math.PI/2);
+      for(let i=0;i<3;i++)
+        add(new THREE.TorusGeometry(0.054,0.008,8,20),cyan,
+          0,0.045,-len*(0.92+i*0.11));
+      const mag2=add(new RoundedBoxGeometry(0.05,0.26,0.08,2,0.022),dark,
+        0,-0.24,-len*0.3,0.42);
+      mag2.rotation.x=0.42;
+      add(new THREE.CapsuleGeometry(0.034,0.09,5,12),violet,
+        0,-0.1,-len*0.72,0.2); // foregrip
+    }
+    if(w.id==='echo-burst-rifle'){ // scope + triple muzzle + angular fins
+      add(new THREE.CylinderGeometry(0.04,0.04,0.2,16),dark,
+        0,0.17,-len*0.32,Math.PI/2);
+      const lens=add(new THREE.CylinderGeometry(0.033,0.033,0.012,16),glowM,
+        0,0.17,-len*0.32-0.1,Math.PI/2);
+      lens.scale.set(1,1,1);
+      for(const[ox,oy]of[[0,0.075],[-0.04,0.02],[0.04,0.02]]as const)
+        add(new THREE.CylinderGeometry(0.016,0.02,0.1,10),brass,
+          ox,oy,-len*0.98,Math.PI/2);
+      for(const sx of[-1,1]){
+        const fin=add(new THREE.ConeGeometry(0.045,0.3,4),violet,
+          sx*0.075,0.0,-len*0.1,-Math.PI/2.3,sx*0.45);
+        fin.scale.x=0.3;
+      }
+    }
+    if(w.id==='prism-beam'){ // coil rings + floating prism at the muzzle
+      for(let i=0;i<3;i++)
+        add(new THREE.TorusGeometry(0.085-i*0.012,0.014,8,26),
+          i===1?glowM:brass,0,0.045,-len*(0.55+i*0.18));
+      for(const sx of[-1,1])
+        add(new THREE.CapsuleGeometry(0.01,len*0.5,4,8),cyan,
+          sx*0.07,0.045,-len*0.62,Math.PI/2);
+      const prism=add(new THREE.OctahedronGeometry(0.055),glowM,
+        0,0.045,-len*1.04);
+      prism.scale.set(0.7,1.5,0.7);
+    }
     if(look)this.applyLookPattern(look,add,glowM,brass,len);
-    this.muzzle.position.set(0,0.045,-len*0.98);
-    this.inner.add(this.muzzle);
-    this.flash.position.copy(this.muzzle.position);
-    this.inner.add(this.flash);
-    this.flashLight.position.copy(this.muzzle.position);
-    this.inner.add(this.flashLight);
-    this.recoil=0; this.recoilVel=0;
+    finish(0,0.045,-len*0.98);
   }
   private applyLookPattern(look:WeaponLook,
       add:(g:THREE.BufferGeometry,m:THREE.Material,x?:number,y?:number,z?:number,rx?:number,rz?:number)=>THREE.Mesh,
@@ -203,6 +312,7 @@ export class WeaponView{
     }
   }
   kick(strength=1){
+    if(this.melee){this.swingMs=0;this.recoilVel+=1.2*strength;return}
     this.recoilVel+=3.4*strength;
     this.flash.visible=true;
     this.flash.rotation.z=Math.random()*Math.PI;
@@ -229,17 +339,30 @@ export class WeaponView{
     // look sway, lagging the camera
     this.sway.x+=((-st.lookX*0.00016)-this.sway.x)*Math.min(1,dt*7);
     this.sway.y+=((st.lookY*0.00013)-this.sway.y)*Math.min(1,dt*7);
-    const pos=HIP.clone().lerp(ADS_POS,ads);
+    const pos=HIP.clone().lerp(ADS_POS,this.melee?ads*0.4:ads);
     pos.x+=bobX+this.sway.x; pos.y+=bobY+this.sway.y;
     pos.z+=this.recoil*0.035;
     if(st.sliding)pos.y-=0.05;
     this.group.position.copy(pos);
     // reload dip: rotate down and back up over the reload
     const reloadDip=st.reloading>=0?Math.sin(st.reloading*Math.PI):0;
+    // sword: angled guard at rest; kick() sweeps it across the view
+    let swingYaw=0,swingRoll=0;
+    if(this.swingMs>=0){
+      this.swingMs+=dt*1000;
+      const k=Math.min(1,this.swingMs/260);
+      const ease=1-(1-k)**3;
+      swingYaw=0.95-ease*1.7; swingRoll=-0.6+ease*1.1;
+      this.group.position.x+=Math.sin(ease*Math.PI)*0.09;
+      if(k>=1)this.swingMs=-1;
+    }
     this.group.rotation.set(
-      this.recoil*0.055+reloadDip*0.85+this.sway.y*1.6,
-      -0.07+this.sway.x*1.8+(st.sprinting&&!st.ads?-0.5:0),
-      (st.sprinting&&!st.ads?0.34:0)+reloadDip*0.3);
+      this.recoil*0.055+reloadDip*0.85+this.sway.y*1.6
+        +(this.melee?0.12:0),
+      -0.07+this.sway.x*1.8+(st.sprinting&&!st.ads?-0.5:0)
+        +(this.melee?-0.28:0)+swingYaw,
+      (st.sprinting&&!st.ads?0.34:0)+reloadDip*0.3
+        +(this.melee?-0.42:0)+swingRoll);
   }
 }
 /** Back-compat factory (menu turntable etc.). */

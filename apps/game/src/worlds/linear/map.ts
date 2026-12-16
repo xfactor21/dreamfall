@@ -4,13 +4,18 @@ import type {World} from '@dreamfall/content';
 import type {BuiltWorld} from '../buildWorld';
 import type {LinearLevel} from './levels';
 import {terrainHeight,RIVER_Z,RIVER_HALF,WATER_Y,solid,makeDestructible,
+  makePickup,chainReaction,
   damageDestructible as damageState,type SolidBox,
-  type DestructibleState,type TerrainTheme} from '../physics';
+  type DestructibleState,type DestructibleKind,type PickupState,
+  type TerrainTheme} from '../physics';
 import {buildSky} from '../sky';
 import {applyEnvironment,softParticles,createWater,platePbr,barkPbr,
   codePbr,brushedMetalPbr,roundedBoxGeo,cylinderGeo,glowMaterial,
   createMovingPlatforms,lightShaft,batchStaticMeshes,dedupeMaterials,
-  makeDistanceCuller,type WaterRig} from '../fx';
+  makeDistanceCuller,instancedScatter,scatterPoints,interactableProp,
+  bouncePadVisual,makeBlastFx,makePickupRig,placeScultaProps,
+  type WaterRig,type PropPalette,type ScultaPlacement} from '../fx';
+import {bouncePadVolume} from '../monument';
 import {CH1_MONUMENT_PLATFORMS,CH2_MONUMENT_PLATFORMS,CH2_FALL_STATICS,
   CH3_SPIRAL_STEPS,CH3_GEYSERS,CH5_MONUMENT_PLATFORMS,CH6_SHARD_STATICS,
   CH6_GRAVITY_COLUMNS,
@@ -403,6 +408,71 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     fallAnims.push({pivot,state,t:0,dirX:dx/dl,dirZ:dz/dl});
     return state;
   };
+
+  // --- Pass 5 interactables: barrels/crystal/cover/hanging/switch on
+  // the same destructibleId contract as the pillars above. ---
+  const palette:PropPalette={body:matCover,dark:matDark,
+    glow:matTrimA,accent:matTrimB};
+  const blastFx=makeBlastFx(scene);
+  const propGroups=new Map<string,THREE.Group>();
+  const propAnims:{group:THREE.Group;kind:DestructibleKind;t:number;
+    fromY:number;toY:number;state:DestructibleState}[]=[];
+  const bouncePads:{x:number;y:number;z:number;liftVel:number}[]=[];
+  const bounceVolumes:Volume[]=[];
+  const pickupStates:PickupState[]=[];
+  const scultaPlacements:ScultaPlacement[]=[];
+  const addInteractable=(kind:Exclude<DestructibleKind,'pillar'>,
+      x:number,z:number,opts:{ry?:number;y?:number;linkedId?:string}={})=>{
+    const id=`dest-${level.chapter}-${kind}-${destructibles.length}`;
+    const baseY=opts.y??terrain(x,z);
+    const state=makeDestructible(id,x,z,undefined,
+      {kind,y:baseY,linkedId:opts.linkedId});
+    destructibles.push(state);
+    const group=interactableProp(kind,palette);
+    group.position.set(x,baseY,z);group.rotation.y=opts.ry??0;
+    scene.add(group);propGroups.set(id,group);
+    group.traverse(o=>{
+      if((o as THREE.Mesh).isMesh){
+        o.userData.destructibleId=id;colliders.push(o);
+      }
+    });
+    if(kind==='hanging'){
+      solids.push(solid(x,z,1.5,1.5,baseY-0.75,baseY+0.75,
+        'destructible',id));
+    }else{
+      const dims=kind==='cover'?[3.4,0.9,1.5]:kind==='crystal'
+        ?[1.3,1.3,2.1]:kind==='switch'?[0.8,0.8,1.9]:[1.15,1.15,1.3];
+      const ry=opts.ry??0;
+      const ew=Math.abs(Math.cos(ry))*dims[0]!
+        +Math.abs(Math.sin(ry))*dims[1]!;
+      const ed=Math.abs(Math.sin(ry))*dims[0]!
+        +Math.abs(Math.cos(ry))*dims[1]!;
+      solids.push(solid(x,z,ew,ed,baseY,baseY+dims[2]!,
+        kind==='cover'?'cover':'destructible',id));
+    }
+    return state;
+  };
+  const onPropFall=(state:DestructibleState)=>{
+    const si=solids.findIndex(s=>s.id===state.id);
+    if(si>=0)solids.splice(si,1);
+    const group=propGroups.get(state.id);
+    if(state.kind==='barrel'||state.kind==='crystal'){
+      if(group)group.visible=false;
+      blastFx.burst(state.x,state.y+1.1,state.z,state.fallRadius,
+        state.kind==='crystal'?CYAN:'#ffc440');
+    }else if(state.kind==='cover'&&group){
+      propAnims.push({group,kind:state.kind,t:0,
+        fromY:group.position.y,toY:group.position.y-0.55,state});
+    }else if(state.kind==='hanging'&&group){
+      propAnims.push({group,kind:state.kind,t:0,
+        fromY:group.position.y,toY:terrain(state.x,state.z)+0.75,state});
+    }else if(state.kind==='switch'&&group){
+      const orb=group.children[group.children.length-1] as THREE.Mesh;
+      orb.material=glow('#78ffaa',1.8);
+      blastFx.burst(state.x,state.y+1.7,state.z,1.8,'#78ffaa');
+    }
+  };
+  let nonMonumentOrdinal=0;
 
   // --- section dressing: decks+stairs, cover, gates, beacons, props ---
   const gates:{mesh:THREE.Mesh;solidRef:SolidBox}[]=[];
@@ -1283,6 +1353,44 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       if(i===2)addDestructible(wp.x+(i%2?-10:10),wp.z+6,i);
       // themed set dressing per section
       dressSection(theme,s,i,wp);
+      // Pass 5: rotate interactable set per non-monument section so
+      // every chapter gets chain barrels, crystal+switch, hanging+cover
+      const ordinal=nonMonumentOrdinal++;
+      const clampX=(x:number)=>Math.max(-17.5,Math.min(17.5,x));
+      // flank side: same side as the waypoint offset (never the spine)
+      const away=wp.x!==0?Math.sign(wp.x):(i%2?-1:1);
+      if(ordinal===0){
+        const bx=clampX(wp.x+away*7);
+        addInteractable('barrel',bx,wp.z+4);
+        addInteractable('barrel',clampX(bx+away*3.4),wp.z+4.6);
+      }else if(ordinal===1){
+        const cx=clampX(wp.x+away*8);
+        const crystal=addInteractable('crystal',cx,wp.z+5);
+        addInteractable('switch',clampX(cx-away*4.6),wp.z+5,
+          {linkedId:crystal.id});
+      }else{
+        addInteractable('cover',clampX(wp.x+away*6.5),wp.z+6,
+          {ry:away*0.3});
+      }
+      // pickups: health at the checkpoint, ammo/coin in the fight
+      // health at the section's south entrance (checkpoint offsets
+      // land inside monument/gate walls in several chapters)
+      pickupStates.push(makePickup(
+        `ch${level.chapter}-pickup-${pickupStates.length}`,'health',
+        clampX(wp.x-away*4),terrain(wp.x-away*4,wp.z+8.5),wp.z+8.5));
+      pickupStates.push(makePickup(
+        `ch${level.chapter}-pickup-${pickupStates.length}`,
+        ordinal===1?'coin':'ammo',
+        clampX(wp.x-away*5),terrain(wp.x-away*5,wp.z+1),wp.z+1));
+      // Sculta dressing at the section entrance (solid cover)
+      const scultaId=['barricade','dream-crate','lantern'][ordinal%3]!;
+      const sx2=clampX(wp.x+(ordinal%2?12:-12)),sz2=wp.z+7.5;
+      scultaPlacements.push({id:scultaId,x:sx2,y:terrain(sx2,sz2),
+        z:sz2,ry:ordinal%2?-0.4:0.4});
+      solids.push(solid(sx2,sz2,scultaId==='barricade'?2.4:1.1,
+        scultaId==='barricade'?0.7:1.1,terrain(sx2,sz2),
+        terrain(sx2,sz2)+(scultaId==='lantern'?2.17:1.1),
+        scultaId==='lantern'?'prop':'cover'));
     }
     // --- District spine+loop geometry (Halo overhead audit Dec 14) ---
     // A thin partition wall splits a flank lane off the spine; the lane
@@ -1335,6 +1443,30 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         group.rotation.y=Math.PI; // face incoming player (south)
         scene.add(group);
       }).catch(()=>{});
+    }
+    if(!isMonument){
+      // Pass 5 flank-lane interactables: bounce pad (lift volume) in
+      // sections 0/2, hanging crate + linked switch over the lane in 2
+      const ordinal=level.sections.slice(0,i)
+        .filter(sec=>sec.kind!=='monument').length;
+      const side=wp.x<0?1:-1,laneX=side*16;
+      if(ordinal!==1){
+        // south end of the lane: landmark pillars sit at wp.z, lane
+        // cover at wp.z+2.5/-3 — pad disc clears both
+        const padZ=wp.z+5.4,gy=terrain(laneX,padZ);
+        const pad=bouncePadVisual(kit.trimB,palette);
+        pad.group.position.set(laneX,gy,padZ);scene.add(pad.group);
+        spinners.push(pad.ring);
+        bouncePads.push({x:laneX,y:gy,z:padZ,liftVel:15.5});
+        bounceVolumes.push(bouncePadVolume(
+          `ch${level.chapter}-bounce-${ordinal}`,laneX,padZ,gy,15.5));
+      }else{
+        const hz=wp.z-5,hy=terrain(laneX,hz)+3.6;
+        box(10.5,0.35,0.35,matDark,side*16,hy+3.15,hz,
+          {solid:false,collide:false});
+        const hanging=addInteractable('hanging',laneX,hz,{y:hy});
+        addInteractable('switch',side*9.6,hz,{linkedId:hanging.id});
+      }
     }
     // divider gate to the next section (offset gap = S-curve)
     const next=level.sections[i+1];
@@ -1394,6 +1526,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       for(let k=0;k<7;k++){ // crystals
         const cx=wp.x+(r()-0.5)*30,cz=wp.z+(r()-0.5)*18;
         if(Math.abs(cx-wp.x)<4.5)continue;
+        if(Math.abs(cx-routeXAt(cz))<2.6)continue; // never on route/cp
         const cry=new THREE.Mesh(new THREE.OctahedronGeometry(0.6+r()*0.9),
           std({color:'#3d1c7a',roughness:0.2,metalness:0.4,emissive:CYAN,
             emissiveIntensity:0.55}));
@@ -1560,6 +1693,67 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     lamp.position.set(lx,terrain(lx,pt.z)+3.25,pt.z);scene.add(lamp);
     pulsers.push({m:lamp.material as THREE.MeshStandardMaterial,phase:i});
   }
+
+  // --- Pass 4 dressing: ground detail, path-edge studs, skyline
+  // silhouettes beyond the side walls (all instanced, 3 draws) ---
+  let scatterCount=0,skylineCount=0;
+  {
+    const detailGeo=theme==='clock'||theme==='weave'
+      ?new THREE.TorusGeometry(0.3,0.1,5,10)
+      :theme==='void'||theme==='monolith'
+      ?new THREE.OctahedronGeometry(0.3)
+      :theme==='burrow'?new THREE.ConeGeometry(0.34,0.95,6)
+      :new THREE.SphereGeometry(0.22,8,6);
+    const detailMat=theme==='clock'?matBrass
+      :theme==='void'?glow(CYAN,0.9):theme==='monolith'?glow('#ff7a2d',1)
+      :theme==='burrow'?std({color:'#1e6e3e',roughness:0.9,
+        emissive:GREEN,emissiveIntensity:0.14})
+      :theme==='wonderland'?glow(RED,0.7):matPink;
+    const rz2=RIVER_Z[theme];
+    const detail=scatterPoints(level.chapter*6100,230,r=>{
+      const x=(r()-0.5)*39,z=58-r()*132;
+      if(Math.abs(x-routeXAt(z))<2.4)return null; // keep route clear
+      if(rz2!==null&&Math.abs(z-rz2)<RIVER_HALF+0.6)return null;
+      const s=0.5+r()*1.05;
+      return{x,y:terrain(x,z)+0.2*s,z,s,
+        sy:theme==='void'||theme==='monolith'?1.8:1,
+        ry:r()*Math.PI*2,tilt:(r()-0.5)*0.7};
+    });
+    scene.add(instancedScatter(detailGeo,detailMat,detail,'ground-detail'));
+    scatterCount+=detail.length;
+    // path-edge studs flanking the A→B ribbon
+    const studs:import('../fx').ScatterPoint[]=[];
+    for(let i=0;i<level.route.length-1;i++){
+      const a=level.route[i]!,b=level.route[i+1]!;
+      const len=Math.hypot(b.x-a.x,b.z-a.z);
+      const px=(b.z-a.z)/(len||1),pz=-(b.x-a.x)/(len||1);
+      for(let d=2;d<len;d+=4.5)for(const side of[-1,1]){
+        const x=a.x+(b.x-a.x)*d/len+px*1.7*side;
+        const z=a.z+(b.z-a.z)*d/len+pz*1.7*side;
+        if(Math.abs(x)>19.5)continue;
+        studs.push({x,y:terrain(x,z)+0.14,z,s:0.3,sy:0.85,ry:d});
+      }
+    }
+    scene.add(instancedScatter(new THREE.OctahedronGeometry(0.4),
+      matTrimB,studs,'path-studs'));
+    scatterCount+=studs.length;
+    // skyline silhouettes beyond both walls (chapter depth layer)
+    const skyGeo=theme==='clock'||theme==='wonderland'||theme==='weave'
+      ?new THREE.BoxGeometry(1,1,1):new THREE.ConeGeometry(1,1,5);
+    skyGeo.translate(0,0.5,0);
+    const skyMat=std({color:theme==='burrow'?'#0a2416'
+      :theme==='wonderland'?'#2a1030':'#140a2e',roughness:1});
+    const skyline=scatterPoints(level.chapter*6200,48,r=>{
+      const side=r()<0.5?-1:1;
+      const h=11+r()*22,w=4.5+r()*7;
+      return{x:side*(27+r()*20),y:-1.5,z:64-r()*146,s:w,sy:h/w,
+        ry:r()*Math.PI};
+    });
+    scene.add(instancedScatter(skyGeo,skyMat,skyline,'skyline'));
+    skylineCount=skyline.length;
+  }
+  const pickupRig=makePickupRig(scene,pickupStates);
+  const scultaIds=placeScultaProps(scene,scultaPlacements,palette);
 
   // --- finale landmark (small original the BR arena enlarges) ---
   const f=level.finish;
@@ -1817,11 +2011,20 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const state=destructibles.find(d=>d.id===id);
     if(!state)return null;
     const result=damageState(state,amount);
+    const chained:{id:string;kind:DestructibleKind;x:number;z:number;
+      fallRadius:number;fallDamage:number}[]=[];
     if(result==='fallen'){
-      const si=solids.findIndex(s=>s.id===id);
-      if(si>=0)solids.splice(si,1);
+      if(state.kind==='pillar'){
+        const si=solids.findIndex(s=>s.id===id);
+        if(si>=0)solids.splice(si,1);
+      }else onPropFall(state);
+      for(const c of chainReaction(destructibles,id)){
+        damageState(c,9999);onPropFall(c);
+        chained.push({id:c.id,kind:c.kind,x:c.x,z:c.z,
+          fallRadius:c.fallRadius,fallDamage:c.fallDamage});
+      }
     }
-    return{result,x:state.x,z:state.z};
+    return{result,x:state.x,z:state.z,kind:state.kind,chained};
   };
   // 0.10 perf: batch static meshes (exclude animated/objective/gates/
   // destructible pivots/alice/platforms); colliders hidden-originals.
@@ -1831,7 +2034,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     ...(platformRig?[platformRig.group]:[])];
   dedupeMaterials(scene,batchExclude);
   const batchReport=batchStaticMeshes(scene,{exclude:batchExclude,
-    cellSize:64,hiddenOriginals:colliders});
+    // 96m cells: map is 48x152 inside 190m fog, so coarser cells
+    // merge more without losing meaningful culling (Pass 6 audit)
+    cellSize:96,hiddenOriginals:colliders});
   const distanceCuller=makeDistanceCuller(scene);
   const update=(dt:number,t:number)=>{
     sky.update(dt,t);amb.update(t);distanceCuller.update();
@@ -1854,13 +2059,30 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       fa.pivot.rotation.set(fa.dirZ*ang,0,-fa.dirX*ang);
       if(fa.t>=1)fa.pivot.position.y-=0.15;
     }
+    blastFx.update(dt);pickupRig.update(t);
+    for(const pa of propAnims){
+      if(pa.t>=1)continue;
+      pa.t=Math.min(1,pa.t+dt/(pa.kind==='hanging'?0.55:0.7));
+      const ease=pa.kind==='hanging'?pa.t*pa.t:pa.t*(2-pa.t);
+      pa.group.position.y=pa.fromY+(pa.toY-pa.fromY)*ease;
+      if(pa.kind==='cover')pa.group.rotation.x=pa.t*1.35;
+      if(pa.t>=1){
+        if(pa.kind==='hanging')blastFx.burst(pa.state.x,pa.toY+0.4,
+          pa.state.z,pa.state.fallRadius,'#ffc440');
+        pa.group.visible=false;
+      }
+    }
     void objective;
   };
   return{scene,theme:world.theme,colliders,dummySpawns:[],batchReport,
     route:{levelId:level.id,beaconCount:beacons.length},
     setObjective,update,solids,terrain,terrainTheme:theme,
     bounds:{...LINEAR_BOUNDS},destructibles,damageDestructible,
-    movingPlatforms:monumentPlatforms,volumes:monumentVolumes,
+    movingPlatforms:monumentPlatforms,
+    volumes:[...monumentVolumes,...bounceVolumes],
+    pickups:pickupStates,collectPickups:pickupRig.collect,
+    bouncePads,dressing:{scatter:scatterCount,skyline:skylineCount,
+      sculta:scultaIds},
     setMonumentPhase:(phaseIndex:number)=>{
       monumentPhaseVisual=phaseIndex;
     },

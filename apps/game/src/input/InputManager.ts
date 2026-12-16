@@ -1,4 +1,5 @@
 import {emptyInput,type InputFrame} from '@dreamfall/protocol';
+import {WEAPONS} from '@dreamfall/content';
 import {GAMEPAD_BINDINGS,type Action,type DeviceKind} from './actions';
 import {loadSettings,persistSettings,sanitizeSettings,type ControlSettings} from './controls';
 /** Controller + keyboard/mouse + touch, ALL usable at all times, auto-detected.
@@ -26,6 +27,18 @@ import {loadSettings,persistSettings,sanitizeSettings,type ControlSettings} from
 export type AimMode='locked'|'drag'|'click';
 export interface AimState{mode:AimMode;locked:boolean;lockFailed:boolean}
 const clampDelta=(v:number)=>Math.max(-260,Math.min(260,v)); // anti-spike on lock engage
+
+/** poll().weapon contract (0.11 Pass 7): -1 = no request, 0..N-1 =
+ *  direct slot (keys 1..N, N = roster size, max 9), WEAPON_NEXT =
+ *  cycle (gamepad RB / touch WEAPON). The old sentinel was 4, which is
+ *  now a real slot (glitch-smg) — Game.ts must compare against
+ *  WEAPON_NEXT, not 4, or key 5 cycles instead of equipping. */
+export const WEAPON_NEXT=99;
+/** Digit key (1-9) → weapon slot, or -1 if past the roster. Pure. */
+export function weaponSlotForDigit(digit:number,
+    rosterSize:number=WEAPONS.length):number{
+  return digit>=1&&digit<=Math.min(9,rosterSize)?digit-1:-1;
+}
 
 /** Pointer capabilities, read FRESH each time (a mouse can be plugged into
  *  a tablet / a laptop undocked mid-session). `any-pointer` is the key
@@ -190,8 +203,8 @@ export class InputManager{
       if(!this.gameplayActive||this.overlayOpen)return;
       if(['Tab','AltLeft','Space'].includes(e.code))e.preventDefault();
       if(!e.repeat&&e.code.startsWith('Digit')){
-        const n=Number(e.code.slice(5));
-        if(n>=1&&n<=4)this.weaponReq=n-1;
+        const slot=weaponSlotForDigit(Number(e.code.slice(5)));
+        if(slot>=0)this.weaponReq=slot;
       }
       this.keys.add(e.code);
     });
@@ -337,7 +350,7 @@ export class InputManager{
     }
     this.prevKeys=new Set(k);
     for(const a of this.touch.buttons){
-      if(a==='weaponNext'){if(!this.prevTouch.has(a))this.weaponReq=4;continue}
+      if(a==='weaponNext'){if(!this.prevTouch.has(a))this.weaponReq=WEAPON_NEXT;continue}
       if(a in b)(b as unknown as Record<string,boolean>)[a]=true;
       if(!this.prevTouch.has(a))pressed.add(a);
     }
@@ -351,7 +364,7 @@ export class InputManager{
       f.moveX+=mx; f.moveY+=-my;
       padLookX=lx*26; padLookY=ly*26;
       for(const a of padNow){
-        if(a==='weaponNext'){if(!this.prevPad.has(a))this.weaponReq=4;continue}
+        if(a==='weaponNext'){if(!this.prevPad.has(a))this.weaponReq=WEAPON_NEXT;continue}
         if(a in b)(b as unknown as Record<string,boolean>)[a]=true;
         if(!this.prevPad.has(a))pressed.add(a);
       }

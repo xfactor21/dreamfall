@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {WEAPONS,BETA_LEVEL_1,CAMPAIGN,operatorById,weaponLookById,
-  weaponIndexById,worldById} from '@dreamfall/content';
+  weaponIndexById,worldById,weaponDamageMulAtRange} from '@dreamfall/content';
 import {MOVE,createMatch,resonanceAt,stepPlayer} from '@dreamfall/sim';
 import {createRenderer} from '../engine/renderer';
 import {createPost} from '../engine/post';
@@ -18,10 +18,10 @@ import {LinearDirector,type DirectorEvent} from '../worlds/linear/director';
 import {placementsToSpawns} from '../worlds/linear/enemies';
 import {buildLinearMap} from '../worlds/linear/map';
 import {resolveCircle,groundHeightAt,segmentBlocked,coverNear,inRiver,
-  fallDamageAt,type SolidBox} from '../worlds/physics';
+  fallDamageAt,playerDamageAt,type SolidBox} from '../worlds/physics';
 import {platformPoseAt,platformCarryDelta,standingOnPlatform,
   volumeEffects,arenaContract,bossPhasesCrossed} from '../worlds/monument';
-import {input,type AimMode} from '../input/InputManager';
+import {input,WEAPON_NEXT,type AimMode} from '../input/InputManager';
 import {objectiveProgress,yawToward,formatClock} from './campaign';
 import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
   arenaWave,qualityScaler,weaveCost,MATTER_MAX} from './beta2';
@@ -349,6 +349,11 @@ export class Game{
     const ammo=WEAPONS.map(w=>w.mag);
     let weaponIndex=startWeaponIndex,fireCooldownMs=0,reloadMs=-1,prevFire=false;
     let lastButtons={fire:false,ads:false};
+    // 0.11 weapons: live rockets, queued burst rounds, beam ramp, lunge cd
+    const rockets:{mesh:THREE.Mesh;vel:THREE.Vector3;ageMs:number;
+      travelled:number;resMul:number}[]=[];
+    let burstQueue:{atMs:number}[]=[];
+    let beamOnTargetMs=0,lungeReadyMs=0;
     let lastHurtMs=-99999,deaths=0;
     const hud:HudState={health:100,shield:100,ammo:ammo[weaponIndex]!,
       mag:WEAPONS[weaponIndex]!.mag,weaponName:WEAPONS[weaponIndex]!.name,
@@ -618,16 +623,18 @@ export class Game{
     const envDamageMul=()=>envSubmerged?0.15
       :envInCover&&envInRiver?0.2
       :envInCover?0.3:envCovert?0.4:envInRiver?0.55:1;
-    const shoot=()=>{
+    const shoot=(burstRound=false)=>{
       if(mp&&!mpWasAlive)return; // dead: server respawn pending
       const w=WEAPONS[weaponIndex]!;
-      if(ammo[weaponIndex]!<=0){startReload();return}
-      ammo[weaponIndex]!--;
-      fireCooldownMs=w.rateMs;
+      if(w.kind!=='melee'&&ammo[weaponIndex]!<=0){startReload();return}
+      if(w.kind!=='melee')ammo[weaponIndex]!--;
+      if(!burstRound)fireCooldownMs=w.rateMs;
+      if(w.burst&&!burstRound)for(let i=1;i<w.burst.count;i++)
+        burstQueue.push({atMs:match.timeMs+i*w.burst.intervalMs});
       const resonance=resonanceAt(match.timeMs,ability.kind==='beat-blast');
-      audio.fire();
-      weaponView.kick(w.id==='monolith-lance'?2.1:w.id==='scattergun'?1.7:1);
-      recoilPitch+=w.id==='monolith-lance'?0.028:w.id==='scattergun'?0.02:0.0085;
+      if(!burstRound)audio.fire({weapon:w.id});
+      weaponView.kick(w.kick);
+      recoilPitch+=0.0085*w.kick;
       const muzzleWorld=new THREE.Vector3();
       weaponView.muzzle.getWorldPosition(muzzleWorld);
       muzzleFlash.position.copy(muzzleWorld);
@@ -643,6 +650,41 @@ export class Game{
       const spread=w.spread*(lastButtons.ads?0.35:1)*(1+speed*0.05)
         *(player.grounded?1:1.7);
       let anyHit=false,anyKill=false,anyHead=false;
+      if(w.kind==='melee'&&w.melee){
+        const fwd=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+        if(match.timeMs>=lungeReadyMs){
+          lungeReadyMs=match.timeMs+w.melee.lungeCooldownMs;
+          player.vel.x+=fwd.x*w.melee.lungeM*2.6;
+          player.vel.z+=fwd.z*w.melee.lungeM*2.6;
+        }
+        const cosArc=Math.cos(w.melee.arcDeg*Math.PI/360);
+        for(const pos of enemyPositions()){
+          const to=pos.clone().add(new THREE.Vector3(0,1.1,0))
+            .sub(camera.position);const dist=to.length();
+          if(dist>w.melee.rangeM+0.6||to.normalize().dot(fwd)<cosArc)continue;
+          const mesh=enemyHitMeshes().find(m=>enemyAlive(m)&&
+            m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
+          if(!mesh)continue;
+          anyHit=true;
+          const dealt=w.dmg*resonance.multiplier;
+          if(damageEnemy(mesh,dealt,false)){anyKill=true;campaignKills++}
+          player.health=Math.min(100,player.health+dealt*w.melee.lifestealMul);
+          audio.meleeHit(pos);spawnBurst(pos.clone().add(new THREE.Vector3(0,1.2,0)),'#ff2d95',10,4);
+        }
+        if(anyHit){audio.hit();hud.hitSeq++;hud.hitKill=anyKill;
+          hud.hitResonance=resonance.onBeat;hud.hitHeadshot=false;
+          hud.kills=isCampaign?campaignKills:br?brKills:dummies.kills;emitHud()}
+        return;
+      }
+      if(w.kind==='projectile'&&w.projectile){
+        const dir=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+        const mesh=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,10),
+          new THREE.MeshBasicMaterial({color:'#ffc440'}));
+        mesh.position.copy(muzzleWorld);scene.add(mesh);
+        rockets.push({mesh,vel:dir.multiplyScalar(w.projectile.speedMps),
+          ageMs:0,travelled:0,resMul:resonance.multiplier});
+        return;
+      }
       for(let pellet=0;pellet<w.pellets;pellet++){
         const dir=new THREE.Vector3(
           (Math.random()-0.5)*2*spread,(Math.random()-0.5)*2*spread,-1)
@@ -664,13 +706,14 @@ export class Game{
             z:camera.position.z},{x:dir.x,y:dir.y,z:dir.z},
             weaponIndex,w.dmg*resonance.multiplier);
         }
+        raycaster.far=w.maxRangeM;
         raycaster.set(camera.position,dir);
         const hits=raycaster.intersectObjects(
           [...(mp?[]:enemyHitMeshes()),...built.colliders],false);
         // Corpses don't eat shots: first living enemy or world hit wins.
         const hit=hits.find(h=>(!h.object.userData.dummy&&!h.object.userData.brId)
           ||enemyAlive(h.object));
-        const end=hit?hit.point:camera.position.clone().add(dir.multiplyScalar(120));
+        const end=hit?hit.point:camera.position.clone().add(dir.multiplyScalar(Math.min(120,w.maxRangeM)));
         spawnTracer(muzzleWorld,end,resonance.onBeat?'#ffc440':'#ff9fd2');
         if(hit){
           spawnSpark(hit.point,resonance.onBeat?'#ffc440':'#ff9fd2',
@@ -719,26 +762,68 @@ export class Game{
             if(res?.result==='fallen'){
               const state=built.destructibles?.find(d=>d.id===destId);
               let felled=0;
-              if(state)felled=dummies.damageAt(res.x,res.z,state.fallRadius,
+              const aoe=(x:number,z:number,r:number,fn:(d:number)=>number)=>{
+                if(br){let n=0;for(const pos of enemyPositions()){
+                  const dist=Math.hypot(pos.x-x,pos.z-z);
+                  if(dist>r)continue;
+                  const mesh=enemyHitMeshes().find(m=>enemyAlive(m)&&
+                    m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
+                  if(mesh&&damageEnemy(mesh,fn(dist),false))n++}
+                  return n}
+                return dummies.damageAt(x,z,r,fn)};
+              if(state)felled+=aoe(res.x,res.z,state.fallRadius,
                 dist=>fallDamageAt(state,dist));
+              for(const c of res.chained??[]){
+                const cs=built.destructibles?.find(d=>d.id===c.id);
+                felled+=aoe(c.x,c.z,c.fallRadius,
+                  dist=>cs?fallDamageAt(cs,dist):0);
+                spawnBurst(new THREE.Vector3(c.x,1.2,c.z),'#ffc440',14,5);
+              }
+              // player risk: explosives/falling caps hurt you too
+              const hurt=(st:typeof state)=>{
+                if(!st)return;
+                const pd=playerDamageAt(st,Math.hypot(
+                  player.pos.x-st.x,player.pos.z-st.z));
+                if(pd>0){const ab=Math.min(player.shield,pd);
+                  player.shield-=ab;player.health-=pd-ab;
+                  hud.hurtSeq++;lastHurtMs=match.timeMs;
+                  if(player.health<=0)respawnPlayer()}};
+              hurt(state);
+              for(const c of res.chained??[])
+                hurt(built.destructibles?.find(d=>d.id===c.id));
               campaignKills+=felled;
-              toast=felled>0?`💥 STEM SHOT — PILLAR DOWN, ${felled} ELIMINATED`
-                :'💥 PILLAR DOWN';
+              const kindLabel=res.kind==='barrel'?'BARREL DETONATED'
+                :res.kind==='crystal'?'CRYSTAL DETONATED'
+                :res.kind==='cover'?'COVER SHREDDED'
+                :res.kind==='hanging'?'CRATE DROPPED'
+                :res.kind==='switch'?'SWITCH TRIGGERED':'PILLAR DOWN';
+              toast=felled>0?`💥 ${kindLabel} — ${felled} ELIMINATED`
+                :`💥 ${kindLabel}`;
               toastSeq++;audio.bossNova();emitHud();
               for(let i=0;i<10;i++)spawnSpark(
                 hit.point.clone().add(new THREE.Vector3(
                   (Math.random()-0.5)*3,Math.random()*2.5,(Math.random()-0.5)*3)),
                 '#ffc440',0.9);
             }else if(res?.result==='hit'){
-              toast='🎯 STEM CRACKING — KEEP SHOOTING IT';toastSeq++;emitHud();
+              toast=res.kind==='pillar'?'🎯 STEM CRACKING — KEEP SHOOTING IT':'🎯 CRACKING — KEEP SHOOTING IT';toastSeq++;emitHud();
             }
           }
           if(enemyAlive(hit.object)){
             const dummyY=(hit.object.parent?.position.y??0);
             const headshot=hit.point.y-dummyY>1.58;
             anyHit=true; anyHead||=headshot;
-            const killed=damageEnemy(hit.object,
-              w.dmg*resonance.multiplier,headshot);
+            const beamMul=w.beam?1+(w.beam.rampMaxMul-1)*
+              Math.min(1,beamOnTargetMs/w.beam.rampMs):1;
+            const dmgAmt=w.dmg*resonance.multiplier*beamMul*
+              weaponDamageMulAtRange(w,hit.distance)*
+              (headshot?w.headshotMul/2:1);
+            const killed=damageEnemy(hit.object,dmgAmt,headshot);
+            if(w.pierce)for(const h2 of hits){
+              if(h2.object===hit.object||!enemyAlive(h2.object))continue;
+              if(damageEnemy(h2.object,w.dmg*resonance.multiplier*
+                weaponDamageMulAtRange(w,h2.distance),false)){
+                anyKill=true;campaignKills++}
+            }
             if(killed){
               anyKill=true; campaignKills++; audio.kill();
               if(chapterId===6&&isCampaign)bossKills++;
@@ -755,16 +840,19 @@ export class Game{
         hud.hitResonance=resonance.onBeat; hud.hitHeadshot=anyHead;
         hud.kills=isCampaign?campaignKills:br?brKills:dummies.kills; emitHud();
       }
-      if(ammo[weaponIndex]===0)startReload();
+      if(w.beam)beamOnTargetMs=anyHit?beamOnTargetMs+w.rateMs:0;
+      if(w.kind!=='melee'&&ammo[weaponIndex]===0)startReload();
     };
     const startReload=()=>{
       const w=WEAPONS[weaponIndex]!;
+      if(w.kind==='melee')return;
       if(reloadMs>=0||ammo[weaponIndex]===w.mag)return;
       reloadMs=w.reloadMs;
     };
     const switchWeapon=(idx:number)=>{
       if(idx===weaponIndex||idx<0||idx>=WEAPONS.length)return;
-      weaponIndex=idx; reloadMs=-1; fireCooldownMs=Math.max(fireCooldownMs,220);
+      weaponIndex=idx; reloadMs=-1; burstQueue=[]; beamOnTargetMs=0;
+      fireCooldownMs=Math.max(fireCooldownMs,220);
       weaponView.setWeapon(idx); player.weaponIndex=idx;
       emitHud();
     };
@@ -1023,6 +1111,8 @@ export class Game{
         const prevPos={...player.pos};
         // Linear maps: sim movement only; terrain/solids resolved here so
         // arena platform collision can never leak into campaign maps.
+        const moveMul=(WEAPONS[weaponIndex]?.moveMul??0.9)/0.9;
+        frame.moveX*=moveMul;frame.moveY*=moveMul;
         stepPlayer(player,frame,STEP_MS,world.id,
           linear?{collision:'none'}:{});
         if(linear&&built.bounds){
@@ -1058,7 +1148,7 @@ export class Game{
         }
         lastButtons={fire:frame.buttons.fire,ads:frame.buttons.ads};
         lookX+=frame.lookX; lookY+=frame.lookY;
-        if(weapon>=0)switchWeapon(weapon===4?(weaponIndex+1)%WEAPONS.length:weapon);
+        if(weapon>=0)switchWeapon(weapon===WEAPON_NEXT?(weaponIndex+1)%WEAPONS.length:weapon);
         if(pressed.has('reload'))startReload();
         if(pressed.has('ability')&&!this.overlay)useAbility();
         if(pressed.has('dreamweaveWall')&&!this.overlay)spawnWeave('wall');
@@ -1075,6 +1165,68 @@ export class Game{
       }
       const wantFire=lastButtons.fire&&(w.auto||!prevFire);
       if(wantFire&&fireCooldownMs<=0&&reloadMs<0&&!this.overlay)shoot();
+      while(burstQueue.length&&burstQueue[0]!.atMs<=match.timeMs){
+        burstQueue.shift();
+        if(WEAPONS[weaponIndex]?.burst&&ammo[weaponIndex]!>0)shoot(true);
+      }
+      // rockets (bazooka): integrate, segment-hit, splash
+      for(let ri=rockets.length-1;ri>=0;ri--){
+        const r=rockets[ri]!;const wp=WEAPONS.find(x=>x.projectile)!;
+        r.ageMs+=frameMs;
+        r.vel.y-=wp.projectile!.gravityMps2*dt;
+        const from=r.mesh.position.clone();
+        const step=r.vel.clone().multiplyScalar(dt);
+        r.travelled+=step.length();
+        raycaster.far=step.length()+0.2;
+        raycaster.set(from,step.clone().normalize());
+        const hits=raycaster.intersectObjects(
+          [...enemyHitMeshes(),...built.colliders],false);
+        const hit=hits.find(h=>(!h.object.userData.dummy&&
+          !h.object.userData.brId)||enemyAlive(h.object));
+        const armed=r.ageMs>=wp.projectile!.armMs;
+        if((hit&&armed)||r.travelled>=wp.maxRangeM||from.y<0){
+          const at=hit?hit.point:from.clone().add(step);
+          audio.explosion(at);
+          spawnBurst(at,'#ffc440',26,7);spawnSpark(at,'#ffc440',1.6);
+          const pr=wp.projectile!;
+          for(const pos of enemyPositions()){
+            const dist=pos.clone().add(new THREE.Vector3(0,1,0)).distanceTo(at);
+            if(dist>pr.splashRadiusM)continue;
+            const mesh=enemyHitMeshes().find(m=>enemyAlive(m)&&
+              m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
+            if(!mesh)continue;
+            const direct=hit&&mesh===hit.object;
+            const amt=(direct?wp.dmg:pr.splashDmg*(1-dist/pr.splashRadiusM))
+              *r.resMul;
+            if(damageEnemy(mesh,amt,false)){campaignKills++;audio.kill()}
+          }
+          const pd=Math.hypot(player.pos.x-at.x,player.pos.y+1-at.y,
+            player.pos.z-at.z);
+          if(pd<pr.splashRadiusM){
+            const dmg=pr.splashDmg*(1-pd/pr.splashRadiusM)*pr.selfDmgMul;
+            const ab=Math.min(player.shield,dmg);
+            player.shield-=ab;player.health-=dmg-ab;
+            hud.hurtSeq++;lastHurtMs=match.timeMs;
+            if(player.health<=0)respawnPlayer();
+          }
+          const destId=hit?.object.userData.destructibleId as string|undefined;
+          if(destId)built.damageDestructible?.(destId,wp.dmg);
+          scene.remove(r.mesh);r.mesh.geometry.dispose();
+          (r.mesh.material as THREE.Material).dispose();
+          rockets.splice(ri,1);
+        }else r.mesh.position.add(step);
+      }
+      // pickups (Pass 5)
+      if(built.collectPickups&&!player.dead&&!awaitingClick){
+        for(const pk of built.collectPickups(player.pos,elapsed)){
+          if(pk.kind==='health')player.health=Math.min(100,player.health+40);
+          else if(pk.kind==='ammo')ammo[weaponIndex]=w.mag;
+          else if(pk.kind==='matter')player.matter=Math.min(MATTER_MAX,player.matter+50);
+          else if(pk.kind==='coin'){/* coins banked via HUD toast */}
+          toast=`✦ ${pk.kind.toUpperCase()} PICKUP`;toastSeq++;
+          audio.checkpoint();emitHud();
+        }
+      }
       prevFire=lastButtons.fire;
 
       if(mp){
@@ -1395,7 +1547,7 @@ export class Game{
         player.pos.z-sin*bobX);
       camera.rotation.set(player.pitch+recoilPitch,player.yaw,
         strafeRoll+(player.sliding?0.05:0),'YXZ');
-      const targetFov=lastButtons.ads?(w.id==='monolith-lance'?44:64)
+      const targetFov=lastButtons.ads?(w.adsFov??64)
         :78+(player.sprinting?6:0)+(player.dashMs>0?9:0)+(player.sliding?4:0);
       fov+=(targetFov-fov)*Math.min(1,dt*9);
       if(Math.abs(camera.fov-fov)>0.01){camera.fov=fov;camera.updateProjectionMatrix()}

@@ -15,7 +15,97 @@ export interface World{id:string;name:string;bg:string;fog:string;sky:string[];g
   theme:string;tagline:string;landscape:string[];ambient:string;surface:string;landmark:string;
   unlock:{byChapter:number;defaultUnlocked:boolean}}
 export interface WeaponDesign{silhouette:string;body:string;trim:string;glow:string;charm:string;muzzle:string}
-export interface Weapon{id:string;name:string;dmg:number;rateMs:number;mag:number;spread:number;pellets:number;reloadMs:number;auto:boolean;keytar?:boolean;pierce?:boolean;ads?:boolean;design:WeaponDesign}
+/** How Game.ts resolves a trigger pull (0.11 Pass 7, docs/WEAPONS-0.11.md):
+ *  hitscan = instant ray(s); projectile = travelling body + splash on
+ *  impact; melee = arc check, no ammo; beam = hitscan ticks with ramp. */
+export type WeaponKind='hitscan'|'projectile'|'melee'|'beam';
+export type WeaponRangeClass='melee'|'close'|'mid'|'long'|'splash';
+export interface Weapon{
+  id:string;name:string;kind:WeaponKind;
+  /** One-line identity + the tradeoff that keeps it from dominating. */
+  role:string;weakness:string;rangeClass:WeaponRangeClass;
+  /** Damage per pellet/round/tick/swing. Direct-hit total for projectile
+   *  (splash-only damage is projectile.splashDmg). */
+  dmg:number;
+  /** Ms between trigger pulls (burst: ms between burst starts; beam:
+   *  ms between ticks; melee: ms between swings). */
+  rateMs:number;
+  /** Rounds per mag (burst counts rounds, beam counts ticks).
+   *  Melee sentinel: 999 = infinite, reloadMs 0 = never reloads. */
+  mag:number;spread:number;pellets:number;reloadMs:number;auto:boolean;
+  keytar?:boolean;pierce?:boolean;ads?:boolean;
+  /** ADS camera FOV when ads (default 64 in Game). */
+  adsFov?:number;
+  /** Nominal range where the weapon is meant to fight, metres. */
+  effectiveRangeM:number;
+  /** Hard cap: rays/projectiles despawn, beam/melee cannot reach past. */
+  maxRangeM:number;
+  /** Damage falloff: full to falloffStartM, linear to falloffMinMul at
+   *  falloffEndM, flat after (see weaponDamageMulAtRange). */
+  falloffStartM:number;falloffEndM:number;falloffMinMul:number;
+  /** Move-speed multiplier while equipped (sword 1.05 … bazooka 0.85). */
+  moveMul:number;
+  /** Viewmodel recoil strength (WeaponView.kick argument). */
+  kick:number;
+  /** Headshot damage multiplier (1 = no bonus: splash/melee/beam).
+   *  NOTE: dummies/br currently hard-double headshots downstream. */
+  headshotMul:number;
+  /** On-beat resonance window multiplier (keytar identity). */
+  resonanceWindowMul?:number;
+  burst?:{count:number;intervalMs:number};
+  projectile?:{speedMps:number;gravityMps2:number;splashRadiusM:number;
+    /** Max splash-only damage at the centre, linear to 0 at the rim. */
+    splashDmg:number;
+    /** Fraction of splash the shooter takes from their own rocket. */
+    selfDmgMul:number;
+    /** Ms after launch before impact can detonate (point-blank safety). */
+    armMs:number};
+  melee?:{rangeM:number;arcDeg:number;
+    /** Forward dash distance on swing (toward aim), if off cooldown. */
+    lungeM:number;lungeCooldownMs:number;
+    /** Fraction of damage dealt returned as health. */
+    lifestealMul:number};
+  beam?:{
+    /** Ms of continuous on-target ticks to reach rampMaxMul. */
+    rampMs:number;rampMaxMul:number};
+  design:WeaponDesign}
+/** Damage one trigger pull deals if everything connects (burst counts
+ *  every round, scattergun every pellet). */
+export const weaponDamagePerTrigger=(w:Weapon)=>
+  w.dmg*w.pellets*(w.burst?.count??1);
+/** Trigger pulls per magazine (burst: mag rounds / rounds per burst). */
+export const weaponTriggersPerMag=(w:Weapon)=>
+  Math.max(1,Math.floor(w.mag/(w.burst?.count??1)));
+/** Burst DPS: perfect-connection damage rate inside one magazine.
+ *  Beam excludes ramp (ramps to burstDps*beam.rampMaxMul on target);
+ *  bazooka is single-target direct only (splash adds AoE on top). */
+export const weaponBurstDps=(w:Weapon)=>
+  weaponDamagePerTrigger(w)/w.rateMs*1000;
+/** Sustained DPS across reload/vent cycles. Melee never reloads. */
+export const weaponSustainedDps=(w:Weapon)=>{
+  if(w.kind==='melee')return weaponBurstDps(w);
+  const trig=weaponTriggersPerMag(w);
+  return trig*weaponDamagePerTrigger(w)/(trig*w.rateMs+w.reloadMs)*1000;
+};
+/** Ideal time-to-kill (ms, first shot at t=0, everything connects at
+ *  full damage). Excludes projectile travel, melee closing distance,
+ *  beam ramp and resonance — see docs/WEAPONS-0.11.md. */
+export const weaponTtkMs=(w:Weapon,hp=200)=>{
+  const per=weaponDamagePerTrigger(w),trig=weaponTriggersPerMag(w);
+  const pulls=Math.ceil(hp/per);
+  const reloads=w.kind==='melee'?0:Math.floor((pulls-1)/trig);
+  return (pulls-1)*w.rateMs+reloads*w.reloadMs
+    +(w.burst?(w.burst.count-1)*w.burst.intervalMs:0);
+};
+/** Falloff multiplier at a distance. 0 past maxRangeM for beam/melee
+ *  (hard caps); hitscan/projectile keep falloffMinMul to maxRangeM. */
+export const weaponDamageMulAtRange=(w:Weapon,distM:number)=>{
+  if(distM>w.maxRangeM)return 0;
+  if(distM<=w.falloffStartM)return 1;
+  if(distM>=w.falloffEndM)return w.falloffMinMul;
+  const t=(distM-w.falloffStartM)/(w.falloffEndM-w.falloffStartM);
+  return 1+(w.falloffMinMul-1)*t;
+};
 /** A store weapon look: cosmetic only, bound to one weapon, previewable as a
  *  real mesh via weapons/viewmodel.ts createWeaponPreview(lookId). */
 export interface WeaponLook{id:string;name:string;rarity:string;desc:string;coins:number;shards:number;usd:string;icon:string;accent:string;

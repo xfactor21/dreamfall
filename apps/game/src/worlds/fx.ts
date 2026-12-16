@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {mergeStaticMeshes} from '../assets/optimize';
+import {SCULTA_PROPS,scultaPropUrl} from '../assets/manifest';
+import {collectPickups,pickupAvailable,type DestructibleKind,
+  type PickupKind,type PickupState} from './physics';
 
 /** DREAMFALL 0.9 engine foundations (Phase 1 graphics, §4 of
  *  docs/MONUMENTAL-REDESIGN-0.9.md): image-based lighting from each
@@ -829,4 +834,275 @@ export function makeDistanceCuller(root:THREE.Object3D){
       }
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// 0.10 Pass 4/5 dressing + interactables. Everything here is instanced or
+// merged so richer terrain/interactables cost single-digit draw calls:
+// scatter/skyline/pickups = one InstancedMesh per layer/kind, blast FX =
+// a fixed pool, Sculta GLBs merge by material before cloning.
+// ---------------------------------------------------------------------------
+export interface ScatterPoint{x:number;y:number;z:number;s:number;
+  sy?:number;ry?:number;tilt?:number}
+/** One InstancedMesh for a whole scatter layer (rocks/grass/crystals/
+ *  gears/flowers/skyline silhouettes). No shadow pass by default —
+ *  ground detail reading through fog/ambient occlusion beats 300
+ *  shadow draws; hero props still cast. */
+export function instancedScatter(geometry:THREE.BufferGeometry,
+    material:THREE.Material,points:readonly ScatterPoint[],
+    label='scatter'):THREE.InstancedMesh{
+  const inst=new THREE.InstancedMesh(geometry,material,points.length);
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),
+    e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();
+  points.forEach((p,i)=>{
+    e.set(p.tilt??0,p.ry??0,(p.tilt??0)*0.6);q.setFromEuler(e);
+    v.set(p.x,p.y,p.z);sc.set(p.s,p.s*(p.sy??1),p.s);
+    m4.compose(v,q,sc);inst.setMatrixAt(i,m4);
+  });
+  inst.instanceMatrix.needsUpdate=true;
+  inst.name=`scatter:${label}`;
+  inst.userData.scatterCount=points.length;
+  inst.receiveShadow=true;
+  return inst;
+}
+/** Deterministic scatter points in an annulus/rect via a caller clear()
+ *  test (blocks/pads/route), so dressing never lands inside gameplay
+ *  geometry. Returns however many fit within the guard budget. */
+export function scatterPoints(seed:number,count:number,
+    place:(r:()=>number)=>{x:number;y:number;z:number;s:number;
+      sy?:number;ry?:number;tilt?:number}|null):ScatterPoint[]{
+  const r=rng(seed);const out:ScatterPoint[]=[];
+  let guard=0;
+  while(out.length<count&&guard++<count*14){
+    const p=place(r);if(p)out.push(p);
+  }
+  return out;
+}
+
+export interface PropPalette{body:THREE.Material;dark:THREE.Material;
+  glow:THREE.Material;accent:THREE.Material}
+/** Shootable interactable prop visuals (Pass 5), 2-3 meshes each —
+ *  they stay unbatched (destructibleId identity), so mesh count is the
+ *  draw budget. Group origin: base centre, except hanging (crate
+ *  centre, chain rises +3m) and switch (base, orb at 1.55m).
+ *  Caller tags every mesh userData.destructibleId + colliders. */
+export function interactableProp(kind:Exclude<DestructibleKind,'pillar'>,
+    pal:PropPalette):THREE.Group{
+  const g=new THREE.Group();g.name=`interactable:${kind}`;
+  const add=(geo:THREE.BufferGeometry,m:THREE.Material,
+      x=0,y=0,z=0,shadow=false)=>{
+    const mesh=new THREE.Mesh(geo,m);mesh.position.set(x,y,z);
+    mesh.castShadow=shadow;mesh.receiveShadow=true;g.add(mesh);
+    return mesh;
+  };
+  if(kind==='barrel'){
+    add(cylinderGeo(0.55,0.6,1.25,18),pal.body,0,0.63,0);
+    const band=add(new THREE.TorusGeometry(0.57,0.07,8,22),pal.glow,0,0.85,0);
+    band.rotation.x=Math.PI/2;
+  }else if(kind==='crystal'){
+    const main=add(new THREE.OctahedronGeometry(0.85),pal.glow,0,1.25,0);
+    main.scale.set(0.72,1.55,0.72);
+    add(cylinderGeo(0.7,0.95,0.35,10),pal.dark,0,0.18,0);
+  }else if(kind==='cover'){
+    add(roundedBoxGeo(3.4,1.5,0.9),pal.body,0,0.75,0);
+    add(roundedBoxGeo(3.5,0.18,1.0),pal.glow,0,1.55,0);
+  }else if(kind==='hanging'){
+    add(roundedBoxGeo(1.5,1.5,1.5),pal.body,0,0,0,true);
+    const band=add(new THREE.TorusGeometry(0.95,0.08,8,24),pal.glow,0,0,0);
+    band.rotation.x=Math.PI/2;
+    add(cylinderGeo(0.06,0.06,3.1,8),pal.dark,0,2.3,0);
+  }else{ // switch
+    add(cylinderGeo(0.09,0.16,1.45,10),pal.body,0,0.72,0);
+    add(new THREE.OctahedronGeometry(0.34),pal.glow,0,1.68,0);
+  }
+  return g;
+}
+/** Bounce-pad visual (disc + holo ring, 2 draws; ring spins in the
+ *  caller's update via the returned ring). Pair with bouncePadVolume. */
+export function bouncePadVisual(color:string,pal:PropPalette){
+  const g=new THREE.Group();g.name='bounce-pad';
+  const disc=new THREE.Mesh(cylinderGeo(1.55,1.85,0.34,24),
+    glowMaterial(color,1.5));
+  disc.position.y=0.17;disc.receiveShadow=true;g.add(disc);
+  void pal;
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.3,0.07,8,36),
+    new THREE.MeshBasicMaterial({color}));
+  ring.rotation.x=Math.PI/2;ring.position.y=1.35;
+  ring.userData.noBatch=true;g.add(ring);
+  return{group:g,ring};
+}
+
+/** Explosion/drop flash pool: 6 additive spheres reused, zero lights,
+ *  zero per-blast allocation. burst() at a destructible fall. */
+export function makeBlastFx(scene:THREE.Scene){
+  const pool:{mesh:THREE.Mesh;t:number;radius:number}[]=[];
+  for(let i=0;i<6;i++){
+    const mesh=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),
+      new THREE.MeshBasicMaterial({color:'#ffc440',transparent:true,
+        opacity:0,depthWrite:false,blending:THREE.AdditiveBlending}));
+    mesh.visible=false;mesh.name='blast-fx';scene.add(mesh);
+    pool.push({mesh,t:1,radius:5});
+  }
+  let next=0;
+  return{
+    burst(x:number,y:number,z:number,radius:number,color='#ffc440'){
+      const p=pool[next++%pool.length]!;
+      p.mesh.position.set(x,y,z);p.radius=Math.max(1.5,radius);
+      (p.mesh.material as THREE.MeshBasicMaterial).color.set(color);
+      p.t=0;p.mesh.visible=true;
+    },
+    update(dt:number){
+      for(const p of pool){
+        if(p.t>=1){p.mesh.visible=false;continue}
+        p.t=Math.min(1,p.t+dt/0.45);
+        const s=0.4+p.radius*p.t;
+        p.mesh.scale.set(s,s*0.72,s);
+        (p.mesh.material as THREE.MeshBasicMaterial).opacity=
+          0.55*(1-p.t);
+      }
+    },
+  };
+}
+
+const PICKUP_COLORS:Record<PickupKind,string>={
+  health:'#78ffaa',ammo:'#ff9a3c',coin:'#ffc440',matter:'#ff2d95'};
+function pickupGeometry(kind:PickupKind):THREE.BufferGeometry{
+  if(kind==='health'){
+    const a=new THREE.BoxGeometry(0.62,0.2,0.2);
+    const b=new THREE.BoxGeometry(0.2,0.62,0.2);
+    return mergeGeometries([a,b])!;
+  }
+  if(kind==='ammo')return roundedBoxGeo(0.55,0.4,0.4);
+  if(kind==='coin'){
+    const g=new THREE.CylinderGeometry(0.34,0.34,0.1,20);
+    g.rotateX(Math.PI/2);return g;
+  }
+  const g=new THREE.OctahedronGeometry(0.38);g.scale(0.75,1.35,0.75);
+  return g;
+}
+export interface PickupRig{
+  states:PickupState[];
+  /** Bob/spin + respawn visibility. tSec = same clock as collect(). */
+  update:(tSec:number)=>void;
+  /** Game hook: call each frame with player feet pos + match time;
+   *  returns pickups collected this frame for Game to apply. */
+  collect:(pos:{x:number;y:number;z:number},tSec:number)=>PickupState[];
+}
+/** Instanced pickups: one draw per kind present, matrices rewritten
+ *  per frame for bob/spin/hide-on-taken (≤16 pads, trivial cost). */
+export function makePickupRig(scene:THREE.Scene,
+    states:PickupState[]):PickupRig{
+  const byKind=new Map<PickupKind,PickupState[]>();
+  for(const s of states){
+    const list=byKind.get(s.kind)??[];list.push(s);byKind.set(s.kind,list);
+  }
+  const layers:{inst:THREE.InstancedMesh;list:PickupState[]}[]=[];
+  for(const [kind,list] of byKind){
+    const inst=new THREE.InstancedMesh(pickupGeometry(kind),
+      glowMaterial(PICKUP_COLORS[kind],1.6),list.length);
+    inst.name=`pickups:${kind}`;inst.frustumCulled=false;
+    inst.userData.pickupCount=list.length;
+    scene.add(inst);layers.push({inst,list});
+  }
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),
+    e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();
+  const update=(tSec:number)=>{
+    for(const {inst,list} of layers){
+      list.forEach((p,i)=>{
+        const on=pickupAvailable(p,tSec);
+        e.set(0,tSec*2.2+i*1.7,0);q.setFromEuler(e);
+        v.set(p.x,p.y+0.85+Math.sin(tSec*2.6+i*1.3)*0.16,p.z);
+        const s=on?1:0.0001;sc.set(s,s,s);
+        m4.compose(v,q,sc);inst.setMatrixAt(i,m4);
+      });
+      inst.instanceMatrix.needsUpdate=true;
+    }
+  };
+  update(0);
+  return{states,update,
+    collect:(pos,tSec)=>collectPickups(states,pos,tSec)};
+}
+
+// --- Sculta props (assets/models/props/sculta, served public/models) ---
+export interface ScultaPlacement{id:string;x:number;y:number;z:number;
+  ry?:number;height?:number}
+const scultaCache=new Map<string,Promise<THREE.Group>>();
+function loadScultaMaster(id:string):Promise<THREE.Group>{
+  let pending=scultaCache.get(id);
+  if(!pending){
+    const url=scultaPropUrl(id);
+    pending=(async()=>{
+      if(!url)throw new Error(`unknown sculta prop ${id}`);
+      const gltf=await new GLTFLoader().loadAsync(url);
+      const root=new THREE.Group();root.add(gltf.scene);
+      root.name=`sculta:${id}`;
+      mergeStaticMeshes(root); // one draw per material, then clone
+      return root;
+    })();
+    pending.catch(()=>{if(scultaCache.get(id)===pending)
+      scultaCache.delete(id)});
+    scultaCache.set(id,pending);
+  }
+  return pending;
+}
+/** Procedural stand-in if the GLB can't load (offline/headless): same
+ *  footprint/height language, built from the caller's palette. */
+function scultaFallback(id:string,pal:PropPalette):THREE.Group{
+  const g=new THREE.Group();g.name=`sculta-fallback:${id}`;
+  const add=(geo:THREE.BufferGeometry,m:THREE.Material,
+      x=0,y=0,z=0,shadow=true)=>{
+    const mesh=new THREE.Mesh(geo,m);mesh.position.set(x,y,z);
+    mesh.castShadow=shadow;mesh.receiveShadow=true;g.add(mesh);
+    return mesh;
+  };
+  if(id==='barricade'){
+    add(roundedBoxGeo(2.4,1.1,0.5),pal.body,0,0.55,0);
+    add(roundedBoxGeo(2.5,0.16,0.6),pal.glow,0,1.14,0,false);
+  }else if(id==='dream-crate'){
+    add(roundedBoxGeo(1.05,1.02,1.05),pal.body,0,0.51,0);
+    add(roundedBoxGeo(1.12,0.14,1.12),pal.accent,0,1.05,0,false);
+  }else if(id==='lantern'){
+    add(cylinderGeo(0.09,0.14,1.7,10),pal.dark,0,0.85,0);
+    add(new THREE.OctahedronGeometry(0.34),pal.glow,0,1.95,0,false);
+  }else if(id==='gear-console'){
+    add(roundedBoxGeo(1.3,1.03,0.7),pal.body,0,0.52,0);
+    add(roundedBoxGeo(1.0,0.5,0.08),pal.glow,0,0.78,0.37,false);
+  }else{ // weapon-rack
+    add(roundedBoxGeo(1.7,1.89,0.45),pal.dark,0,0.95,0);
+    add(roundedBoxGeo(1.5,0.14,0.55),pal.accent,0,1.6,0,false);
+    add(roundedBoxGeo(1.5,0.14,0.55),pal.accent,0,0.5,0,false);
+  }
+  return g;
+}
+/** Place Sculta GLBs (async, merged, cloned from a shared master).
+ *  Solids/colliders are the caller's job and registered synchronously,
+ *  so gameplay never waits on the fetch; on failure a procedural
+ *  equivalent drops in at the same transform. Returns placement ids
+ *  attempted (audit/dressing report). */
+export function placeScultaProps(scene:THREE.Scene,
+    placements:readonly ScultaPlacement[],pal:PropPalette):string[]{
+  for(const p of placements){
+    const entry=SCULTA_PROPS[p.id];
+    if(!entry)continue;
+    void loadScultaMaster(p.id).then(master=>{
+      const group=master.clone(true);
+      const target=p.height??entry.height;
+      group.scale.setScalar(target/entry.height);
+      group.position.set(p.x,p.y,p.z);
+      group.rotation.y=p.ry??0;
+      group.traverse(o=>{
+        const m=o as THREE.Mesh;
+        if(m.isMesh){m.castShadow=true;m.receiveShadow=true}
+      });
+      scene.add(group);
+    }).catch(()=>{
+      const group=scultaFallback(p.id,pal);
+      const target=p.height??entry.height;
+      group.scale.setScalar(target/entry.height);
+      group.position.set(p.x,p.y,p.z);
+      group.rotation.y=p.ry??0;
+      scene.add(group);
+    });
+  }
+  return placements.filter(p=>SCULTA_PROPS[p.id]).map(p=>p.id);
 }

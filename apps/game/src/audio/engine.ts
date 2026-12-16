@@ -155,7 +155,39 @@ interface NoiseOpts{dur:number;gain:number;when?:number;
   pan?:number;reverb?:number}
 
 export type SfxKind='fire'|'hit'|'kill'|'checkpoint'|'ability'|'weave'|
-  'bossNova'|'enemyShoot'|'enemyGrowl'|'footstep'|'bossStinger';
+  'bossNova'|'enemyShoot'|'enemyGrowl'|'footstep'|'bossStinger'|
+  'explosion'|'meleeHit';
+
+/** Per-weapon fire voices (0.11 Pass 7). Game passes the weapon id:
+ *  audio.fire({weapon:w.id}). Call ONCE per trigger pull — the burst
+ *  voice schedules its own 3 pops 55 ms apart (burst.intervalMs), the
+ *  beam voice is one 50 ms tick (call per tick, it is quiet on purpose),
+ *  the sword voice is the swing whoosh (no gun transient), the bazooka
+ *  voice is the launch; detonation is audio.explosion(pos). */
+export type WeaponVoiceId='pulse'|'scatter'|'keytar'|'lance'|'smg'|
+  'burst'|'bazooka'|'sword'|'beam';
+export const WEAPON_VOICES:Record<string,WeaponVoiceId>={
+  'pulse-rifle':'pulse','scattergun':'scatter','keytar-blaster':'keytar',
+  'monolith-lance':'lance','glitch-smg':'smg','echo-burst-rifle':'burst',
+  'comet-bazooka':'bazooka','nightmare-sword':'sword','prism-beam':'beam',
+};
+export function weaponVoiceFor(weaponId?:string):WeaponVoiceId{
+  if(!weaponId)return'pulse';
+  const exact=WEAPON_VOICES[weaponId];
+  if(exact)return exact;
+  const w=weaponId.toLowerCase();
+  if(w.includes('lance')||w.includes('monolith'))return'lance';
+  if(w.includes('scatter')||w.includes('shotgun'))return'scatter';
+  if(w.includes('keytar'))return'keytar';
+  if(w.includes('smg')||w.includes('glitch'))return'smg';
+  if(w.includes('burst')||w.includes('echo'))return'burst';
+  if(w.includes('bazooka')||w.includes('comet')||w.includes('rocket'))
+    return'bazooka';
+  if(w.includes('sword')||w.includes('blade')||w.includes('melee'))
+    return'sword';
+  if(w.includes('beam')||w.includes('prism'))return'beam';
+  return'pulse';
+}
 export type Surface='metal'|'stone'|'moss'|'wood'|'code'|'glass';
 
 export class AudioEngine{
@@ -490,26 +522,91 @@ export class AudioEngine{
   }
 
   // ---- SFX one-shots (layered; optional world position) -----------------
-  /** Weapon fire: transient click + body sweep + tail + sub thump.
-   *  weapon id picks the voice (lance = deep, scatter = wide burst…). */
+  /** Weapon fire: one voice per weapon (see WEAPON_VOICES). Guns share
+   *  transient + body sweep + tail + sub thump, re-voiced per weapon;
+   *  sword/bazooka/beam are their own shapes entirely. */
   fire(opts?:{weapon?:string;pos?:Vec3Like}){
     const {pan,gain}=this.spatial(opts?.pos);
-    const w=opts?.weapon??'';
+    const voice=weaponVoiceFor(opts?.weapon);
     const detune=1+(Math.random()-0.5)*0.06;
-    const deep=w.includes('lance')||w.includes('monolith');
-    const wide=w.includes('scatter')||w.includes('shotgun');
-    const rapid=w.includes('smg')||w.includes('rapid')||w.includes('auto');
-    const base=deep?520:rapid?1150:920;
-    this.noise({dur:0.025,gain:0.16*gain,filterType:'highpass',
-      freq:3200,pan,reverb:0.12});                       // transient
-    this.tone({type:'sawtooth',freq:base*detune,
-      freqEnd:deep?70:170,dur:deep?0.22:0.09,
-      gain:(deep?0.26:0.2)*gain,filterFreq:2600,pan,reverb:0.18});
-    this.noise({dur:wide?0.16:0.06,gain:(wide?0.2:0.12)*gain,
-      filterType:wide?'bandpass':'highpass',freq:wide?1400:2400,
-      freqEnd:wide?500:undefined,pan,reverb:0.22});      // tail
-    this.tone({type:'sine',freq:deep?90:120,freqEnd:45,
-      dur:deep?0.2:0.08,gain:0.14*gain,pan});            // sub thump
+    const t=this.now();
+    const gun=(base:number,end:number,dur:number,body:number,
+        tailDur:number,tailFreq:number,sub:number,when=t)=>{
+      this.noise({dur:0.025,gain:0.16*gain,filterType:'highpass',
+        freq:3200,pan,reverb:0.12,when});
+      this.tone({type:'sawtooth',freq:base*detune,freqEnd:end,dur,
+        gain:body*gain,filterFreq:2600,pan,reverb:0.18,when});
+      this.noise({dur:tailDur,gain:0.13*gain,filterType:'bandpass',
+        freq:tailFreq,freqEnd:tailFreq*0.4,pan,reverb:0.22,when});
+      this.tone({type:'sine',freq:sub,freqEnd:45,dur:Math.max(0.08,dur),
+        gain:0.14*gain,pan,when});
+    };
+    switch(voice){
+      case 'pulse': gun(920,170,0.09,0.2,0.06,2400,120); break;
+      case 'scatter': gun(640,90,0.16,0.26,0.17,1400,100);
+        this.noise({dur:0.2,gain:0.16*gain,filterType:'lowpass',
+          freq:900,freqEnd:300,pan,reverb:0.3}); break;
+      case 'lance': gun(520,70,0.22,0.26,0.12,1800,90);
+        this.tone({type:'sine',freq:1560,freqEnd:390,dur:0.3,
+          gain:0.08*gain,pan,reverb:0.4}); break; // rail whine tail
+      case 'smg': gun(1250,320,0.05,0.13,0.035,3000,140); break;
+      case 'keytar':{ // a played note, not just a shot: A-minor pentatonic
+        gun(880,240,0.07,0.12,0.05,2600,120);
+        const notes=[440,523.25,587.33,659.25,783.99,880];
+        const f=notes[Math.floor(Math.random()*notes.length)]!;
+        this.tone({type:'square',freq:f,dur:0.16,gain:0.09*gain,
+          filterFreq:2200,pan,reverb:0.35});
+        this.tone({type:'triangle',freq:f*2,dur:0.1,gain:0.05*gain,
+          pan,reverb:0.35});
+        break}
+      case 'burst': // 3 pops, 55 ms apart = burst.intervalMs
+        for(let i=0;i<3;i++)
+          gun(1040-i*60,210,0.06,0.17,0.045,2700,125,t+i*0.055);
+        break;
+      case 'bazooka': // launch whoosh + tube thump; boom is explosion()
+        this.noise({dur:0.42,gain:0.3*gain,filterType:'lowpass',
+          freq:500,freqEnd:2600,pan,reverb:0.25});
+        this.noise({dur:0.3,gain:0.18*gain,filterType:'bandpass',
+          freq:700,freqEnd:1800,q:1.2,pan,reverb:0.2});
+        this.tone({type:'sine',freq:110,freqEnd:38,dur:0.34,
+          gain:0.3*gain,pan});
+        this.duck(0.7,0.1,0.5);
+        break;
+      case 'sword': // swing: bandpass whoosh + faint blade ring, no click
+        this.noise({dur:0.22,gain:0.22*gain,filterType:'bandpass',
+          freq:2600,freqEnd:700,q:2.4,pan,reverb:0.3});
+        for(const f of[2093,3136])
+          this.tone({type:'sine',freq:f*detune,dur:0.18,
+            gain:0.035*gain,pan,reverb:0.45});
+        break;
+      case 'beam': // one 50 ms tick: quiet hum, called 20x/s while held
+        this.tone({type:'sawtooth',freq:740*detune,freqEnd:720,
+          dur:0.07,gain:0.045*gain,filterFreq:1800,pan,reverb:0.15});
+        this.tone({type:'sine',freq:1480*detune,dur:0.07,
+          gain:0.03*gain,pan,reverb:0.15});
+        break;
+    }
+  }
+  /** Bazooka detonation (splash centre). Positional + music duck. */
+  explosion(pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos);
+    this.tone({type:'sine',freq:150,freqEnd:30,dur:0.7,
+      gain:0.7*gain,pan,reverb:0.3});
+    this.noise({dur:0.65,gain:0.34*gain,filterType:'lowpass',
+      freq:3200,freqEnd:140,pan,reverb:0.4});
+    this.noise({dur:0.18,gain:0.2*gain,filterType:'highpass',
+      freq:2400,pan,reverb:0.25});
+    this.duck(0.5,0.15,0.8);
+  }
+  /** Sword connecting: meat thunk + blade ring (swing is fire()). */
+  meleeHit(pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos);
+    this.tone({type:'sine',freq:180,freqEnd:70,dur:0.14,
+      gain:0.28*gain,pan});
+    this.noise({dur:0.1,gain:0.16*gain,filterType:'bandpass',
+      freq:900,freqEnd:400,pan,reverb:0.2});
+    this.tone({type:'sine',freq:2637,dur:0.22,gain:0.05*gain,
+      pan,reverb:0.45});
   }
   hit(pos?:Vec3Like){
     const {pan,gain}=this.spatial(pos);
@@ -640,6 +737,8 @@ export class AudioEngine{
       case 'checkpoint':this.checkpoint();break;
       case 'ability':this.ability();break;
       case 'weave':this.weave();break;
+      case 'explosion':this.explosion(pos);break;
+      case 'meleeHit':this.meleeHit(pos);break;
     }
   }
   ui(){this.tone({type:'sine',freq:660,freqEnd:880,dur:0.05,gain:0.10})}

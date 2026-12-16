@@ -159,6 +159,106 @@
         "glow": "#ffc440"
       },
       "preview": "weapon"
+    },
+    {
+      "id": "w-glitch",
+      "name": "Glitch SMG — Static Bloom",
+      "rarity": "rare",
+      "desc": "Cyan static cells, violet suppressor. Cosmetic only.",
+      "coins": 700,
+      "shards": 300,
+      "usd": "$3.99",
+      "icon": "⚡",
+      "accent": "#22d3ee",
+      "weaponId": "glitch-smg",
+      "finish": "neon",
+      "pattern": "static",
+      "palette": {
+        "body": "#1c2a4a",
+        "trim": "#22d3ee",
+        "glow": "#7c3aed"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-echo",
+      "name": "Echo Burst — Triple Moon",
+      "rarity": "epic",
+      "desc": "Three moon rings, silver fins. Cosmetic only.",
+      "coins": 900,
+      "shards": 400,
+      "usd": "$4.99",
+      "icon": "🌙",
+      "accent": "#c8d2ff",
+      "weaponId": "echo-burst-rifle",
+      "finish": "voidglass",
+      "pattern": "echo-rings",
+      "palette": {
+        "body": "#23233d",
+        "trim": "#c8d2ff",
+        "glow": "#22d3ee"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-comet",
+      "name": "Comet Bazooka — Ember Tail",
+      "rarity": "legendary",
+      "desc": "Ember tube rings, comet warhead. Cosmetic only.",
+      "coins": 1600,
+      "shards": 800,
+      "usd": "$7.99",
+      "icon": "☄️",
+      "accent": "#ffc440",
+      "weaponId": "comet-bazooka",
+      "finish": "gilded",
+      "pattern": "ember",
+      "palette": {
+        "body": "#4a2410",
+        "trim": "#ffc440",
+        "glow": "#ff6b35"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-nightmare",
+      "name": "Nightmare Sword — Red Queen",
+      "rarity": "legendary",
+      "desc": "Crimson core, watching eye. Cosmetic only.",
+      "coins": 1600,
+      "shards": 800,
+      "usd": "$7.99",
+      "icon": "🗡️",
+      "accent": "#ff2d55",
+      "weaponId": "nightmare-sword",
+      "finish": "royal-card",
+      "pattern": "crimson",
+      "palette": {
+        "body": "#2a0a14",
+        "trim": "#e8e0f0",
+        "glow": "#ff2d55"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-prism",
+      "name": "Prism Beam — Aurora",
+      "rarity": "epic",
+      "desc": "Aurora coils, split-light prism. Cosmetic only.",
+      "coins": 900,
+      "shards": 400,
+      "usd": "$4.99",
+      "icon": "🔮",
+      "accent": "#34d399",
+      "weaponId": "prism-beam",
+      "finish": "storm-glass",
+      "pattern": "aurora",
+      "palette": {
+        "body": "#0f2a2e",
+        "trim": "#34d399",
+        "glow": "#a78bfa"
+      },
+      "preview": "weapon"
     }
   ],
   "banners": [

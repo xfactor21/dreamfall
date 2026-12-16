@@ -5,7 +5,7 @@ import {emptyInput} from '@dreamfall/protocol';
 import {OPERATORS,WORLDS,WEAPONS,ABILITIES,CAMPAIGN} from '@dreamfall/content';
 describe('v5 content preserved',()=>{
   it('counts',()=>{expect(OPERATORS).toHaveLength(12);expect(WORLDS).toHaveLength(6);
-    expect(WEAPONS).toHaveLength(4);expect(ABILITIES).toHaveLength(6);expect(CAMPAIGN).toHaveLength(6)});
+    expect(WEAPONS).toHaveLength(9);expect(ABILITIES).toHaveLength(6);expect(CAMPAIGN).toHaveLength(6)});
   it('weapon stats pinned to v5',()=>{expect(WEAPONS[0]).toMatchObject({name:'PULSE RIFLE',dmg:16,mag:30});
     expect(WEAPONS[3]).toMatchObject({name:'MONOLITH LANCE',dmg:95,pierce:true})});
 });

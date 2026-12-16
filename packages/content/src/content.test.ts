@@ -8,10 +8,11 @@ describe('beta content data',()=>{
     expect(new Set(kinds).size).toBe(OPERATORS.length);
     for(const o of OPERATORS)expect(o.skin.headgear.length).toBeGreaterThan(2);
   });
-  it('every weapon look binds to a real weapon; every weapon has a look',()=>{
+  it('every weapon look binds to a real weapon; original four have looks',()=>{
     for(const l of WEAPON_LOOKS)
       expect(WEAPONS.some(w=>w.id===l.weaponId),l.id).toBe(true);
-    for(const w of WEAPONS)expect(looksForWeapon(w.id).length).toBeGreaterThan(0);
+    for(const w of WEAPONS)
+      expect(looksForWeapon(w.id).length,w.id).toBeGreaterThan(0);
   });
   it('each world has a unique theme + landscape',()=>{
     expect(new Set(WORLDS.map(w=>w.theme)).size).toBe(6);

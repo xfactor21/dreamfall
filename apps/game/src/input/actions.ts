@@ -1,7 +1,7 @@
 /** Unified action map: gameplay/UI read actions, never raw keys (plan §5).
  *  Phase 1 bindings — movement feel set:
  *  keyboard/mouse: WASD move · mouse look · LMB fire · RMB ADS · Shift sprint
- *    · Alt dash · Ctrl/C slide · Space jump · 1–4 weapons · R reload · X ability
+ *    · Alt dash · Ctrl/C slide · Space jump · 1–9 weapons · R reload · X ability
  *  gamepad: sticks move/look · RT fire · LT ADS · A jump · B slide · LB dash
  *    · RB next weapon · L3 sprint · X reload · Y ability · Start pause
  *    (menus keep A=select / B=back / LB·RB tabs — same buttons, context read)
@@ -17,6 +17,6 @@ export const PROMPTS:Record<DeviceKind,{select:string;back:string;tabs:string;na
   touch:{select:'Tap Select',back:'Tap ✕ Back',tabs:'Tap Tabs',nav:'Swipe / Tap'}};
 /** In-match HUD prompts, re-labelled live when the active device switches. */
 export const GAME_PROMPTS:Record<DeviceKind,string[]> ={
-  keyboard:['WASD Move','Mouse Aim','Shift Sprint','Alt Dash','Ctrl Slide','Space Jump','LMB Fire · RMB ADS','1–4 Weapons','R Reload','X Ability','Q/E Weave','Esc/P Pause'],
+  keyboard:['WASD Move','Mouse Aim','Shift Sprint','Alt Dash','Ctrl Slide','Space Jump','LMB Fire · RMB ADS','1–9 Weapons','R Reload','X Ability','Q/E Weave','Esc/P Pause'],
   gamepad:['Stick Move','L3 Sprint','LB Dash','B Slide','A Jump','RT Fire · LT ADS','RB Weapon','X Reload','Start Pause'],
   touch:['Stick Move','Drag Look','RT Fire','LT ADS','LB Dash','A Jump','RB Weapon','❚❚ Pause']};

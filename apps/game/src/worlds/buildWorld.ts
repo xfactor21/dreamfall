@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {platformsFor,type CampaignLevel,type Platform,type World} from '@dreamfall/content';
-import type {SolidBox,DestructibleState,TerrainTheme} from './physics';
+import type {SolidBox,DestructibleState,DestructibleKind,PickupState,
+  TerrainTheme} from './physics';
 import type {MovingPlatformDef,Volume,WaypointGraph} from './monument';
-import {arenaContract,VOID_LAKE} from './monument';
-import {solid} from './physics';
+import {arenaContract,bouncePadVolume,VOID_LAKE} from './monument';
+import {solid,makeDestructible,makePickup,chainReaction,
+  damageDestructible as damageState} from './physics';
 import {applyEnvironment,softParticles,createWater,platePbr,barkPbr,
   codePbr,roundedBoxGeo,cylinderGeo,glowMaterial,
   createMovingPlatforms,lightShaft,batchStaticMeshes,dedupeMaterials,
-  makeDistanceCuller,type WaterRig,type BatchReport} from './fx';
+  makeDistanceCuller,instancedScatter,scatterPoints,interactableProp,
+  makeBlastFx,makePickupRig,placeScultaProps,
+  type WaterRig,type BatchReport,type PropPalette} from './fx';
 
 /** Beta arena builder — each world has its OWN themed landscape, not a
  *  recolour: Clock = steampunk×cyberpunk (brass gears, clock tower, ring
@@ -43,8 +47,24 @@ export interface BuiltWorld{
   terrainTheme?:TerrainTheme;
   bounds?:{x:number;zMin:number;zMax:number};
   destructibles?:DestructibleState[];
+  /** Shoot an interactable. On 'fallen', `chained` lists props the
+   *  blast/switch also brought down (visuals+solids already handled
+   *  here) — Game should AoE enemies (and the player, via
+   *  playerDamageAt) for the source AND each chained entry. */
   damageDestructible?:(id:string,amount:number)=>
-    {result:'hit'|'fallen'|'already-down';x:number;z:number}|null;
+    {result:'hit'|'fallen'|'already-down';x:number;z:number;
+     kind:DestructibleKind;
+     chained:{id:string;kind:DestructibleKind;x:number;z:number;
+       fallRadius:number;fallDamage:number}[]}|null;
+  /** Pass 5 pickups: Game calls collectPickups(player.pos,matchSec)
+   *  per frame and applies health/ammo/coin/matter amounts. */
+  pickups?:PickupState[];
+  collectPickups?:(pos:{x:number;y:number;z:number},tSec:number)=>
+    PickupState[];
+  /** Bounce pads (also present as lift volumes in `volumes`). */
+  bouncePads?:{x:number;y:number;z:number;liftVel:number}[];
+  /** Pass 4 dressing audit counts (instanced instances + Sculta ids). */
+  dressing?:{scatter:number;skyline:number;sculta:string[]};
   /** 0.9 monument framework: kinematic platforms (carry in Game),
    *  hazard/water/lift volumes, BR bot waypoint graph. */
   movingPlatforms?:MovingPlatformDef[];
@@ -1547,6 +1567,228 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     }
   }
 
+  // ---- Pass 4/5: instanced terrain dressing, skyline depth layer,
+  // shootable interactables, pickups, Sculta props, bounce-pad volumes.
+  // All scatter/pickups instanced; interactables 2-3 meshes each.
+  const palette:PropPalette={body:matBlock,dark:matDarkMetal,
+    glow:matTrimA,accent:matTrimB};
+  const reserved:{x:number;z:number}[]=[]; // interactable/pickup/sculta
+  const clearSpot=(x:number,z:number,pad=2.2)=>{
+    if(Math.hypot(x,z)>R-3.5)return false;
+    if(reserved.some(r=>Math.hypot(x-r.x,z-r.z)<Math.max(pad,2.6)))
+      return false;
+    if(world.blocks.some(([bx,bz,bw,,bd])=>
+      Math.abs(x-bx)<bw/2+pad&&Math.abs(z-bz)<bd/2+pad))return false;
+    // ground-level platform solids (stairs/deck bases) bury props;
+    // overhead decks (bottom>=1) are fine to dress under
+    if(platformsFor(world.id).some(pl=>pl.bottom<1&&pl.top>0.9
+      &&Math.abs(x-pl.x)<pl.w/2+pad&&Math.abs(z-pl.z)<pl.d/2+pad))
+      return false;
+    if(world.pads.some(([px,pz])=>Math.hypot(x-px,z-pz)<4.6))return false;
+    if(basinHole&&Math.hypot(x-basinHole.x,z-basinHole.z)<basinHole.r+1.6)
+      return false;
+    if(isClock&&Math.abs(x)<13.5&&Math.abs(z)<13.5)return false;
+    if(isWonder&&Math.abs(x)<15.5&&Math.abs(z)<14.5)return false;
+    if(isMono&&Math.abs(x)<8&&z<-23)return false;
+    if(isWeave&&Math.abs(x)<9.5&&z<-9&&z>-29)return false;
+    if(isBurrow&&Math.abs(x)<5&&z<-24)return false;
+    return true;
+  };
+  const ringSpot=(angles:number[],radii:number[],pad=2.2)=>{
+    for(const r of radii)for(const deg of angles){
+      const a=deg*Math.PI/180,x=Math.cos(a)*r,z=Math.sin(a)*r;
+      if(clearSpot(x,z,pad))return{x,z,a};
+    }
+    return null;
+  };
+  let scatterCount=0,skylineCount=0;
+  {
+    const detailGeo=isClock?new THREE.TorusGeometry(0.3,0.1,5,10)
+      :isVoid||isMono?new THREE.OctahedronGeometry(0.3)
+      :isBurrow||isWonder?new THREE.SphereGeometry(0.22,8,6)
+      :new THREE.TorusGeometry(0.28,0.09,5,10);
+    const detailMat=isClock?matBrass:isVoid?glow(CYAN,0.9)
+      :isMono?glow('#ff7a2d',1.0):isBurrow?glow('#ff9fd2',0.7)
+      :isWonder?matPink:matPink;
+    const detail=scatterPoints(isClock?4101:isVoid?4102:4103,240,r=>{
+      const a=r()*Math.PI*2,d=6+r()*(R-9);
+      const x=Math.cos(a)*d,z=Math.sin(a)*d;
+      if(!clearSpot(x,z,0.7))return null;
+      const s=0.5+r()*1.1;
+      return{x,y:0.22*s,z,s,sy:isVoid||isMono?1.8:1,
+        ry:r()*Math.PI*2,tilt:(r()-0.5)*0.7};
+    });
+    scene.add(instancedScatter(detailGeo,detailMat,detail,'ground-detail'));
+    scatterCount+=detail.length;
+    const rocks=scatterPoints(4200,90,r=>{
+      const a=r()*Math.PI*2,d=8+r()*(R-11);
+      const x=Math.cos(a)*d,z=Math.sin(a)*d;
+      if(!clearSpot(x,z,0.9))return null;
+      const s=0.35+r()*0.85;
+      return{x,y:0.24*s,z,s,sy:0.72,ry:r()*Math.PI*2,tilt:r()*0.8};
+    });
+    scene.add(instancedScatter(new THREE.DodecahedronGeometry(0.62),
+      isBurrow||isWonder?matStone:matObsidian,rocks,'rocks'));
+    scatterCount+=rocks.length;
+    // path-edge studs along the two main inlay rings (route dressing)
+    const studs:import('./fx').ScatterPoint[]=[];
+    for(const [ringR,n] of [[12.5,56],[30,72]] as const)
+      for(let i=0;i<n;i++){
+        const a=i/n*Math.PI*2;
+        studs.push({x:Math.cos(a)*ringR,y:0.14,z:Math.sin(a)*ringR,
+          s:0.32,sy:0.8,ry:a});
+      }
+    scene.add(instancedScatter(new THREE.OctahedronGeometry(0.4),
+      matTrimB,studs,'path-studs'));
+    scatterCount+=studs.length;
+    // far skyline silhouette layer (depth behind the themed perimeter)
+    const skyGeo=isVoid||isMono||isBurrow
+      ?new THREE.ConeGeometry(1,1,5):new THREE.BoxGeometry(1,1,1);
+    skyGeo.translate(0,0.5,0);
+    const skyMat=std({color:isBurrow?'#0a2416':isWonder?'#2a1030'
+      :isMono?'#160a2e':'#140a2e',roughness:1,metalness:0});
+    const skyline=scatterPoints(4300,44,r=>{
+      const a=r()*Math.PI*2,d=96+r()*42,h=16+r()*34,w=5+r()*8;
+      return{x:Math.cos(a)*d,y:-1.5,z:Math.sin(a)*d,s:w,sy:h/w,
+        ry:r()*Math.PI};
+    });
+    scene.add(instancedScatter(skyGeo,skyMat,skyline,'skyline'));
+    skylineCount=skyline.length;
+  }
+  // interactables (barrels chain, crystal+switch, shootable cover)
+  const destructibles:DestructibleState[]=[];
+  const interactableGroups=new Map<string,THREE.Group>();
+  const fallAnims:{group:THREE.Group;kind:DestructibleKind;t:number}[]=[];
+  const blastFx=makeBlastFx(scene);
+  let arenaSolidList:SolidBox[]|null=null;
+  const addInteractable=(kind:Exclude<DestructibleKind,'pillar'>,
+      x:number,z:number,ry=0,linkedId?:string)=>{
+    const id=`arena-${world.id}-${kind}-${destructibles.length}`;
+    const state=makeDestructible(id,x,z,undefined,{kind,linkedId});
+    destructibles.push(state);reserved.push({x,z});
+    const group=interactableProp(kind,palette);
+    group.position.set(x,0,z);group.rotation.y=ry;scene.add(group);
+    interactableGroups.set(id,group);
+    group.traverse(o=>{
+      if((o as THREE.Mesh).isMesh){
+        o.userData.destructibleId=id;colliders.push(o);
+      }
+    });
+    const dims=kind==='cover'?[3.4,0.9,1.5]:kind==='crystal'?[1.3,1.3,2.1]
+      :kind==='switch'?[0.8,0.8,1.9]:[1.15,1.15,1.3];
+    const ew=Math.abs(Math.cos(ry))*dims[0]!+Math.abs(Math.sin(ry))*dims[1]!;
+    const ed=Math.abs(Math.sin(ry))*dims[0]!+Math.abs(Math.cos(ry))*dims[1]!;
+    extraSolids.push(solid(x,z,ew,ed,0,dims[2]!,
+      kind==='cover'?'cover':'prop',id));
+    return state;
+  };
+  const onInteractableFall=(state:DestructibleState)=>{
+    for(const list of [extraSolids,arenaSolidList??[]]){
+      const si=list.findIndex(s=>s.id===state.id);
+      if(si>=0)list.splice(si,1);
+    }
+    const group=interactableGroups.get(state.id);
+    if(state.kind==='barrel'||state.kind==='crystal'){
+      if(group)group.visible=false;
+      blastFx.burst(state.x,1.1,state.z,state.fallRadius,
+        state.kind==='crystal'?CYAN:'#ffc440');
+    }else if(state.kind==='cover'&&group){
+      fallAnims.push({group,kind:state.kind,t:0});
+    }else if(state.kind==='switch'&&group){
+      const orb=group.children[group.children.length-1] as THREE.Mesh;
+      orb.material=glow('#78ffaa',1.8);
+      blastFx.burst(state.x,1.7,state.z,1.8,'#78ffaa');
+    }
+  };
+  const damageDestructible=(id:string,amount:number)=>{
+    const state=destructibles.find(d=>d.id===id);
+    if(!state)return null;
+    const result=damageState(state,amount);
+    const chained:{id:string;kind:DestructibleKind;x:number;z:number;
+      fallRadius:number;fallDamage:number}[]=[];
+    if(result==='fallen'){
+      onInteractableFall(state);
+      for(const c of chainReaction(destructibles,id)){
+        damageState(c,9999);onInteractableFall(c);
+        chained.push({id:c.id,kind:c.kind,x:c.x,z:c.z,
+          fallRadius:c.fallRadius,fallDamage:c.fallDamage});
+      }
+    }
+    return{result,x:state.x,z:state.z,kind:state.kind,chained};
+  };
+  {
+    const pair=ringSpot([205,160,115,70,25,340,295,250],[26,30,22]);
+    if(pair){
+      const px=-Math.sin(pair.a),pz=Math.cos(pair.a);
+      addInteractable('barrel',pair.x,pair.z);
+      addInteractable('barrel',pair.x+px*3.4,pair.z+pz*3.4);
+    }
+    const single=ringSpot([25,70,115,340,295],[27,31,23]);
+    if(single)addInteractable('barrel',single.x,single.z);
+    const cry=ringSpot([115,160,70,250,205],[25,29,21]);
+    if(cry){
+      const crystal=addInteractable('crystal',cry.x,cry.z);
+      const sx=cry.x-Math.cos(cry.a)*4.6,sz=cry.z-Math.sin(cry.a)*4.6;
+      if(clearSpot(sx,sz,1.2))
+        addInteractable('switch',sx,sz,-cry.a,crystal.id);
+    }
+    for(const angles of [[340,295,250,205],[70,25,115,160]] as const){
+      const spot=ringSpot([...angles],[18,21,15,24,27]);
+      if(spot)addInteractable('cover',spot.x,spot.z,-spot.a+Math.PI/2);
+    }
+  }
+  // pickups around the fight ring
+  const pickupStates:PickupState[]=[];
+  {
+    const plan:[PickupState['kind'],number[],number[]][]=[
+      ['health',[90,140,230,320],[16,20,26]],
+      ['health',[270,200,30,120],[29,24,18]],
+      ['ammo',[45,95,180,300],[22,27,17]],
+      ['ammo',[225,315,135,60],[20,25,30]],
+      ['coin',[0,60,150,240],[14,19,24]],
+      ['coin',[120,210,330,30],[28,23,18]],
+      ['coin',[180,270,90,350],[15,21,26]],
+      ['matter',[315,225,135,45],[24,19,29]],
+    ];
+    for(const [kind,angles,radii] of plan){
+      const spot=ringSpot(angles,radii,1.4);
+      if(spot)reserved.push({x:spot.x,z:spot.z});
+      if(spot)pickupStates.push(makePickup(
+        `arena-${world.id}-pickup-${pickupStates.length}`,kind,
+        spot.x,0,spot.z));
+    }
+  }
+  const pickupRig=makePickupRig(scene,pickupStates);
+  // Sculta props as real cover/dressing (solids registered now, GLB async)
+  const scultaIds=(()=>{
+    const placements:import('./fx').ScultaPlacement[]=[];
+    const spots:[string,number[],number[],number,number][]=[
+      // id, angles, radii, footprint w, solid height
+      ['barricade',[150,200,100,260],[24,28,20],2.4,1.1],
+      ['barricade',[330,30,80,290],[24,28,20],2.4,1.1],
+      ['dream-crate',[60,120,210,300],[19,23,27],1.1,1.02],
+      [isClock||isWeave||isMono?'gear-console':'weapon-rack',
+        [240,180,90,0],[26,30,22],1.5,1.05],
+      ['lantern',[285,15,105,195],[17,21,25],0.5,2.17],
+    ];
+    for(const [id,angles,radii,w,h] of spots){
+      const spot=ringSpot(angles,radii,1.8);
+      if(!spot)continue;
+      reserved.push({x:spot.x,z:spot.z});
+      const ry=-spot.a+Math.PI/2;
+      placements.push({id,x:spot.x,y:0,z:spot.z,ry});
+      const ew=Math.abs(Math.cos(ry))*w+Math.abs(Math.sin(ry))*0.6;
+      const ed=Math.abs(Math.sin(ry))*w+Math.abs(Math.cos(ry))*0.6;
+      extraSolids.push(solid(spot.x,spot.z,ew,ed,0,h,
+        h<=1.2?'cover':'prop'));
+    }
+    return placeScultaProps(scene,placements,palette);
+  })();
+  // bounce pads: the authored jump pads finally get lift volumes
+  const bouncePads=world.pads.map(([x,z])=>({x,y:0,z,liftVel:14}));
+  const bounceVolumes=world.pads.map(([x,z],i)=>
+    bouncePadVolume(`arena-bounce-${i}`,x,z,0,14));
+
   // ---- ambient particles: soft round sprites (0.9, was square points)
   const amb=softParticles({
     color:isBurrow?'#c8ffb0':isVoid?'#67e8f9':isWonder?'#ffb3d9'
@@ -1665,6 +1907,14 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     amb.update(t);
     distanceCuller?.update();
     arenaWater?.update(t);
+    blastFx.update(dt);pickupRig.update(t);
+    for(const fa of fallAnims){
+      if(fa.t>=1)continue;
+      fa.t=Math.min(1,fa.t+dt/0.7);
+      fa.group.rotation.x=fa.t*1.35;
+      fa.group.position.y=-fa.t*0.55;
+      if(fa.t>=1)fa.group.visible=false;
+    }
     platformRig?.update(t);
     for(const fn of arenaAnims)fn(dt,t);
   };
@@ -1692,6 +1942,7 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     arenaSolids.push(solid(sx*7,-24,2.6,2.6,0,12,'prop'));
   if(isMono)arenaSolids.push(solid(0,-32,10,1.2,0,18,'wall'));
   arenaSolids.push(...extraSolids);
+  arenaSolidList=arenaSolids;
   const platformRig=contract?.movingPlatforms.length
     ?createMovingPlatforms(contract.movingPlatforms,{
       deck:isClock?matBrass:matObsidian,
@@ -1731,7 +1982,11 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     route:opts.campaignLevel?{levelId:opts.campaignLevel.id,beaconCount:beacons.length}:undefined,
     setObjective,update,solids:arenaSolids,terrain:arenaTerrain,
     movingPlatforms:contract?.movingPlatforms??[],
-    volumes:contract?.volumes??[],
+    volumes:[...(contract?.volumes??[]),...bounceVolumes],
+    destructibles,damageDestructible,
+    pickups:pickupStates,collectPickups:pickupRig.collect,
+    bouncePads,dressing:{scatter:scatterCount,skyline:skylineCount,
+      sculta:scultaIds},
     waypoints:contract?.waypoints,
     waterRipple:(x:number,z:number,t:number)=>arenaWater?.ripple(x,z,t),
     setBossPhase:(phase:number)=>{bossPhaseVisual=phase}};

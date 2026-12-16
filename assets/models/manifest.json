@@ -485,6 +485,156 @@
           1.898
         ]
       }
+    },
+    "glitch-smg": {
+      "name": "GLITCH SMG",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/glitch-smg.glb",
+      "url": "models/weapons/glitch-smg.glb",
+      "bytes": 132284,
+      "triangles": 3872,
+      "vertices": 3722,
+      "parts": 25,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.313,
+          -0.651
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.29
+        ],
+        "size": [
+          0.223,
+          0.439,
+          0.941
+        ]
+      }
+    },
+    "echo-burst-rifle": {
+      "name": "ECHO BURST RIFLE",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/echo-burst-rifle.glb",
+      "url": "models/weapons/echo-burst-rifle.glb",
+      "bytes": 139516,
+      "triangles": 4554,
+      "vertices": 3780,
+      "parts": 27,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.089,
+          -0.244,
+          -0.78
+        ],
+        "max": [
+          0.139,
+          0.19,
+          0.4
+        ],
+        "size": [
+          0.228,
+          0.434,
+          1.18
+        ]
+      }
+    },
+    "comet-bazooka": {
+      "name": "COMET BAZOOKA",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/comet-bazooka.glb",
+      "url": "models/weapons/comet-bazooka.glb",
+      "bytes": 144428,
+      "triangles": 4930,
+      "vertices": 3907,
+      "parts": 27,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.159,
+          -0.235,
+          -0.89
+        ],
+        "max": [
+          0.159,
+          0.268,
+          0.41
+        ],
+        "size": [
+          0.318,
+          0.503,
+          1.3
+        ]
+      }
+    },
+    "nightmare-sword": {
+      "name": "NIGHTMARE SWORD",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/nightmare-sword.glb",
+      "url": "models/weapons/nightmare-sword.glb",
+      "bytes": 92488,
+      "triangles": 2524,
+      "vertices": 2380,
+      "parts": 23,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.24,
+          -0.224,
+          -1.39
+        ],
+        "max": [
+          0.24,
+          0.126,
+          0.286
+        ],
+        "size": [
+          0.48,
+          0.35,
+          1.676
+        ]
+      }
+    },
+    "prism-beam": {
+      "name": "PRISM BEAM",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/prism-beam.glb",
+      "url": "models/weapons/prism-beam.glb",
+      "bytes": 139348,
+      "triangles": 4818,
+      "vertices": 3793,
+      "parts": 25,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.091,
+          -0.235,
+          -0.995
+        ],
+        "max": [
+          0.139,
+          0.19,
+          0.37
+        ],
+        "size": [
+          0.23,
+          0.425,
+          1.365
+        ]
+      }
     }
   },
   "weaponLooks": {
@@ -733,6 +883,161 @@
           0.37,
           0.525,
           1.898
+        ]
+      }
+    },
+    "w-glitch": {
+      "name": "Glitch SMG — Static Bloom",
+      "weaponId": "glitch-smg",
+      "finish": "neon",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/w-glitch.glb",
+      "url": "models/weapons/w-glitch.glb",
+      "bytes": 138712,
+      "triangles": 3920,
+      "vertices": 3818,
+      "parts": 29,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.313,
+          -0.651
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.29
+        ],
+        "size": [
+          0.223,
+          0.439,
+          0.941
+        ]
+      }
+    },
+    "w-echo": {
+      "name": "Echo Burst — Triple Moon",
+      "weaponId": "echo-burst-rifle",
+      "finish": "voidglass",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/w-echo.glb",
+      "url": "models/weapons/w-echo.glb",
+      "bytes": 151248,
+      "triangles": 4650,
+      "vertices": 4020,
+      "parts": 33,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.091,
+          -0.244,
+          -0.78
+        ],
+        "max": [
+          0.139,
+          0.271,
+          0.4
+        ],
+        "size": [
+          0.23,
+          0.515,
+          1.18
+        ]
+      }
+    },
+    "w-comet": {
+      "name": "Comet Bazooka — Ember Tail",
+      "weaponId": "comet-bazooka",
+      "finish": "gilded",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/w-comet.glb",
+      "url": "models/weapons/w-comet.glb",
+      "bytes": 178336,
+      "triangles": 6530,
+      "vertices": 4831,
+      "parts": 31,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.159,
+          -0.235,
+          -0.89
+        ],
+        "max": [
+          0.159,
+          0.268,
+          0.41
+        ],
+        "size": [
+          0.318,
+          0.503,
+          1.3
+        ]
+      }
+    },
+    "w-nightmare": {
+      "name": "Nightmare Sword — Red Queen",
+      "weaponId": "nightmare-sword",
+      "finish": "royal-card",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/w-nightmare.glb",
+      "url": "models/weapons/w-nightmare.glb",
+      "bytes": 117836,
+      "triangles": 3492,
+      "vertices": 3088,
+      "parts": 27,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.24,
+          -0.224,
+          -1.39
+        ],
+        "max": [
+          0.24,
+          0.126,
+          0.286
+        ],
+        "size": [
+          0.48,
+          0.35,
+          1.676
+        ]
+      }
+    },
+    "w-prism": {
+      "name": "Prism Beam — Aurora",
+      "weaponId": "prism-beam",
+      "finish": "storm-glass",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/w-prism.glb",
+      "url": "models/weapons/w-prism.glb",
+      "bytes": 184148,
+      "triangles": 6738,
+      "vertices": 4945,
+      "parts": 33,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.148,
+          -0.235,
+          -0.995
+        ],
+        "max": [
+          0.148,
+          0.19,
+          0.37
+        ],
+        "size": [
+          0.296,
+          0.425,
+          1.365
         ]
       }
     }
@@ -1840,6 +2145,11 @@
     "weapon:scattergun": "weapons/scattergun.glb",
     "weapon:keytar-blaster": "weapons/keytar-blaster.glb",
     "weapon:monolith-lance": "weapons/monolith-lance.glb",
+    "weapon:glitch-smg": "weapons/glitch-smg.glb",
+    "weapon:echo-burst-rifle": "weapons/echo-burst-rifle.glb",
+    "weapon:comet-bazooka": "weapons/comet-bazooka.glb",
+    "weapon:nightmare-sword": "weapons/nightmare-sword.glb",
+    "weapon:prism-beam": "weapons/prism-beam.glb",
     "weaponLook:w-neonx": "weapons/w-neonx.glb",
     "weaponLook:w-gold": "weapons/w-gold.glb",
     "weaponLook:w-keytar": "weapons/w-keytar.glb",
@@ -1848,6 +2158,11 @@
     "weaponLook:w-surfer": "weapons/w-surfer.glb",
     "weaponLook:w-burrow": "weapons/w-burrow.glb",
     "weaponLook:w-gearheart": "weapons/w-gearheart.glb",
+    "weaponLook:w-glitch": "weapons/w-glitch.glb",
+    "weaponLook:w-echo": "weapons/w-echo.glb",
+    "weaponLook:w-comet": "weapons/w-comet.glb",
+    "weaponLook:w-nightmare": "weapons/w-nightmare.glb",
+    "weaponLook:w-prism": "weapons/w-prism.glb",
     "enemy:cog-sentry": "enemies/cog-sentry.glb",
     "enemy:pendulum-brute": "enemies/pendulum-brute.glb",
     "enemy:tick-drone": "enemies/tick-drone.glb",
@@ -1886,14 +2201,14 @@
   },
   "counts": {
     "operators": 12,
-    "weapons": 4,
-    "weaponLooks": 8,
+    "weapons": 9,
+    "weaponLooks": 13,
     "enemies": 9,
     "props": 6,
     "banners": 6,
     "terrain": 8,
     "extras": 6,
-    "total": 39,
-    "grandTotal": 59
+    "total": 49,
+    "grandTotal": 69
   }
 }

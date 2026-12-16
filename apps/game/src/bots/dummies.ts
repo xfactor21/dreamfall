@@ -5,7 +5,7 @@ import {proceduralEnemy,enemyVisualSpec,
   type EnemyMotion,type EnemyVisualSpec} from '../assets/fallback';
 import {ASSET_MANIFEST} from '../assets/manifest';
 import {collectEnemyParts,animateEnemyParts,resetEnemyParts,
-  type EnemyAnimPart} from '../characters/enemyRig';
+  disposeEnemySkin,type EnemyAnimPart} from '../characters/enemyRig';
 
 /** Bot FSM enemies (upgraded from target dummies; class/exports kept for
  *  Game.ts compatibility). States: patrol → engage → strafe → cover →
@@ -267,6 +267,7 @@ export class Dummies{
         const clone=master.clone(true) as THREE.Group;
         clone.traverse(o=>{if(o instanceof THREE.Mesh)
           o.userData.sharedGeometry=true});
+        disposeEnemySkin(visual); // fallback rig mixer/skeleton
         for(const child of[...visual.children]){
           visual.remove(child);
           child.traverse(o=>{
@@ -364,6 +365,7 @@ export class Dummies{
   /** Free GPU resources when a campaign wave is replaced/removed. */
   dispose(){
     this.disposed=true;
+    for(const d of this.list)disposeEnemySkin(d.visual);
     this.group.traverse(o=>{
       if(o instanceof THREE.Mesh){
         // GLB clone geometry is shared with the cached master/other

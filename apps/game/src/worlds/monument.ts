@@ -151,6 +151,19 @@ export interface Volume{
    *  each periodSec cycle, offset by phaseSec. Absent = always active. */
   periodSec?:number; activeFrac?:number; phaseSec?:number;
 }
+/** Bounce pad (0.10 Pass 5): a lift volume sized to the pad disc.
+ *  Game already grants liftVel to a grounded player inside a lift
+ *  volume, so pads need no new Game hook — builders add the visual +
+ *  this volume. Default liftVel 14 ≈ 4.3m apex (clears cover/decks,
+ *  not the 6m+ monument walls); flank-lane pads use 15.5 to hop the
+ *  4.6m partition wall as a shortcut. Top stays low so falling back
+ *  through the column doesn't re-trigger mid-air (grounded gate). */
+export function bouncePadVolume(id:string,x:number,z:number,
+    groundY=0,liftVel=14,radius=1.7):Volume{
+  return{id,kind:'lift',minX:x-radius,maxX:x+radius,
+    minZ:z-radius,maxZ:z+radius,bottom:groundY-0.4,top:groundY+1.1,
+    liftVel};
+}
 export function volumeActiveAt(v:Volume,tSec:number):boolean{
   if(!v.periodSec)return true;
   const u=(((tSec+(v.phaseSec??0))%v.periodSec)+v.periodSec)%v.periodSec
