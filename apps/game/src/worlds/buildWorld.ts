@@ -7,7 +7,8 @@ import {arenaContract,VOID_LAKE} from './monument';
 import {solid} from './physics';
 import {applyEnvironment,softParticles,createWater,platePbr,barkPbr,
   codePbr,roundedBoxGeo,cylinderGeo,glowMaterial,
-  createMovingPlatforms,lightShaft,type WaterRig} from './fx';
+  createMovingPlatforms,lightShaft,batchStaticMeshes,dedupeMaterials,
+  makeDistanceCuller,type WaterRig,type BatchReport} from './fx';
 
 /** Beta arena builder — each world has its OWN themed landscape, not a
  *  recolour: Clock = steampunk×cyberpunk (brass gears, clock tower, ring
@@ -57,6 +58,8 @@ export interface BuiltWorld{
   setBossPhase?:(phase:number)=>void;
   /** Splash/shot ripple on the water shader. */
   waterRipple?:(x:number,z:number,t:number)=>void;
+  /** 0.10 static-batching report (draw calls before/after merge). */
+  batchReport?:BatchReport;
 }
 export interface BuildWorldOptions{campaignLevel?:CampaignLevel}
 
@@ -966,7 +969,7 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       clockHands.push(hourPivot,minPivot);
     }
     // pendulum sweeping the south plaza (timed knockback hazard volume)
-    const pendPivot=new THREE.Group();
+    const pendPivot=new THREE.Group();pendPivot.userData.noBatch=true;
     pendPivot.position.set(0,10.5,12.5);scene.add(pendPivot);
     const rod=cyl(0.09,0.09,8.6,matBrassDark,0,0,0,8);
     rod.position.set(0,-4.3,0);scene.remove(rod);pendPivot.add(rod);
@@ -1186,7 +1189,7 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       const x=-13.2+i*1.1;
       if(Math.abs(x)<2.4)continue;
       const thread=cyl(0.04,0.04,8.2,i%2?matPink:matCyan,x,4.1,-18,6);
-      thread.castShadow=false;curtainThreads.push(thread);
+      thread.castShadow=false;thread.userData.noBatch=true;curtainThreads.push(thread);
     }
     box(11,0.4,0.4,matBlock,-7.7,8.35,-18);
     box(11,0.4,0.4,matBlock,7.7,8.35,-18);
@@ -1226,7 +1229,7 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
     const ghost=new THREE.Mesh(new THREE.CapsuleGeometry(0.42,1.05,6,16),
       std({color:'#cfe4ff',transparent:true,opacity:0.42,roughness:0.2,
         emissive:CYAN,emissiveIntensity:0.8,depthWrite:false}));
-    ghost.position.set(0,5.8,-14);scene.add(ghost);
+    ghost.position.set(0,5.8,-14);ghost.userData.noBatch=true;scene.add(ghost);
     arenaAnims.push((_dt,t)=>{
       ghost.position.set(Math.cos(t*0.55)*7,5.8+Math.sin(t*2)*0.25,
         -14+Math.sin(t*0.55)*5);
@@ -1253,7 +1256,7 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       trim.castShadow=false;
     }
     const seamMat=glow('#ff2d5f',1.7);
-    const seam=box(0.55,16,0.3,seamMat,0,8,-31.2);seam.castShadow=false;
+    const seam=box(0.55,16,0.3,seamMat,0,8,-31.2);seam.castShadow=false;seam.userData.noBatch=true;
     const beamMat=new THREE.MeshBasicMaterial({color:'#ff2d5f',
       transparent:true,opacity:0.12,depthWrite:false,
       blending:THREE.AdditiveBlending});
@@ -1641,6 +1644,7 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
   ];
 
   let elapsed=0;
+  let distanceCuller:ReturnType<typeof makeDistanceCuller>|null=null;
   const update=(dt:number,t:number)=>{
     elapsed+=dt;
     for(const s of spinners)s.o.rotation[s.axis]+=s.speed*dt;
@@ -1659,6 +1663,7 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       clockHands[i+1]!.rotation.z=-(t%2)/2*Math.PI*2;
     }
     amb.update(t);
+    distanceCuller?.update();
     arenaWater?.update(t);
     platformRig?.update(t);
     for(const fn of arenaAnims)fn(dt,t);
@@ -1707,7 +1712,22 @@ export function buildWorld(world:World,opts:BuildWorldOptions={}):BuiltWorld{
       &&!(Math.abs(x)<=9&&Math.abs(z)<=8))return -0.55;
     return 0;
   };
-  return{scene,theme:world.theme,colliders,dummySpawns,
+  // 0.10 perf: dedupe loop-minted materials, then merge static opaque
+  // meshes per material+cell. Excluded: colliders (raycast identity),
+  // animated (spinners/bobbers/pad rings/clock hands), beacons
+  // (per-mesh material mutation), moving platforms. Transparent,
+  // shader, instanced, points and sprites are skipped by the batcher.
+  const batchExclude:THREE.Object3D[]=[
+    ...spinners.map(s=>s.o),...bobbers.map(b=>b.o),...padRings,
+    ...clockHands,...beacons.flatMap(b=>[b.ring,b.beam]),
+    ...(platformRig?[platformRig.group]:[])];
+  dedupeMaterials(scene,batchExclude);
+  // Colliders merge visually; originals stay hidden for raycast identity
+  // (monumentObjective / hit points / AABB derivation unchanged).
+  const batchReport=batchStaticMeshes(scene,{exclude:batchExclude,cellSize:64,
+    hiddenOriginals:colliders});
+  distanceCuller=makeDistanceCuller(scene);
+  return{scene,theme:world.theme,colliders,dummySpawns,batchReport,
     route:opts.campaignLevel?{levelId:opts.campaignLevel.id,beaconCount:beacons.length}:undefined,
     setObjective,update,solids:arenaSolids,terrain:arenaTerrain,
     movingPlatforms:contract?.movingPlatforms??[],

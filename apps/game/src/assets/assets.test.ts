@@ -2,8 +2,8 @@ import {describe, expect, it} from 'vitest';
 import * as THREE from 'three';
 import {OPERATORS, WEAPONS, WEAPON_LOOKS} from '@dreamfall/content';
 import {
-  ASSET_MANIFEST, allAssetRefs, assetEntry, assetIds, parseAssetId,
-  resolveAssetUrl,
+  ASSET_MANIFEST, SCULTA_PROPS, allAssetRefs, assetEntry, assetIds,
+  parseAssetId, resolveAssetUrl, scultaPropIds, scultaPropUrl,
 } from './manifest';
 import {createAssetLoader, normalizeToHeight} from './loader';
 import {proceduralFallback} from './fallback';
@@ -121,5 +121,20 @@ describe('asset loader', () => {
     const box = new THREE.Box3().setFromObject(g);
     expect(box.max.y - box.min.y).toBeCloseTo(1, 5);
     expect(box.min.y).toBeCloseTo(0, 5);
+  });
+});
+
+describe('sculta props (0.10)', () => {
+  it('registers 5 supplemental props outside canonical counts', () => {
+    expect(scultaPropIds().sort()).toEqual(
+      ['barricade', 'dream-crate', 'gear-console', 'lantern', 'weapon-rack']);
+    for (const id of scultaPropIds()) {
+      expect(SCULTA_PROPS[id]!.path).toBe(`props/sculta/${id}.glb`);
+      expect(SCULTA_PROPS[id]!.height).toBeGreaterThan(0.5);
+    }
+    expect(scultaPropUrl('dream-crate', '/models/'))
+      .toBe('/models/props/sculta/dream-crate.glb');
+    expect(scultaPropUrl('nope')).toBeUndefined();
+    expect(ASSET_MANIFEST.counts.total).toBe(39); // canonical untouched
   });
 });

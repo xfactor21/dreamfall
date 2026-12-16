@@ -41,5 +41,25 @@ const game=readFileSync(join(root,'apps/game/src/gameplay/Game.ts'),'utf8');
 for(const t of ['chapterId','dreamweave','ability','arenaWave'])ok(game.toLowerCase().includes(t.toLowerCase()),'game: '+t);
 for(const t of ['new BrBots','new LinearDirector','buildLinearMap','onBrComplete'])
   ok(game.includes(t),'live wiring: '+t);
+// 0.10 lighting/sound/perf pass (docs/LIGHTING-SOUND-PERF-0.10.md)
+const post=readFileSync(join(root,'apps/game/src/engine/post.ts'),'utf8');
+for(const t of ['GTAOPass','SMAAPass','FXAAPass','CHAPTER_GRADES',
+  'exposureServoStep','setChapterGrade','TIER_POST'])
+  ok(post.includes(t),'post: '+t);
+const rend=readFileSync(join(root,'apps/game/src/engine/renderer.ts'),'utf8');
+ok(rend.includes('applyShadowTier'),'renderer: shadow tiers');
+const fx=readFileSync(join(root,'apps/game/src/worlds/fx.ts'),'utf8');
+for(const t of ['batchStaticMeshes','dedupeMaterials','drawCensus',
+  'makeDistanceCuller'])
+  ok(fx.includes(t),'fx perf: '+t);
+const bw=readFileSync(join(root,'apps/game/src/worlds/buildWorld.ts'),'utf8');
+ok(bw.includes('batchStaticMeshes(scene'),'buildWorld: batching wired');
+const au=readFileSync(join(root,'apps/game/src/audio/engine.ts'),'utf8');
+for(const t of ['spatialize','playAt','setListener','setChapter',
+  'impulseData','duck','bossStinger','footstep','enemyGrowl'])
+  ok(au.includes(t),'audio: '+t);
+for(const f of ['apps/game/src/engine/perf.test.ts',
+  'apps/game/src/engine/post.test.ts','docs/LIGHTING-SOUND-PERF-0.10.md'])
+  ok(existsSync(join(root,f)),'0.10 exists '+f);
 console.log(fail?`\nAUDIT FAIL: ${fail}`:'\nAUDIT PASS');
 process.exit(fail?1:0);

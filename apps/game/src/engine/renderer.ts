@@ -78,3 +78,38 @@ export function createRenderer(canvas:HTMLCanvasElement){
   canvas.addEventListener('webglcontextrestored',()=>{lastW=0;resize()});
   return renderer;
 }
+
+export type QualityTier=typeof QUALITY_TIERS[number];
+
+/** Shadow-map resolution per tier (0.10 lighting pass). The quality
+ *  scaler in Game/beta2 decides the tier and toggles shadowMap.enabled;
+ *  it never applied its shadowMapSize, so post.setTier calls this.
+ *  Ultra is 4096 only on fine-pointer (desktop) GPUs — 4096² depth on a
+ *  phone is bandwidth the frame does not have. */
+export const SHADOW_TIERS:Record<QualityTier,number>={
+  low:1024,medium:1024,high:2048,ultra:4096,
+};
+export function shadowMapSizeFor(tier:QualityTier,coarsePointer:boolean){
+  const size=SHADOW_TIERS[tier];
+  return coarsePointer?Math.min(size,2048):size;
+}
+/** Resize every shadow-casting directional light in the scene to the
+ *  tier's map size. Disposes the old target so three reallocates.
+ *  Returns how many lights changed (0 = already at size / no casters). */
+export function applyShadowTier(scene:THREE.Scene,tier:QualityTier):number{
+  const coarse=typeof matchMedia==='function'&&
+    matchMedia('(pointer: coarse)').matches;
+  const size=shadowMapSizeFor(tier,coarse);
+  let changed=0;
+  scene.traverse(o=>{
+    const light=o as THREE.DirectionalLight;
+    if(!light.isDirectionalLight||!light.castShadow)return;
+    if(light.shadow.mapSize.x===size&&light.shadow.mapSize.y===size)return;
+    light.shadow.mapSize.set(size,size);
+    if(light.shadow.map){light.shadow.map.dispose();light.shadow.map=null}
+    // tighter normal bias at higher res: less peter-panning on trim
+    light.shadow.normalBias=size>=4096?0.03:size>=2048?0.05:0.08;
+    changed++;
+  });
+  return changed;
+}

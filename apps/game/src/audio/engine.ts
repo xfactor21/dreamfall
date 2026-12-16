@@ -1,14 +1,26 @@
 /** WebAudio synth engine — no assets, no libraries. A 120 BPM adaptive
  *  beat loop (kick / hat / snare / bass / arp, density driven by
- *  setIntensity) plus one-shot SFX, all synthesized from oscillators and
- *  a shared noise buffer.
+ *  setIntensity) plus layered one-shot SFX, all synthesized from
+ *  oscillators and a shared noise buffer.
+ *
+ *  0.10 sound pass: spatialisation (playAt + setListener: equal-power
+ *  pan + inverse-distance attenuation), a generated-IR convolver reverb
+ *  whose decay/wet follows the chapter, music ducking under big events,
+ *  per-chapter ambient beds + motifs (clock ticks, code blips, forest
+ *  chirps, tea-room plucks, loom clicks, ember rumble), layered weapon
+ *  fire, footsteps by surface, enemy growl/shoot, boss stingers.
+ *  Existing zero-arg calls (fire/hit/kill/…) keep working and gain the
+ *  layering/ducking/reverb internally; positional variants accept an
+ *  optional world position. Parent wiring for full effect:
+ *  audio.setChapter(chapterId), audio.setListener(x,y,z,yaw) per frame,
+ *  audio.footstep(surface) on stride, enemy sounds with positions.
  *
  *  Integration: call `audio.start()` from a user gesture (click/keydown)
  *  — browsers refuse to run an AudioContext before one. Every other
  *  method is safe to call before start() / in Node / in tests: with no
  *  AudioContext available they are silent no-ops and start() returns
- *  false. Honest limits: this is a procedural synth loop, not mastered
- *  music stems; no spatialisation/panning; one fixed key (A minor). */
+ *  false. Honest limits: procedural synth, not mastered stems; pan is
+ *  stereo equal-power (no HRTF/elevation); one fixed key (A minor). */
 
 export const BPM=120;
 export const BEAT_MS=60000/BPM; // 500ms — matches the resonance beat
@@ -34,17 +46,130 @@ export function beatPhaseAt(ms:number,bpm:number=BPM):BeatPhase{
 }
 
 const clamp01=(v:number)=>Math.min(1,Math.max(0,v));
+const clamp=(v:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,v));
+
+export interface Vec3Like{x:number;y:number;z:number}
+export interface SpatialResult{
+  /** Stereo pan -1 (hard left) .. 1 (hard right). */
+  pan:number;
+  /** Distance attenuation 0..1 (1 at/inside refDistance). */
+  gain:number;
+  distance:number;
+  /** Bearing relative to listener facing, radians (-PI..PI, + = right). */
+  bearing:number;
+}
+/** Spatial math (pure, unit-tested). Yaw convention matches the game:
+ *  yaw 0 faces -Z, positive yaw turns left (toward -X). Attenuation is
+ *  inverse-distance with a soft floor so distant events stay audible
+ *  as cues instead of vanishing: gain = ref/(ref+rolloff*(d-ref)). */
+export function spatialize(listener:Vec3Like&{yaw:number},
+    source:Vec3Like,refDistance=4,maxDistance=70,rolloff=1.4):SpatialResult{
+  const dx=source.x-listener.x,dy=source.y-listener.y,dz=source.z-listener.z;
+  const distance=Math.hypot(dx,dy,dz);
+  // forward = (-sin yaw, -cos yaw) in XZ; right = (cos yaw, -sin yaw)... 
+  // verify: yaw 0 -> forward (0,-1) i.e. -Z, right (1,0) i.e. +X. Turning
+  // left (yaw +90deg) -> forward (-1,0) -X, right (0,-1) -Z. Correct.
+  const fx=-Math.sin(listener.yaw),fz=-Math.cos(listener.yaw);
+  const rx=Math.cos(listener.yaw),rz=-Math.sin(listener.yaw);
+  const fwd=dx*fx+dz*fz,right=dx*rx+dz*rz;
+  const bearing=Math.atan2(right,fwd);
+  // equal-power-ish pan from bearing; behind folds toward centre-ish
+  // extremes so a rear-left source still reads left
+  const pan=clamp(Math.sin(bearing)*1.15,-1,1);
+  const gain=distance<=refDistance?1
+    :clamp(refDistance/(refDistance+rolloff*(distance-refDistance)),0,1)
+      *(distance>maxDistance?Math.max(0,1-(distance-maxDistance)/40):1);
+  return{pan,gain,distance,bearing};
+}
+
+/** Generated stereo impulse response data (pure, unit-tested):
+ *  exponentially decaying noise, decorrelated per channel via seed.
+ *  decay = exponent shaping (higher = faster tail falloff). */
+export function impulseData(sampleRate:number,seconds:number,
+    decay=2.6,seed=1234):[Float32Array<ArrayBuffer>,Float32Array<ArrayBuffer>]{
+  const len=Math.max(1,Math.floor(sampleRate*seconds));
+  const make=(s:number):Float32Array<ArrayBuffer>=>{
+    let state=s>>>0;
+    const rnd=()=>{state=(state*1664525+1013904223)>>>0;
+      return state/4294967296*2-1};
+    const out=new Float32Array(len);
+    for(let i=0;i<len;i++){
+      const t=i/len;
+      out[i]=rnd()*Math.pow(1-t,decay);
+    }
+    return out;
+  };
+  return[make(seed),make(seed^0x9e3779b9)];
+}
+
+/** Ducking envelope (pure, unit-tested): music gain multiplier at time
+ *  t after a duck trigger — fast attack to `depth`, hold, exp recover. */
+export function duckGainAt(t:number,depth=0.45,holdSec=0.25,
+    recoverSec=0.9):number{
+  if(t<0)return 1;
+  if(t<0.03)return 1-(1-depth)*(t/0.03);
+  if(t<holdSec)return depth;
+  const k=(t-holdSec)/recoverSec;
+  return depth+(1-depth)*(1-Math.exp(-k*3));
+}
+
+export interface ChapterAudio{
+  /** Ambient bed filter centre (Hz) + gain + noise colour. */
+  bedFreq:number;bedGain:number;bedType:BiquadFilterType;
+  /** Reverb tail seconds + wet send level. */
+  reverbSec:number;reverbWet:number;
+  /** Motif root (Hz) for chapter chimes/plucks/ticks. */
+  root:number;
+  /** Scheduler motif kind. */
+  motif:'ticks'|'blips'|'chirps'|'plucks'|'clicks'|'rumble';
+}
+export const CHAPTER_AUDIO:Record<string,ChapterAudio>={
+  clock:{bedFreq:420,bedGain:0.05,bedType:'bandpass',reverbSec:2.8,
+    reverbWet:0.34,root:523.25,motif:'ticks'},
+  void:{bedFreq:900,bedGain:0.035,bedType:'lowpass',reverbSec:3.6,
+    reverbWet:0.42,root:659.25,motif:'blips'},
+  burrow:{bedFreq:600,bedGain:0.06,bedType:'lowpass',reverbSec:1.6,
+    reverbWet:0.22,root:587.33,motif:'chirps'},
+  wonderland:{bedFreq:750,bedGain:0.04,bedType:'bandpass',reverbSec:2.4,
+    reverbWet:0.3,root:698.46,motif:'plucks'},
+  weave:{bedFreq:520,bedGain:0.045,bedType:'bandpass',reverbSec:3.2,
+    reverbWet:0.46,root:440,motif:'clicks'},
+  monolith:{bedFreq:140,bedGain:0.09,bedType:'lowpass',reverbSec:4.2,
+    reverbWet:0.4,root:349.23,motif:'rumble'},
+};
+const CHAPTER_ORDER=['clock','void','burrow','wonderland','weave','monolith'];
+export function chapterAudioFor(chapter:number|string):ChapterAudio|null{
+  if(typeof chapter==='number'){
+    const key=CHAPTER_ORDER[chapter-1];
+    return key?CHAPTER_AUDIO[key]!:null;
+  }
+  return CHAPTER_AUDIO[chapter]??null;
+}
 
 interface ToneOpts{type?:OscillatorType;freq:number;freqEnd?:number;
-  dur:number;gain:number;when?:number;filterFreq?:number}
+  dur:number;gain:number;when?:number;filterFreq?:number;
+  filterType?:BiquadFilterType;q?:number;
+  pan?:number;reverb?:number}
 interface NoiseOpts{dur:number;gain:number;when?:number;
-  filterType?:BiquadFilterType;freq:number;freqEnd?:number;q?:number}
+  filterType?:BiquadFilterType;freq:number;freqEnd?:number;q?:number;
+  pan?:number;reverb?:number}
+
+export type SfxKind='fire'|'hit'|'kill'|'checkpoint'|'ability'|'weave'|
+  'bossNova'|'enemyShoot'|'enemyGrowl'|'footstep'|'bossStinger';
+export type Surface='metal'|'stone'|'moss'|'wood'|'code'|'glass';
 
 export class AudioEngine{
   private ctx:AudioContext|null=null;
   private master:GainNode|null=null;
   private musicBus:GainNode|null=null;
+  private duckNode:GainNode|null=null;
   private sfxBus:GainNode|null=null;
+  private ambientBus:GainNode|null=null;
+  private reverb:ConvolverNode|null=null;
+  private reverbReturn:GainNode|null=null;
+  private bedSource:AudioBufferSourceNode|null=null;
+  private bedFilter:BiquadFilterNode|null=null;
+  private bedGainNode:GainNode|null=null;
   private noiseBuf:AudioBuffer|null=null;
   private timer:ReturnType<typeof setInterval>|null=null;
   private nextStepTime=0;
@@ -53,10 +178,14 @@ export class AudioEngine{
   private _volume=0.8;
   private _muted=false;
   private _intensity=0.35;
+  private _chapter='clock';
+  private listener:Vec3Like&{yaw:number}={x:0,y:1.6,z:0,yaw:0};
+  private stepSide=1;           // footstep alternation
 
   get volume(){return this._volume}
   get muted(){return this._muted}
   get intensity(){return this._intensity}
+  get chapter(){return this._chapter}
   get isStarted(){return this.ctx!==null}
   get isRunning(){return this.ctx?.state==='running'}
 
@@ -81,14 +210,25 @@ export class AudioEngine{
     comp.connect(ctx.destination);
     this.master=ctx.createGain();
     this.master.connect(comp);
-    this.musicBus=ctx.createGain(); this.musicBus.connect(this.master);
+    // music -> duck -> master (ducking never touches SFX/ambient)
+    this.duckNode=ctx.createGain(); this.duckNode.connect(this.master);
+    this.musicBus=ctx.createGain(); this.musicBus.connect(this.duckNode);
     this.sfxBus=ctx.createGain(); this.sfxBus.gain.value=0.9;
     this.sfxBus.connect(this.master);
-    // shared 1s white-noise buffer for hats/snare/SFX
+    this.ambientBus=ctx.createGain(); this.ambientBus.gain.value=0.8;
+    this.ambientBus.connect(this.master);
+    // generated-IR convolver reverb, return into master
+    this.reverb=ctx.createConvolver();
+    this.reverbReturn=ctx.createGain();
+    this.reverb.connect(this.reverbReturn);
+    this.reverbReturn.connect(this.master);
+    // shared 1s white-noise buffer for hats/snare/SFX/ambient bed
     this.noiseBuf=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
     const data=this.noiseBuf.getChannelData(0);
     for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     this.applyVolume(); this.applyIntensity();
+    this.applyChapter();
+    this.startBed();
     if(ctx.state==='suspended')void ctx.resume();
     this.step=0;
     this.nextStepTime=ctx.currentTime+0.08;
@@ -106,6 +246,17 @@ export class AudioEngine{
   setMuted(m:boolean){this._muted=m;this.applyVolume()}
   /** 0 = sparse pulse (menu), 1 = full combat loop. Safe pre-start. */
   setIntensity(v:number){this._intensity=clamp01(v);this.applyIntensity()}
+  /** Chapter 1-6 or world id: ambient bed, reverb tail, motif. */
+  setChapter(chapter:number|string){
+    const key=typeof chapter==='number'?CHAPTER_ORDER[chapter-1]:chapter;
+    if(!key||!CHAPTER_AUDIO[key])return;
+    this._chapter=key;
+    this.applyChapter();
+  }
+  /** Listener pose for spatial SFX. Call per frame from Game. */
+  setListener(x:number,y:number,z:number,yaw:number){
+    this.listener={x,y,z,yaw};
+  }
   private applyVolume(){
     if(!this.ctx||!this.master)return;
     this.master.gain.setTargetAtTime(
@@ -115,6 +266,51 @@ export class AudioEngine{
     if(!this.ctx||!this.musicBus)return;
     this.musicBus.gain.setTargetAtTime(
       0.35+this._intensity*0.55,this.ctx.currentTime,0.15);
+  }
+  private applyChapter(){
+    if(!this.ctx)return;
+    const prof=CHAPTER_AUDIO[this._chapter]!;
+    const ctx=this.ctx,t=ctx.currentTime;
+    // regenerate IR for the chapter's space (tower hall vs forest…)
+    if(this.reverb&&this.reverbReturn){
+      const [l,r]=impulseData(ctx.sampleRate,prof.reverbSec);
+      const ir=ctx.createBuffer(2,l.length,ctx.sampleRate);
+      ir.copyToChannel(l,0); ir.copyToChannel(r,1);
+      this.reverb.buffer=ir;
+      this.reverbReturn.gain.setTargetAtTime(prof.reverbWet,t,0.2);
+    }
+    if(this.bedFilter&&this.bedGainNode){
+      this.bedFilter.type=prof.bedType;
+      this.bedFilter.frequency.setTargetAtTime(prof.bedFreq,t,0.4);
+      this.bedGainNode.gain.setTargetAtTime(prof.bedGain,t,0.4);
+    }
+  }
+  /** Looping filtered-noise ambient bed + slow swell LFO. */
+  private startBed(){
+    if(!this.ctx||!this.noiseBuf||!this.ambientBus||this.bedSource)return;
+    const ctx=this.ctx,prof=CHAPTER_AUDIO[this._chapter]!;
+    const src=ctx.createBufferSource();
+    src.buffer=this.noiseBuf; src.loop=true;
+    const filter=ctx.createBiquadFilter();
+    filter.type=prof.bedType; filter.frequency.value=prof.bedFreq;
+    filter.Q.value=0.6;
+    const gain=ctx.createGain(); gain.gain.value=prof.bedGain;
+    const lfo=ctx.createOscillator(); lfo.frequency.value=0.07;
+    const lfoGain=ctx.createGain(); lfoGain.gain.value=prof.bedGain*0.45;
+    lfo.connect(lfoGain); lfoGain.connect(gain.gain);
+    src.connect(filter); filter.connect(gain); gain.connect(this.ambientBus);
+    src.start(); lfo.start();
+    this.bedSource=src; this.bedFilter=filter; this.bedGainNode=gain;
+  }
+  /** Duck the music bus under a big event (see duckGainAt envelope). */
+  duck(depth=0.45,holdSec=0.25,recoverSec=0.9){
+    if(!this.ctx||!this.duckNode)return;
+    const t=this.ctx.currentTime,g=this.duckNode.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value,t);
+    g.linearRampToValueAtTime(depth,t+0.03);
+    g.setValueAtTime(depth,t+holdSec);
+    g.setTargetAtTime(1,t+holdSec,recoverSec/3);
   }
   /** Current beat phase of the running loop (phase 0 if not started) —
    *  lets gameplay sync resonance checks to the audible beat. */
@@ -162,12 +358,92 @@ export class AudioEngine{
       this.tone({type:'square',freq:notes[(step>>1)%notes.length]!,
         dur:0.09,gain:0.045,when,filterFreq:3800},true);
     }
+    this.scheduleMotif(step,when);
+  }
+  /** Per-chapter ambient motif, sparse and quiet, mostly when calm so
+   *  combat stays readable. Deterministic pattern per 4-bar cycle. */
+  private scheduleMotif(step:number,when:number){
+    const prof=CHAPTER_AUDIO[this._chapter]!;
+    const k=this._intensity,s=step%16;
+    const quiet=k<0.55;
+    switch(prof.motif){
+      case 'ticks': // clocktower: escapement tick on every beat, bell
+        // partial on bar starts when calm
+        if(s%4===2)this.noise({dur:0.02,gain:0.05,when,
+          filterType:'bandpass',freq:3400,q:6,pan:0.25,reverb:0.5});
+        if(quiet&&s===0&&step%32===0)
+          this.tone({type:'sine',freq:prof.root,dur:1.6,gain:0.05,when,
+            pan:-0.2,reverb:0.8});
+        break;
+      case 'blips': // codefall: glyph blips + watery chirp
+        if(quiet&&[3,7,10,14].includes(s)&&(step>>4)%2===0)
+          this.tone({type:'square',freq:prof.root*(s%3?1.5:2),dur:0.05,
+            gain:0.022,when,filterFreq:5200,
+            pan:((s*37)%10)/10-0.5,reverb:0.4});
+        if(s===6&&step%64===6)
+          this.tone({type:'sine',freq:880,freqEnd:1320,dur:0.3,
+            gain:0.03,when,pan:0.3,reverb:0.6});
+        break;
+      case 'chirps': // hollow elder: two-note bird/spore chirps
+        if(quiet&&s===5&&step%32===5){
+          this.tone({type:'sine',freq:prof.root*2,freqEnd:prof.root*2.6,
+            dur:0.09,gain:0.035,when,pan:-0.45,reverb:0.35});
+          this.tone({type:'sine',freq:prof.root*2.4,freqEnd:prof.root*1.9,
+            dur:0.11,gain:0.03,when:when+0.13,pan:-0.4,reverb:0.35});
+        }
+        if(quiet&&s===12&&step%64===44)
+          this.tone({type:'sine',freq:prof.root*3,freqEnd:prof.root*2.5,
+            dur:0.08,gain:0.025,when,pan:0.5,reverb:0.35});
+        break;
+      case 'plucks': // red queen: tea-room music-box plucks
+        if(quiet&&[0,6,10].includes(s)&&(step>>4)%2===1)
+          this.tone({type:'triangle',
+            freq:prof.root*[1,1.25,1.5][s===0?0:s===6?1:2]!,
+            dur:0.5,gain:0.04,when,pan:0.15,reverb:0.55});
+        break;
+      case 'clicks': // loom: shuttle clicks + echo thread ping
+        if(s%8===4)this.noise({dur:0.03,gain:0.045,when,
+          filterType:'bandpass',freq:2100,q:4,
+          pan:s===4?-0.5:0.5,reverb:0.45});
+        if(quiet&&s===14&&step%32===14)
+          this.tone({type:'sine',freq:prof.root*2,dur:0.9,gain:0.035,
+            when,pan:0,reverb:0.85});
+        break;
+      case 'rumble': // black door: sub rumble swell + distant ember crackle
+        if(s===0&&step%32===0)
+          this.tone({type:'sine',freq:41,freqEnd:36,dur:1.8,gain:0.12,
+            when,reverb:0.3});
+        if(quiet&&[9,13].includes(s)&&(step>>4)%2===0)
+          this.noise({dur:0.05,gain:0.03,when,filterType:'bandpass',
+            freq:900,q:2,pan:((s*53)%10)/10-0.5,reverb:0.4});
+        break;
+    }
   }
 
   // ---- synth primitives (all no-op without a context) ------------------
+  /** Output chain for one voice: gain -> [pan] -> bus, plus reverb send. */
+  private chain(music:boolean,pan=0,reverb=0):GainNode|null{
+    if(!this.ctx)return null;
+    const ctx=this.ctx;
+    const input=ctx.createGain();
+    let head:AudioNode=input;
+    if(pan!==0&&typeof ctx.createStereoPanner==='function'){
+      const p=ctx.createStereoPanner();
+      p.pan.value=clamp(pan,-1,1);
+      input.connect(p); head=p;
+    }
+    head.connect(music?this.musicBus!:this.sfxBus!);
+    if(reverb>0&&this.reverb){
+      const send=ctx.createGain(); send.gain.value=reverb;
+      input.connect(send); send.connect(this.reverb);
+    }
+    return input;
+  }
   private tone(o:ToneOpts,music=false){
     if(!this.ctx)return;
     const ctx=this.ctx, when=o.when??ctx.currentTime;
+    const out=this.chain(music,o.pan??0,o.reverb??0);
+    if(!out)return;
     const osc=ctx.createOscillator(), g=ctx.createGain();
     osc.type=o.type??'sine';
     osc.frequency.setValueAtTime(o.freq,when);
@@ -177,16 +453,20 @@ export class AudioEngine{
     g.gain.exponentialRampToValueAtTime(0.0001,when+o.dur);
     let head:AudioNode=osc;
     if(o.filterFreq!==undefined){
-      const f=ctx.createBiquadFilter(); f.type='lowpass';
-      f.frequency.value=o.filterFreq; osc.connect(f); head=f;
+      const f=ctx.createBiquadFilter();
+      f.type=o.filterType??'lowpass';
+      f.frequency.value=o.filterFreq; f.Q.value=o.q??0.7;
+      osc.connect(f); head=f;
     }
-    head.connect(g); g.connect(music?this.musicBus!:this.sfxBus!);
+    head.connect(g); g.connect(out);
     osc.start(when); osc.stop(when+o.dur+0.02);
-    osc.onended=()=>{g.disconnect()};
+    osc.onended=()=>{g.disconnect();out.disconnect()};
   }
   private noise(o:NoiseOpts,music=false){
     if(!this.ctx||!this.noiseBuf)return;
     const ctx=this.ctx, when=o.when??ctx.currentTime;
+    const out=this.chain(music,o.pan??0,o.reverb??0);
+    if(!out)return;
     const src=ctx.createBufferSource(); src.buffer=this.noiseBuf;
     src.loop=true;
     const f=ctx.createBiquadFilter(); f.type=o.filterType??'lowpass';
@@ -197,51 +477,170 @@ export class AudioEngine{
     const g=ctx.createGain();
     g.gain.setValueAtTime(o.gain,when);
     g.gain.exponentialRampToValueAtTime(0.0001,when+o.dur);
-    src.connect(f); f.connect(g);
-    g.connect(music?this.musicBus!:this.sfxBus!);
+    src.connect(f); f.connect(g); g.connect(out);
     src.start(when,Math.random()*0.5); src.stop(when+o.dur+0.02);
-    src.onended=()=>{g.disconnect()};
+    src.onended=()=>{g.disconnect();out.disconnect()};
   }
   private now(){return this.ctx?this.ctx.currentTime:0}
-
-  // ---- SFX one-shots ----------------------------------------------------
-  fire(){
-    this.tone({type:'sawtooth',freq:920,freqEnd:170,dur:0.09,gain:0.20,
-      filterFreq:2600});
-    this.noise({dur:0.06,gain:0.12,filterType:'highpass',freq:2400});
+  /** Pan/gain for an optional world position (centre/full if none). */
+  private spatial(pos?:Vec3Like):{pan:number;gain:number}{
+    if(!pos)return{pan:0,gain:1};
+    const s=spatialize(this.listener,pos);
+    return{pan:s.pan,gain:s.gain};
   }
-  hit(){this.tone({type:'sine',freq:1320,freqEnd:1180,dur:0.05,gain:0.16})}
-  kill(){
+
+  // ---- SFX one-shots (layered; optional world position) -----------------
+  /** Weapon fire: transient click + body sweep + tail + sub thump.
+   *  weapon id picks the voice (lance = deep, scatter = wide burst…). */
+  fire(opts?:{weapon?:string;pos?:Vec3Like}){
+    const {pan,gain}=this.spatial(opts?.pos);
+    const w=opts?.weapon??'';
+    const detune=1+(Math.random()-0.5)*0.06;
+    const deep=w.includes('lance')||w.includes('monolith');
+    const wide=w.includes('scatter')||w.includes('shotgun');
+    const rapid=w.includes('smg')||w.includes('rapid')||w.includes('auto');
+    const base=deep?520:rapid?1150:920;
+    this.noise({dur:0.025,gain:0.16*gain,filterType:'highpass',
+      freq:3200,pan,reverb:0.12});                       // transient
+    this.tone({type:'sawtooth',freq:base*detune,
+      freqEnd:deep?70:170,dur:deep?0.22:0.09,
+      gain:(deep?0.26:0.2)*gain,filterFreq:2600,pan,reverb:0.18});
+    this.noise({dur:wide?0.16:0.06,gain:(wide?0.2:0.12)*gain,
+      filterType:wide?'bandpass':'highpass',freq:wide?1400:2400,
+      freqEnd:wide?500:undefined,pan,reverb:0.22});      // tail
+    this.tone({type:'sine',freq:deep?90:120,freqEnd:45,
+      dur:deep?0.2:0.08,gain:0.14*gain,pan});            // sub thump
+  }
+  hit(pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos);
+    this.tone({type:'sine',freq:1320,freqEnd:1180,dur:0.05,
+      gain:0.16*gain,pan});
+    this.noise({dur:0.03,gain:0.05*gain,filterType:'bandpass',
+      freq:2600,q:2,pan});
+  }
+  kill(pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos);
     const t=this.now();
     [660,880,1320].forEach((f,i)=>
-      this.tone({type:'triangle',freq:f,dur:0.14,gain:0.20,when:t+i*0.055}));
-    this.noise({dur:0.22,gain:0.16,freq:3200,freqEnd:300});
+      this.tone({type:'triangle',freq:f,dur:0.14,gain:0.2*gain,
+        when:t+i*0.055,pan,reverb:0.3}));
+    this.noise({dur:0.22,gain:0.16*gain,freq:3200,freqEnd:300,pan,
+      reverb:0.25});
+    this.duck(0.65,0.12,0.5);
   }
   checkpoint(){
     const t=this.now();
-    [523.25,659.25,783.99,1046.5].forEach((f,i)=>
-      this.tone({type:'triangle',freq:f,dur:0.34,gain:0.18,when:t+i*0.09}));
+    const root=CHAPTER_AUDIO[this._chapter]!.root;
+    [1,1.25,1.5,2].forEach((m,i)=>
+      this.tone({type:'triangle',freq:root*m,dur:0.34,gain:0.18,
+        when:t+i*0.09,reverb:0.45}));
+    this.duck(0.6,0.2,0.7);
   }
   ability(){
     this.tone({type:'sawtooth',freq:220,freqEnd:1180,dur:0.32,gain:0.14,
-      filterFreq:1800});
-    this.tone({type:'sine',freq:440,freqEnd:1760,dur:0.32,gain:0.10});
+      filterFreq:1800,reverb:0.3});
+    this.tone({type:'sine',freq:440,freqEnd:1760,dur:0.32,gain:0.1,
+      reverb:0.3});
+    this.noise({dur:0.28,gain:0.05,filterType:'bandpass',freq:700,
+      freqEnd:2800,q:1.6,reverb:0.35});
   }
   weave(){ // echo weave: two glissandi crossing each other
-    this.tone({type:'sine',freq:392,freqEnd:784,dur:0.38,gain:0.14});
-    this.tone({type:'sine',freq:784,freqEnd:392,dur:0.38,gain:0.14});
+    this.tone({type:'sine',freq:392,freqEnd:784,dur:0.38,gain:0.14,
+      pan:-0.3,reverb:0.5});
+    this.tone({type:'sine',freq:784,freqEnd:392,dur:0.38,gain:0.14,
+      pan:0.3,reverb:0.5});
     this.noise({dur:0.3,gain:0.05,filterType:'bandpass',freq:900,
-      freqEnd:2400,q:2});
+      freqEnd:2400,q:2,reverb:0.4});
   }
-  bossNova(){
-    this.tone({type:'sine',freq:130,freqEnd:28,dur:0.85,gain:0.85});
-    this.tone({type:'sawtooth',freq:98,freqEnd:49,dur:0.7,gain:0.22,
-      filterFreq:700});
-    this.noise({dur:0.8,gain:0.34,freq:2600,freqEnd:120});
+  bossNova(pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos);
+    this.tone({type:'sine',freq:130,freqEnd:28,dur:0.85,gain:0.85*gain,
+      pan,reverb:0.35});
+    this.tone({type:'sawtooth',freq:98,freqEnd:49,dur:0.7,
+      gain:0.22*gain,filterFreq:700,pan,reverb:0.3});
+    this.noise({dur:0.8,gain:0.34*gain,freq:2600,freqEnd:120,pan,
+      reverb:0.4});
     const t=this.now();
     [466.16,493.88,698.46].forEach(f=>
-      this.tone({type:'triangle',freq:f,freqEnd:f*0.5,dur:0.6,gain:0.07,
-        when:t+0.03}));
+      this.tone({type:'triangle',freq:f,freqEnd:f*0.5,dur:0.6,
+        gain:0.07*gain,when:t+0.03,pan,reverb:0.5}));
+    this.duck(0.4,0.35,1.1);
+  }
+  /** Boss phase-change stinger: minor cluster + sub drop + choir swell. */
+  bossStinger(phase=2,pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos);
+    const t=this.now();
+    const root=phase>=3?98:110;
+    [1,1.189,1.498,2].forEach((m,i)=>{ // minor cluster, detuned pairs
+      for(const det of[-4,4])
+        this.tone({type:'triangle',freq:root*m*2+det,
+          freqEnd:root*m*1.94+det,dur:1.1,gain:0.06*gain,
+          when:t+i*0.02,pan,reverb:0.7});
+    });
+    this.tone({type:'sine',freq:root*1.5,freqEnd:root*0.5,dur:1.0,
+      gain:0.5*gain,when:t,pan,reverb:0.3});
+    this.noise({dur:0.9,gain:0.1*gain,filterType:'bandpass',freq:500,
+      freqEnd:1600,q:1.2,pan,reverb:0.6});
+    this.duck(0.35,0.5,1.4);
+  }
+  enemyShoot(pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos);
+    const detune=1+(Math.random()-0.5)*0.1;
+    this.tone({type:'square',freq:640*detune,freqEnd:180,dur:0.11,
+      gain:0.13*gain,filterFreq:1900,pan,reverb:0.3});
+    this.noise({dur:0.05,gain:0.07*gain,filterType:'bandpass',
+      freq:1700,q:1,pan,reverb:0.3});
+  }
+  enemyGrowl(pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos);
+    const t=this.now();
+    for(const det of[-7,0,6])
+      this.tone({type:'sawtooth',freq:82+det,freqEnd:64+det,dur:0.7,
+        gain:0.09*gain,filterFreq:520,filterType:'bandpass',q:2.2,
+        when:t,pan,reverb:0.45});
+    this.tone({type:'sine',freq:55,freqEnd:44,dur:0.7,gain:0.16*gain,
+      pan,reverb:0.25});
+    this.noise({dur:0.55,gain:0.05*gain,filterType:'bandpass',freq:380,
+      freqEnd:240,q:1.4,pan,reverb:0.4});
+  }
+  /** Footstep by surface; alternates slight L/R pan like real strides.
+   *  With a position it spatialises (enemy footsteps). */
+  footstep(surface:Surface='stone',pos?:Vec3Like){
+    const sp=this.spatial(pos);
+    this.stepSide*=-1;
+    const pan=pos?sp.pan:this.stepSide*0.14;
+    const gain=sp.gain*(pos?0.9:0.55);
+    const voices:Record<Surface,{freq:number;type:BiquadFilterType;
+      dur:number;thump:number;rev:number}>={
+      metal:{freq:2400,type:'bandpass',dur:0.07,thump:180,rev:0.3},
+      stone:{freq:900,type:'lowpass',dur:0.06,thump:110,rev:0.2},
+      moss:{freq:420,type:'lowpass',dur:0.09,thump:70,rev:0.08},
+      wood:{freq:650,type:'bandpass',dur:0.06,thump:140,rev:0.15},
+      code:{freq:3200,type:'bandpass',dur:0.05,thump:220,rev:0.35},
+      glass:{freq:4200,type:'highpass',dur:0.08,thump:300,rev:0.4},
+    };
+    const v=voices[surface]??voices.stone;
+    this.noise({dur:v.dur,gain:0.11*gain,filterType:v.type,freq:v.freq,
+      freqEnd:v.freq*0.6,pan,reverb:v.rev});
+    this.tone({type:'sine',freq:v.thump,freqEnd:v.thump*0.6,dur:0.07,
+      gain:0.07*gain,pan});
+  }
+  /** Generic positional dispatch for Game wiring. */
+  playAt(kind:SfxKind,pos:Vec3Like,opts?:{weapon?:string;
+      surface?:Surface;phase?:number}){
+    switch(kind){
+      case 'fire':this.fire({weapon:opts?.weapon,pos});break;
+      case 'hit':this.hit(pos);break;
+      case 'kill':this.kill(pos);break;
+      case 'bossNova':this.bossNova(pos);break;
+      case 'bossStinger':this.bossStinger(opts?.phase??2,pos);break;
+      case 'enemyShoot':this.enemyShoot(pos);break;
+      case 'enemyGrowl':this.enemyGrowl(pos);break;
+      case 'footstep':this.footstep(opts?.surface??'stone',pos);break;
+      case 'checkpoint':this.checkpoint();break;
+      case 'ability':this.ability();break;
+      case 'weave':this.weave();break;
+    }
   }
   ui(){this.tone({type:'sine',freq:660,freqEnd:880,dur:0.05,gain:0.10})}
 }

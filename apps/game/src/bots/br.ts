@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {OPERATORS,WEAPONS,operatorById} from '@dreamfall/content';
-import {operatorMesh,animateOperator} from '../characters/operatorMesh';
+import {operatorMesh,animateOperator,operatorFire,operatorHit} from '../characters/operatorMesh';
 import {resolveCircle,segmentBlocked,groundHeightAt,
   type SolidBox} from '../worlds/physics';
 import {findPath,nearestNode,nodeById,volumeEffects,
@@ -560,7 +560,8 @@ export class BrMatch{
 // ---------------------------------------------------------------------------
 interface BrMesh{group:THREE.Group;hit:THREE.Mesh;bar:THREE.Mesh;
   barBg:THREE.Mesh;telegraph:THREE.Mesh;bot:BrCombatant;deadMs:number;
-  prevX:number;prevZ:number;gaitPhase:number}
+  prevX:number;prevZ:number;gaitPhase:number;
+  prevShootMs:number;prevHealth:number}
 export class BrBots{
   group=new THREE.Group();
   hitMeshes:THREE.Object3D[]=[];
@@ -593,7 +594,8 @@ export class BrBots{
       telegraph.position.set(0.14,1.34,0.95); telegraph.visible=false;
       group.add(telegraph);
       this.meshes.push({group,hit,bar,barBg,telegraph,bot,deadMs:0,
-        prevX:bot.pos.x,prevZ:bot.pos.z,gaitPhase:0});
+        prevX:bot.pos.x,prevZ:bot.pos.z,gaitPhase:0,
+        prevShootMs:bot.shootMs,prevHealth:bot.health+bot.shield});
       this.hitMeshes.push(hit); this.group.add(group);
     }
   }
@@ -637,7 +639,7 @@ export class BrBots{
       const bot=m.bot;
       if(!bot.alive){
         m.deadMs+=dt*1000;
-        m.group.rotation.x=Math.max(-Math.PI/2,m.group.rotation.x-dt*5);
+        animateOperator(m.group,{speed:0,phase:m.gaitPhase,t:_t,dt,dead:true});
         if(m.deadMs>2600)m.group.visible=false;
         m.bar.visible=m.barBg.visible=m.telegraph.visible=false;
         continue;
@@ -648,8 +650,12 @@ export class BrBots{
       m.group.position.set(bot.pos.x,
         bot.pos.y+Math.abs(Math.sin(m.gaitPhase))*0.05
           *Math.min(1,spd/3),bot.pos.z);
-      animateOperator(m.group,{speed:spd,phase:m.gaitPhase,t:_t,
-        aiming:!!bot.targetId});
+      if(bot.health+bot.shield<m.prevHealth-0.01)operatorHit(m.group);
+      m.prevHealth=bot.health+bot.shield;
+      if(bot.shootMs>m.prevShootMs+1&&bot.targetId)operatorFire(m.group);
+      m.prevShootMs=bot.shootMs;
+      animateOperator(m.group,{speed:spd,phase:m.gaitPhase,t:_t,dt,
+        aiming:!!bot.targetId,crouch:bot.state==='cover'?1:0});
       const targetBot=bot.targetId&&bot.targetId!=='player'
         ?this.match.botById(bot.targetId):null;
       const face=targetBot?targetBot.pos

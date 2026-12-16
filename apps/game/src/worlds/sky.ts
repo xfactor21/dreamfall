@@ -20,14 +20,20 @@ function gradientTex(stops:[number,string][]){
   t.anisotropy=4;
   return t;
 }
+const glowTexCache=new Map<string,THREE.Texture>();
 function glowSprite(color:string,size:number,opacity=0.9){
-  const cv=document.createElement('canvas');cv.width=cv.height=128;
-  const c=cv.getContext('2d')!;
-  const g=c.createRadialGradient(64,64,2,64,64,64);
-  g.addColorStop(0,'#ffffff');g.addColorStop(0.25,color);
-  g.addColorStop(1,'rgba(0,0,0,0)');
-  c.fillStyle=g;c.fillRect(0,0,128,128);
-  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;
+  // one canvas texture per colour, shared by every glow/cloud sprite
+  let t=glowTexCache.get(color);
+  if(!t){
+    const cv=document.createElement('canvas');cv.width=cv.height=128;
+    const c=cv.getContext('2d')!;
+    const g=c.createRadialGradient(64,64,2,64,64,64);
+    g.addColorStop(0,'#ffffff');g.addColorStop(0.25,color);
+    g.addColorStop(1,'rgba(0,0,0,0)');
+    c.fillStyle=g;c.fillRect(0,0,128,128);
+    t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;
+    glowTexCache.set(color,t);
+  }
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,
     opacity,depthWrite:false,blending:THREE.AdditiveBlending}));
   s.scale.setScalar(size);return s;
@@ -95,7 +101,7 @@ export function buildSky(opts:{top:string;mid:string;horizon:string;
   sunGlow.position.set(90,60,cz-260);group.add(sunGlow);
   // drifting cloud sprites
   const clouds:THREE.Sprite[]=[];
-  for(let i=0;i<14;i++){
+  for(let i=0;i<10;i++){
     const cl=glowSprite(i%2?'#a855f7':'#ff2d95',60+r()*70,0.10+r()*0.08);
     cl.position.set((r()-0.5)*360,55+r()*70,cz-120-r()*160);
     cl.scale.y*=0.32;group.add(cl);clouds.push(cl);

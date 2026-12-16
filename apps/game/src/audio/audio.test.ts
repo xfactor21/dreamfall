@@ -53,3 +53,95 @@ describe('audio engine without AudioContext (Node/tests)',()=>{
       expect(typeof audio[m]).toBe('function');
   });
 });
+
+import {spatialize,impulseData,duckGainAt,chapterAudioFor,
+  CHAPTER_AUDIO} from './engine';
+
+describe('spatialize (pan + distance attenuation)',()=>{
+  const listener={x:0,y:1.6,z:0,yaw:0}; // facing -Z
+  it('source ahead: centre pan, full gain inside ref distance',()=>{
+    const s=spatialize(listener,{x:0,y:1.6,z:-3});
+    expect(s.pan).toBeCloseTo(0,5); expect(s.gain).toBe(1);
+    expect(s.distance).toBeCloseTo(3,5);
+  });
+  it('source right pans right, left pans left',()=>{
+    expect(spatialize(listener,{x:10,y:1.6,z:0}).pan).toBeGreaterThan(0.9);
+    expect(spatialize(listener,{x:-10,y:1.6,z:0}).pan).toBeLessThan(-0.9);
+    expect(spatialize(listener,{x:5,y:1.6,z:-5}).pan).toBeGreaterThan(0.3);
+    expect(spatialize(listener,{x:5,y:1.6,z:-5}).pan).toBeLessThan(0.95);
+  });
+  it('behind still reads on the correct side',()=>{
+    expect(spatialize(listener,{x:6,y:1.6,z:8}).pan).toBeGreaterThan(0.2);
+    expect(spatialize(listener,{x:-6,y:1.6,z:8}).pan).toBeLessThan(-0.2);
+    expect(spatialize(listener,{x:0,y:1.6,z:8}).pan).toBeCloseTo(0,5);
+  });
+  it('yaw rotates the field (yaw +90deg faces -X)',()=>{
+    const l={...listener,yaw:Math.PI/2};
+    expect(spatialize(l,{x:-5,y:1.6,z:0}).pan).toBeCloseTo(0,5);
+    expect(spatialize(l,{x:0,y:1.6,z:-5}).pan).toBeGreaterThan(0.9);
+  });
+  it('gain falls monotonically and reaches silence far away',()=>{
+    const gains=[4,8,16,32,64,120].map(d=>
+      spatialize(listener,{x:0,y:1.6,z:-d}).gain);
+    for(let i=1;i<gains.length;i++)
+      expect(gains[i]!).toBeLessThan(gains[i-1]!);
+    expect(gains[0]).toBe(1);
+    expect(spatialize(listener,{x:0,y:1.6,z:-200}).gain).toBe(0);
+    expect(spatialize(listener,{x:0,y:1.6,z:-16}).gain)
+      .toBeGreaterThan(0.1); // distant cues stay audible
+  });
+});
+
+describe('generated reverb impulse',()=>{
+  it('length follows seconds, tail decays, channels decorrelate',()=>{
+    const [l,r]=impulseData(48000,2.5);
+    expect(l.length).toBe(120000); expect(r.length).toBe(120000);
+    const energy=(a:Float32Array,from:number,to:number)=>{
+      let s=0;for(let i=from;i<to;i++)s+=a[i]!*a[i]!;return s};
+    const head=energy(l,0,4800),tail=energy(l,l.length-4800,l.length);
+    expect(head).toBeGreaterThan(tail*20);
+    expect(l.some((v,i)=>Math.abs(v-r[i]!)>0.01)).toBe(true);
+    expect(l.every(v=>Number.isFinite(v)&&Math.abs(v)<=1)).toBe(true);
+  });
+  it('deterministic for a seed',()=>{
+    const [a]=impulseData(8000,0.5,2.6,42);
+    const [b]=impulseData(8000,0.5,2.6,42);
+    expect(Array.from(a.slice(0,32))).toEqual(Array.from(b.slice(0,32)));
+  });
+});
+
+describe('ducking envelope',()=>{
+  it('attacks fast, holds, recovers to 1',()=>{
+    expect(duckGainAt(-1)).toBe(1);
+    expect(duckGainAt(0)).toBe(1);
+    expect(duckGainAt(0.03)).toBeCloseTo(0.45,5);
+    expect(duckGainAt(0.2)).toBeCloseTo(0.45,5);
+    expect(duckGainAt(1.15)).toBeGreaterThan(0.9);
+    expect(duckGainAt(5)).toBeCloseTo(1,3);
+  });
+});
+
+describe('chapter audio profiles + new API safety',()=>{
+  it('all six chapters/worlds resolve',()=>{
+    for(let ch=1;ch<=6;ch++)expect(chapterAudioFor(ch)).toBeTruthy();
+    for(const id of Object.keys(CHAPTER_AUDIO))
+      expect(chapterAudioFor(id)).toBe(CHAPTER_AUDIO[id]);
+    expect(chapterAudioFor(7)).toBeNull();
+    expect(chapterAudioFor('nope')).toBeNull();
+    // monolith is the biggest space, burrow the driest
+    expect(CHAPTER_AUDIO.monolith!.reverbSec)
+      .toBeGreaterThan(CHAPTER_AUDIO.burrow!.reverbSec);
+  });
+  it('new methods are silent no-ops without AudioContext',()=>{
+    const a=new AudioEngine();
+    expect(()=>{a.setChapter(4);a.setChapter('void');a.setChapter(99);
+      a.setListener(1,2,3,0.5);a.duck();a.bossStinger(3);
+      a.enemyShoot({x:5,y:1,z:-5});a.enemyGrowl({x:-5,y:1,z:0});
+      a.footstep('moss');a.footstep('metal',{x:2,y:0,z:-2});
+      a.playAt('fire',{x:0,y:1,z:-9},{weapon:'lance'});
+      a.playAt('footstep',{x:1,y:0,z:1},{surface:'code'});
+      a.fire({weapon:'scatter'});a.kill({x:3,y:1,z:-3});
+      a.bossNova({x:0,y:2,z:-20})}).not.toThrow();
+    expect(a.chapter).toBe('void');
+  });
+});

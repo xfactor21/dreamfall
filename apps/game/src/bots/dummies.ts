@@ -4,6 +4,8 @@ import {resolveCircle,segmentBlocked,type SolidBox} from '../worlds/physics';
 import {proceduralEnemy,enemyVisualSpec,
   type EnemyMotion,type EnemyVisualSpec} from '../assets/fallback';
 import {ASSET_MANIFEST} from '../assets/manifest';
+import {collectEnemyParts,animateEnemyParts,resetEnemyParts,
+  type EnemyAnimPart} from '../characters/enemyRig';
 
 /** Bot FSM enemies (upgraded from target dummies; class/exports kept for
  *  Game.ts compatibility). States: patrol → engage → strafe → cover →
@@ -117,7 +119,8 @@ export function nextBotState(i:BotStateInput):BotState{
 interface Dummy{
   group:THREE.Group; visual:THREE.Group; enemyId:string;
   shadow:THREE.Mesh; prevX:number; prevZ:number; gaitPhase:number;
-  spec:EnemyVisualSpec; anim:AnimPart[]; glb:boolean; baseY:number;
+  spec:EnemyVisualSpec; anim:EnemyAnimPart[]; glb:boolean; baseY:number;
+  hitMs:number; fireMs:number;
   hit:THREE.Mesh; bar:THREE.Mesh; barBg:THREE.Mesh;
   spawn:DummySpawn; boss:boolean; scale:number;
   health:number; maxHealth:number; phase:number; flashMs:number;
@@ -179,34 +182,6 @@ function loadEnemyGlb(enemyId:string):Promise<THREE.Group>{
   }
   return pending;
 }
-interface AnimPart{o:THREE.Object3D;kind:'wing'|'rotor'|'orbit'|'paw';
-  baseY:number;baseRz:number;side:number}
-const ANIM_NAME=/^(wing|rotor|orbit|paw)-/;
-/** Collect named animatable parts. GLB parts have baked geometry with an
- *  identity node transform, so clone+recentre their geometry first —
- *  otherwise a wing flap would orbit the feet. Fallback parts already
- *  carry their pivot in position/rotation. */
-function collectAnimParts(visual:THREE.Group):AnimPart[]{
-  const parts:AnimPart[]=[];
-  visual.traverse(o=>{
-    const match=ANIM_NAME.exec(o.name);
-    if(!match)return;
-    if(o instanceof THREE.Mesh&&o.position.lengthSq()<1e-8){
-      o.geometry=o.geometry.clone();
-      o.geometry.computeBoundingBox();
-      const centre=new THREE.Vector3();
-      o.geometry.boundingBox!.getCenter(centre);
-      if(centre.lengthSq()<1e-8)return;
-      o.geometry.translate(-centre.x,-centre.y,-centre.z);
-      o.position.copy(centre);
-      o.userData.ownGeometry=true;
-    }
-    parts.push({o,kind:match[1] as AnimPart['kind'],baseY:o.position.y,
-      baseRz:o.rotation.z,side:o.name.includes('left')?-1:1});
-  });
-  return parts;
-}
-
 export class Dummies{
   group=new THREE.Group();
   hitMeshes:THREE.Object3D[]=[];
@@ -274,7 +249,7 @@ export class Dummies{
       const hp=spawn.health??(boss?BOSS_HEALTH:MAX_HEALTH);
       const dummy:Dummy={group,visual,enemyId,shadow,
         prevX:spawn.x,prevZ:spawn.z,gaitPhase:i*1.7,
-        spec,anim:collectAnimParts(visual),
+        spec,anim:collectEnemyParts(visual),hitMs:0,fireMs:0,
         glb:false,baseY:startY,hit,bar,barBg,spawn,boss,scale,health:hp,
         maxHealth:hp,phase:i*1.7,flashMs:0,dead:false,deadMs:0,
         shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*700,telegraph,mats:[],
@@ -302,7 +277,7 @@ export class Dummies{
             }});
         }
         visual.add(clone);
-        dummy.anim=collectAnimParts(visual);
+        dummy.anim=collectEnemyParts(visual);
         dummy.glb=true;
         this.refreshMats(dummy);
       }).catch(()=>{/* procedural fallback stays */});
@@ -375,7 +350,7 @@ export class Dummies{
     const d=hitMesh.userData.dummy as Dummy|undefined;
     if(!d||d.dead)return false;
     d.health-=amount*(headshot?2:1);
-    d.flashMs=90; d.alertedMs=6000;
+    d.flashMs=90; d.alertedMs=6000; d.hitMs=340;
     if(d.health<=0){
       d.dead=true; d.deadMs=2600; d.state='dead'; d.stateMs=0; this.kills++;
       d.bar.visible=d.barBg.visible=false; d.telegraph.visible=false;
@@ -423,6 +398,8 @@ export class Dummies{
     for(const d of this.list){
       if(d.dead){
         d.deadMs-=dt*1000;
+        animateEnemyParts(d.anim,{speed:0,phase:d.gaitPhase,t,dt,
+          state:'dead',death:Math.min(1,1-d.deadMs/2600)});
         d.group.rotation.x=Math.max(-Math.PI/2,d.group.rotation.x-dt*5);
         // dream-dissolve: emissive burn + shrink as the body sinks
         const burn=d.deadMs<1400?1-d.deadMs/1400:0;
@@ -444,6 +421,7 @@ export class Dummies{
             rec.m.emissiveIntensity=rec.i;rec.m.opacity=1;
             rec.m.transparent=false}
           d.state='patrol'; d.stateMs=0; d.alertedMs=0; d.novaMs=0;
+          d.hitMs=0; d.fireMs=0; resetEnemyParts(d.anim);
           d.shootMs=tune.reactionMs;
           d.waypoint=this.patrolPoint(d);
           d.bar.visible=d.barBg.visible=true;
@@ -546,14 +524,6 @@ export class Dummies{
       d.visual.rotation.x+=(pitch-d.visual.rotation.x)*clamp(sdt*7,0,1);
       (d.shadow.material as THREE.MeshBasicMaterial).opacity=
         (d.boss?0.4:0.34)*(fly?0.55:1);
-      for(const part of d.anim){
-        if(part.kind==='wing')
-          part.o.rotation.z=part.baseRz
-            +part.side*Math.sin(t*17+d.phase)*0.55;
-        else if(part.kind==='rotor')part.o.rotation.y+=sdt*42;
-        else if(part.kind==='orbit')part.o.rotation.y+=sdt*1.6;
-        else part.o.position.y=part.baseY+Math.sin(t*3.1+d.phase)*0.07;
-      }
       // cover duck (real: hitbox shrinks with the group)
       const crouchTarget=d.state==='cover'?1:0;
       d.crouch+=(crouchTarget-d.crouch)*clamp(sdt*8,0,1);
@@ -589,7 +559,13 @@ export class Dummies{
         const s=1+(tune.telegraphMs-d.shootMs)/tune.telegraphMs*1.6;
         d.telegraph.scale.setScalar(s);
       }
+      d.hitMs=Math.max(0,d.hitMs-sdt*1000);
+      d.fireMs=Math.max(0,d.fireMs-sdt*1000);
+      animateEnemyParts(d.anim,{speed:groundSpeed,phase:d.gaitPhase,t,
+        dt:sdt,state:d.state,aiming:d.telegraph.visible,
+        hit:d.hitMs/340,fire:d.fireMs/200});
       if(canFire&&d.shootMs<=0){
+        d.fireMs=200;
         d.shootMs=tune.fireIntervalMs*d.mul.fire*(0.8+Math.random()*0.5)*(d.boss?0.8:1);
         const from=pos.clone().add(new THREE.Vector3(...d.spec.muzzle)
           .multiplyScalar(d.scale)

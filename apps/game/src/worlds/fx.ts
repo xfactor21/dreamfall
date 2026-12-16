@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /** DREAMFALL 0.9 engine foundations (Phase 1 graphics, §4 of
  *  docs/MONUMENTAL-REDESIGN-0.9.md): image-based lighting from each
@@ -395,8 +396,29 @@ export function createWater(opts:{
   };
 }
 
-/** Fake volumetric light shaft: additive cone, fresnel-faded edges.
- *  Monument windows / canopy gaps / door seam (§4.1). */
+/** Fake volumetric light shaft / god-ray cone: additive, fresnel-faded
+ *  edges, animated dust streaks scrolling down the beam, brighter core
+ *  near the source, soft ground pool fade. Monument windows / canopy
+ *  gaps / door seam (§4.1). Time is driven from the render loop via the
+ *  shared shaft clock — builders never wire update() per shaft. */
+const shaftMats:THREE.ShaderMaterial[]=[];
+let shaftClockStarted=false;
+function startShaftClock(){
+  if(shaftClockStarted||typeof requestAnimationFrame!=='function')return;
+  shaftClockStarted=true;
+  const tick=(ms:number)=>{
+    const t=ms/1000;
+    for(let i=shaftMats.length-1;i>=0;i--){
+      const m=shaftMats[i]!;
+      // prune shafts from disposed scenes (no parent chain to a scene)
+      if(!m.userData.alive?.()){shaftMats.splice(i,1);continue}
+      m.uniforms.uTime!.value=t;
+    }
+    if(shaftMats.length)requestAnimationFrame(tick);
+    else shaftClockStarted=false;
+  };
+  requestAnimationFrame(tick);
+}
 export function lightShaft(color:string,radiusTop:number,
     radiusBottom:number,height:number,opacity=0.16):THREE.Mesh{
   const geo=new THREE.CylinderGeometry(radiusTop,radiusBottom,height,20,1,true);
@@ -404,7 +426,8 @@ export function lightShaft(color:string,radiusTop:number,
     transparent:true,depthWrite:false,side:THREE.DoubleSide,
     blending:THREE.AdditiveBlending,
     uniforms:{uColor:{value:new THREE.Color(color)},
-      uOpacity:{value:opacity},uHeight:{value:height}},
+      uOpacity:{value:opacity},uHeight:{value:height},
+      uTime:{value:0},uSeed:{value:Math.random()*40}},
     vertexShader:/* glsl */`
       varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld;
       void main(){vUv=uv;
@@ -412,18 +435,37 @@ export function lightShaft(color:string,radiusTop:number,
         vec4 wp=modelMatrix*vec4(position,1.0); vWorld=wp.xyz;
         gl_Position=projectionMatrix*viewMatrix*wp;}`,
     fragmentShader:/* glsl */`
-      uniform vec3 uColor; uniform float uOpacity;
+      uniform vec3 uColor; uniform float uOpacity,uTime,uSeed;
       varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld;
+      float hash(float n){return fract(sin(n)*43758.5453);}
       void main(){
         vec3 viewDir=normalize(cameraPosition-vWorld);
         float rim=abs(dot(normalize(vNormal),viewDir));
-        float a=uOpacity*pow(rim,1.6)*smoothstep(0.0,0.35,vUv.y)
-          *smoothstep(1.0,0.75,vUv.y);
-        gl_FragColor=vec4(uColor,a);
+        // vertical profile: bright at source (top), pool fade at floor
+        float vert=smoothstep(0.0,0.32,vUv.y)*smoothstep(1.0,0.72,vUv.y);
+        float core=0.55+0.65*vUv.y;
+        // dust streaks: angular bands drifting downward, seeded per shaft
+        float band=sin((vUv.x*28.0+uSeed)*6.2831
+          +sin(vUv.y*9.0-uTime*0.35+uSeed)*1.6);
+        float streak=0.78+0.22*band;
+        float dust=0.85+0.3*hash(floor(vUv.x*36.0+uSeed)
+          +floor(vUv.y*14.0+uTime*0.55)*57.0);
+        float a=uOpacity*pow(rim,1.6)*vert*core*streak*dust;
+        // slight warm-core lift so bloom picks the beam up as a god ray
+        vec3 col=uColor*(1.0+0.55*pow(rim,3.0)*vUv.y);
+        gl_FragColor=vec4(col,a);
       }`,
   });
   const mesh=new THREE.Mesh(geo,mat);
   mesh.renderOrder=5;
+  mesh.userData.noAO=true; // volume, not a surface — keep out of GTAO G-buffer
+  mat.userData.alive=()=>{
+    let o:THREE.Object3D|null=mesh;
+    while(o){if((o as THREE.Scene).isScene)return true;o=o.parent}
+    return false;
+  };
+  shaftMats.push(mat);
+  startShaftClock();
   return mesh;
 }
 
@@ -532,4 +574,259 @@ export function createMovingPlatforms(
   };
   update(0);
   return{solids,group,update};
+}
+
+// ---------------------------------------------------------------------------
+// Static batching (0.10 perf pass): merge static opaque meshes that share
+// a material into one geometry per (material, shadow flags, spatial cell).
+// This is the draw-call fix — arena/monument builders mint hundreds of
+// small meshes (perimeter panels, skyline, trim, props); each was a draw
+// call plus a shadow-pass draw. Merged cells keep frustum culling honest
+// (a cell behind the camera is skipped whole) at the cost of baking
+// transforms: batched meshes can never move again, so anything animated,
+// raycast (colliders), transparent, or per-mesh-mutated must be excluded
+// by the caller. Originals are removed; shared cached geometries are
+// cloned before baking, never disposed.
+// ---------------------------------------------------------------------------
+export interface BatchOptions{
+  /** Objects (and their subtrees) that must stay individual: colliders,
+   *  animated meshes, beacons, anything mutated after build. */
+  exclude?:Iterable<THREE.Object3D>;
+  /** Spatial cell size in metres for frustum-culling buckets. */
+  cellSize?:number;
+  /** Groups smaller than this stay individual (merge overhead > gain). */
+  minGroup?:number;
+  /** Meshes that may merge visually but whose originals must stay in the
+   *  graph for raycast identity (colliders): originals are hidden
+   *  (visible=false skips render + shadow, Raycaster still hits them)
+   *  instead of removed. Never use for anything toggled visible later. */
+  hiddenOriginals?:Iterable<THREE.Object3D>;
+}
+export interface BatchReport{
+  candidates:number; mergedMeshes:number; groups:number;
+  drawsBefore:number; drawsAfter:number;
+}
+
+/** Worst-case draw census: one draw per visible Mesh/Line/Points/Sprite
+ *  (InstancedMesh = one total) + one shadow-pass draw per castShadow
+ *  mesh. Frustum culling lowers the real per-frame count; this is the
+ *  budget number builders are held to. */
+export function drawCensus(root:THREE.Object3D){
+  let draws=0,shadowDraws=0,meshes=0,instanced=0,lines=0,points=0,
+    sprites=0,triangles=0,lights=0;
+  root.updateMatrixWorld(true);
+  const walk=(o:THREE.Object3D)=>{
+    if(o.visible===false)return;
+    if((o as THREE.Light).isLight)lights++;
+    const m=o as THREE.Mesh;
+    if((o as THREE.InstancedMesh).isInstancedMesh){
+      instanced++;draws++;if(m.castShadow)shadowDraws++;
+      const g=m.geometry;
+      triangles+=((g.index?g.index.count:g.attributes.position!.count)/3)*
+        (o as THREE.InstancedMesh).count;
+    }else if(m.isMesh){
+      meshes++;draws++;if(m.castShadow)shadowDraws++;
+      const g=m.geometry;
+      triangles+=(g.index?g.index.count:g.attributes.position!.count)/3;
+    }else if((o as THREE.LineSegments).isLineSegments){lines++;draws++}
+    else if((o as THREE.Points).isPoints){points++;draws++}
+    else if((o as THREE.Sprite).isSprite){sprites++;draws++}
+    for(const c of o.children)walk(c);
+  };
+  walk(root);
+  return{draws,shadowDraws,total:draws+shadowDraws,meshes,instanced,
+    lines,points,sprites,triangles:Math.round(triangles),lights};
+}
+
+function materialKey(m:THREE.Material):string|null{
+  const s=m as THREE.MeshStandardMaterial;
+  const isStd=(m as THREE.MeshStandardMaterial).isMeshStandardMaterial;
+  const isBasic=(m as THREE.MeshBasicMaterial).isMeshBasicMaterial;
+  const isLine=(m as THREE.LineBasicMaterial).isLineBasicMaterial;
+  if(!isStd&&!isBasic&&!isLine)return null;
+  const tex=(t:THREE.Texture|null|undefined)=>t?t.uuid:'-';
+  const col=(c:THREE.Color|undefined)=>c?c.getHexString():'-';
+  return[m.type,col(s.color),isStd?col(s.emissive):'-',
+    isStd?s.emissiveIntensity:0,isStd?s.roughness:0,isStd?s.metalness:0,
+    tex(s.map),isStd?tex(s.emissiveMap):'-',isStd?tex(s.normalMap):'-',
+    isStd?tex(s.roughnessMap):'-',isStd?tex(s.metalnessMap):'-',
+    isStd?tex(s.aoMap):'-',isStd?tex(s.bumpMap):'-',
+    m.transparent,m.opacity,m.side,m.depthWrite,m.blending,
+    isStd?s.envMapIntensity:0,isStd?s.flatShading:false,
+    s.vertexColors,s.wireframe,s.fog,
+    isStd?`${s.normalScale.x},${s.normalScale.y}`:'-',
+  ].join('|');
+}
+
+/** Replace duplicate materials (same type + every render-relevant prop)
+ *  with the first instance, so loop-minted `std({color})` one-offs share
+ *  one material — fewer programs/state changes and bigger batch groups.
+ *  Excluded subtrees keep their own materials (per-mesh mutation). */
+export function dedupeMaterials(root:THREE.Object3D,
+    exclude?:Iterable<THREE.Object3D>):number{
+  const excluded=new Set<THREE.Object3D>();
+  if(exclude)for(const o of exclude)o.traverse(c=>excluded.add(c));
+  const byKey=new Map<string,THREE.Material>();
+  let replaced=0;
+  const walk=(o:THREE.Object3D,blocked:boolean)=>{
+    const nowBlocked=blocked||excluded.has(o)||!!o.userData.noBatch;
+    if(!nowBlocked){
+      const m=o as THREE.Mesh;
+      if((m.isMesh||(o as THREE.LineSegments).isLineSegments)
+          &&!Array.isArray(m.material)){
+        const key=materialKey(m.material);
+        if(key){
+          const first=byKey.get(key);
+          if(first&&first!==m.material){m.material=first;replaced++}
+          else byKey.set(key,m.material);
+        }
+      }
+    }
+    for(const c of o.children)walk(c,nowBlocked);
+  };
+  walk(root,false);
+  return replaced;
+}
+
+export function batchStaticMeshes(root:THREE.Object3D,
+    opts:BatchOptions={}):BatchReport{
+  const cell=opts.cellSize??32, minGroup=opts.minGroup??2;
+  const keepHidden=new Set<THREE.Object3D>(opts.hiddenOriginals??[]);
+  const excluded=new Set<THREE.Object3D>();
+  if(opts.exclude)for(const o of opts.exclude)o.traverse(c=>excluded.add(c));
+  const before=drawCensus(root);
+  root.updateMatrixWorld(true);
+  const groups=new Map<string,THREE.Mesh[]>();
+  const lineGroups=new Map<string,THREE.LineSegments[]>();
+  let candidates=0;
+  const pos=new THREE.Vector3();
+  const walk=(o:THREE.Object3D,blocked:boolean)=>{
+    const nowBlocked=blocked||excluded.has(o)||!!o.userData.noBatch;
+    if(!nowBlocked)consider(o);
+    for(const c of o.children)walk(c,nowBlocked);
+  };
+  const consider=(o:THREE.Object3D)=>{
+    if((o as THREE.LineSegments).isLineSegments){
+      const l=o as THREE.LineSegments;
+      if(Array.isArray(l.material)||!l.visible||l.renderOrder!==0)return;
+      candidates++;
+      l.getWorldPosition(pos);
+      const key=['line',(l.material as THREE.Material).uuid,
+        Math.floor(pos.x/cell),Math.floor(pos.z/cell)].join('|');
+      const list=lineGroups.get(key);
+      if(list)list.push(l);else lineGroups.set(key,[l]);
+      return;
+    }
+    const m=o as THREE.Mesh;
+    if(!m.isMesh||(o as THREE.InstancedMesh).isInstancedMesh)return;
+    if(Array.isArray(m.material))return;
+    const mat=m.material as THREE.Material;
+    if(mat.transparent||(mat as THREE.ShaderMaterial).isShaderMaterial)return;
+    if(!m.visible||m.renderOrder!==0||!m.frustumCulled)return;
+    if(m.userData.noBatch||m.userData.monumentObjective||
+       m.userData.destructibleId||m.userData.dummy)return;
+    const g=m.geometry;
+    if(!g.attributes.position||!g.attributes.normal||!g.attributes.uv)return;
+    if(Object.keys(g.morphAttributes).length)return;
+    candidates++;
+    m.getWorldPosition(pos);
+    const key=[mat.uuid,m.castShadow?1:0,m.receiveShadow?1:0,
+      g.index?'i':'n',
+      Math.floor(pos.x/cell),Math.floor(pos.z/cell)].join('|');
+    const list=groups.get(key);
+    if(list)list.push(m);else groups.set(key,[m]);
+  };
+  walk(root,false);
+  let mergedMeshes=0,groupCount=0;
+  for(const list of groups.values()){
+    if(list.length<minGroup)continue;
+    const geos:THREE.BufferGeometry[]=[];
+    for(const m of list){
+      const g=m.geometry.clone();
+      // keep only the attributes every candidate shares, so merge never
+      // fails on a stray tangent/color attribute
+      for(const name of Object.keys(g.attributes))
+        if(name!=='position'&&name!=='normal'&&name!=='uv')
+          g.deleteAttribute(name);
+      g.applyMatrix4(m.matrixWorld);
+      geos.push(g);
+    }
+    const merged=mergeGeometries(geos,false);
+    if(!merged){for(const g of geos)g.dispose();continue}
+    merged.computeBoundingSphere();
+    const first=list[0]!;
+    const mesh=new THREE.Mesh(merged,first.material);
+    mesh.castShadow=first.castShadow;
+    mesh.receiveShadow=first.receiveShadow;
+    mesh.name=`batched:${list.length}`;
+    mesh.userData.batched=list.length;
+    mesh.matrixAutoUpdate=false;
+    root.add(mesh);
+    for(const m of list){
+      if(keepHidden.has(m)){m.visible=false;m.matrixAutoUpdate=false;
+        m.userData.batchedHidden=true}
+      else m.removeFromParent();
+    }
+    mergedMeshes+=list.length;groupCount++;
+  }
+  for(const list of lineGroups.values()){
+    if(list.length<minGroup)continue;
+    const geos=list.map(l=>{
+      const g=l.geometry.clone();
+      for(const name of Object.keys(g.attributes))
+        if(name!=='position')g.deleteAttribute(name);
+      g.applyMatrix4(l.matrixWorld);
+      return g;
+    });
+    const merged=mergeGeometries(geos,false);
+    if(!merged){for(const g of geos)g.dispose();continue}
+    merged.computeBoundingSphere();
+    const lines=new THREE.LineSegments(merged,list[0]!.material);
+    lines.name=`batched-lines:${list.length}`;
+    lines.userData.batched=list.length;
+    lines.matrixAutoUpdate=false;
+    root.add(lines);
+    for(const l of list)l.removeFromParent();
+    mergedMeshes+=list.length;groupCount++;
+  }
+  const after=drawCensus(root);
+  return{candidates,mergedMeshes,groups:groupCount,
+    drawsBefore:before.total,drawsAfter:after.total};
+}
+
+/** Fog-aware distance culling for batched cells: a cell whose nearest
+ *  point is past fog.far is fully fogged out, so skip its draw entirely.
+ *  Zero pop-in by construction. Call from the world's update(); the
+ *  camera is found in the scene (Game adds it) and cached. */
+export function makeDistanceCuller(root:THREE.Object3D){
+  const cells:THREE.Mesh[]=[];
+  root.traverse(o=>{
+    if((o as THREE.Mesh).isMesh&&o.userData.batched)cells.push(o as THREE.Mesh);
+  });
+  let camera:THREE.Camera|null=null;
+  const centre=new THREE.Vector3();
+  return{
+    cellCount:cells.length,
+    update(){
+      const scene=root as THREE.Scene;
+      if(!camera||!camera.parent){
+        camera=null;
+        scene.traverse(o=>{
+          if(!camera&&(o as THREE.PerspectiveCamera).isPerspectiveCamera)
+            camera=o as THREE.Camera;
+        });
+        if(!camera)return;
+      }
+      const fog=scene.fog as THREE.Fog|null;
+      const far=fog&&'far'in fog?fog.far:Infinity;
+      if(!Number.isFinite(far))return;
+      camera.getWorldPosition(centre);
+      for(const cellMesh of cells){
+        const bs=cellMesh.geometry.boundingSphere;
+        if(!bs)continue;
+        const d=centre.distanceTo(bs.center)-bs.radius;
+        cellMesh.visible=d<far;
+      }
+    },
+  };
 }

@@ -9,7 +9,8 @@ import {terrainHeight,RIVER_Z,RIVER_HALF,WATER_Y,solid,makeDestructible,
 import {buildSky} from '../sky';
 import {applyEnvironment,softParticles,createWater,platePbr,barkPbr,
   codePbr,brushedMetalPbr,roundedBoxGeo,cylinderGeo,glowMaterial,
-  createMovingPlatforms,lightShaft,type WaterRig} from '../fx';
+  createMovingPlatforms,lightShaft,batchStaticMeshes,dedupeMaterials,
+  makeDistanceCuller,type WaterRig} from '../fx';
 import {CH1_MONUMENT_PLATFORMS,CH2_MONUMENT_PLATFORMS,CH2_FALL_STATICS,
   CH3_SPIRAL_STEPS,CH3_GEYSERS,CH5_MONUMENT_PLATFORMS,CH6_SHARD_STATICS,
   CH6_GRAVITY_COLUMNS,
@@ -1822,8 +1823,18 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     }
     return{result,x:state.x,z:state.z};
   };
+  // 0.10 perf: batch static meshes (exclude animated/objective/gates/
+  // destructible pivots/alice/platforms); colliders hidden-originals.
+  const batchExclude:THREE.Object3D[]=[...spinners,...beacons,...gateBars,
+    ...gates.map(g=>g.mesh),...objectiveMeshes.map(o=>o.mesh),
+    ...fallAnims.map(f=>f.pivot),...(alice?[alice]:[]),
+    ...(platformRig?[platformRig.group]:[])];
+  dedupeMaterials(scene,batchExclude);
+  const batchReport=batchStaticMeshes(scene,{exclude:batchExclude,
+    cellSize:64,hiddenOriginals:colliders});
+  const distanceCuller=makeDistanceCuller(scene);
   const update=(dt:number,t:number)=>{
-    sky.update(dt,t);amb.update(t);
+    sky.update(dt,t);amb.update(t);distanceCuller.update();
     platformRig?.update(t);
     for(const fn of monumentAnims)fn(dt,t);
     for(const s of spinners)s.rotation.y+=dt*0.7;
@@ -1845,7 +1856,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     }
     void objective;
   };
-  return{scene,theme:world.theme,colliders,dummySpawns:[],
+  return{scene,theme:world.theme,colliders,dummySpawns:[],batchReport,
     route:{levelId:level.id,beaconCount:beacons.length},
     setObjective,update,solids,terrain,terrainTheme:theme,
     bounds:{...LINEAR_BOUNDS},destructibles,damageDestructible,

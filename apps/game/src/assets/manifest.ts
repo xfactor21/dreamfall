@@ -62,3 +62,25 @@ export function resolveAssetUrl(ref: AssetRef, baseUrl = defaultAssetBaseUrl()):
   if (!entry) return undefined;
   return `${baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`}${entry.path}`;
 }
+
+/** Sculta hard-surface props (0.10 Pass 1, tools/asset-sculta-props.mjs).
+ *  Kept out of the canonical generated tables/counts: these are
+ *  supplemental GLBs under props/sculta/ with preview PNGs beside
+ *  them. Origin at base centre, detail face +Z, metres. Worlds can
+ *  place them via scultaPropUrl(id) + the shared loader cache once
+ *  a placement pass wires them in; nothing spawns them yet. */
+export interface ScultaPropEntry {name: string; path: string; height: number}
+export const SCULTA_PROPS: Record<string, ScultaPropEntry> = {
+  'dream-crate': {name: 'Dream Crate', path: 'props/sculta/dream-crate.glb', height: 1.02},
+  'weapon-rack': {name: 'Weapon Rack', path: 'props/sculta/weapon-rack.glb', height: 1.89},
+  'gear-console': {name: 'Gear Console', path: 'props/sculta/gear-console.glb', height: 1.03},
+  'lantern': {name: 'Dream Lantern', path: 'props/sculta/lantern.glb', height: 2.17},
+  'barricade': {name: 'Dream Barricade', path: 'props/sculta/barricade.glb', height: 1.1},
+};
+export const scultaPropIds = (): string[] => Object.keys(SCULTA_PROPS);
+export function scultaPropUrl(id: string,
+    baseUrl = defaultAssetBaseUrl()): string | undefined {
+  const entry = SCULTA_PROPS[id];
+  if (!entry) return undefined;
+  return `${baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`}${entry.path}`;
+}

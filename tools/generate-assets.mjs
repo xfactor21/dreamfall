@@ -2781,6 +2781,11 @@ function main() {
     // Copy every generated GLB; prune only stale .glb files (never wipe
     // the whole tree — a hand-dropped swap or README must survive).
     const keep = new Set(written.map((w) => w.rel));
+    // Sculta-authored props (tools/asset-sculta-props.mjs) are canonical
+    // in assets/models/props/sculta — keep + sync them, never prune.
+    const scultaDir = join(MODELS, 'props/sculta');
+    if (existsSync(scultaDir)) for (const n of readdirSync(scultaDir))
+      if (n.endsWith('.glb')) keep.add(`props/sculta/${n}`);
     const prune = (dir, prefix = '') => {
       if (!existsSync(dir)) return;
       for (const name of readdirSync(dir)) {
@@ -2792,6 +2797,10 @@ function main() {
     };
     prune(PUBLIC_MODELS);
     for (const {rel} of written) {
+      mkdirSync(join(PUBLIC_MODELS, dirname(rel)), {recursive: true});
+      copyFileSync(join(MODELS, rel), join(PUBLIC_MODELS, rel));
+    }
+    for (const rel of keep) if (rel.startsWith('props/sculta/')) {
       mkdirSync(join(PUBLIC_MODELS, dirname(rel)), {recursive: true});
       copyFileSync(join(MODELS, rel), join(PUBLIC_MODELS, rel));
     }

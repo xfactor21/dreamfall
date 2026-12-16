@@ -104,6 +104,22 @@ for (const [label, rel] of entries) {
   }
 }
 
+// Sculta props (0.10): supplemental GLBs in the served tree, not the
+// canonical manifest — presence + magic + skins/anims census only.
+{
+  const scultaDir = join(ROOT, 'apps/game/public/models/props/sculta');
+  for (const id of ['dream-crate', 'weapon-rack', 'gear-console',
+      'lantern', 'barricade']) {
+    const file = join(scultaDir, `${id}.glb`);
+    if (!existsSync(file)) { failures.push(`sculta/${id}: missing GLB`); continue; }
+    const buf = readFileSync(file);
+    if (buf.readUInt32LE(0) !== 0x46546c67)
+      failures.push(`sculta/${id}: bad magic (not glTF)`);
+    if (!existsSync(join(scultaDir, 'preview', `${id}.png`)))
+      failures.push(`sculta/${id}: missing preview PNG`);
+  }
+}
+
 if (failures.length) {
   console.error(`✗ ${failures.length} asset validation failure(s):`);
   for (const f of failures) console.error(`  - ${f}`);

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
+import {mergeStaticMeshes} from './optimize';
 import {
   assetEntry, formatAssetId, parseAssetId, resolveAssetUrl,
   type AssetCategory, type AssetRef,
@@ -26,6 +28,10 @@ export interface LoadedAsset {
   ref: AssetRef;
   url?: string;
   error?: unknown;
+  /** Animation clips baked into the GLB (empty for current generated
+   *  GLBs — 0 skins/0 anims; populated automatically when a skinned
+   *  export replaces a file). Also on group.userData.animations. */
+  animations?: THREE.AnimationClip[];
 }
 export interface AssetLoaderOptions {
   /** Served root the manifest paths hang off. Default `<base>models/`. */
@@ -33,6 +39,10 @@ export interface AssetLoaderOptions {
   /** Injectable GLTF fetch/parse (tests, custom pipelines). */
   loadGltf?: (url: string) => Promise<THREE.Group>;
   onFallback?: (ref: AssetRef, error: unknown) => void;
+  /** Merge static meshes by material for prop/banner/terrain clones
+   *  (one draw call per material). Default true; named/animated and
+   *  skinned meshes are never merged. */
+  mergeStatic?: boolean;
 }
 
 export interface AssetLoader {
@@ -57,6 +67,7 @@ export function createAssetLoader(options: AssetLoaderOptions = {}): AssetLoader
     return gltfLoader.loadAsync(url).then((gltf) => {
       const root = new THREE.Group();
       root.add(gltf.scene);
+      root.userData.animations = gltf.animations;
       return root;
     });
   });
@@ -76,10 +87,19 @@ export function createAssetLoader(options: AssetLoaderOptions = {}): AssetLoader
         pending.catch(() => { if (cache.get(key) === pending) cache.delete(key); });
       }
       const master = await pending;
-      const group = master.clone(true) as THREE.Group;
+      // SkeletonUtils.clone (not Object3D.clone) so skinned GLBs get
+      // their own bone hierarchy bound to the cloned SkinnedMeshes.
+      const group = cloneSkinned(master) as THREE.Group;
       group.name = key;
-      group.userData = {...group.userData, assetId: key, source: 'glb'};
-      return {group, source: 'glb', ref, url};
+      const animations = (master.userData.animations ??
+        []) as THREE.AnimationClip[];
+      group.userData = {...group.userData, assetId: key, source: 'glb',
+        animations};
+      if ((options.mergeStatic ?? true) &&
+          (ref.category === 'prop' || ref.category === 'banner' ||
+           ref.category === 'terrain'))
+        group.userData.mergeReport = mergeStaticMeshes(group);
+      return {group, source: 'glb', ref, url, animations};
     } catch (error) {
       if (opts.fallback === false) throw error;
       options.onFallback?.(ref, error);

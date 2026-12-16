@@ -6,7 +6,7 @@ import {createRenderer} from '../engine/renderer';
 import {createPost} from '../engine/post';
 import {buildWorld} from '../worlds/buildWorld';
 import {createOperatorPreview,setOperatorSkin,updateOperatorPreview,
-  operatorMesh,disposeObject} from '../characters/operatorMesh';
+  operatorMesh,animateOperator,disposeObject} from '../characters/operatorMesh';
 import type {MpClient} from '../net/mp';
 import type {MpPlayerState} from '@dreamfall/protocol';
 import {WeaponView,createWeaponPreview,setWeaponPreview,updateWeaponPreview}
@@ -122,6 +122,7 @@ export class Game{
     const mp=isMp?opts.mp!:null;
     const chapterId=opts.chapterId??1;
     const chapterDef=CAMPAIGN.find(c=>c.id===chapterId)??CAMPAIGN[0]!;
+    audio.setChapter(chapterId);
     // Ch.1-3: separate linear maps + director. Ch.4-6: legacy trials.
     const linear=isCampaign?linearLevelByChapter(chapterId):undefined;
     const level=isCampaign&&chapterId===1&&!linear?BETA_LEVEL_1:undefined;
@@ -502,7 +503,7 @@ export class Game{
     // --- private-room multiplayer: remote avatars + server sync ---
     interface RemoteAvatar{group:THREE.Group;bar:THREE.Mesh;
       barBg:THREE.Mesh;nameTag:THREE.Sprite;state:MpPlayerState;
-      tx:number;ty:number;tz:number;tyaw:number}
+      tx:number;ty:number;tz:number;tyaw:number;gait:number}
     const remotes=new Map<string,RemoteAvatar>();
     const mpFeed:string[]=[];
     let mpStateMs=0,mpWasAlive=true;
@@ -549,7 +550,7 @@ export class Game{
           const nameTag=nameSprite(st.name,st.bot);group.add(nameTag);
           scene.add(group);
           av={group,bar,barBg,nameTag,state:st,tx:st.x,ty:st.y,tz:st.z,
-            tyaw:st.yaw};
+            tyaw:st.yaw,gait:0};
           remotes.set(st.id,av);
         }
         av.state=st;av.tx=st.x;av.ty=st.y;av.tz=st.z;av.tyaw=st.yaw;
@@ -602,6 +603,9 @@ export class Game{
         while(dy>Math.PI)dy-=Math.PI*2;
         while(dy<-Math.PI)dy+=Math.PI*2;
         av.group.rotation.y+=dy*k;
+        const spd=dt>0?Math.hypot(av.tx-av.group.position.x,av.tz-av.group.position.z)/dt:0;
+        av.gait+=Math.min(spd,9)*dt*1.9;
+        animateOperator(av.group,{speed:Math.min(spd,9),phase:av.gait,t:performance.now()/1000,dt,aiming:true,dead:!av.state.alive});
         av.bar.lookAt(camera.position);av.barBg.lookAt(camera.position);
       }
     };
@@ -828,7 +832,7 @@ export class Game{
     addEventListener('resize',onResize);
 
     // camera feel state
-    let eyeHeight=MOVE.eyeStand,bobPhase=0,recoilPitch=0,fov=78;
+    let eyeHeight=MOVE.eyeStand,bobPhase=0,lastStepCycle=0,recoilPitch=0,fov=78;
     let elapsed=0,lookSmoothX=0,lookSmoothY=0;
     const menuCamPos=new THREE.Vector3(0,9.5,30);
     const menuLook=new THREE.Vector3(0,4.6,0);
@@ -1075,6 +1079,7 @@ export class Game{
 
       if(mp){
         updateRemotes(dt);
+        audio.setListener(player.pos.x,player.pos.y+1.6,player.pos.z,player.yaw);
         mpStateMs-=frameMs;
         if(mpStateMs<=0&&mp.connected){
           mpStateMs=66;
@@ -1371,7 +1376,10 @@ export class Game{
       const speed=Math.hypot(player.vel.x,player.vel.z);
       const targetEye=player.sliding?MOVE.eyeSlide:MOVE.eyeStand;
       eyeHeight+=(targetEye-eyeHeight)*Math.min(1,dt*13);
-      if(player.grounded&&speed>0.7)bobPhase+=dt*(5+speed*0.95);
+      if(player.grounded&&speed>0.7){bobPhase+=dt*(5+speed*0.95);
+        const cyc=Math.floor(bobPhase/Math.PI);
+        if(cyc!==lastStepCycle){lastStepCycle=cyc;
+          audio.footstep(chapterId===3?'moss':chapterId===2?'code':'stone');}}
       const bobAmp=opts.reducedMotion?0:player.grounded?Math.min(1,speed/8)*(lastButtons.ads?0.25:1):0;
       const bobY=Math.abs(Math.cos(bobPhase))*0.045*bobAmp;
       const bobX=Math.sin(bobPhase)*0.03*bobAmp;
