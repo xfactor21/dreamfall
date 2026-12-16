@@ -864,6 +864,70 @@ export function collectEnemyParts(visual: THREE.Group): EnemyAnimPart[] {
       blendCandidates(primary, groups, torsoIndex));
   }
 
+
+  // --- sculpt detail layer (0.11 sculpt pass) ---------------------------
+  // Hand-sculpted condition audit: primitives/GLB parts read as perfect
+  // machined shapes. Deterministic fbm displacement along normals +
+  // vertex-colour variation breaks that perfection like a sculptor's
+  // clay pass; physical clearcoat/sheen materials replace flat standard.
+  // Honest limit: this is procedural sculpting, not authored sculpt —
+  // no retopology, no baked normal/AO maps, no painted detail.
+  const hash3=(x:number,y:number,z:number)=>{
+    let h=Math.sin(x*127.1+y*311.7+z*74.7)*43758.5453;
+    return h-Math.floor(h)};
+  const noise3=(x:number,y:number,z:number)=>{
+    const xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z);
+    const xf=x-xi,yf=y-yi,zf=z-zi;
+    const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf),w=zf*zf*(3-2*zf);
+    const L=(a:number,b:number,t:number)=>a+(b-a)*t;
+    return L(L(L(hash3(xi,yi,zi),hash3(xi+1,yi,zi),u),
+      L(hash3(xi,yi+1,zi),hash3(xi+1,yi+1,zi),u),v),
+      L(L(hash3(xi,yi,zi+1),hash3(xi+1,yi,zi+1),u),
+      L(hash3(xi,yi+1,zi+1),hash3(xi+1,yi+1,zi+1),u),v),w)};
+  const fbm=(x:number,y:number,z:number)=>
+    noise3(x,y,z)*0.55+noise3(x*2.3,y*2.3,z*2.3)*0.3+
+    noise3(x*5.1,y*5.1,z*5.1)*0.15;
+  const sculptDetail=(geo:THREE.BufferGeometry)=>{
+    const pos=geo.attributes.position!;
+    if(!geo.attributes.normal)geo.computeVertexNormals();
+    const nor=geo.attributes.normal!;
+    const colors=new Float32Array(pos.count*3);
+    geo.computeBoundingBox();
+    const bb=geo.boundingBox!;
+    const hgt=Math.max(0.001,bb.max.y-bb.min.y);
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      const n=fbm(x*3.1+7,y*3.1,z*3.1)-0.5;
+      const amp=0.014; // ~1.4cm clay undulation at enemy scale
+      pos.setXYZ(i,x+nor.getX(i)*n*amp,y+nor.getY(i)*n*amp,
+        z+nor.getZ(i)*n*amp);
+      // baked-ish variation: height AO + noise tint (multiply colour)
+      const ao=0.78+0.22*((y-bb.min.y)/hgt);
+      const tint=0.88+fbm(x*6,y*6+3,z*6)*0.24;
+      const c=Math.min(1.08,ao*tint);
+      colors[i*3]=c;colors[i*3+1]=c*(0.97+hash3(i,1,2)*0.05);
+      colors[i*3+2]=c*(0.97+hash3(i,3,4)*0.05);
+    }
+    geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+    geo.computeVertexNormals();
+  };
+  const sculptMaterial=(mat:THREE.Material):THREE.Material=>{
+    if(!(mat instanceof THREE.MeshStandardMaterial))return mat;
+    const phys=new THREE.MeshPhysicalMaterial({
+      color:mat.color,roughness:Math.max(0.28,mat.roughness*0.85),
+      metalness:mat.metalness,emissive:mat.emissive,
+      emissiveIntensity:mat.emissiveIntensity,
+      transparent:mat.transparent,opacity:mat.opacity,
+      clearcoat:0.38,clearcoatRoughness:0.42,
+      sheen:0.35,sheenRoughness:0.6,
+      sheenColor:new THREE.Color('#c9a8ff'),
+      vertexColors:true,map:mat.map??undefined,
+      normalMap:mat.normalMap??undefined,
+      side:mat.side});
+    phys.name=mat.name;
+    return phys;
+  };
+
   // --- merge by material into SkinnedMeshes ------------------------------
   interface MergeBucket {
     mat: THREE.Material | THREE.Material[];
@@ -899,9 +963,10 @@ export function collectEnemyParts(visual: THREE.Group): EnemyAnimPart[] {
   let meshSeq = 0;
   for (const bucket of buckets.values()) {
     // mergeGeometries needs a uniform attribute set per bucket
-    const needColor = bucket.geos.some((g) => g.attributes.color) ||
-      (!Array.isArray(bucket.mat) &&
-        (bucket.mat as THREE.MeshStandardMaterial).vertexColors);
+    for (const geo of bucket.geos) sculptDetail(geo);
+    if (!Array.isArray(bucket.mat))
+      bucket.mat = sculptMaterial(bucket.mat);
+    const needColor = true;
     for (const geo of bucket.geos) {
       if (needColor && !geo.attributes.color) {
         const n = geo.attributes.position!.count;

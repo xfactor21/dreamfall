@@ -468,3 +468,29 @@ describe('enemy skin fallback + dispose (pass 3)', () => {
     dummies.dispose();
   });
 });
+
+describe('sculpt detail layer (0.11 sculpt pass)', () => {
+  it('displaces vertices, bakes vertex colour, physical materials', () => {
+    const {visual} = skinnedVisual('cog-sentry');
+    let meshes = 0, coloured = 0, physical = 0, varied = 0;
+    visual.traverse((o) => {
+      if (!(o instanceof THREE.SkinnedMesh)) return;
+      meshes++;
+      const col = o.geometry.attributes.color;
+      if (col) {
+        coloured++;
+        const seen = new Set<number>();
+        for (let i = 0; i < col.count; i += 37)
+          seen.add(Math.round(col.getX(i) * 50));
+        if (seen.size > 3) varied++;
+      }
+      const m = o.material as THREE.MeshPhysicalMaterial;
+      if (m.isMeshPhysicalMaterial && m.clearcoat > 0 &&
+          m.vertexColors) physical++;
+    });
+    expect(meshes).toBeGreaterThan(0);
+    expect(coloured).toBe(meshes);
+    expect(physical).toBe(meshes);
+    expect(varied).toBeGreaterThan(0);
+  });
+});

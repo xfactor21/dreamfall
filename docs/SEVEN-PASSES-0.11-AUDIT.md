@@ -48,3 +48,17 @@ weights, mocap, IK/ragdoll, navmesh, cutscenes; balance analytic
 not playtested; MP projectile is client-visual (server hitscan
 story owed); BR bots don't use pickups/pads/new weapon kinds.
 Chris/daughter playtest is the verdict.
+
+## Sculpt pass (Chris condition: hand-sculpted AAA art quality)
+Iterated toward the bar: deterministic fbm vertex displacement
+(~1.4cm clay undulation) + baked vertex-colour AO/tint variation on
+every skinned enemy mesh, MeshPhysicalMaterial clearcoat/sheen
+replacing flat standard materials, weapon viewmodel clearcoat/steel,
+distinct fallback silhouettes for all 9 weapons, generated GLB
+detail (coils, fins, warhead, guard claws, prism).
+Plainly: this is procedural sculpting, NOT true hand-sculpted AAA.
+Remaining gap vs hand-sculpted: no authored sculpt/retopology, no
+baked normal/AO/cavity maps, no hand-painted textures, weights
+inferred not painted, clips authored not mocap. Closing that gap
+needs an artist pipeline (Blender/ZBrush sculpt → bake → GLB swap,
+which the loader already supports 1:1 by filename).

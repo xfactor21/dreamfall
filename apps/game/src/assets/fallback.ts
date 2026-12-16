@@ -60,6 +60,34 @@ export function proceduralWeapon(weaponId: string, palette?: Palette): THREE.Gro
         add(new THREE.ConeGeometry(0.03, 0.34, 8), trim, sx * 0.07, 0.04, -1.12, -Math.PI / 2);
       add(new THREE.OctahedronGeometry(0.09), glow, 0, 0.04, -1.02).scale.set(0.8, 1.5, 0.8);
       break;
+    case 'glitch-smg':
+      add(new THREE.CapsuleGeometry(0.075, 0.3, 5, 14), body, 0, 0.02, -0.08, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.042, 0.042, 0.3, 14), dark, 0, 0.05, -0.5, Math.PI / 2);
+      add(new THREE.BoxGeometry(0.05, 0.26, 0.07), dark, 0, -0.18, -0.22, 0.12);
+      break;
+    case 'echo-burst-rifle':
+      add(new THREE.CapsuleGeometry(0.078, 0.44, 5, 16), body, 0, 0.02, -0.12, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 12), trim, 0, 0.05, -0.58, Math.PI / 2);
+      for (let i = 0; i < 3; i++)
+        add(new THREE.TorusGeometry(0.055, 0.014, 8, 18), glow, 0, 0.05, -0.62 - i * 0.07);
+      break;
+    case 'comet-bazooka':
+      add(new THREE.CylinderGeometry(0.11, 0.11, 0.95, 20), body, 0, 0.06, -0.22, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.16, 0.11, 0.22, 20), trim, 0, 0.06, -0.78, Math.PI / 2);
+      add(new THREE.ConeGeometry(0.07, 0.24, 14), glow, 0, 0.06, -0.72, -Math.PI / 2);
+      break;
+    case 'nightmare-sword':
+      add(new THREE.BoxGeometry(0.018, 0.11, 0.95), trim, 0, 0.02, -0.62);
+      add(new THREE.BoxGeometry(0.3, 0.045, 0.07), dark, 0, 0.02, -0.12, 0, 0, 0.12);
+      add(new THREE.SphereGeometry(0.045, 14, 12), glow, 0, 0.02, -0.12);
+      add(new THREE.CylinderGeometry(0.032, 0.036, 0.26, 12), dark, 0, 0.02, 0.05, Math.PI / 2);
+      break;
+    case 'prism-beam':
+      add(new THREE.CapsuleGeometry(0.08, 0.4, 5, 16), body, 0, 0.02, -0.1, Math.PI / 2);
+      for (let i = 0; i < 4; i++)
+        add(new THREE.TorusGeometry(0.075 - i * 0.01, 0.016, 8, 20), trim, 0, 0.05, -0.42 - i * 0.11);
+      add(new THREE.OctahedronGeometry(0.1), glow, 0, 0.05, -0.92).scale.set(0.75, 1.4, 0.75);
+      break;
     default: // pulse-rifle
       add(new THREE.CapsuleGeometry(0.082, 0.4, 5, 16), body, 0, 0.02, -0.12, Math.PI / 2);
       add(new THREE.CylinderGeometry(0.032, 0.032, 0.34, 12), trim, 0, 0.05, -0.52, Math.PI / 2);

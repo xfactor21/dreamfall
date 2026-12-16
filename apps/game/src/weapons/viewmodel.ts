@@ -88,12 +88,13 @@ export class WeaponView{
       :{body:w.design.body,trim:w.design.trim,glow:this.accent};
     const glass=look?.finish==='voidglass'||look?.finish==='storm-glass';
     disposeGroup(this.inner); this.inner.clear();
-    const dark=new THREE.MeshStandardMaterial({color:pal.body,roughness:glass?0.16:0.42,
+    const dark=new THREE.MeshPhysicalMaterial({color:pal.body,roughness:glass?0.16:0.42,
       metalness:glass?0.2:0.72,transparent:glass,opacity:glass?0.82:1,
-      emissive:pal.body,emissiveIntensity:0.22});
+      emissive:pal.body,emissiveIntensity:0.22,clearcoat:0.55,
+      clearcoatRoughness:0.32,sheen:0.3,sheenColor:new THREE.Color('#c9a8ff')});
     const violet=new THREE.MeshStandardMaterial({color:pal.body,roughness:0.5,metalness:0.6});
     violet.color.offsetHSL(0,0,0.09);
-    const brass=new THREE.MeshStandardMaterial({color:pal.trim,roughness:0.3,metalness:0.92});
+    const brass=new THREE.MeshPhysicalMaterial({color:pal.trim,roughness:0.28,metalness:0.92,clearcoat:0.4,clearcoatRoughness:0.25});
     const glowM=new THREE.MeshStandardMaterial({color:pal.glow,
       emissive:pal.glow,emissiveIntensity:1.7,roughness:0.35});
     const cyan=new THREE.MeshStandardMaterial({color:pal.trim,
@@ -119,9 +120,9 @@ export class WeaponView{
       this.recoil=0; this.recoilVel=0;
     };
     if(w.kind==='melee'){ // nightmare sword: blade, guard, eye charm — no gun
-      const steel=new THREE.MeshStandardMaterial({color:'#d8dcff',
-        roughness:0.22,metalness:0.9,emissive:pal.glow,
-        emissiveIntensity:0.35});
+      const steel=new THREE.MeshPhysicalMaterial({color:'#d8dcff',
+        roughness:0.18,metalness:0.92,emissive:pal.glow,
+        emissiveIntensity:0.35,clearcoat:0.7,clearcoatRoughness:0.18});
       const blade=add(new THREE.ConeGeometry(0.062,0.92,4),steel,
         0,0.02,-0.52,-Math.PI/2);
       blade.scale.set(0.32,1,1); blade.rotation.y=Math.PI/4;
