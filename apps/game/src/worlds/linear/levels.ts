@@ -326,12 +326,17 @@ export const CH4_WONDERLAND:LinearLevel={
   distinctFromArena:'Wonderland arena rings the castle (ramparts, turrets, moat); the campaign STORMS it as the final 40% — tea-moat drawbridge, courtyard formation, great hall, phased Red Queen, Alice\'s cage.',
   sections:[
     {id:'hall-of-doors',title:'Hall of Doors',kind:'reach',parTimeSec:45,
-     label:'Find the way through the Hall of Doors',hint:'Card Knights guard the checkerboard hall. The glowing door is the way — reach it.',
+     label:'Find the way through the Hall of Doors',hint:'Card Knights and a royal teapot guard the checkerboard hall. The glowing door is the way — reach it.',
      waypoint:{x:6,z:36,y:0,radius:4.5},checkpoint:{x:0,z:52,y:0},
      gate:'The little door swings open — the Gearheart Key fits.',
-     placements:[p('card-knight',0,32),p('card-knight',12,30),
-       {...p('neon-royal-teapot',6,29),label:'NEON ROYAL TEAPOT'},
-       cheshirePlacement(6,26,0,0,0)],
+     // Cluster sits SOUTH of the door ring (waypoint z36, r4.5): a
+     // 'reach' section completes on entering the ring and Game despawns
+     // the whole section, so placements north of it (the old z32..26)
+     // vanished before the player ever reached them — Chris never saw
+     // the teapot. Teapot dead ahead on the route, knights flanking.
+     placements:[p('card-knight',0,39),p('card-knight',12,39),
+       {...p('neon-royal-teapot',6,41),label:'NEON ROYAL TEAPOT'},
+       cheshirePlacement(6,38,0,0,0)],
      beats:{enter:[beat('leXy','Down the rabbit hole, dreamer. Mind the doors — half of them are lying.'),
                    beat('EGO','Card Knights. Shield discipline, suit ranks. Break their line, take the glowing door.')],
             complete:[beat('leXy','Through! Alice is close — I can hear her arguing with someone royal.')]}},
@@ -346,10 +351,11 @@ export const CH4_WONDERLAND:LinearLevel={
             complete:[beat('leXy','Forest clear. Is that… a tea party? Of course it is. Defend the table, dreamer.')]}},
     {id:'mad-tea-party',title:'Mad Tea Party',kind:'defend',
      durationSec:40,parTimeSec:65,trickleIntervalSec:15,
-     label:'Defend the tea table',hint:'Hold the table ring across the river. Teacups are cover; the river is your covert flank.',
+     label:'Defend the tea table',hint:'The Mad Hatter himself guards the table — hold the ring across the river and survive him. Teacups are cover; the river is your covert flank.',
      waypoint:{x:7,z:-14,y:0,radius:7},checkpoint:{x:0,z:0,y:0},
      gate:'The Hatter\'s riddle opens the castle road.',
-     placements:[p('card-knight',0,-20),cheshirePlacement(14,-18,0,0,4),
+     placements:[{...p('mad-hatter',7,-16),label:'MAD HATTER'},
+       p('card-knight',0,-20),cheshirePlacement(14,-18,0,0,4),
        p('card-knight',0,-8,0,1),cheshirePlacement(14,-10,0,1,5),
        p('card-knight',7,-24,0,2)],
      beats:{enter:[beat('leXy','Forty seconds, dreamer. The Hatter hides the castle road in a riddle — keep his table standing.')],
@@ -672,8 +678,8 @@ export function validateLinearLevel(level:LinearLevel):string[]{
   }
   const defined=enemyTypesForLevel(level.id);
   // 3 core types per chapter; Ch.4 adds the Neon Royal Teapot
-  // comparison spawn as a 4th.
-  const wantTypes=level.chapter===4?4:3;
+  // comparison spawn and the Mad Hatter as 4th/5th.
+  const wantTypes=level.chapter===4?5:3;
   if(defined.length!==wantTypes)
     issues.push(`${level.id}: must define exactly ${wantTypes} enemy types, has ${defined.length}`);
   for(const t of defined)

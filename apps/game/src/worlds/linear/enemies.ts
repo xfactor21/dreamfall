@@ -114,6 +114,15 @@ export const ENEMY_TYPES:EnemyType[]=[
    preferredRange:12,assetId:'neon-royal-teapot',
    tell:'A royal teapot, spout steaming neon — it pours volleys, not tea.',
    counterplay:'Same drill as a Card Knight: break line of sight, flank the spout.'},
+  // The Hatter himself (0.12 brain/rig in bots/hatter.ts + dummies.ts):
+  // placed at the Mad Tea Party table — until Dec 16 he was only ever
+  // talked about in beats, never actually spawned in the campaign.
+  {id:'mad-hatter',name:'The Mad Hatter',levelId:'ch4-wonderland',
+   role:'brute',operatorId:'host',motion:'ground',health:360,scale:1.05,
+   patrol:3,speedMul:0.85,fireIntervalMul:1.05,damageMul:1.6,aggroMul:1.1,
+   preferredRange:9,assetId:'mad-hatter-brute',
+   tell:'Skips, never walks — hat boomerang, riddle confusion, March Hare at half health.',
+   counterplay:'Shoot the watch on his chest; when he dances or sips tea, punish him.'},
   {id:'red-queen',name:'The Red Queen',levelId:'ch4-wonderland',
    role:'brute',operatorId:'royal',motion:'hover',hoverHeight:0.3,health:520,scale:1.5,patrol:2,
    speedMul:0.6,fireIntervalMul:1.2,damageMul:2.3,aggroMul:1.1,
