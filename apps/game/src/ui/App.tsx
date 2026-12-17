@@ -297,6 +297,54 @@ export function App(){
     };
     addEventListener('keydown',onKey); return()=>removeEventListener('keydown',onKey);
   });
+
+  // External controller: full menu navigation (A select, B back,
+  // LB/RB tabs, D-pad/stick focus) + cinematic skip. rAF poll; only
+  // acts on pad edges so keyboard/mouse/touch are untouched.
+  useEffect(()=>{
+    let raf=0;
+    const focusables=()=>[...document.querySelectorAll<HTMLElement>(
+      'button:not([disabled]),input,select,[tabindex="0"]')]
+      .filter(el=>el.offsetParent!==null);
+    const moveFocus=(dx:number,dy:number)=>{
+      const els=focusables();if(!els.length)return;
+      const cur=document.activeElement as HTMLElement;
+      const i=els.indexOf(cur);
+      if(i<0){els[0]!.focus();return}
+      const r=cur.getBoundingClientRect();
+      const cx=r.left+r.width/2,cy=r.top+r.height/2;
+      let best:HTMLElement|null=null,bestScore=1e18;
+      for(const el of els){if(el===cur)continue;
+        const q=el.getBoundingClientRect();
+        const vx=q.left+q.width/2-cx,vy=q.top+q.height/2-cy;
+        if(dx&&Math.sign(vx)!==dx)continue;
+        if(dy&&Math.sign(vy)!==dy)continue;
+        const score=Math.abs(dx?vx:vy)+Math.abs(dx?vy:vx)*3;
+        if(score<bestScore){bestScore=score;best=el}}
+      (best??els[(i+(dx||dy)+els.length)%els.length])!.focus();
+    };
+    const loop=()=>{
+      raf=requestAnimationFrame(loop);
+      const{pressed,dir}=input.pollMenuPad();
+      if(!pressed.size&&!dir.x&&!dir.y)return;
+      if(hud?.cinematic&&playing&&(pressed.has(0)||pressed.has(1)||pressed.has(9))){
+        gameRef.current?.skipCinematic();return}
+      if(playing&&!paused)return; // gameplay reads pad in InputManager
+      if(showControls&&(pressed.has(1)||pressed.has(9))){setShowControls(false);return}
+      if(showOnline&&(pressed.has(1)||pressed.has(9))){closeOnline();return}
+      if(!playing&&(pressed.has(4)||pressed.has(5))){
+        const i=MENU_TABS.findIndex(t=>t.id===tab);
+        const n=(i+(pressed.has(5)?1:-1)+MENU_TABS.length)%MENU_TABS.length;
+        selectTab(MENU_TABS[n]!.id);return}
+      if(dir.x||dir.y)moveFocus(dir.x,dir.y);
+      if(pressed.has(0)){const el=document.activeElement as HTMLElement;
+        if(el&&el.tagName==='BUTTON')el.click();
+        else if(!playing&&tab==='play')quickPlay()}
+      if(pressed.has(1)&&paused)resume();
+    };
+    raf=requestAnimationFrame(loop);
+    return()=>cancelAnimationFrame(raf);
+  });
   // Esc / P / gamepad Start / pointer-lock Esc / tab-hidden all land here.
   useEffect(()=>input.onPauseRequest(()=>{
     if(!playing||completion)return;

@@ -21,7 +21,7 @@ import {resolveCircle,groundHeightAt,segmentBlocked,coverNear,inRiver,
   fallDamageAt,playerDamageAt,type SolidBox} from '../worlds/physics';
 import {platformPoseAt,platformCarryDelta,standingOnPlatform,
   volumeEffects,arenaContract,bossPhasesCrossed} from '../worlds/monument';
-import {input,WEAPON_NEXT,type AimMode} from '../input/InputManager';
+import {input,WEAPON_NEXT,WEAPON_PREV,type AimMode} from '../input/InputManager';
 import {objectiveProgress,yawToward,formatClock} from './campaign';
 import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
   arenaWave,qualityScaler,weaveCost,MATTER_MAX} from './beta2';
@@ -1305,7 +1305,7 @@ export class Game{
         }
         lastButtons={fire:frame.buttons.fire,ads:frame.buttons.ads};
         lookX+=frame.lookX; lookY+=frame.lookY;
-        if(weapon>=0)switchWeapon(weapon===WEAPON_NEXT?(weaponIndex+1)%WEAPONS.length:weapon);
+        if(weapon>=0)switchWeapon(weapon===WEAPON_NEXT?(weaponIndex+1)%WEAPONS.length:weapon===WEAPON_PREV?(weaponIndex-1+WEAPONS.length)%WEAPONS.length:weapon);
         if(pressed.has('reload'))startReload();
         if(pressed.has('ability')&&!this.overlay)useAbility();
         if(pressed.has('dreamweaveWall')&&!this.overlay)spawnWeave('wall');

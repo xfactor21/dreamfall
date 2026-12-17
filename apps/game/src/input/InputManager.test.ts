@@ -70,3 +70,20 @@ describe('weapon keys 1..N (0.11 Pass 7 roster)',()=>{
     expect(WEAPON_NEXT).not.toBe(4); // 4 is glitch-smg now, not "next"
   });
 });
+
+import {GAMEPAD_BINDINGS} from './actions';
+import {WEAPON_PREV} from './InputManager';
+describe('external controller full mapping (0.13)',()=>{
+  it('every standard Xbox button 0-15 is bound',()=>{
+    for(let i=0;i<=15;i++)expect(GAMEPAD_BINDINGS[i],`button ${i}`).toBeTruthy();
+  });
+  it('d-pad + R3 + View cover weave/grenade/melee/weapon-prev',()=>{
+    expect(GAMEPAD_BINDINGS[12]).toBe('dreamweaveWall');
+    expect(GAMEPAD_BINDINGS[15]).toBe('dreamweaveRamp');
+    expect(GAMEPAD_BINDINGS[13]).toBe('grenade');
+    expect(GAMEPAD_BINDINGS[14]).toBe('melee');
+    expect(GAMEPAD_BINDINGS[11]).toBe('melee');
+    expect(GAMEPAD_BINDINGS[8]).toBe('weaponPrev');
+    expect(WEAPON_PREV).not.toBe(WEAPON_NEXT);
+  });
+});

@@ -34,6 +34,7 @@ const clampDelta=(v:number)=>Math.max(-260,Math.min(260,v)); // anti-spike on lo
  *  now a real slot (glitch-smg) — Game.ts must compare against
  *  WEAPON_NEXT, not 4, or key 5 cycles instead of equipping. */
 export const WEAPON_NEXT=99;
+export const WEAPON_PREV=98;
 /** Digit key (1-9) → weapon slot, or -1 if past the roster. Pure. */
 export function weaponSlotForDigit(digit:number,
     rosterSize:number=WEAPONS.length):number{
@@ -104,6 +105,27 @@ export class InputManager{
   noteMouse(){this.setDevice('keyboard')}
   private heldButtons=new Set<number>();
 
+  /** Haptic pulse on the connected pad (no-op unsupported). */
+  rumble(strong=0.4,weak=0.2,ms=90){try{const pad=navigator.getGamepads?.().find(Boolean);
+    pad?.vibrationActuator?.playEffect('dual-rumble',{duration:ms,strongMagnitude:strong,weakMagnitude:weak})}catch{/* unsupported */}}
+  private prevMenuPad=new Set<number>(); private menuRepeatAt=0;
+  /** Menu-context pad read (menus/pause/cinematics): edge buttons +
+   *  D-pad/stick direction with hold-repeat. Call from rAF in UI. */
+  pollMenuPad():{pressed:Set<number>;dir:{x:number;y:number}}{
+    const pad=navigator.getGamepads?.().find(Boolean);
+    const now=new Set<number>();let x=0,y=0;
+    if(pad){pad.buttons.forEach((b,i)=>{if(b.pressed||b.value>0.5)now.add(i)});
+      if(now.size)this.setDevice('gamepad');
+      const ax=pad.axes[0]??0,ay=pad.axes[1]??0;
+      if(now.has(14)||ax<-0.55)x=-1; if(now.has(15)||ax>0.55)x=1;
+      if(now.has(12)||ay<-0.55)y=-1; if(now.has(13)||ay>0.55)y=1;}
+    const pressed=new Set([...now].filter(i=>!this.prevMenuPad.has(i)));
+    const t=performance.now();
+    if((x||y)&&t<this.menuRepeatAt){x=0;y=0}
+    else if(x||y)this.menuRepeatAt=t+(pressed.size?380:150);
+    this.prevMenuPad=now;
+    return{pressed,dir:{x,y}};
+  }
   onDeviceChange(fn:(d:DeviceKind)=>void){this.deviceListeners.add(fn);
     return()=>{this.deviceListeners.delete(fn)}}
   onAimChange(fn:(a:AimState)=>void){this.aimListeners.add(fn);fn(this.aimState);
@@ -326,7 +348,7 @@ export class InputManager{
     const pad=navigator.getGamepads?.().find(Boolean);
     const padNow=new Set<Action>();
     if(pad)pad.buttons.forEach((btn,i)=>{
-      if(btn.pressed){const a=GAMEPAD_BINDINGS[i];if(a)padNow.add(a)}});
+      if(btn.pressed||btn.value>0.25){const a=GAMEPAD_BINDINGS[i];if(a)padNow.add(a)}});
     if(padNow.has('pause')&&!this.prevPad.has('pause'))this.requestPause();
     if(this.overlayOpen||!this.gameplayActive){
       this.prevPad=padNow;this.prevKeys=new Set(k);this.prevTouch=new Set();
@@ -360,11 +382,11 @@ export class InputManager{
     if(pad){
       const dz=(v:number)=>{const a=Math.abs(v);return a<0.14?0:Math.sign(v)*((a-0.14)/0.86)**1.35};
       const mx=dz(pad.axes[0]??0),my=dz(pad.axes[1]??0),lx=dz(pad.axes[2]??0),ly=dz(pad.axes[3]??0);
-      if(mx||my||lx||ly||pad.buttons.some(x=>x.pressed))this.setDevice('gamepad');
+      if(mx||my||lx||ly||pad.buttons.some(x=>x.pressed||x.value>0.25))this.setDevice('gamepad');
       f.moveX+=mx; f.moveY+=-my;
       padLookX=lx*26; padLookY=ly*26;
       for(const a of padNow){
-        if(a==='weaponNext'){if(!this.prevPad.has(a))this.weaponReq=WEAPON_NEXT;continue}
+        if(a==='weaponNext'||a==='weaponPrev'){if(!this.prevPad.has(a))this.weaponReq=a==='weaponNext'?WEAPON_NEXT:WEAPON_PREV;continue}
         if(a in b)(b as unknown as Record<string,boolean>)[a]=true;
         if(!this.prevPad.has(a))pressed.add(a);
       }
