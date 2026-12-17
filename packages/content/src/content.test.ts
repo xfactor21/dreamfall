@@ -1,6 +1,8 @@
 import {describe,it,expect} from 'vitest';
 import {OPERATORS,WORLDS,WEAPONS,WEAPON_LOOKS,CAMPAIGN,BETA_LEVEL_1,
-  ARENA_UNLOCKS,isArenaUnlocked,completeChapter,looksForWeapon} from './index';
+  ALL_MAPS_UNLOCKED_FREE,ARENA_UNLOCKS,isArenaUnlocked,unlockedArenas,
+  isArenaUnlockedByProgress,isChapterUnlocked,isChapterUnlockedByProgress,
+  nextChapter,completeChapter,looksForWeapon} from './index';
 
 describe('beta content data',()=>{
   it('every operator has a designed, distinct skin kind',()=>{
@@ -34,13 +36,27 @@ describe('beta content data',()=>{
         expect(OPERATORS.some(op=>op.id===s.operatorId),s.operatorId).toBe(true);
     }
   });
-  it('Clock arena unlocks by clearing chapter 1 (and only then)',()=>{
+  it('progression rule kept: Clock arena unlocks by clearing chapter 1',()=>{
     expect(ARENA_UNLOCKS.find(a=>a.arena==='clock')?.byChapter).toBe(1);
-    expect(isArenaUnlocked('clock',[])).toBe(false);
-    expect(isArenaUnlocked('clock',[1])).toBe(true);
-    expect(isArenaUnlocked('void',[1])).toBe(false);
-    expect(isArenaUnlocked('void',[1,2])).toBe(true);
-    expect(isArenaUnlocked('burrow',[1,2,3])).toBe(true);
+    expect(isArenaUnlockedByProgress('clock',[])).toBe(false);
+    expect(isArenaUnlockedByProgress('clock',[1])).toBe(true);
+    expect(isArenaUnlockedByProgress('void',[1])).toBe(false);
+    expect(isArenaUnlockedByProgress('void',[1,2])).toBe(true);
+    expect(isArenaUnlockedByProgress('burrow',[1,2,3])).toBe(true);
+    expect(isChapterUnlockedByProgress(4,1)).toBe(false);
+    expect(isChapterUnlockedByProgress(4,4)).toBe(true);
+  });
+  it('0.14.0 free-for-now: fresh save gets every chapter + arena (Alice jump)',()=>{
+    expect(ALL_MAPS_UNLOCKED_FREE).toBe(true);
+    // No sign-in, no completions, frontier still 1 — everything playable.
+    for(const c of CAMPAIGN)expect(isChapterUnlocked(c.id,1),`ch${c.id}`).toBe(true);
+    expect(isChapterUnlocked(4,1)).toBe(true); // Wonderland / Alice
+    for(const w of WORLDS)expect(isArenaUnlocked(w.id,[]),w.id).toBe(true);
+    expect(unlockedArenas([]).sort()).toEqual(WORLDS.map(w=>w.id).sort());
+    expect(nextChapter({unlocked:1,completed:[1,2,3],stars:{}})?.id).toBe(4);
+    // Unknown ids stay locked even while free.
+    expect(isArenaUnlocked('mars',[])).toBe(false);
+    expect(isChapterUnlocked(99,1)).toBe(false);
   });
   it('completeChapter pays + unlocks once; replay is free of both',()=>{
     const fresh={unlocked:1,completed:[],stars:{}};

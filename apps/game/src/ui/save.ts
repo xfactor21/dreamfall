@@ -2,10 +2,11 @@ import {OPERATORS,WORLDS,WEAPON_LOOKS,STORE,ABILITIES} from '@dreamfall/content'
 
 /** Player save (localStorage `dreamfall-demo-v2`, v5-compatible key).
  *  Arena unlocks are NOT stored separately: they derive from
- *  campaign.completed via content isArenaUnlocked() — clear Ch.1 Gearheart
- *  Run to unlock the Clock arena, Ch.2 → Void, Ch.3 → Burrow. A fresh save
- *  has no arena unlocked (Chris: complete the first campaign first);
- *  ?play=1 deep links bypass gating for playtests/screenshots only. */
+ *  campaign.completed via content isArenaUnlocked() — progression design:
+ *  clear Ch.1 Gearheart Run to unlock the Clock arena, Ch.2 → Void,
+ *  Ch.3 → Burrow. While ALL_MAPS_UNLOCKED_FREE (0.14.0) gating is off and
+ *  a fresh save can play everything; progress below still records normally
+ *  so flipping the flag restores gating with saves intact. */
 export interface Save{
   coins:number; shards:number; owned:string[];
   equippedSkin:string; equippedAbility:string;

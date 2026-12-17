@@ -149,24 +149,46 @@ export const chapterById=(id:number)=>CAMPAIGN.find(c=>c.id===id);
  *  gates + objective beacons when called with {campaignLevel:BETA_LEVEL_1}. */
 export const BETA_LEVEL_1:CampaignLevel=CAMPAIGN[0]!.level!;
 
+/** ALL MAPS FREE FOR NOW (0.14.0, Chris Dec 16): like skins/weapons, every
+ *  campaign chapter + rumble/BR arena is unlocked with no sign-in and no
+ *  play-through gating, so a fresh phone save can jump straight to Ch.4
+ *  Wonderland/Alice. This is a flag, not a deletion: the progression rules
+ *  below (ARENA_UNLOCKS, *ByProgress, completeChapter rewards/unlock bumps,
+ *  save.campaign.unlocked/completed) stay intact and keep recording
+ *  progress. Flip this to false when accounts/progression ship and gating
+ *  returns exactly as designed — no other code change needed. */
+export const ALL_MAPS_UNLOCKED_FREE=true;
 /** Arena unlock logic (concept funnel): a layer's campaign corridor unlocks
  *  that layer's Arena Slayer arena. Ch.1 (Clock corridor) → Clock arena,
  *  Ch.2 → Void, Ch.3 → Burrow. Campaign itself is never gated by arena
  *  unlocks — you play the corridor first, then own the arena.
  *  INTEGRATION (ui/Game): gate the PLAY world-row + Quick Play arena choice
- *  with isArenaUnlocked(id, save.campaign.completed); a fresh save has NO
- *  arena unlocked, so default CTA = Campaign Ch.1. Deep links (?world=)
- *  should bypass for playtests. */
+ *  with isArenaUnlocked(id, save.campaign.completed); while
+ *  ALL_MAPS_UNLOCKED_FREE is on that is always true for real arenas. */
 export interface ArenaUnlock{arena:string;byChapter:number;defaultUnlocked:boolean;label:string}
 export const ARENA_UNLOCKS:ArenaUnlock[]=WORLDS.map(w=>({
   arena:w.id,byChapter:w.unlock.byChapter,defaultUnlocked:w.unlock.defaultUnlocked,
   label:`Clear Chapter ${w.unlock.byChapter} — ${chapterById(w.unlock.byChapter)?.title??''} to unlock ${w.name}`}));
-export const isArenaUnlocked=(arenaId:string,completedChapters:readonly number[])=>{
+/** Progression-only rule (future gating; kept tested while maps are free). */
+export const isArenaUnlockedByProgress=(arenaId:string,completedChapters:readonly number[])=>{
   const u=ARENA_UNLOCKS.find(a=>a.arena===arenaId);
   return !!u&&(u.defaultUnlocked||completedChapters.includes(u.byChapter));
 };
+export const unlockedArenasByProgress=(completedChapters:readonly number[])=>
+  ARENA_UNLOCKS.filter(a=>isArenaUnlockedByProgress(a.arena,completedChapters)).map(a=>a.arena);
+/** What the UI gates on today: free-for-now flag wins, progression otherwise. */
+export const isArenaUnlocked=(arenaId:string,completedChapters:readonly number[])=>
+  ARENA_UNLOCKS.some(a=>a.arena===arenaId)&&
+  (ALL_MAPS_UNLOCKED_FREE||isArenaUnlockedByProgress(arenaId,completedChapters));
 export const unlockedArenas=(completedChapters:readonly number[])=>
   ARENA_UNLOCKS.filter(a=>isArenaUnlocked(a.arena,completedChapters)).map(a=>a.arena);
+/** Campaign chapter gating, same flag: progression = chapter id <= the
+ *  save's unlocked frontier; free-for-now = every built chapter playable. */
+export const isChapterUnlockedByProgress=(chapterId:number,unlockedFrontier:number)=>
+  CAMPAIGN.some(c=>c.id===chapterId)&&chapterId<=unlockedFrontier;
+export const isChapterUnlocked=(chapterId:number,unlockedFrontier:number)=>
+  CAMPAIGN.some(c=>c.id===chapterId)&&
+  (ALL_MAPS_UNLOCKED_FREE||isChapterUnlockedByProgress(chapterId,unlockedFrontier));
 
 export interface CampaignProgress{unlocked:number;completed:number[];stars:Record<string,number>}
 /** Pure chapter-completion transition for the save layer. Returns the next
@@ -184,14 +206,17 @@ export function completeChapter(progress:CampaignProgress,chapterId:number,timeS
     const earned=timeSec<=chapter.parTimeSec?3:timeSec<=chapter.parTimeSec*1.5?2:1;
     stars[String(chapterId)]=Math.max(stars[String(chapterId)]??0,earned);
   }else if(chapter&&!already)stars[String(chapterId)]=Math.max(stars[String(chapterId)]??0,1);
-  const newlyUnlockedArenas=already?[]:unlockedArenas(completed)
-    .filter(a=>!unlockedArenas(progress.completed).includes(a));
+  // Banner diff uses progression, not the free flag: completing a chapter
+  // still celebrates its arena even while every arena is already playable.
+  const newlyUnlockedArenas=already?[]:unlockedArenasByProgress(completed)
+    .filter(a=>!unlockedArenasByProgress(progress.completed).includes(a));
   return{progress:{unlocked,completed,stars},chapter,
     rewardCoins:already?0:(chapter?.reward??0),newlyUnlockedArenas,
     newlyUnlockedChapter:!already&&unlocked>progress.unlocked?unlocked:undefined};
 }
 export const nextChapter=(progress:CampaignProgress)=>
-  CAMPAIGN.find(c=>!progress.completed.includes(c.id)&&c.id<=progress.unlocked);
+  CAMPAIGN.find(c=>!progress.completed.includes(c.id)&&
+    isChapterUnlocked(c.id,progress.unlocked));
 
 /** Arena geometry contract (0.9 Phase 1: ALL six worlds). ONE source of
  *  truth shared by the sim (collision) and the client world builder

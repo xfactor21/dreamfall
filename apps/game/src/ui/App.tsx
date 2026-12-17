@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {MENU_TABS,WORLDS,OPERATORS,ABILITIES,CAMPAIGN,STORE,WEAPONS,
-  WEAPON_LOOKS,ARENA_UNLOCKS,isArenaUnlocked,unlockedArenas,completeChapter,
+  WEAPON_LOOKS,ARENA_UNLOCKS,ALL_MAPS_UNLOCKED_FREE,isArenaUnlocked,
+  isChapterUnlocked,unlockedArenas,completeChapter,
   operatorById,weaponLookById,type MenuTab} from '@dreamfall/content';
 import {Game,type HudState,type SessionKind,type CampaignResult}
   from '../gameplay/Game';
@@ -83,10 +84,11 @@ function RouteDiagram({chapter}:{chapter:number}){
 /** React shell: menus/HUD only. 3D + frame loop stay imperative.
  *  Locked menu grammar: PLAY | CAMPAIGN | OPERATORS | STORE — FREE,
  *  wallet top-right, prompt bar bottom, Quick Play one tap in.
- *  Arena gating (Chris): a fresh save has NO arena — Quick Play routes
- *  into Campaign Ch.1 Gearheart Run; clearing it unlocks the Clock arena
- *  (persisted via campaign.completed). ?play=1&world=… / ?campaign=1 deep
- *  links bypass gating for playtests/screenshots only. */
+ *  Arena gating: progression design is fresh save = no arena, clearing a
+ *  chapter unlocks its arena (persisted via campaign.completed). While
+ *  ALL_MAPS_UNLOCKED_FREE (0.14.0) every campaign chapter + arena is open
+ *  with no sign-in/play-through, like skins/weapons; flip the flag in
+ *  @dreamfall/content to restore gating. ?play=1&world=… deep links remain. */
 const PARAMS=new URLSearchParams(location.search);
 const DEEP_PLAY=PARAMS.get('play')==='1';
 const DEEP_CAMPAIGN=PARAMS.get('campaign')==='1';
@@ -175,7 +177,8 @@ export function App(){
   const completed=save.campaign.completed;
   const arenaUnlocked=isArenaUnlocked(save.arena,completed);
   const anyArenaUnlocked=unlockedArenas(completed).length>0;
-  const next=CAMPAIGN.find(c=>!completed.includes(c.id)&&c.id<=save.campaign.unlocked);
+  const next=CAMPAIGN.find(c=>!completed.includes(c.id)&&
+    isChapterUnlocked(c.id,save.campaign.unlocked));
   const op=operatorById(save.equippedSkin),prompts=PROMPTS[device];
   const equippedLook=save.equippedWeaponLook
     ?weaponLookById(save.equippedWeaponLook):undefined;
@@ -419,7 +422,7 @@ export function App(){
           <button className="tile big" onClick={()=>start('br')}><b>▶ QUICK PLAY — BATTLE ROYALE ● READY</b>
             <small>12 dreamers, player-avatar bots fight each other + you · shrinking dream ring · last dreamer standing · {WORLDS.find(w=>w.id===save.arena)?.name} · offline bots — or tap 🌐 ONLINE for a private room</small></button>
           <button className="tile" onClick={()=>start('practice')}><b>🎯 PRACTICE — ARENA WAVES</b>
-            <small>Offline wave training · best wave {save.bestWave} · pick an unlocked world below first</small></button>
+            <small>Offline wave training · best wave {save.bestWave} · pick any world below first — all arenas unlocked free</small></button>
         </>):(<>
           <button className="tile big" onClick={()=>start('campaign')}>
             <b>▶ QUICK PLAY — CHAPTER 1: GEARHEART RUN</b>
@@ -447,7 +450,9 @@ export function App(){
         <div className="loadout">LOADOUT · {op.name}
           {equippedLook?` · ${equippedLook.name}`:' · Stock weapon'}
           {' · '}{ABILITIES.find(a=>a.id===save.equippedAbility)?.name} [X]</div>
-        <p className="sub">{anyArenaUnlocked
+        <p className="sub">{ALL_MAPS_UNLOCKED_FREE
+          ?'All 6 campaign chapters + all 6 rumble arenas unlocked free for now — jump straight to Wonderland/Alice, no sign-in, no play-through. BR bots fight each other; waves = Practice. Private-room online via the 🌐 ONLINE button up top: website + PC together, bots fill.'
+          :anyArenaUnlocked
           ?'6 chapters, 6 arenas — each chapter unlocks its arena, incl. Wonderland castle. BR bots fight each other; waves = Practice. Private-room online via the 🌐 ONLINE button up top: website + PC together, bots fill.'
           :'First dream first: run Gearheart Run — a linear A→B mission through its own Clockwork map, ending holding the tower door — and the Clock arena unlocks for Battle Royale. Progress saves on this device.'}</p>
         <button className="tile online-tile" onClick={openOnline}
@@ -460,11 +465,12 @@ export function App(){
         </button>
       </section>)}
       {tab==='campaign'&&(<section><h2>CAMPAIGN — 6 CHAPTERS</h2>
-        <p className="sub">EGO runs tactics · leXy runs comms · each chapter unlocks its arena layer</p>
+        <p className="sub">EGO runs tactics · leXy runs comms · {ALL_MAPS_UNLOCKED_FREE
+          ?'all chapters unlocked free for now — play in any order'
+          :'each chapter unlocks its arena layer'}</p>
         {CAMPAIGN.map(c=>{
           const done=completed.includes(c.id);
-          const progressLocked=c.id>save.campaign.unlocked;
-          const playable=!progressLocked; // C2+C4: all 6 chapters built
+          const playable=isChapterUnlocked(c.id,save.campaign.unlocked);
           const stars=save.campaign.stars[String(c.id)]??0;
           return(<div key={c.id} className="row-card"><div>
             <b>CHAPTER {c.id} — {c.title} {stars?`· ${'★'.repeat(stars)}${'☆'.repeat(3-stars)}`:''}</b>
@@ -482,7 +488,9 @@ export function App(){
           (rescue her from the Red Queen) → Loom of Echoes (re-weave her thread)
           → The Black Door (untie the lock). All six chapters are linear A→B
           missions built around a monumental mid-level section (~5–6 min par);
-          every chapter unlocks its own BR arena.</p>
+          {ALL_MAPS_UNLOCKED_FREE
+            ?'Every chapter and arena is unlocked free for now.'
+            :'Every chapter unlocks its own BR arena.'}</p>
       </section>)}
       {tab==='operators'&&(<section><h2>OPERATORS — {OPERATORS.length} DREAMERS</h2>
         <div className="preview-chip" style={{borderColor:previewOpData.accent}}>

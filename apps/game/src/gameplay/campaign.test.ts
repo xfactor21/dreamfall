@@ -33,7 +33,7 @@ describe('Gearheart Run objectives',()=>{
 });
 
 describe('save merge / migration',()=>{
-  it('fresh save: no campaign done (no arena unlocked), stock weapon',()=>{
+  it('fresh save: no campaign done (maps free via flag), stock weapon',()=>{
     const s=mergeSave(null);
     expect(s.campaign.completed).toEqual([]);
     expect(s.equippedWeaponLook).toBeNull();
