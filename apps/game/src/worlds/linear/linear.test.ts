@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {OPERATORS} from '@dreamfall/content';
-import {ENEMY_TYPES,enemyTypesForLevel,placementToSpawn} from './enemies';
+import {ENEMY_TYPES,enemyTypesForLevel,placementToSpawn,
+  cheshireVariant} from './enemies';
 import {LINEAR_LEVELS,CH1_GEARHEART_RUN,CH4_WONDERLAND,validateLinearLevel,
   toCampaignLevel,linearLevelByChapter} from './levels';
 import {LinearDirector} from './director';
@@ -29,16 +30,17 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
   it('each level has 3 distinct enemy types, all placed, real skins',()=>{
     for(const level of LINEAR_LEVELS){
       const types=enemyTypesForLevel(level.id);
-      expect(types).toHaveLength(3);
+      // Ch.4 carries a 4th comparison type (Neon Royal Teapot).
+      expect(types).toHaveLength(level.chapter===4?4:3);
       const sigs=new Set(types.map(t=>[t.speedMul,t.fireIntervalMul,
         t.damageMul,t.preferredRange,t.health].join('/')));
-      expect(sigs.size).toBe(3);
+      expect(sigs.size).toBe(types.length);
       for(const t of types){
         expect(OPERATORS.some(o=>o.id===t.operatorId),t.id).toBe(true);
         expect(t.assetId,t.id).toBeTruthy(); // GLB swap-ready
       }
     }
-    expect(ENEMY_TYPES).toHaveLength(18);
+    expect(ENEMY_TYPES).toHaveLength(19);
   });
   it('Ch1 ends holding the Clocktower door; Ch4 frees Alice',()=>{
     const kinds=CH1_GEARHEART_RUN.sections.map(s=>s.kind);
@@ -87,6 +89,41 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
     expect(warden).toMatchObject({boss:true,scale:1.9,
       enemyId:'monolith-warden',health:950});
     expect(()=>placementToSpawn({typeId:'nope',x:0,z:0})).toThrow();
+  });
+  it('Ch4 Cheshire A/B split: half stock, half HQ, same stats/areas',()=>{
+    const placements=CH4_WONDERLAND.sections
+      .flatMap(s=>s.placements).filter(p=>p.typeId==='cheshire-drone');
+    expect(placements).toHaveLength(8);
+    const stock=placements.filter(p=>p.assetId==='cheshire-drone');
+    const hq=placements.filter(p=>p.assetId==='cheshire-hq');
+    expect(stock).toHaveLength(4);
+    expect(hq).toHaveLength(4);
+    expect(stock.every(p=>p.label==='CHESHIRE · STOCK')).toBe(true);
+    expect(hq.every(p=>p.label==='CHESHIRE · HQ')).toBe(true);
+    // Same archetype tuning either way — mesh/label only.
+    const tuning=(p:typeof placements[number])=>{
+      const sp=placementToSpawn(p);
+      return [sp.health,sp.speedMul,sp.fireIntervalMul,sp.damageMul,
+        sp.aggroMul,sp.preferredRange,sp.scale,sp.motion,sp.label];
+    };
+    expect(tuning(stock[0]!)).toEqual(
+      [...tuning(hq[0]!).slice(0,8),'CHESHIRE · STOCK']);
+    expect(cheshireVariant(8).assetId).toBe('cheshire-drone');
+    expect(cheshireVariant(9).assetId).toBe('cheshire-hq');
+  });
+  it('Ch4 teapot spawns near the start beside the Card Knights',()=>{
+    const first=CH4_WONDERLAND.sections[0]!;
+    const teapot=first.placements
+      .find(p=>p.typeId==='neon-royal-teapot');
+    expect(teapot).toBeTruthy();
+    expect(teapot!.label).toBe('NEON ROYAL TEAPOT');
+    const knights=first.placements.filter(p=>p.typeId==='card-knight');
+    expect(knights.length).toBeGreaterThanOrEqual(2);
+    for(const k of knights)
+      expect(Math.hypot(k.x-teapot!.x,k.z-teapot!.z)).toBeLessThan(9);
+    const sp=placementToSpawn(teapot!);
+    expect(sp.enemyId).toBe('neon-royal-teapot');
+    expect(sp.motion).toBe('hover');
   });
   it('toCampaignLevel adapter: gates/beacons shape, wave-0 spawns only',()=>{
     for(const level of LINEAR_LEVELS){

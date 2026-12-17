@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {HatterBrain,type HatterClip,type HatterEvent} from './hatter';
+import {RedQueenBrain,type QueenEvent} from './redQueen';
 import {resolveCircle,segmentBlocked,type SolidBox} from '../worlds/physics';
 import {proceduralEnemy,enemyVisualSpec,
   type EnemyMotion,type EnemyVisualSpec} from '../assets/fallback';
@@ -45,7 +46,10 @@ export interface DummySpawn{x:number;z:number;y:number;patrol:number;
   aggroMul?:number;
   /** Preferred combat range in metres (default 14, boss 11). Rushers ~5,
    *  snipers ~26. */
-  preferredRange?:number}
+  preferredRange?:number;
+  /** Floating comparison label above the health bar (model A/B spawns:
+   *  Cheshire STOCK vs HQ, Neon Royal Teapot). Absent = no label. */
+  label?:string}
 export type BotDifficulty='rookie'|'standard'|'nightmare';
 export type BotState='patrol'|'engage'|'strafe'|'cover'|'retreat'|'dead';
 export interface DummiesOptions{
@@ -134,6 +138,10 @@ interface Dummy{
   wantRange:number;
   mats:{m:THREE.MeshStandardMaterial;e:THREE.Color;i:number}[];
   /** Mad Hatter v3 authored rig (only enemyId mad-hatter-brute). */
+  /** Red Queen 3-round boss brain (boss + queen asset only). */
+  queen?:{brain:RedQueenBrain};
+  /** Authored Wonderland rig playback (card/cheshire/queen/alice GLBs). */
+  rig?:RigPlayback;
   hatter?:{brain:HatterBrain;mixer:THREE.AnimationMixer;
     actions:Map<string,THREE.AnimationAction>;current:string;
     hatMeshes:THREE.Object3D[];hareMeshes:THREE.Object3D[];
@@ -159,10 +167,101 @@ const OPERATOR_TO_ENEMY:Record<string,string>={
   ego:'dreamworld-wraith',keytar:'cheshire-drone',surfer:'firefly-wisp'};
 const ENEMY_CYCLE=['tick-drone','cog-sentry','echo-wraith','firefly-wisp',
   'spore-husk','void-eye','card-knight-sentry','cheshire-drone'];
-export const resolveEnemyId=(spawn:DummySpawn,index:number,boss:boolean):string=>
-  spawn.enemyId??(boss?'pendulum-brute'
+export const resolveEnemyId=(spawn:DummySpawn,index:number,boss:boolean):string=>{
+  const id=spawn.enemyId??(boss?'pendulum-brute'
     :spawn.operatorId?OPERATOR_TO_ENEMY[spawn.operatorId]??'cog-sentry'
     :ENEMY_CYCLE[index%ENEMY_CYCLE.length]!);
+  // Ch.4 boss placement still names the old queen-of-hearts-eye asset
+  // (worlds/linear/enemies.ts); the authored Red Queen rig replaces it
+  // for bosses only — non-boss eye spawns keep their own body plan.
+  return boss&&id==='queen-of-hearts-eye'?'red-queen':id;
+};
+
+/** Generic authored-rig playback for the Wonderland GLBs (like the
+ *  Hatter's, but role-based): clips are mapped to idle/move/attack/
+ *  hurt/death by explicit preference per enemy, falling back to fuzzy
+ *  name matching so a re-export with renamed clips still animates.
+ *  One-shot clips (attack/hurt/death/queen brain clips) latch for
+ *  their duration — locomotion never interrupts them. */
+export type RigClipRole='idle'|'move'|'attack'|'hurt'|'death';
+export interface RigPlayback{
+  mixer:THREE.AnimationMixer;
+  actions:Map<string,THREE.AnimationAction>;
+  roles:Record<RigClipRole,string[]>;
+  current:string;
+  /** Seconds the current one-shot still owns the rig. */
+  holdSec:number;
+  attackSeq:number;
+  hurtCdSec:number;
+}
+export const WONDERLAND_RIG_IDS=new Set(
+  ['card-knight-sentry','cheshire-drone','cheshire-hq','neon-royal-teapot',
+   'red-queen','alice-mirror']);
+const RIG_CLIP_PREFS:Record<string,Partial<Record<RigClipRole,string[]>>>={
+  'card-knight-sentry':{idle:['march'],move:['march'],
+    attack:['spear_thrust','paint_splash','card_wall','shuffle_flip'],
+    hurt:['card_wall'],death:['fold_death']},
+  'cheshire-drone':{idle:['float_idle'],move:['float_idle'],
+    attack:['grin_bite','tail_whip','riddle_taunt','teleport_vanish'],
+    hurt:['grin_bite'],death:['teleport_vanish']},
+  // HQ Cheshire: same clip contract as stock (fuzzy fallback covers
+  // renamed re-exports); identical stats, mesh-only A/B.
+  // Authored clips (Dec 16 exports): Idle/Walk/Attack/Hit/Death.
+  'cheshire-hq':{idle:['Idle','float_idle'],move:['Walk','float_idle'],
+    attack:['Attack','grin_bite'],hurt:['Hit'],death:['Death','teleport_vanish']},
+  'neon-royal-teapot':{idle:['Idle'],move:['Walk'],
+    attack:['Attack'],hurt:['Hit'],death:['Death']},
+  'red-queen':{idle:['idle_sway'],move:['glide'],
+    attack:['axe_chop','scepter_volley','summon_off_with_heads','cage_tap'],
+    hurt:['hurt'],death:['death_collapse']},
+  'alice-mirror':{idle:['cage_idle_somber'],move:['walk_somber'],
+    attack:['mirror_raise','eye_flare','reach_bars'],
+    hurt:['hurt'],death:['rescue_drop']},
+};
+const RIG_ROLE_PATTERNS:Record<RigClipRole,RegExp>={
+  death:/death|fold|collapse|die|vanish/i,
+  hurt:/hurt|stagger|flinch/i,
+  attack:/attack|thrust|splash|bite|whip|chop|volley|summon|cast|nova|dash|combo|yank|tap|raise|flare|wall|flip|taunt/i,
+  move:/march|walk|glide|skip|hop|float|move|run/i,
+  idle:/idle|sway|float|march|somber/i,
+};
+/** Map a GLB's clip names to playback roles (pure; unit-testable). */
+export function mapRigClips(enemyId:string,clipNames:string[]):
+    Record<RigClipRole,string[]>{
+  const prefs=RIG_CLIP_PREFS[enemyId]??{};
+  const roles={} as Record<RigClipRole,string[]>;
+  for(const role of['idle','move','attack','hurt','death']as RigClipRole[]){
+    const preferred=(prefs[role]??[]).filter(n=>clipNames.includes(n));
+    roles[role]=preferred.length?preferred
+      :clipNames.filter(n=>RIG_ROLE_PATTERNS[role].test(n));
+  }
+  // Never leave locomotion empty: any clip beats a frozen rest pose
+  // (authored FX props are scale-keyed inside clips, visible at rest).
+  if(!roles.idle.length&&clipNames.length)roles.idle=[clipNames[0]!];
+  if(!roles.move.length)roles.move=roles.idle;
+  return roles;
+}
+/** Queen brain clips not yet authored in the GLB -> closest authored
+ *  clip(s), in preference order. Authored names pass through. */
+export const QUEEN_CLIP_FALLBACK:Record<string,string[]>={
+  round_transition_laugh:['summon_off_with_heads','idle_sway'],
+  stagger_heart_exposed:['hurt','idle_sway'],
+  thorn_cast:['cage_tap','scepter_volley'],
+  rose_nova:['summon_off_with_heads','scepter_volley'],
+  shuffle_teleport:['glide','idle_sway'],
+  paint_channel:['summon_off_with_heads','idle_sway'],
+  axe_combo:['axe_chop'],
+  execution_dash:['axe_chop','glide'],
+  guillotine_cast:['scepter_volley'],
+  mirror_summon:['summon_off_with_heads'],
+  cage_yank:['cage_tap'],
+};
+export function resolveQueenClip(clip:string,available:string[]):string|null{
+  if(available.includes(clip))return clip;
+  for(const alt of QUEEN_CLIP_FALLBACK[clip]??[])
+    if(available.includes(alt))return alt;
+  return available.includes('idle_sway')?'idle_sway':available[0]??null;
+}
 
 /** Shared GLB masters per enemy id (canonical + Wonderland extras — the
  *  extras live outside the canonical manifest table, so resolve the path
@@ -247,6 +346,20 @@ export class Dummies{
         new THREE.MeshBasicMaterial({color:'#ff2d95'}));
       telegraph.position.set(...spec.muzzle); telegraph.visible=false;
       group.add(telegraph);
+      if(spawn.label&&typeof document!=='undefined'){ // model-comparison tag (Cheshire A/B, teapot)
+        const cv=document.createElement('canvas');cv.width=384;cv.height=64;
+        const c=cv.getContext('2d')!;
+        c.font='900 34px system-ui,sans-serif';c.textAlign='center';
+        c.shadowColor='#000';c.shadowBlur=8;
+        c.fillStyle=enemyId==='cheshire-hq'?'#22d3ee':'#ffd7ee';
+        c.fillText(spawn.label,192,42);
+        const tex=new THREE.CanvasTexture(cv);
+        tex.colorSpace=THREE.SRGBColorSpace;
+        const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,
+          transparent:true,depthWrite:false}));
+        tag.scale.set(2.6,0.43,1);tag.position.y=spec.barY+0.42;
+        tag.name='comparison-label';group.add(tag);
+      }
       // contact shadow blob (grounding on every tier, §4.1) + boss ring
       const shadow=new THREE.Mesh(new THREE.CircleGeometry(
         boss?0.95:0.62,20),
@@ -267,6 +380,12 @@ export class Dummies{
         mul:{speed:spawn.speedMul??1,fire:spawn.fireIntervalMul??1,
           damage:spawn.damageMul??1,aggro:spawn.aggroMul??1},
         wantRange:spawn.preferredRange??(boss?11:14)};
+      if(boss&&(enemyId==='queen-of-hearts-eye'||enemyId==='red-queen')){
+        dummy.queen={brain:new RedQueenBrain(hp,
+          this.difficulty==='rookie'?'rookie'
+          :this.difficulty==='nightmare'?'nightmare':'standard')};
+        dummy.health=dummy.maxHealth=dummy.queen.brain.poolHealth();
+      }
       this.refreshMats(dummy);
       // Swap the distinct procedural mesh for the sculpted GLB when it
       // loads; offline/single-file keeps the fallback (never an operator).
@@ -286,7 +405,25 @@ export class Dummies{
             }});
         }
         visual.add(clone);
-        if(enemyId==='mad-hatter-brute'&&animations.length){
+        if(WONDERLAND_RIG_IDS.has(enemyId)&&animations.length){
+          // Authored Wonderland rig: generic role-based clip playback,
+          // never the procedural part-overlay skin.
+          dummy.anim=[];
+          const mixer=new THREE.AnimationMixer(clone);
+          const actions=new Map<string,THREE.AnimationAction>();
+          for(const clip of animations){
+            const a=mixer.clipAction(clip);
+            a.clampWhenFinished=true; actions.set(clip.name,a);
+          }
+          dummy.rig={mixer,actions,
+            roles:mapRigClips(enemyId,animations.map(c=>c.name)),
+            current:'',holdSec:0,attackSeq:0,hurtCdSec:0};
+          // Cheshire arrives grin-first; the rest start on idle/move.
+          if((enemyId==='cheshire-drone'||enemyId==='cheshire-hq')
+              &&actions.has('fade_in_grin'))
+            this.playRigClip(dummy,'fade_in_grin',false);
+          else this.playRigRole(dummy,'idle');
+        }else if(enemyId==='mad-hatter-brute'&&animations.length){
           // Authored Blender rig: play its clips, never re-skin it.
           dummy.anim=[];
           const mixer=new THREE.AnimationMixer(clone);
@@ -344,6 +481,66 @@ export class Dummies{
   get hasDecoy(){return this.decoy!==null}
   /** Mad Hatter events for Game (riddle/toasts/confusion). Drained by caller. */
   hatterEvents:HatterEvent[]=[];
+  /** Red Queen events for Game (transitions/summons/attacks). */
+  queenEvents:QueenEvent[]=[];
+  /** Crossfade the authored rig to a clip. One-shots latch (holdSec)
+   *  for `holdSec` or the clip duration so locomotion/brain idle
+   *  ticks cannot interrupt an attack/hurt/death mid-swing. */
+  private playRigClip(d:Dummy,name:string,loop:boolean,holdSec?:number){
+    const r=d.rig; if(!r)return;
+    const next=r.actions.get(name); if(!next)return;
+    if(r.current===name&&(loop||r.holdSec>0))return;
+    const prev=r.actions.get(r.current);
+    next.reset().setEffectiveWeight(1).setEffectiveTimeScale(1);
+    next.setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,Infinity);
+    next.clampWhenFinished=!loop;
+    next.play();
+    if(prev&&prev!==next)prev.crossFadeTo(next,0.18,false);
+    r.current=name;
+    r.holdSec=loop?0:(holdSec??next.getClip().duration);
+  }
+  private playRigRole(d:Dummy,role:RigClipRole,holdSec?:number){
+    const r=d.rig; if(!r)return;
+    const names=r.roles[role]; if(!names.length)return;
+    const name=role==='attack'
+      ?names[r.attackSeq++%names.length]!:names[0]!;
+    // Attack clips run longer than the fire interval; latch 80% so
+    // locomotion breathes between shots instead of freezing mid-swing.
+    const hold=holdSec??(role==='attack'
+      ?(r.actions.get(name)?.getClip().duration??1)*0.8:undefined);
+    this.playRigClip(d,name,role==='idle'||role==='move',hold);
+  }
+  /** Per-tick rig drive for living bots: queen follows brain.clip
+   *  (unauthored clips fall back), others idle/move by ground speed.
+   *  Attack one-shots are triggered at the fire moment in update(). */
+  private updateRig(d:Dummy,sdt:number,groundSpeed:number){
+    const r=d.rig; if(!r)return;
+    r.holdSec=Math.max(0,r.holdSec-sdt);
+    r.hurtCdSec=Math.max(0,r.hurtCdSec-sdt);
+    if(d.queen){
+      const brain=d.queen.brain;
+      const clip=resolveQueenClip(brain.clip,[...r.actions.keys()]);
+      if(clip){
+        const locomotion=brain.state==='active'&&
+          (brain.clip==='idle_sway'||brain.clip==='glide');
+        if(locomotion){if(r.holdSec<=0)this.playRigClip(d,clip,true)}
+        else if(r.current!==clip||r.holdSec<=0){
+          // Attack/transition/stagger/death: latch the whole window
+          // (brain.clip itself resets to glide next tick).
+          const hold=brain.state==='transition'?3.6
+            :brain.state==='staggered'?2.6:undefined;
+          r.holdSec=0; // allow re-trigger of a repeated attack clip
+          this.playRigClip(d,clip,false,hold);
+        }
+      }
+    }else if(r.holdSec<=0){
+      this.playRigRole(d,groundSpeed>0.35?'move':'idle');
+      const a=r.actions.get(r.current);
+      if(a)a.setEffectiveTimeScale(
+        clamp(0.7+groundSpeed*0.22,0.7,1.6));
+    }
+    r.mixer.update(sdt);
+  }
   private playHatterClip(d:Dummy,name:HatterClip){
     const h=d.hatter; if(!h||h.current===name)return;
     const next=h.actions.get(name); if(!next)return;
@@ -362,6 +559,14 @@ export class Dummies{
     const b=this.list.find(d=>d.boss&&!d.dead);
     return b?b.group.position.clone():null;
   }
+  /** Queen paint-channel heal (capped at current round pool). */
+  healBoss(amount:number){const b=this.list.find(d=>d.boss&&!d.dead);
+    if(b)b.health=Math.min(b.maxHealth,b.health+amount)}
+  /** Queen shuffle-teleport: flank reposition at mid-range from player. */
+  teleportBoss(player:THREE.Vector3){const b=this.list.find(d=>d.boss&&!d.dead);
+    if(!b)return;const a=Math.random()*Math.PI*2;
+    b.group.position.set(player.x+Math.cos(a)*11,b.group.position.y,
+      player.z+Math.sin(a)*11);b.prevX=b.group.position.x;b.prevZ=b.group.position.z}
   /** 0..1 nova charge of the (first) living boss; 0 when no living boss. */
   get novaCharge():number{
     const b=this.list.find(d=>d.boss&&!d.dead);
@@ -379,8 +584,8 @@ export class Dummies{
   /** Debug/HUD snapshot of every bot. */
   states(){return this.list.map(d=>({state:d.dead?'dead' as BotState:d.state,
     health:Math.max(0,d.health),maxHealth:d.maxHealth,
-    healthFrac:clamp(d.health/d.maxHealth,0,1),boss:d.boss,
-    enemyId:d.enemyId,motion:d.spec.motion,glb:d.glb,
+    healthFrac:clamp(d.health/d.maxHealth,0,1),boss:d.boss,queenRound:d.queen?.brain.round,
+    enemyId:d.enemyId,label:d.spawn.label,motion:d.spec.motion,glb:d.glb,rigClip:d.rig?.current,
     position:d.group.position.clone()}))}
   // ---- combat ----------------------------------------------------------
   /** Apply damage; returns true on kill. headshot = hit above shoulders. */
@@ -391,12 +596,37 @@ export class Dummies{
       amount*=d.hatter.brain.damageMul(headshot);
       this.hatterEvents.push(...d.hatter.brain.onHit(headshot));
     }
+    if(d.queen)amount*=d.queen.brain.damageMul(headshot);
     d.health-=amount*(headshot?2:1);
     d.flashMs=90; d.alertedMs=6000; d.hitMs=340;
+    if(d.health<=0&&d.queen){
+      const ev=d.queen.brain.onHealthDepleted();
+      this.queenEvents.push(...ev);
+      if(d.queen.brain.state!=='dead'){
+        // Round cleared, not killed: bar refills bigger (Chris spec).
+        d.health=d.maxHealth=d.queen.brain.poolHealth();
+        d.novaMs=0;
+        return false;
+      }
+    }
     if(d.health<=0){
       d.dead=true; d.deadMs=2600; d.state='dead'; d.stateMs=0; this.kills++;
       d.bar.visible=d.barBg.visible=false; d.telegraph.visible=false;
+      if(d.rig){
+        d.rig.holdSec=0;this.playRigRole(d,'death');
+        // Let a long authored collapse (queen 3.04s) finish playing.
+        const deathClip=d.rig.roles.death[0];
+        const dur=deathClip?d.rig.actions.get(deathClip)
+          ?.getClip().duration:undefined;
+        if(dur)d.deadMs=Math.max(d.deadMs,dur*1000);
+      }
       return true;
+    }
+    // Hurt flinch (throttled; never interrupts a latched attack clip).
+    if(d.rig&&d.rig.holdSec<=0&&d.rig.hurtCdSec<=0&&
+        d.rig.roles.hurt.length){
+      d.rig.hurtCdSec=1.2;
+      this.playRigRole(d,'hurt',0.85);
     }
     return false;
   }
@@ -406,7 +636,11 @@ export class Dummies{
   /** Free GPU resources when a campaign wave is replaced/removed. */
   dispose(){
     this.disposed=true;
-    for(const d of this.list)disposeEnemySkin(d.visual);
+    for(const d of this.list){
+      disposeEnemySkin(d.visual);
+      d.rig?.mixer.stopAllAction();
+      d.hatter?.mixer.stopAllAction();
+    }
     this.group.traverse(o=>{
       if(o instanceof THREE.Mesh){
         // GLB clone geometry is shared with the cached master/other
@@ -443,7 +677,16 @@ export class Dummies{
         d.deadMs-=dt*1000;
         animateEnemyParts(d.anim,{speed:0,phase:d.gaitPhase,t,dt,
           state:'dead',death:Math.min(1,1-d.deadMs/2600)});
-        d.group.rotation.x=Math.max(-Math.PI/2,d.group.rotation.x-dt*5);
+        // Authored death clip (fold/collapse/vanish) owns the fall;
+        // only tip the whole group when there is no rig death clip.
+        if(d.rig){
+          if(d.rig.roles.death.length&&
+              d.rig.current!==d.rig.roles.death[0]){
+            d.rig.holdSec=0;this.playRigRole(d,'death');
+          }
+          d.rig.mixer.update(dt);
+        }else d.group.rotation.x=
+          Math.max(-Math.PI/2,d.group.rotation.x-dt*5);
         // dream-dissolve: emissive burn + shrink as the body sinks
         const burn=d.deadMs<1400?1-d.deadMs/1400:0;
         for(const rec of d.mats){
@@ -465,6 +708,10 @@ export class Dummies{
             rec.m.transparent=false}
           d.state='patrol'; d.stateMs=0; d.alertedMs=0; d.novaMs=0;
           d.hitMs=0; d.fireMs=0; resetEnemyParts(d.anim);
+          if(d.rig){d.rig.current='';d.rig.holdSec=0;d.rig.hurtCdSec=0;
+            d.rig.mixer.stopAllAction();this.playRigRole(d,'idle')}
+          if(d.queen){d.queen.brain.reset();
+            d.health=d.maxHealth=d.queen.brain.poolHealth()}
           if(d.hatter){d.hatter.brain.reset();
             d.hatter.hareMeshes.forEach(m=>m.visible=false);
             d.hatter.hatMeshes.forEach(m=>m.visible=true);
@@ -497,7 +744,7 @@ export class Dummies{
         }
       }
       // --- movement (ground plane, leashed around spawn) ---
-      const speed=tune.speed*d.mul.speed*(d.boss?0.72:1)*(d.hatter?d.hatter.brain.speedMul():1);
+      const speed=tune.speed*d.mul.speed*(d.boss?0.72:1)*(d.hatter?d.hatter.brain.speedMul():1)*(d.queen?d.queen.brain.speedMul()/0.6:1);
       let mx=0,mz=0,moveSpeed=0,faceYaw=Math.atan2(dx,dz);
       switch(d.state){
         case 'patrol':{
@@ -609,6 +856,13 @@ export class Dummies{
       }
       d.hitMs=Math.max(0,d.hitMs-sdt*1000);
       d.fireMs=Math.max(0,d.fireMs-sdt*1000);
+      if(d.queen){
+        const aliveAdds=this.list.filter(x=>!x.dead&&!x.boss).length;
+        this.queenEvents.push(...d.queen.brain.update(sdt*1000,{
+          engaged:d.state==='engage'||d.state==='strafe'||d.alertedMs>0,
+          distToPlayer:dist,aliveAdds}));
+      }
+      if(d.rig)this.updateRig(d,sdt,groundSpeed);
       if(d.hatter){
         const h=d.hatter, engaged=d.state==='engage'||d.state==='strafe';
         for(const ev of h.brain.update(sdt*1000,d.health/d.maxHealth,engaged)){
@@ -673,6 +927,9 @@ export class Dummies{
         this.hatterEvents.push({type:'hat-thrown'});
       }else if(canFire&&d.shootMs<=0){
         d.fireMs=200;
+        // Authored attack clip on the shot (queen's brain drives hers).
+        if(d.rig&&!d.queen&&d.rig.holdSec<=0)
+          this.playRigRole(d,'attack');
         d.shootMs=tune.fireIntervalMs*d.mul.fire*(0.8+Math.random()*0.5)*(d.boss?0.8:1);
         const from=pos.clone().add(new THREE.Vector3(...d.spec.muzzle)
           .multiplyScalar(d.scale)

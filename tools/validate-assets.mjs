@@ -20,7 +20,7 @@ const manifest = JSON.parse(readFileSync(join(MODELS, 'manifest.json'), 'utf8'))
 const failures = [];
 const check = (ok, msg) => { if (!ok) failures.push(msg); };
 
-const expect = {operators: 12, weapons: 4, weaponLooks: 8, enemies: 9, props: 6};
+const expect = {operators: 13, weapons: 4, weaponLooks: 8, enemies: 9, props: 6};
 for (const [k, n] of Object.entries(expect))
   check(Object.keys(manifest[k]).length === n,
     `manifest.${k}: expected ${n}, got ${Object.keys(manifest[k]).length}`);

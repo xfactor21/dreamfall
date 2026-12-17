@@ -26,6 +26,12 @@ import {objectiveProgress,yawToward,formatClock} from './campaign';
 import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
   arenaWave,qualityScaler,weaveCost,MATTER_MAX} from './beta2';
 import {audio} from '../audio/engine';
+import {QueenHazards,QUEEN_CAGE_POS} from './queenHazards';
+import {PlayerAvatar,attachStockToPreview} from '../characters/playerAvatar';
+import {CinematicDirector,levelStartShot,castleDialogueShot,
+  landmarkForChapter,landmarkShot,inLandmarkTrigger}
+  from './cinematics';
+import {cheshireVariant} from '../worlds/linear/enemies';
 
 /** Campaign HUD snapshot (Ch.1 Gearheart Run linear A→B). */
 export interface CampaignHud{
@@ -54,6 +60,20 @@ export interface HudState{
   mp:{code:string;players:MpPlayerState[];feed:string[];pingMs:number;
     status:string}|null;
   br:BrHud|null;
+  boss:BossHud|null;
+  /** Active cinematic (input locked, third-person avatar visible). */
+  cinematic:CinematicHud|null;
+}
+export interface CinematicHud{
+  kind:string;title:string;speaker:string;line:string;
+}
+/** Red Queen boss bar (Ch.4): 3 health ROUNDS, one heart pip each —
+ *  emptying a round refills the bar, it does not kill her until ♥ 0. */
+export interface BossHud{
+  name:string; round:number; roundsTotal:number;
+  healthFrac:number; hearts:number; // hearts = rounds remaining incl. current
+  state:'active'|'transition'|'staggered';
+  cageNotches:number; // 0..3, Alice's cage drops one per round cleared
 }
 /** Battle Royale HUD (offline player-avatar bots; no multiplayer). */
 export interface BrHud{
@@ -108,6 +128,8 @@ export class Game{
   setPreviewFocus(focus:'orbit'|'operator'|'weapon'){this.previewFocus=focus}
   // Assigned in constructor (closure state): live equip swaps, no rebuild.
   setOperator:(operatorId:string)=>void=()=>{};
+  /** Skip the active cinematic (HUD button / Enter / Space / tap). */
+  skipCinematic:()=>void=()=>{};
   setWeaponLook:(lookId:string|null)=>void=()=>{};
   previewOperator:(operatorId:string)=>void=()=>{};
   previewWeaponLook:(lookId:string)=>void=()=>{};
@@ -179,6 +201,19 @@ export class Game{
     camera.add(weaponView.group);
     const viewFill=new THREE.PointLight('#c9a8ff',2.6,3.2,1.6);
     viewFill.position.set(0.25,0.3,0.15); camera.add(viewFill);
+    // xFactor stock body: menu hero GLB swap + in-game third-person
+    // avatar (visible during cinematics; FPS keeps the viewmodel).
+    let cancelStockPreview=attachStockToPreview(hero);
+    const playerAvatar=new PlayerAvatar(op.id);
+    playerAvatar.group.visible=false;
+    scene.add(playerAvatar.group);
+    // Cinematic director: level-start orbit (campaign), Ch.4 castle
+    // Queen/Alice dialogue, one landmark spot per chapter. Input +
+    // sim lock while active; Enter/Space/tap/SKIP ends the shot.
+    const cine=new CinematicDirector();
+    let pendingLevelStart=isCampaign&&!!linear;
+    let lastCineLine='';
+    let cheshireSummonSeq=8; // after the 8 placed Cheshires (A/B split)
 
     // --- enemies: arena dummies (respawn) or campaign encounter waves ---
     let wave=1,waveRewarded=0;
@@ -249,6 +284,11 @@ export class Game{
     let shardsCollected=0,weavesBuilt=0,bossKills=0,abilityCooldownMs=0;
     let dilateMs=0,echoMs=0,confusionMs=0,bossNovaMs=6000,bossEnraged=false;
     let bossPrevFrac=1,bossPhaseSeen=1;
+    // Red Queen arena (Ch.4 only): hazards + Alice cage, built below
+    // once spark/burst exist; declared here so emitHud can read it.
+    let queenArena:QueenHazards|null=null;
+    let queenBossState:BossHud['state']='active';
+    let queenCageNotches=0;
     const spentObjectives=new Set<string>();
     const weaveMeshes:{mesh:THREE.Mesh;lifeMs:number;solid?:SolidBox}[]=[];
     const shardMeshes:THREE.Mesh[]=[];
@@ -290,6 +330,7 @@ export class Game{
           objectiveIndex=ev.sectionIndex; resonantKills=0; objectiveHits=0;
           shardsCollected=0; sectionSpawned=ev.placements.length;
           bossPrevFrac=1;bossPhaseSeen=1;bossEnraged=false;
+          queenArena?.reset();queenBossState='active';queenCageNotches=0;
           spentObjectives.clear();
           scene.remove(dummies.group); dummies.dispose();
           dummies=makeDummies(placementsToSpawns(ev.placements),
@@ -302,6 +343,14 @@ export class Game{
           if(ev.beats[0])commsOverride=
             `${ev.beats[0].speaker}: “${ev.beats[0].line}”`;
           toast=`CHECKPOINT — ${sec.title.toUpperCase()}`; toastSeq++;
+          // Castle arrival: zoom + Queen/Alice dialogue placeholder,
+          // then control returns (skippable, input locked meanwhile).
+          if(chapterId===4&&sec.id==='red-queen-castle')
+            cine.play(castleDialogueShot({
+              player:{...player.pos},yaw:player.yaw,
+              castle:{x:0,y:0,z:-40},
+              cage:{x:QUEEN_CAGE_POS.x,y:0,z:QUEEN_CAGE_POS.z},
+              reducedMotion:opts.reducedMotion}));
         }else if(ev.type==='monument-phase'){
           const spawns=placementsToSpawns(ev.placements);
           sectionSpawned+=spawns.length;
@@ -364,7 +413,7 @@ export class Game{
       hitResonance:false,hitHeadshot:false,hurtSeq:0,hurtAngle:0,
       campaign:null,wave:1,abilityReady:true,abilityName:ability.name,
       matter:100,goalLabel:'',envPrompt:'',inCover:false,inRiver:false,
-      mp:null,br:null};
+      mp:null,br:null,boss:null,cinematic:null};
     const campaignHud=():CampaignHud|null=>{
       if(!isCampaign)return null;
       if(linear&&director){
@@ -420,6 +469,16 @@ export class Game{
         comms:commsFor(objectiveIndex),toast,toastSeq,finished};
     };
     const emitHud=()=>{hud.campaign=campaignHud();
+      hud.cinematic=cine.active&&cine.current?{kind:cine.current.kind,
+        title:cine.current.title,
+        speaker:cine.line()?.speaker??'',line:cine.line()?.line??''}:null;
+      hud.boss=queenArena?(()=>{ // Queen bar: live round pool from Dummies
+        const st=dummies.states().find(x=>x.boss&&x.queenRound);
+        if(!st||st.health<=0)return null;
+        return{name:'THE RED QUEEN',round:st.queenRound!,roundsTotal:3,
+          healthFrac:st.healthFrac,hearts:4-st.queenRound!,
+          state:queenBossState,cageNotches:queenCageNotches};
+      })():null;
       hud.br=br?{alive:br.match.aliveCount,total:br.match.totalCombatants,
         placement:brPlacement,killFeed:[...killFeed],
         zoneRadius:Math.round(br.match.zone.radius),
@@ -432,12 +491,30 @@ export class Game{
 
     if(director)applyDirector(director.start());
     // Live equip swaps (menu hover preview + equip, store, operators).
-    this.previewOperator=(id:string)=>{setOperatorSkin(hero,id)};
+    this.previewOperator=(id:string)=>{
+      cancelStockPreview();setOperatorSkin(hero,id);
+      cancelStockPreview=attachStockToPreview(hero)};
     this.setOperator=(id:string)=>{
       op=operatorById(id);
-      setOperatorSkin(hero,id);
+      cancelStockPreview();setOperatorSkin(hero,id);
+      cancelStockPreview=attachStockToPreview(hero);
+      playerAvatar.setOperator(id);
       weaponView.setAccent(op.accent);
     };
+    this.skipCinematic=()=>{if(cine.active){cine.skip();emitHud()}};
+    const onCineKey=(e:KeyboardEvent)=>{
+      if(!cine.active||this.mode!=='play')return;
+      const t=e.target as HTMLElement|null;
+      if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||
+        t.tagName==='TEXTAREA'||t.isContentEditable))return;
+      if(e.code==='Enter'||e.code==='Space'||e.code==='KeyF'){
+        e.preventDefault();this.skipCinematic();
+      }
+    };
+    const onCinePointer=()=>{if(cine.active&&this.mode==='play')
+      this.skipCinematic()};
+    addEventListener('keydown',onCineKey);
+    canvas.addEventListener('pointerdown',onCinePointer);
     this.previewWeaponLook=(lookId:string)=>{setWeaponPreview(weaponPreview,lookId)};
     this.setWeaponLook=(lookId:string|null)=>{
       equippedLookId=lookId;
@@ -504,6 +581,33 @@ export class Game{
     const muzzleLight=new THREE.PointLight('#ff9fd2',0,9,1.9);
     scene.add(muzzleLight);
     let muzzleMs=0;
+    // Red Queen hazards + Alice cage (Ch.4 finale only). Damage uses
+    // the same shield-first / hurt-arc / respawn pattern as return fire.
+    if(isCampaign&&chapterId===4){
+      queenArena=new QueenHazards({
+        groundY:(x,z)=>groundFn(x,z,2.5),
+        hurt:(dmg,from)=>{
+          if(player.dead||finished)return;
+          lastHurtMs=match.timeMs;
+          const dealt=dmg*envDamageMul();
+          const absorbed=Math.min(player.shield,dealt);
+          player.shield-=absorbed;player.health-=dealt-absorbed;
+          hud.hurtAngle=Math.atan2(from.x-player.pos.x,
+            from.z-player.pos.z)-(player.yaw+Math.PI);
+          hud.hurtSeq++;emitHud();
+          if(player.health<=0)respawnPlayer();
+        },
+        spark:spawnSpark,burst:spawnBurst,
+        blocked:(a,b)=>losBlocked(a,b),
+        reducedFlash:opts.reducedFlash,
+      });
+      scene.add(queenArena.group);
+      // Cage footprint is solid cover (bars block volleys via losBlocked
+      // solids too); queen spawn at z=-70 stays clear of it.
+      solids().push({minX:QUEEN_CAGE_POS.x-1.7,maxX:QUEEN_CAGE_POS.x+1.7,
+        minZ:QUEEN_CAGE_POS.z-1.7,maxZ:QUEEN_CAGE_POS.z+1.5,
+        bottom:0,top:7,kind:'prop'});
+    }
 
     // --- private-room multiplayer: remote avatars + server sync ---
     interface RemoteAvatar{group:THREE.Group;bar:THREE.Mesh;
@@ -633,6 +737,7 @@ export class Game{
         burstQueue.push({atMs:match.timeMs+i*w.burst.intervalMs});
       const resonance=resonanceAt(match.timeMs,ability.kind==='beat-blast');
       if(!burstRound)audio.fire({weapon:w.id});
+      playerAvatar.fire();
       weaponView.kick(w.kick);
       recoilPitch+=0.0085*w.kick;
       const muzzleWorld=new THREE.Vector3();
@@ -921,7 +1026,7 @@ export class Game{
 
     // camera feel state
     let eyeHeight=MOVE.eyeStand,bobPhase=0,lastStepCycle=0,recoilPitch=0,fov=78;
-    let elapsed=0,lookSmoothX=0,lookSmoothY=0;
+    let elapsed=0,lookSmoothX=0,lookSmoothY=0,lastHurtSeqSeen=0;
     const menuCamPos=new THREE.Vector3(0,9.5,30);
     const menuLook=new THREE.Vector3(0,4.6,0);
 
@@ -1061,6 +1166,7 @@ export class Game{
       if(this.mode==='menu'){
         hero.visible=true; weaponView.group.visible=false;
         dummies.group.visible=false; if(br)br.group.visible=false;
+        if(queenArena)queenArena.group.visible=false;
         zoneRing.visible=false;
         updateOperatorPreview(hero,dt,elapsed);
         const focus=this.previewFocus!=='orbit';
@@ -1086,8 +1192,57 @@ export class Game{
       }
       hero.visible=false; weaponPreview.visible=false;
       weaponView.group.visible=true; dummies.group.visible=true;
+      if(queenArena)queenArena.group.visible=true;
       if(br)br.group.visible=true; zoneRing.visible=!!br;
+      // --- cinematic director: input + sim locked, avatar visible ---
+      if(pendingLevelStart&&!this.overlay&&!finished){
+        pendingLevelStart=false;
+        cine.play(levelStartShot({chapter:chapterId,
+          title:linear?.title??chapter.title,
+          spawn:{...player.pos},yaw:player.yaw,
+          reducedMotion:opts.reducedMotion}));
+        emitHud();
+      }
+      if(!cine.active&&isCampaign&&linear&&!finished&&!this.overlay){
+        const spot=landmarkForChapter(chapterId);
+        if(spot&&!cine.hasPlayed(spot.id)
+            &&inLandmarkTrigger(spot,player.pos)){
+          cine.play(landmarkShot(spot,{player:{...player.pos},
+            yaw:player.yaw,reducedMotion:opts.reducedMotion}));
+          emitHud();
+        }
+      }
+      if(cine.active){
+        input.poll(match.tick); // drain look/buttons: no jump on return
+        weaponView.group.visible=false;
+        playerAvatar.group.visible=true;
+        playerAvatar.group.position.set(
+          player.pos.x,player.pos.y,player.pos.z);
+        playerAvatar.group.rotation.y=player.yaw+Math.PI;
+        playerAvatar.update(dt,elapsed,{speed:0,grounded:true,
+          aiming:cine.current?.kind==='castle-dialogue'});
+        const pose=cine.update(dt);
+        if(pose){
+          camera.position.set(pose.pos.x,pose.pos.y,pose.pos.z);
+          camera.lookAt(pose.look.x,pose.look.y,pose.look.z);
+          if(Math.abs(camera.fov-pose.fov)>0.01){
+            camera.fov=pose.fov;camera.updateProjectionMatrix();
+          }
+          fov=pose.fov;
+        }
+        const lineKey=cine.line()
+          ?`${cine.line()!.speaker}:${cine.line()!.line}`:'';
+        if(lineKey!==lastCineLine||!cine.active){
+          lastCineLine=lineKey;emitHud();
+        }
+        post.render(scene,camera);
+        return;
+      }
+      playerAvatar.group.visible=false;
       if(finished){ // completion overlay up: world renders, sim halted
+        queenArena?.update(frameMs,{playerPos:new THREE.Vector3(
+          player.pos.x,player.pos.y,player.pos.z),
+          queenPos:dummies.bossPosition()}); // cage-open beat still plays
         post.render(scene,camera);
         return;
       }
@@ -1447,9 +1602,72 @@ export class Game{
           toast=`DREAM SHARD ${shardsCollected} / ${director?.monumentPhase?.need??director?.section.need??8}`;toastSeq++;emitHud();
         }
       }
-      // Boss phases (0.9): Queen + Warden summon ranks at 66%/33%;
-      // nova/enrage generalized to any campaign boss placement.
-      if(isCampaign&&dummies.bossAlive()){
+      // Red Queen 3-round boss (Dec 16): bar empties -> refill +
+      // stronger attacks; brain owns rounds/summons, Game spawns/toasts.
+      for(const ev of dummies.queenEvents.splice(0)){
+        const queenCtx={playerPos:new THREE.Vector3(
+            player.pos.x,player.pos.y,player.pos.z),
+          queenPos:dummies.bossPosition()};
+        if(ev.type==='attack'&&ev.attack){
+          queenArena?.attack(ev.attack,ev.round,queenCtx);
+          if(ev.attack.id==='shuffle_teleport')
+            dummies.teleportBoss(new THREE.Vector3(player.pos.x,player.pos.y,player.pos.z));
+        }else if(ev.type==='cage-notch'){
+          queenCageNotches=Math.min(3,queenCageNotches+1);
+          queenArena?.cageNotch(queenCageNotches);
+          emitHud(); // round-transition/death toast follows same drain
+        }else if(ev.type==='round-transition'){
+          queenBossState='transition';
+          built.setBossPhase?.(ev.round);
+          toast=`♥ ROUND ${ev.round-1} DOWN — CAGE DROPS A NOTCH. SHE LAUGHS. ROUND ${ev.round}`;
+          toastSeq++;audio.bossStinger(ev.round);emitHud();
+        }else if(ev.type==='round-start'){
+          queenBossState='active';
+          toast=`♥ ROUND ${ev.round} — NEW ATTACKS INCOMING`;
+          toastSeq++;audio.bossStinger(ev.round);emitHud();
+        }else if(ev.type==='stagger'){
+          queenBossState='staggered';
+          queenArena?.staggerFx(queenCtx.queenPos);
+          toast='♥ HEART EXPOSED — HIT HER NOW!';
+          toastSeq++;audio.bossNova();emitHud();
+          // brain returns to active after staggerMs; bar label follows
+          setTimeout(()=>{if(queenBossState==='staggered'){
+            queenBossState='active';emitHud()}},2600);
+        }else if(ev.type==='heal-channel'){
+          dummies.healBoss(ev.amount??90);
+          if(queenCtx.queenPos)
+            queenArena?.paintChannel(queenCtx.queenPos,4200);
+          toast='♥ PAINTING THE ROSES — INTERRUPT HER!';
+          toastSeq++;audio.bossNova();emitHud();
+        }else if(ev.type==='death'){
+          queenArena?.clearHazards();
+          toast='♥ THE RED QUEEN FALLS';
+          toastSeq++;audio.bossStinger(3);emitHud();
+        }else if(ev.type==='summon'&&ev.adds){
+          const adds=placementsToSpawns([
+            ...Array.from({length:ev.adds.cardKnights},(_,i)=>(
+              {typeId:'card-knight',x:i%2?8:-8,z:-60,y:0,wave:2})),
+            ...Array.from({length:ev.adds.cheshire},()=>(
+              {typeId:'cheshire-drone',x:0,z:-58,y:0,wave:2,
+                ...cheshireVariant(cheshireSummonSeq++)})),
+          ]);
+          if(adds.length){sectionSpawned+=adds.length;
+            dummies.addSpawns(adds)}
+          toast='♥ "OFF WITH THEIR HEADS!" — HER RANKS ANSWER';
+          toastSeq++;audio.bossNova();emitHud();
+        }else if(ev.type==='cage-open'){
+          queenArena?.cageOpen();
+          toast='♥ THE CAGE OPENS — ALICE IS FREE';
+          toastSeq++;audio.bossStinger(3);emitHud();
+        }
+      }
+      // Queen hazards tick with gameplay (never pre-click / in menu).
+      if(queenArena&&!awaitingClick)queenArena.update(frameMs,{
+        playerPos:new THREE.Vector3(player.pos.x,player.pos.y,player.pos.z),
+        queenPos:dummies.bossPosition()});
+      // Boss phases (0.9): Warden summon ranks at 66%/33% (Queen uses
+      // the 3-round brain above); nova/enrage for non-Queen bosses.
+      if(isCampaign&&chapterId!==4&&dummies.bossAlive()){
         const bossState=dummies.states().find(x=>x.boss);
         if(bossState){
           const crossed=bossPhasesCrossed(bossPrevFrac,bossState.healthFrac);
@@ -1462,7 +1680,8 @@ export class Game{
               ?placementsToSpawns([
                 {typeId:'card-knight',x:-8,z:-60,y:0,wave:2},
                 {typeId:'card-knight',x:8,z:-60,y:0,wave:2},
-                ...(phase===3?[{typeId:'cheshire-drone',x:0,z:-58,y:0,wave:2}]:[]),
+                ...(phase===3?[{typeId:'cheshire-drone',x:0,z:-58,y:0,wave:2,
+                  ...cheshireVariant(cheshireSummonSeq++)}]:[]),
               ])
               :chapterId===6
               ?placementsToSpawns([
@@ -1568,6 +1787,14 @@ export class Game{
       fov+=(targetFov-fov)*Math.min(1,dt*9);
       if(Math.abs(camera.fov-fov)>0.01){camera.fov=fov;camera.updateProjectionMatrix()}
 
+      // Avatar clips track live state (run/jump/gun/hit/death) even
+      // while FPS-hidden, so a cinematic never pops a stale pose.
+      playerAvatar.group.position.set(
+        player.pos.x,player.pos.y,player.pos.z);
+      playerAvatar.group.rotation.y=player.yaw+Math.PI;
+      playerAvatar.update(dt,elapsed,{speed,grounded:player.grounded,
+        vy:player.vel.y,aiming:lastButtons.ads,dead:player.dead,
+        crouch:player.sliding?1:0});
       weaponView.update(dt,{
         speed,grounded:player.grounded,ads:lastButtons.ads,
         sprinting:player.sprinting,sliding:player.sliding,
@@ -1575,6 +1802,9 @@ export class Game{
         lookX:-lookSmoothX,lookY:lookSmoothY,
       });
 
+      if(hud.hurtSeq!==lastHurtSeqSeen){
+        lastHurtSeqSeen=hud.hurtSeq;playerAvatar.hit();
+      }
       this.hudTimer-=frameMs;
       if(this.hudTimer<=0){
         this.hudTimer=66;
@@ -1593,7 +1823,7 @@ export class Game{
             :isCampaign?(linear?linear.sub:chapter.goal.label)
             :br?`BR · ${br.match.aliveCount} ALIVE · RING ${Math.round(br.match.zone.radius)}m`
             :`PRACTICE WAVE ${wave} · ${dummies.aliveCount} LEFT`,
-          needsClick:hud.aimMode==='click'&&input.device==='keyboard'&&!this.overlay,
+          needsClick:hud.aimMode==='click'&&input.device==='keyboard'&&!this.overlay&&!cine.active,
           envPrompt,inCover:envInCover,inRiver:envInRiver,
           mp:mp?{code:mp.session?.code??'',players:mp.players,
             feed:[...mpFeed],pingMs:mp.pingMs,status:mp.status}:null,
@@ -1619,9 +1849,13 @@ export class Game{
     this.dispose=()=>{
       cancelAnimationFrame(this.raf);
       offAim();
+      removeEventListener('keydown',onCineKey);
+      canvas.removeEventListener('pointerdown',onCinePointer);
+      cancelStockPreview();
+      playerAvatar.dispose();
       removeEventListener('resize',onResize);
       input.setOverlayOpen(false);input.setGameplayActive(false);
-      dummies.dispose(); br?.dispose();
+      dummies.dispose(); br?.dispose(); queenArena?.dispose();
       if(mp){mp.onSnapshot=null;mp.onEvent=null}
       for(const av of remotes.values())disposeObject(av.group);
       remotes.clear();

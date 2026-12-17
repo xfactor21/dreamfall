@@ -177,7 +177,7 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   }
   // ---- head + visor ----
   add('head',new THREE.SphereGeometry(0.32,26,20),c2,0,1.86,0);
-  if(kind==='ego'||kind==='mono'||kind==='royal'||kind==='nightmare'){
+  if(kind==='ego'||kind==='mono'||kind==='royal'||kind==='nightmare'||kind==='xfactor'){
     for(const sx of[-1,1])for(const r of[Math.PI/4,-Math.PI/4]){ // ✕ eyes
       const bar=add('head',new THREE.BoxGeometry(0.15,0.035,0.03),accent,sx*0.13,1.9,0.29);
       bar.rotation.z=r;
@@ -188,6 +188,15 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   }
   // ---- headgear / back piece per skin kind (the silhouette read) ----
   switch(kind){
+    case 'xfactor':{ // xFactor stock fallback: backwards pink cap, ✕ crest
+      add('head',new THREE.SphereGeometry(0.35,20,12,0,Math.PI*2,0,Math.PI*0.55),dark,0,1.94,0);
+      add('head',new RoundedBoxGeometry(0.4,0.05,0.3,2,0.025),accent,0,2.04,-0.36);
+      add('head',new THREE.TorusGeometry(0.345,0.032,8,22),accent,0,2.0,0,Math.PI/2);
+      for(const r of[Math.PI/4,-Math.PI/4]){
+        const bar=add('head',new THREE.BoxGeometry(0.22,0.045,0.03),accent,0,2.2,0.3);
+        bar.rotation.z=r;
+      }
+      break}
     case 'beanie':{ // EGO pink/black striped beanie + pom
       add('head',new THREE.SphereGeometry(0.35,20,12,0,Math.PI*2,0,Math.PI*0.55),dark,0,1.92,0);
       for(let i=0;i<3;i++)
@@ -359,6 +368,7 @@ export function setOperatorSkin(group:THREE.Group,operatorId:string):THREE.Group
     if(old)disposeObject(old);
     preview.clear(); preview.add(fresh);
     group.userData.operatorId=op.id;
+    group.userData.stockGlb=false;group.userData.stockMixer=undefined;
     const ring=group.userData.ring as THREE.Mesh|undefined;
     if(ring)(ring.material as THREE.MeshStandardMaterial).emissive.set(op.accent);
     return group;
@@ -397,8 +407,11 @@ export function updateOperatorPreview(root:THREE.Group,dt:number,t:number){
   if(!inner)return;
   inner.rotation.y+=dt*(root.userData.spin as number??0.6);
   inner.position.y=Math.sin(t*1.8)*0.035;
+  const stockMixer=root.userData.stockMixer as
+    THREE.AnimationMixer|undefined;
+  if(stockMixer)stockMixer.update(dt); // authored xFactor stock idle
   const mesh=inner.children[0] as THREE.Group|undefined;
-  if(mesh){
+  if(mesh&&!stockMixer){
     const pose=(mesh.userData.previewPose as string)??'hero';
     animateOperator(mesh,{speed:0,phase:0,t,dt,
       pose:pose==='crouch'?undefined:pose,crouch:pose==='crouch'?1:0});

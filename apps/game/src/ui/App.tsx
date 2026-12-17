@@ -111,6 +111,15 @@ export function App(){
   const [kind,setKind]=useState<SessionKind>(DEEP_CAMPAIGN?'campaign':DEEP_PRACTICE?'practice':'br');
   const [runId,setRunId]=useState(0);
   const [chapterId,setChapterId]=useState(()=>Number(PARAMS.get('chapter')??1)||1);
+  // Wonderland (Ch.4) loading screen: Queen holding Alice's cage keyframe.
+  const [wonderlandLoading,setWonderlandLoading]=useState(
+    DEEP_CAMPAIGN&&(Number(PARAMS.get('chapter')??1)||1)===4);
+  useEffect(()=>{const img=new Image();img.src='/brand/wonderland-loading.jpg'},[]);
+  useEffect(()=>{
+    if(!wonderlandLoading)return;
+    const t=setTimeout(()=>setWonderlandLoading(false),3600);
+    return()=>clearTimeout(t);
+  },[wonderlandLoading,runId]);
   const [hud,setHud]=useState<HudState|null>(null);
   const [paused,setPaused]=useState(false);
   const [rearrange,setRearrange]=useState(false);
@@ -238,6 +247,7 @@ export function App(){
     audio.start();audio.setVolume(saveRef.current.audioVolume);
     audio.setMuted(saveRef.current.muted);audio.setIntensity(k==='campaign'?0.7:0.9);
     setChapterId(chapter);
+    setWonderlandLoading(k==='campaign'&&chapter===4);
     setCompletion(null);setKind(k);setPaused(false);setRearrange(false);
     setShowOnline(false);setShowControls(false);
     setRunId(id=>id+1);setPlaying(true);
@@ -426,7 +436,7 @@ export function App(){
           missions built around a monumental mid-level section (~5–6 min par);
           every chapter unlocks its own BR arena.</p>
       </section>)}
-      {tab==='operators'&&(<section><h2>OPERATORS — 12 DREAMERS</h2>
+      {tab==='operators'&&(<section><h2>OPERATORS — {OPERATORS.length} DREAMERS</h2>
         <div className="preview-chip" style={{borderColor:previewOpData.accent}}>
           {previewOp===save.equippedSkin?'EQUIPPED':'PREVIEWING'} · {previewOpData.name}
           <small>{previewOpData.skin.headgear} · {previewOpData.skin.back} — tap/hover a card, drag the preview to orbit, click to equip</small>
@@ -635,6 +645,16 @@ export function App(){
           </div>
         </div>
       </div>)}
+    {playing&&wonderlandLoading&&kind==='campaign'&&chapterId===4&&(
+      <div className="wonderland-loading" role="status"
+        aria-label="Loading Chapter 4, Down the Rabbit Hole">
+        <div className="wonderland-loading-caption">
+          <small>CHAPTER 4 · WONDERLAND</small>
+          <b>DOWN THE RABBIT HOLE</b>
+          <span>The Red Queen has Alice. Rescue her.</span>
+          <i className="wonderland-loading-bar"><em/></i>
+        </div>
+      </div>)}
     {playing&&hud&&(<>
       {hud.br&&!completion?(<div className="br-minimal">
         <span>👥 {hud.br.alive} LEFT</span><span>🎯 {hud.kills} KILLS</span>
@@ -656,9 +676,44 @@ export function App(){
           <b>{hud.campaign.label}</b><small>{hud.campaign.hint}</small>
         </div>
       </>)}
+      {hud.boss&&!completion&&(
+        <div className={`boss-bar ${hud.boss.state}`} role="status"
+          aria-label={`${hud.boss.name}, round ${hud.boss.round} of ${hud.boss.roundsTotal}`}>
+          <div className="boss-bar-head">
+            <span className="boss-hearts" aria-hidden="true">
+              {'♥'.repeat(hud.boss.hearts)}
+              <i>{'♡'.repeat(hud.boss.roundsTotal-hud.boss.hearts)}</i>
+            </span>
+            <b>{hud.boss.name}</b>
+            <span className="boss-round">
+              {hud.boss.state==='transition'?'SHE LAUGHS — BAR REFILLING'
+                :hud.boss.state==='staggered'?'HEART EXPOSED!'
+                :`ROUND ${hud.boss.round} / ${hud.boss.roundsTotal}`}
+            </span>
+          </div>
+          <div className="boss-bar-track">
+            <span style={{width:`${Math.round(hud.boss.healthFrac*100)}%`}}/>
+          </div>
+          <small>ALICE'S CAGE {'▾'.repeat(hud.boss.cageNotches)}
+            {'·'.repeat(3-hud.boss.cageNotches)} {hud.boss.cageNotches}/3 NOTCHES</small>
+        </div>)}
       {hud.campaign&&hud.campaign.toastSeq>0&&!completion&&(
         <div key={hud.campaign.toastSeq} className="checkpoint-toast">
           {hud.campaign.toast}</div>)}
+      {hud.cinematic&&!completion&&(
+        <div className="cinematic" role="status"
+          aria-label={`Cinematic: ${hud.cinematic.title}`}>
+          <div className="cine-bar top"/>
+          <div className="cine-caption">
+            <small>{hud.cinematic.title.toUpperCase()}</small>
+            {hud.cinematic.line&&(<p>
+              <b>{hud.cinematic.speaker}</b> {hud.cinematic.line}</p>)}
+          </div>
+          <button className="cine-skip"
+            onClick={()=>gameRef.current?.skipCinematic()}>
+            SKIP ▸▸ <span>Enter / tap</span></button>
+          <div className="cine-bar bottom"/>
+        </div>)}
       {hud.mp&&!paused&&(<div className="mp-hud">
         <b>🌐 ROOM {hud.mp.code}</b> · {hud.mp.pingMs}ms
         {hud.mp.status!=='connected'&&<div>⚠ {hud.mp.status}…</div>}

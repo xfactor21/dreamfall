@@ -104,6 +104,16 @@ export const ENEMY_TYPES:EnemyType[]=[
    preferredRange:5.5,assetId:'cheshire-drone',
    tell:'A grin appears before the drone does — it blinks sideways.',
    counterplay:'Lead the grin, scattergun close, or drop a mushroom cap on it.'},
+  // Comparison spawn (Dec 16): one Neon Royal Teapot beside the first
+  // Card Knights so the authored model reads against them in situ.
+  // Simple rifleman behaviour reusing the standard bot FSM.
+  {id:'neon-royal-teapot',name:'Neon Royal Teapot',levelId:'ch4-wonderland',
+   role:'rifleman',operatorId:'host',motion:'hover',hoverHeight:0.25,
+   health:160,scale:1,patrol:3,
+   speedMul:0.8,fireIntervalMul:1.1,damageMul:1.15,aggroMul:1,
+   preferredRange:12,assetId:'neon-royal-teapot',
+   tell:'A royal teapot, spout steaming neon — it pours volleys, not tea.',
+   counterplay:'Same drill as a Card Knight: break line of sight, flank the spout.'},
   {id:'red-queen',name:'The Red Queen',levelId:'ch4-wonderland',
    role:'brute',operatorId:'royal',motion:'hover',hoverHeight:0.3,health:520,scale:1.5,patrol:2,
    speedMul:0.6,fireIntervalMul:1.2,damageMul:2.3,aggroMul:1.1,
@@ -173,7 +183,24 @@ export interface EnemyPlacement{
   scale?:number;
   /** Mesh override (the Warden wears its own body plan). */
   assetId?:string;
+  /** Floating comparison label (model A/B spawns); rendered by Dummies. */
+  label?:string;
 }
+
+/** Cheshire A/B split (Dec 16): half the Wonderland Cheshire spawns wear
+ *  the existing cheshire-drone model, half the new cheshire-hq model —
+ *  same type/stats/area, only the mesh + label differ so the two models
+ *  can be compared side by side in play. Index = spawn order within the
+ *  chapter (placements below alternate; Queen summons continue it). */
+export const CHESHIRE_VARIANTS=[
+  {assetId:'cheshire-drone',label:'CHESHIRE · STOCK'},
+  {assetId:'cheshire-hq',label:'CHESHIRE · HQ'},
+] as const;
+export const cheshireVariant=(index:number)=>
+  CHESHIRE_VARIANTS[((index%2)+2)%2]!;
+export const cheshirePlacement=(x:number,z:number,y=0,wave=0,index=0):
+  EnemyPlacement=>({typeId:'cheshire-drone',x,z,y,wave,
+    ...cheshireVariant(index)});
 
 /** Placement → Dummies spawn spec. Throws on unknown typeId: level data
  *  typos must fail in tests, never silently spawn a default bot. */
@@ -182,7 +209,7 @@ export function placementToSpawn(p:EnemyPlacement):DummySpawn{
   if(!t)throw new Error(`unknown enemy type: ${p.typeId}`);
   return{x:p.x,z:p.z,y:p.y??0,patrol:t.patrol,
     health:p.health??t.health,operatorId:t.operatorId,
-    enemyId:p.assetId??t.assetId,boss:p.boss,
+    enemyId:p.assetId??t.assetId,boss:p.boss,label:p.label,
     motion:t.motion,hoverHeight:t.hoverHeight,scale:p.scale??t.scale,
     speedMul:t.speedMul,fireIntervalMul:t.fireIntervalMul,
     damageMul:t.damageMul,aggroMul:t.aggroMul,

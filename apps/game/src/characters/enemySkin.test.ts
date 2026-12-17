@@ -137,7 +137,7 @@ describe('enemy skeletal skinning (pass 1)', () => {
         `${rig.stats.vertices} verts, ${rig.stats.smoothVertices} smooth`);
     }
     console.info(rows.join('\n'));
-  });
+  }, 20000); // loops every archetype (incl. cheshire-hq/teapot)
 
   it('shared GLB-master geometry is never mutated; collect is idempotent', () => {
     const visual = new THREE.Group();

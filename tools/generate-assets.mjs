@@ -16,7 +16,7 @@
  * exports by replacing the same filename (assets/models/README.md).
  *
  * Outputs (canonical 39 — counts.total stays 39 for the runtime/tests):
- *   assets/models/operators/<operatorId>.glb        (12, from content)
+ *   assets/models/operators/<operatorId>.glb        (13, from content; xfactor-stock authored override)
  *   assets/models/weapons/<weaponId>.glb            (4 base weapons)
  *   assets/models/weapons/<lookId>.glb              (8 store looks)
  *   assets/models/enemies/<enemyId>.glb             (9 = 3 per world/level)
@@ -25,7 +25,8 @@
  *   assets/models/props/banners/<bannerId>.glb      (6 store banners)
  *   assets/models/props/terrain/<terrainId>.glb     (6 terrain/asset props)
  *   operators/card-knight-limited.glb, enemies/{cheshire-drone,
- *     mad-hatter-brute,queen-of-hearts-eye,card-knight-sentry,
+ *     cheshire-hq,neon-royal-teapot,mad-hatter-brute,queen-of-hearts-eye,
+ *     card-knight-sentry,red-queen,alice-mirror,
  *     dreamworld-wraith}.glb                        (Wonderland/shared)
  *   assets/models/manifest.json                     (id -> path + stats)
  *   apps/game/src/assets/manifest.generated.ts      (typed runtime copy)
@@ -1089,6 +1090,13 @@ function buildOperator(op) {
 
   m.group('headgear');
   switch (kind) {
+    case 'xfactor': // stock fallback: backwards pink cap + X crest
+      A(sphere(0.35, 20, 12, Math.PI * 0.55), 'dark', 0, 1.94, 0, 0, 0, 0, 1, 1, 1, 'stock-cap');
+      A(box(0.4, 0.05, 0.3), 'accent', 0, 2.04, -0.36, 0, 0, 0, 1, 1, 1, 'cap-brim-back');
+      A(torus(0.345, 0.032, 8, 22), 'accent', 0, 2.0, 0, Math.PI / 2, 0, 0, 1, 1, 1, 'cap-band');
+      for (const r of [Math.PI / 4, -Math.PI / 4])
+        A(box(0.22, 0.045, 0.03), 'accent', 0, 2.2, 0.3, 0, 0, r, 1, 1, 1, 'x-crest');
+      break;
     case 'beanie':
       A(sphere(0.35, 20, 12, Math.PI * 0.55), 'dark', 0, 1.92, 0, 0, 0, 0, 1, 1, 1, 'beanie');
       for (let i = 0; i < 3; i++)
@@ -1532,6 +1540,16 @@ export const WONDERLAND_ENEMIES = [
     palette: {block: '#5e1226', trim: ['#ffc440', '#ff3355']}},
   {id: 'card-knight-sentry', level: 'wonderland', name: 'Card Knight Sentry', role: 'grunt', motion: 'ground',
     palette: {block: '#4a2c5e', trim: ['#ffc440', '#ff2d95']}},
+  {id: 'red-queen', level: 'wonderland', name: 'Red Queen', role: 'boss', motion: 'ground',
+    palette: {block: '#7a0f2b', trim: ['#ffc440', '#ff2d4d']}},
+  {id: 'alice-mirror', level: 'wonderland', name: 'Alice Mirror', role: 'prop', motion: 'ground',
+    palette: {block: '#7ec8e3', trim: ['#ffffff', '#ff78dc']}},
+  // Dec 16 comparison models: authored files at assets/authored/<id>.glb
+  // win when present; until then the procedural build below is served.
+  {id: 'cheshire-hq', level: 'wonderland', name: 'Cheshire HQ', role: 'floater', motion: 'fly',
+    palette: {block: '#3a2a8a', trim: ['#22d3ee', '#ff2d95']}},
+  {id: 'neon-royal-teapot', level: 'wonderland', name: 'Neon Royal Teapot', role: 'grunt', motion: 'hover',
+    palette: {block: '#7a1e4a', trim: ['#ffc440', '#ff2d95']}},
   {id: 'dreamworld-wraith', level: 'dreamworld', name: 'Dreamworld Wraith', role: 'grunt', motion: 'hover',
     palette: {block: '#3b2a6e', trim: ['#a855f7', '#22d3ee']}},
 ];
@@ -1956,7 +1974,8 @@ function buildEnemy(enemy, world) {
       addBatch(m, 'accent', 'glow-fruit', fruit);
       break;
     }
-    case 'cheshire-drone': { // floating Cheshire head, FLY — no torso
+    case 'cheshire-drone':
+    case 'cheshire-hq': { // floating Cheshire head, FLY — no torso (HQ = palette twin until authored GLB lands)
       ell('body', 0, 1.5, 0, 0.46, 0.4, 0.42, 'head');
       ell('body-dark', 0, 1.34, 0.3, 0.34, 0.24, 0.2, 'muzzle');
       for (const sx of [-1, 1]) {
@@ -1989,6 +2008,29 @@ function buildEnemy(enemy, world) {
         [0.66, 1.58, -0.8]], 0.055, 'tail');
       ell('accent', 0.65, 1.64, -0.8, 0.07, 0.11, 0.07, 'tail-tip');
       orbitShards('trim', 1.5, 0.78, 5, 0.045);
+      break;
+    }
+    case 'neon-royal-teapot': { // royal teapot, HOVER — spout is the muzzle
+      A(lathe([[0.34,0],[0.58,0.18],[0.68,0.55],[0.6,0.95],[0.42,1.22],[0.3,1.32]],26),
+        'body',0,0.42,0,0,0,0,1,1,0.92,'pot-body');
+      A(lathe([[0.3,0],[0.36,0.1],[0.22,0.24],[0.08,0.32]],22),'trim',0,1.72,0,0,0,0,1,1,1,'lid');
+      ell('accent',0,2.12,0,0.09,0.13,0.09,'lid-knob');
+      for(let i=0;i<6;i++){const a=i/6*Math.PI*2;
+        A(cone(0.045,0.18,8),'trim',Math.cos(a)*0.3,1.98,Math.sin(a)*0.3,0,0,0,1,1,1,'crown-point');}
+      tubeP('body',[[0.42,1.05,0.34],[0.72,1.28,0.58],[0.62,1.58,0.78]],0.13,'spout');
+      ell('accent',0.62,1.62,0.8,0.07,0.07,0.07,'spout-glow');
+      tubeP('trim',[[-0.5,1.35,-0.2],[-0.88,1.15,-0.34],[-0.52,0.82,-0.22]],0.07,'handle');
+      for(const sx of[-1,1]){
+        ell('eye',sx*0.2,1.32,0.52,0.055,0.075,0.04,'eye');
+        limb('body-dark',[sx*0.34,0.55,0.1],[sx*0.42,0.14,0.16],0.11,0.09,'leg');
+        ell('dark',sx*0.42,0.08,0.3,0.12,0.07,0.2,'shoe');
+        limb('body',[sx*0.58,1.05,0.05],[sx*0.84,0.8,0.3],0.09,0.07,'arm');
+      }
+      A(torus(0.2,0.03,8,24,Math.PI),'accent',0,1.12,0.56,0,0,Math.PI,1,0.7,1,'grin');
+      teeth(0,1.04,0.6,5,0.28,0.8);
+      for(const [y,r] of [[0.72,0.66],[1.0,0.62]])
+        A(torus(r,0.03,8,30),'trim',0,y,0,Math.PI/2,0,0,1,0.92,1,'pot-band');
+      ell('heart',0,0.86,0.58,0.1,0.13,0.05,'chest-heart');
       break;
     }
     case 'mad-hatter-brute': { // teapot-belly brute, giant top hat
@@ -2758,10 +2800,55 @@ function main() {
       bounds: model.stats.bounds};
   };
 
-  for (const op of OPERATORS)
-    manifest.operators[op.id] = emit('operators', op.id, buildOperator(op),
-      {name: op.name, kind: op.skin?.kind, origin: 'feet', forward: '+Z'},
-      `operator:${op.id}`);
+  /* Authored (Blender) override: assets/authored/<id>.glb (or .glb.b64,
+   * binary can't ride the GitHub connector push) wins over the procedural
+   * build and is never regenerated away — Mad Hatter v3, Wonderland rigs,
+   * xfactor-stock operator, cheshire-hq, neon-royal-teapot. Returns the
+   * manifest entry, or null when no authored file exists yet (caller
+   * falls back to the procedural emit, so code paths work pre-model). */
+  const emitAuthored = (category, id, meta, assetKey) => {
+    const authored = join(ROOT, 'assets/authored', `${id}.glb`);
+    const authoredB64 = `${authored}.b64`;
+    if (!existsSync(authored) && !existsSync(authoredB64)) return null;
+    const rel = `${category}/${id}.glb`;
+    mkdirSync(join(MODELS, category), {recursive: true});
+    const buf = existsSync(authored) ? readFileSync(authored)
+      : Buffer.from(readFileSync(authoredB64, 'utf8'), 'base64');
+    writeFileSync(join(MODELS, rel), buf);
+    const jsonLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString());
+    let triangles = 0, vertices = 0;
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (const mesh of gltf.meshes ?? []) for (const prim of mesh.primitives) {
+      const acc = gltf.accessors[prim.attributes.POSITION];
+      vertices += acc.count;
+      triangles += (prim.indices !== undefined
+        ? gltf.accessors[prim.indices].count : acc.count) / 3;
+      if (acc.min && acc.max) for (let i = 0; i < 3; i++) {
+        min[i] = Math.min(min[i], acc.min[i]);
+        max[i] = Math.max(max[i], acc.max[i]);
+      }
+    }
+    const bounds = Number.isFinite(min[0])
+      ? {min, max, size: max.map((v, i) => v - min[i])}
+      : {min: [0, 0, 0], max: [0, 3.44, 0]};
+    written.push({id, rel, bytes: buf.length, triangles, vertices,
+      parts: gltf.meshes?.length ?? 0,
+      materials: gltf.materials?.length ?? 0, bounds});
+    if (assetKey) manifest.assets[assetKey] = rel;
+    return {...meta, path: rel, url: `models/${rel}`, bytes: buf.length,
+      triangles, vertices, parts: gltf.meshes?.length ?? 0,
+      materials: gltf.materials?.length ?? 0, bounds, authored: true,
+      animations: (gltf.animations ?? []).map((a) => a.name)};
+  };
+
+  for (const op of OPERATORS) {
+    const meta = {name: op.name, kind: op.skin?.kind,
+      origin: 'feet', forward: '+Z'};
+    manifest.operators[op.id] =
+      emitAuthored('operators', op.id, meta, `operator:${op.id}`) ??
+      emit('operators', op.id, buildOperator(op), meta, `operator:${op.id}`);
+  }
   for (const w of WEAPONS)
     manifest.weapons[w.id] = emit('weapons', w.id,
       buildWeapon(w, w.design), {name: w.name, finish: 'standard',
@@ -2805,40 +2892,10 @@ function main() {
   for (const enemy of WONDERLAND_ENEMIES) {
     const meta = {name: enemy.name, level: enemy.level, role: enemy.role,
       motion: enemy.motion, origin: 'feet', forward: '+Z'};
-    // Authored (Blender) override: assets/authored/<id>.glb wins over the
-    // procedural build and is never regenerated away (Mad Hatter v3).
-    const authored = join(ROOT, 'assets/authored', `${enemy.id}.glb`);
-    const authoredB64 = `${authored}.b64`; // binary can't ride the
-    // GitHub connector push; base64 text can, decoded here at build.
-    if (existsSync(authored) || existsSync(authoredB64)) {
-      const rel = `enemies/${enemy.id}.glb`;
-      mkdirSync(join(MODELS, 'enemies'), {recursive: true});
-      const buf = existsSync(authored) ? readFileSync(authored)
-        : Buffer.from(readFileSync(authoredB64, 'utf8'), 'base64');
-      writeFileSync(join(MODELS, rel), buf);
-      const jsonLen = buf.readUInt32LE(12);
-      const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString());
-      let triangles = 0, vertices = 0;
-      for (const mesh of gltf.meshes) for (const prim of mesh.primitives) {
-        vertices += gltf.accessors[prim.attributes.POSITION].count;
-        triangles += (prim.indices !== undefined
-          ? gltf.accessors[prim.indices].count
-          : gltf.accessors[prim.attributes.POSITION].count) / 3;
-      }
-      written.push({id: enemy.id, rel, bytes: buf.length, triangles,
-        vertices, parts: gltf.meshes.length,
-        materials: gltf.materials?.length ?? 0,
-        bounds: {min: [0, 0, 0], max: [0, 3.44, 0]}});
-      manifest.assets[`enemy:${enemy.id}`] = rel;
-      manifest.extras.wonderlandEnemies[enemy.id] = {...meta, path: rel,
-        url: `models/${rel}`, bytes: buf.length, triangles, vertices,
-        parts: gltf.meshes.length, materials: gltf.materials?.length ?? 0,
-        bounds: {min: [0, 0, 0], max: [0, 3.44, 0]}, authored: true,
-        animations: (gltf.animations ?? []).map((a) => a.name)};
-    } else {
-      manifest.extras.wonderlandEnemies[enemy.id] = emit('enemies', enemy.id,
-        buildEnemy(enemy, enemy.palette), meta, `enemy:${enemy.id}`);
-    }
+    manifest.extras.wonderlandEnemies[enemy.id] =
+      emitAuthored('enemies', enemy.id, meta, `enemy:${enemy.id}`) ??
+      emit('enemies', enemy.id, buildEnemy(enemy, enemy.palette), meta,
+        `enemy:${enemy.id}`);
   }
 
   const canonical = Object.keys(manifest.operators).length +

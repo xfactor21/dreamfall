@@ -6,6 +6,47 @@ export const ASSET_MANIFEST = {
   "quality": "AAA-attempt procedural (chamfered/lathed/extruded/cloth/tube geometry, PBR + emissive-strength/clearcoat/sheen, vertex-colour AO, procedural UVs, named group hierarchy; no sculpt/textures/rig)",
   "note": "Paths are relative to assets/models/ (source) and served from models/ under the app base URL. Replace a .glb with a same-named export to swap art — see README.md. Canonical tables (operators/weapons/weaponLooks/enemies/props) are the 39 runtime assets; banners/terrain/extras are supplemental GLBs with the same swap contract, not yet wired into the runtime loader tables. counts.total is the canonical 39; counts.grandTotal includes supplemental.",
   "operators": {
+    "xfactor-stock": {
+      "name": "xFactor — Stock",
+      "kind": "xfactor",
+      "origin": "feet",
+      "forward": "+Z",
+      "path": "operators/xfactor-stock.glb",
+      "url": "models/operators/xfactor-stock.glb",
+      "bytes": 2582340,
+      "triangles": 67418,
+      "vertices": 38714,
+      "parts": 82,
+      "materials": 11,
+      "bounds": {
+        "min": [
+          -0.28505975008010864,
+          -0.004539415705949068,
+          -0.2894529402256012
+        ],
+        "max": [
+          0.28505975008010864,
+          1.1046921014785767,
+          0.27695170044898987
+        ],
+        "size": [
+          0.5701195001602173,
+          1.1092315171845257,
+          0.5664046406745911
+        ]
+      },
+      "authored": true,
+      "animations": [
+        "aim",
+        "death",
+        "gun_idle",
+        "hit",
+        "jump",
+        "run",
+        "shoot",
+        "walk"
+      ]
+    },
     "ego": {
       "name": "EGO — Original",
       "kind": "beanie",
@@ -1969,7 +2010,7 @@ export const ASSET_MANIFEST = {
     },
     "wonderlandEnemies": {
       "cheshire-drone": {
-        "name": "Cheshire Drone",
+        "name": "Cheshire Cat",
         "level": "wonderland",
         "role": "floater",
         "motion": "fly",
@@ -1977,28 +2018,37 @@ export const ASSET_MANIFEST = {
         "forward": "+Z",
         "path": "enemies/cheshire-drone.glb",
         "url": "models/enemies/cheshire-drone.glb",
-        "bytes": 191992,
-        "triangles": 8012,
-        "vertices": 5130,
-        "parts": 26,
-        "materials": 17,
+        "bytes": 1419988,
+        "triangles": 30324,
+        "vertices": 20126,
+        "parts": 149,
+        "materials": 15,
         "bounds": {
           "min": [
-            -0.8,
-            0.944,
-            -0.87
+            -0.621,
+            0.259,
+            -0.391
           ],
           "max": [
-            0.892,
-            2.13,
-            0.623
+            0.766,
+            2.259,
+            0.539
           ],
           "size": [
-            1.692,
-            1.186,
-            1.493
+            1.387,
+            2.0,
+            0.93
           ]
-        }
+        },
+        "authored": true,
+        "animations": [
+          "fade_in_grin",
+          "float_idle",
+          "grin_bite",
+          "riddle_taunt",
+          "tail_whip",
+          "teleport_vanish"
+        ]
       },
       "mad-hatter-brute": {
         "name": "Mad Hatter Brute",
@@ -2071,7 +2121,7 @@ export const ASSET_MANIFEST = {
         }
       },
       "card-knight-sentry": {
-        "name": "Card Knight Sentry",
+        "name": "Card Knight",
         "level": "wonderland",
         "role": "grunt",
         "motion": "ground",
@@ -2079,28 +2129,122 @@ export const ASSET_MANIFEST = {
         "forward": "+Z",
         "path": "enemies/card-knight-sentry.glb",
         "url": "models/enemies/card-knight-sentry.glb",
-        "bytes": 314356,
-        "triangles": 13669,
-        "vertices": 8752,
-        "parts": 35,
-        "materials": 17,
+        "bytes": 1517008,
+        "triangles": 27556,
+        "vertices": 21243,
+        "parts": 234,
+        "materials": 18,
         "bounds": {
           "min": [
-            -0.983,
-            0,
-            -0.455
+            -0.932,
+            0.01,
+            -0.277
           ],
           "max": [
-            0.759,
-            2.667,
-            1.87
+            0.959,
+            3.281,
+            0.481
           ],
           "size": [
-            1.742,
-            2.667,
-            2.325
+            1.891,
+            3.271,
+            0.758
           ]
-        }
+        },
+        "authored": true,
+        "animations": [
+          "card_wall",
+          "fold_death",
+          "march",
+          "paint_splash",
+          "shuffle_flip",
+          "spear_thrust"
+        ]
+      },
+      "red-queen": {
+        "name": "The Red Queen",
+        "level": "wonderland",
+        "role": "boss",
+        "motion": "hover",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "enemies/red-queen.glb",
+        "url": "models/enemies/red-queen.glb",
+        "bytes": 3731136,
+        "triangles": 47906,
+        "vertices": 53726,
+        "parts": 85,
+        "materials": 28,
+        "bounds": {
+          "min": [
+            -1.221,
+            -0.031,
+            -1.332
+          ],
+          "max": [
+            1.189,
+            4.009,
+            0.88
+          ],
+          "size": [
+            2.41,
+            4.04,
+            2.212
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "axe_chop",
+          "cage_tap",
+          "death_collapse",
+          "glide",
+          "hurt",
+          "idle_sway",
+          "scepter_volley",
+          "summon_off_with_heads"
+        ]
+      },
+      "alice-mirror": {
+        "name": "Mirror Alice",
+        "level": "wonderland",
+        "role": "prop",
+        "motion": "ground",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "enemies/alice-mirror.glb",
+        "url": "models/enemies/alice-mirror.glb",
+        "bytes": 2157380,
+        "triangles": 45496,
+        "vertices": 30957,
+        "parts": 95,
+        "materials": 40,
+        "bounds": {
+          "min": [
+            -0.63,
+            0,
+            -0.84
+          ],
+          "max": [
+            0.69,
+            3.112,
+            0.66
+          ],
+          "size": [
+            1.32,
+            3.112,
+            1.5
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "cage_idle_somber",
+          "eye_flare",
+          "hurt",
+          "mirror_raise",
+          "reach_bars",
+          "rescue_drop",
+          "walk_somber"
+        ]
       },
       "dreamworld-wraith": {
         "name": "Dreamworld Wraith",
@@ -2133,6 +2277,86 @@ export const ASSET_MANIFEST = {
             1.336
           ]
         }
+      },
+      "cheshire-hq": {
+        "name": "Cheshire HQ",
+        "level": "wonderland",
+        "role": "floater",
+        "motion": "fly",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "enemies/cheshire-hq.glb",
+        "url": "models/enemies/cheshire-hq.glb",
+        "bytes": 1773024,
+        "triangles": 27960,
+        "vertices": 14714,
+        "parts": 10,
+        "materials": 7,
+        "bounds": {
+          "min": [
+            -0.6880000233650208,
+            -0.11999999731779099,
+            -0.6880000233650208
+          ],
+          "max": [
+            0.6880000233650208,
+            1.9897421598434448,
+            0.6880000233650208
+          ],
+          "size": [
+            1.3760000467300415,
+            2.109742157161236,
+            1.3760000467300415
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Idle",
+          "Walk",
+          "Attack",
+          "Hit",
+          "Death"
+        ]
+      },
+      "neon-royal-teapot": {
+        "name": "Neon Royal Teapot",
+        "level": "wonderland",
+        "role": "grunt",
+        "motion": "hover",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "enemies/neon-royal-teapot.glb",
+        "url": "models/enemies/neon-royal-teapot.glb",
+        "bytes": 2614172,
+        "triangles": 39140,
+        "vertices": 22146,
+        "parts": 7,
+        "materials": 9,
+        "bounds": {
+          "min": [
+            -0.47375673055648804,
+            0.03400000184774399,
+            -0.47375673055648804
+          ],
+          "max": [
+            0.49314582347869873,
+            1.0458199977874756,
+            0.5067156553268433
+          ],
+          "size": [
+            0.9669025540351868,
+            1.0118199959397316,
+            0.9804723858833313
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Idle",
+          "Walk",
+          "Attack",
+          "Hit",
+          "Death"
+        ]
       }
     }
   },
@@ -2205,19 +2429,24 @@ export const ASSET_MANIFEST = {
     "enemy:mad-hatter-brute": "enemies/mad-hatter-brute.glb",
     "enemy:queen-of-hearts-eye": "enemies/queen-of-hearts-eye.glb",
     "enemy:card-knight-sentry": "enemies/card-knight-sentry.glb",
-    "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb"
+    "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb",
+    "enemy:red-queen": "enemies/red-queen.glb",
+    "enemy:alice-mirror": "enemies/alice-mirror.glb",
+    "operator:xfactor-stock": "operators/xfactor-stock.glb",
+    "enemy:cheshire-hq": "enemies/cheshire-hq.glb",
+    "enemy:neon-royal-teapot": "enemies/neon-royal-teapot.glb"
   },
   "counts": {
-    "operators": 12,
+    "operators": 13,
     "weapons": 9,
     "weaponLooks": 13,
     "enemies": 9,
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 6,
-    "total": 49,
-    "grandTotal": 69
+    "extras": 10,
+    "total": 50,
+    "grandTotal": 74
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;

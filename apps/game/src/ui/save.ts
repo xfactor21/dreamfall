@@ -19,7 +19,8 @@ export interface Save{
 }
 export const SAVE_KEY='dreamfall-demo-v2';
 export const DEFAULT_SAVE:Save={
-  coins:1500,shards:300,owned:['rookie'],equippedSkin:'rookie',
+  coins:1500,shards:300,owned:['xfactor-stock','rookie'],
+  equippedSkin:'xfactor-stock', // xFactor stock = default operator/skin
   equippedAbility:'ab-nova',equippedWeaponLook:null,
   arena:'clock',pass:false,totalKills:0,bestWave:0,
   equippedBanner:'bn-x',passTiersClaimed:[],difficulty:'standard',

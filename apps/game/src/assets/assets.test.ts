@@ -13,15 +13,15 @@ const meshCount = (g: THREE.Object3D) => {
 };
 
 describe('asset manifest', () => {
-  it('covers 12 operators, 9 weapons, 13 looks, 9 enemies, 6 props', () => {
-    expect(assetIds('operator')).toHaveLength(12);
+  it('covers 13 operators, 9 weapons, 13 looks, 9 enemies, 6 props', () => {
+    expect(assetIds('operator')).toHaveLength(13);
     expect(assetIds('weapon')).toHaveLength(9);
     expect(assetIds('weaponLook')).toHaveLength(13);
     expect(assetIds('enemy')).toHaveLength(9);
     expect(assetIds('prop')).toHaveLength(6);
     expect(assetIds('banner')).toHaveLength(6);
     expect(assetIds('terrain')).toHaveLength(8);
-    expect(ASSET_MANIFEST.counts.total).toBe(49);
+    expect(ASSET_MANIFEST.counts.total).toBe(50);
   });
   it('matches content ids (operators, weapons, looks)', () => {
     expect(assetIds('operator').sort()).toEqual(OPERATORS.map((o) => o.id).sort());
@@ -40,6 +40,26 @@ describe('asset manifest', () => {
       expect(entry.url).toBe(`models/${entry.path}`);
       expect(entry.bytes).toBeGreaterThan(1000);
     }
+  });
+  it('registers authored comparison models (HQ/teapot/stock)', () => {
+    const extras = ASSET_MANIFEST.extras.wonderlandEnemies as unknown as
+      Record<string, {path: string; authored?: boolean;
+        animations?: readonly string[]}>;
+    expect(extras['cheshire-hq']?.path).toBe('enemies/cheshire-hq.glb');
+    expect(extras['cheshire-hq']?.authored).toBe(true);
+    expect(extras['cheshire-hq']?.animations)
+      .toEqual(expect.arrayContaining(['Idle', 'Walk', 'Attack', 'Hit', 'Death']));
+    expect(extras['neon-royal-teapot']?.path)
+      .toBe('enemies/neon-royal-teapot.glb');
+    expect(extras['neon-royal-teapot']?.authored).toBe(true);
+    const stock = assetEntry('operator', 'xfactor-stock') as unknown as
+      {path: string; authored?: boolean;
+        animations?: readonly string[]} | undefined;
+    expect(stock?.path).toBe('operators/xfactor-stock.glb');
+    expect(stock?.authored).toBe(true);
+    expect(stock?.animations).toEqual(expect.arrayContaining(
+      ['gun_idle', 'run', 'jump', 'hit', 'death', 'shoot', 'aim']));
+    expect(ASSET_MANIFEST.counts.extras).toBe(10);
   });
   it('parses asset ids and resolves urls', () => {
     expect(parseAssetId('operator:ego')).toEqual({category: 'operator', id: 'ego'});
@@ -135,6 +155,6 @@ describe('sculta props (0.10)', () => {
     expect(scultaPropUrl('dream-crate', '/models/'))
       .toBe('/models/props/sculta/dream-crate.glb');
     expect(scultaPropUrl('nope')).toBeUndefined();
-    expect(ASSET_MANIFEST.counts.total).toBe(49); // canonical untouched
+    expect(ASSET_MANIFEST.counts.total).toBe(50); // canonical untouched
   });
 });

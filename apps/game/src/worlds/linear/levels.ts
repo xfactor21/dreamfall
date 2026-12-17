@@ -1,6 +1,6 @@
 import type {CampaignLevel} from '@dreamfall/content';
 import {enemyTypeById,enemyTypesForLevel,placementToSpawn,
-  type EnemyPlacement} from './enemies';
+  cheshirePlacement,type EnemyPlacement} from './enemies';
 
 /** Linear COD-style campaign levels (Mega Upgrade A2/A3): TRUE A→B routes,
  *  ~135 m south→north on their own maps (worlds/linear/map.ts) — winding
@@ -329,7 +329,9 @@ export const CH4_WONDERLAND:LinearLevel={
      label:'Find the way through the Hall of Doors',hint:'Card Knights guard the checkerboard hall. The glowing door is the way — reach it.',
      waypoint:{x:6,z:36,y:0,radius:4.5},checkpoint:{x:0,z:52,y:0},
      gate:'The little door swings open — the Gearheart Key fits.',
-     placements:[p('card-knight',0,32),p('card-knight',12,30),p('cheshire-drone',6,26)],
+     placements:[p('card-knight',0,32),p('card-knight',12,30),
+       {...p('neon-royal-teapot',6,29),label:'NEON ROYAL TEAPOT'},
+       cheshirePlacement(6,26,0,0,0)],
      beats:{enter:[beat('leXy','Down the rabbit hole, dreamer. Mind the doors — half of them are lying.'),
                    beat('EGO','Card Knights. Shield discipline, suit ranks. Break their line, take the glowing door.')],
             complete:[beat('leXy','Through! Alice is close — I can hear her arguing with someone royal.')]}},
@@ -337,8 +339,9 @@ export const CH4_WONDERLAND:LinearLevel={
      label:'Clear the Mushroom Forest',hint:'Stairs through the giant mushrooms. Shoot a stem and the cap falls — Cheshire drones hate that.',
      waypoint:{x:-6,z:12,y:2.6,radius:6},checkpoint:{x:2,z:26,y:0},
      gate:'The forest path opens when the grins are gone.',
-     placements:[p('cheshire-drone',-12,8,2.6),p('cheshire-drone',0,8,2.6),
-       p('card-knight',-6,2),p('cheshire-drone',-12,18)],
+     placements:[cheshirePlacement(-12,8,2.6,0,1),
+       cheshirePlacement(0,8,2.6,0,2),
+       p('card-knight',-6,2),cheshirePlacement(-12,18,0,0,3)],
      beats:{enter:[beat('EGO','Cheshire drones blink sideways. Lead them, or drop a mushroom on the grin.')],
             complete:[beat('leXy','Forest clear. Is that… a tea party? Of course it is. Defend the table, dreamer.')]}},
     {id:'mad-tea-party',title:'Mad Tea Party',kind:'defend',
@@ -346,8 +349,8 @@ export const CH4_WONDERLAND:LinearLevel={
      label:'Defend the tea table',hint:'Hold the table ring across the river. Teacups are cover; the river is your covert flank.',
      waypoint:{x:7,z:-14,y:0,radius:7},checkpoint:{x:0,z:0,y:0},
      gate:'The Hatter\'s riddle opens the castle road.',
-     placements:[p('card-knight',0,-20),p('cheshire-drone',14,-18),
-       p('card-knight',0,-8,0,1),p('cheshire-drone',14,-10,0,1),
+     placements:[p('card-knight',0,-20),cheshirePlacement(14,-18,0,0,4),
+       p('card-knight',0,-8,0,1),cheshirePlacement(14,-10,0,1,5),
        p('card-knight',7,-24,0,2)],
      beats:{enter:[beat('leXy','Forty seconds, dreamer. The Hatter hides the castle road in a riddle — keep his table standing.')],
             complete:[beat('EGO','Riddle solved: "the Queen plays at home." The castle, north. Storm it.')]}},
@@ -375,9 +378,9 @@ export const CH4_WONDERLAND:LinearLevel={
      ],
      placements:[
        p('card-knight',-6,-40,5),p('card-knight',6,-40,5),
-       p('cheshire-drone',0,-34),
+       cheshirePlacement(0,-34,0,0,6),
        p('card-knight',-4,-50,0,1),p('card-knight',4,-50,0,1),
-       p('card-knight',0,-53,0,1),p('cheshire-drone',-8,-46,0,1),
+       p('card-knight',0,-53,0,1),cheshirePlacement(-8,-46,0,1,7),
        {typeId:'red-queen',x:0,z:-70,y:0,wave:2,health:520,boss:true},
        p('card-knight',-8,-60,0,2),p('card-knight',8,-60,0,2),
      ],
@@ -668,8 +671,11 @@ export function validateLinearLevel(level:LinearLevel):string[]{
       issues.push(`${level.id}: monument must be the main section (>=35% of par)`);
   }
   const defined=enemyTypesForLevel(level.id);
-  if(defined.length!==3)
-    issues.push(`${level.id}: must define exactly 3 enemy types, has ${defined.length}`);
+  // 3 core types per chapter; Ch.4 adds the Neon Royal Teapot
+  // comparison spawn as a 4th.
+  const wantTypes=level.chapter===4?4:3;
+  if(defined.length!==wantTypes)
+    issues.push(`${level.id}: must define exactly ${wantTypes} enemy types, has ${defined.length}`);
   for(const t of defined)
     if(!usedTypes.has(t.id))
       issues.push(`${level.id}: enemy type ${t.id} defined but never placed`);

@@ -121,10 +121,17 @@ export const ENEMY_VISUALS: Record<string, EnemyVisualSpec> = {
   'firefly-wisp':      {motion:'fly',   hover:0.4, bobAmp:0.14,hitY:1.48,hitRadius:0.44,hitLength:0.5, barY:2.5, muzzle:[0,1.55,0.85]},
   'spore-husk':        {motion:'ground',hover:0,   bobAmp:0.025,hitY:1.05,hitRadius:0.55,hitLength:1.1,barY:2.35,muzzle:[0,1.1,0.62]},
   'thorn-brute':       {motion:'ground',hover:0,   bobAmp:0.02,hitY:1.45,hitRadius:0.6, hitLength:1.7, barY:3.25,muzzle:[0,1.6,0.62]},
-  'card-knight-sentry':{motion:'ground',hover:0,   bobAmp:0.03,hitY:1.35,hitRadius:0.44,hitLength:1.6, barY:3.0, muzzle:[0.68,1.57,1.55]},
-  'cheshire-drone':    {motion:'fly',   hover:0.45,bobAmp:0.15,hitY:1.5, hitRadius:0.5, hitLength:0.55,barY:2.55,muzzle:[0,1.44,0.62]},
+  // Authored Wonderland rigs (Dec 16): heights from the GLB bounds —
+  // card 3.28 m, cheshire floats 0.26..2.26 m, queen 4.01 m incl. crown/FX.
+  'card-knight-sentry':{motion:'ground',hover:0,   bobAmp:0.03,hitY:1.55,hitRadius:0.46,hitLength:2.0, barY:3.45,muzzle:[0.6,1.8,1.1]},
+  'cheshire-drone':    {motion:'fly',   hover:0.2, bobAmp:0.12,hitY:1.45,hitRadius:0.5, hitLength:0.7, barY:2.85,muzzle:[0,1.55,0.62]},
+  // HQ twin: identical visual contract to stock (A/B is mesh-only).
+  'cheshire-hq':       {motion:'fly',   hover:0.2, bobAmp:0.12,hitY:1.45,hitRadius:0.5, hitLength:0.7, barY:2.85,muzzle:[0,1.55,0.62]},
+  'neon-royal-teapot': {motion:'hover', hover:0.25,bobAmp:0.08,hitY:1.25,hitRadius:0.55,hitLength:1.0, barY:2.75,muzzle:[0.55,1.55,0.75]},
   'mad-hatter-brute':  {motion:'ground',hover:0,   bobAmp:0.025,hitY:1.35,hitRadius:0.6, hitLength:1.5, barY:3.45,muzzle:[-0.78,2.3,0.72]},
   'queen-of-hearts-eye':{motion:'hover',hover:0.3, bobAmp:0.09,hitY:1.55,hitRadius:0.58,hitLength:1.1, barY:2.95,muzzle:[0,1.62,0.72]},
+  'red-queen':         {motion:'hover', hover:0.15,bobAmp:0.05,hitY:1.9, hitRadius:0.62,hitLength:2.2, barY:4.3, muzzle:[0.65,2.3,0.75]},
+  'alice-mirror':      {motion:'ground',hover:0,   bobAmp:0.02,hitY:1.3, hitRadius:0.42,hitLength:1.7, barY:3.3, muzzle:[0,1.6,0.5]},
   'dreamworld-wraith': {motion:'hover', hover:0.24,bobAmp:0.09,hitY:1.6, hitRadius:0.44,hitLength:1.5, barY:3.05,muzzle:[0.59,0.85,0.72]},
   // 0.9 Ch.5/Ch.6 roster — procedural-first (no GLB yet; fallback IS the mesh)
   'thread-wraith':     {motion:'fly',   hover:0.5, bobAmp:0.16,hitY:1.5, hitRadius:0.42,hitLength:0.7, barY:2.7, muzzle:[0,1.5,0.7]},
@@ -151,8 +158,12 @@ const ENEMY_PALETTES: Record<string, Palette & {cloth: string}> = {
   'thorn-brute':       {body:'#4a3620',trim:'#2c8a5e',glow:'#78ffaa',cloth:'#2e2013'},
   'card-knight-sentry':{body:'#4a2c5e',trim:'#ffc440',glow:'#ff2d95',cloth:'#5e1226'},
   'cheshire-drone':    {body:'#5e2a7a',trim:'#ff78dc',glow:'#22d3ee',cloth:'#3b1d5e'},
+  'cheshire-hq':       {body:'#3a2a8a',trim:'#22d3ee',glow:'#ff2d95',cloth:'#241a5e'},
+  'neon-royal-teapot': {body:'#7a1e4a',trim:'#ffc440',glow:'#ff2d95',cloth:'#4a0d2e'},
   'mad-hatter-brute':  {body:'#3a2a5e',trim:'#ffc440',glow:'#ff2d95',cloth:'#241640'},
   'queen-of-hearts-eye':{body:'#5e1226',trim:'#ffc440',glow:'#ff3355',cloth:'#4a0d20'},
+  'red-queen':         {body:'#8a0f2e',trim:'#ffc440',glow:'#ff3355',cloth:'#2a0a18'},
+  'alice-mirror':      {body:'#3a6ea8',trim:'#c8d2ff',glow:'#22d3ee',cloth:'#f5f0ff'},
   'dreamworld-wraith': {body:'#3b2a6e',trim:'#a855f7',glow:'#22d3ee',cloth:'#241640'},
   'thread-wraith':     {body:'#4a2c7a',trim:'#ff78dc',glow:'#22d3ee',cloth:'#2c1650'},
   'echo-archer':       {body:'#8a9ab8',trim:'#c8d2ff',glow:'#ff78dc',cloth:'#3a4a6e'},
@@ -445,7 +456,8 @@ export function proceduralEnemy(enemyId: string): THREE.Group {
       ell(capM, 0.46, 2.38, 0.06, 0.36, 0.27, 0.32, 'canopy-blob');
       break;
     }
-    case 'cheshire-drone': {
+    case 'cheshire-drone':
+    case 'cheshire-hq': { // HQ fallback = stock grin body, HQ palette
       ell(body, 0, 1.5, 0, 0.46, 0.4, 0.42, 'head');
       ell(bodyDark, 0, 1.34, 0.3, 0.34, 0.24, 0.2, 'muzzle');
       for (const sx of [-1, 1]) {
@@ -466,6 +478,36 @@ export function proceduralEnemy(enemyId: string): THREE.Group {
       }
       tubeP(body, [[0.24,1.18,-0.32],[0.66,1.0,-0.56],[0.84,1.3,-0.76],[0.66,1.58,-0.8]], 0.055, 'tail');
       ell(accent, 0.65, 1.64, -0.8, 0.07, 0.11, 0.07, 'tail-tip');
+      break;
+    }
+    case 'neon-royal-teapot': {
+      // Royal teapot fallback: lathed pot, spout = muzzle, crown lid,
+      // stub legs, neon steam curls. Authored GLB replaces 1:1.
+      lathe(body, [[0.34,0],[0.58,0.18],[0.68,0.55],[0.6,0.95],[0.42,1.22],[0.3,1.32]],
+        0, 0.42, 0, 'pot-body', 0.92);
+      lathe(trim, [[0.3,0],[0.36,0.1],[0.22,0.24],[0.08,0.32]], 0, 1.72, 0, 'lid');
+      ell(accent, 0, 2.12, 0, 0.09, 0.13, 0.09, 'lid-knob');
+      for(let i=0;i<6;i++){const a=i/6*Math.PI*2;
+        add(new THREE.ConeGeometry(0.045,0.18,8),trim,
+          Math.cos(a)*0.3,1.98,Math.sin(a)*0.3);}
+      // spout (front-right, muzzle) + handle (back-left)
+      tubeP(body, [[0.42,1.05,0.34],[0.72,1.28,0.58],[0.62,1.58,0.78]], 0.13, 'spout');
+      ell(accent, 0.62, 1.62, 0.8, 0.07, 0.07, 0.07, 'spout-glow');
+      tubeP(trim, [[-0.5,1.35,-0.2],[-0.88,1.15,-0.34],[-0.52,0.82,-0.22]], 0.07, 'handle');
+      for(const sx of[-1,1]){
+        ell(eye, sx*0.2, 1.32, 0.52, 0.055, 0.075, 0.04, 'eye');
+        limb(bodyDark, [sx*0.34,0.55,0.1], [sx*0.42,0.14,0.16], 0.11, 0.09, 'leg');
+        ell(dark, sx*0.42, 0.08, 0.3, 0.12, 0.07, 0.2, 'shoe');
+        limb(body, [sx*0.58,1.05,0.05], [sx*0.84,0.8,0.3], 0.09, 0.07, 'arm');
+      }
+      const grin=add(new THREE.TorusGeometry(0.2,0.03,8,24,Math.PI),
+        accent, 0, 1.12, 0.56, 0, 0, Math.PI);
+      grin.scale.y=0.7; grin.name='grin';
+      teeth(0, 1.04, 0.6, 5, 0.28, 0.8);
+      for(const [y,r] of [[0.72,0.66],[1.0,0.62]] as const)
+        add(new THREE.TorusGeometry(r,0.03,8,30),trim,0,y,0,Math.PI/2)
+          .scale.set(1,0.92,1);
+      ell(heartM, 0, 0.86, 0.58, 0.1, 0.13, 0.05, 'chest-heart');
       break;
     }
     case 'mad-hatter-brute': {
@@ -519,6 +561,75 @@ export function proceduralEnemy(enemyId: string): THREE.Group {
       }
       const ring = add(new THREE.TorusGeometry(0.8, 0.028, 8, 36), trim, 0, 1.52, 0, Math.PI / 2.5, 0.3);
       ring.name = 'orbit-ring';
+      break;
+    }
+    case 'red-queen': {
+      // Authored-rig fallback silhouette: crimson gown, porcelain face,
+      // black swept hair, heart crown, scepter-axe (GLB is 4.01 m tall).
+      lathe(cloth, [[0.72,0],[0.62,0.5],[0.42,1.3],[0.34,1.95],[0.42,2.3],[0.26,2.52]],
+        0, 0.02, -0.08, 'gown', 0.92);
+      lathe(body, [[0.3,0],[0.36,0.34],[0.26,0.66],[0.16,0.86]], 0, 2.18, 0.02, 'corset', 0.9);
+      ell(heartM, 0, 2.52, 0.34, 0.13, 0.17, 0.07, 'chest-heart');
+      ell(heartM, 0, 2.14, 0.36, 0.1, 0.13, 0.06, 'belt-heart');
+      ell(pale, 0, 3.12, 0.06, 0.21, 0.3, 0.22, 'head');
+      for (const sx of [-1, 1]) {
+        ell(eye, sx*0.08, 3.18, 0.26, 0.035, 0.05, 0.03, 'eye');
+        ell(dark, sx*0.3, 3.3, -0.12, 0.2, 0.42, 0.26, 'hair-wing', 0.2, 0, sx * -0.35);
+        ell(pale, sx*0.34, 2.86, -0.05, 0.07, 0.3, 0.16, 'collar-point', -0.15, 0, sx * -0.5);
+        limb(body, [sx*0.3,2.72,0.06], [sx*0.62,2.3,0.3], 0.09, 0.07, 'arm');
+        claw(pale, sx*0.66, 2.22, 0.38, 0.9);
+      }
+      teeth(0, 2.98, 0.27, 5, 0.18, 0.8);
+      ell(dark, 0, 3.48, -0.14, 0.3, 0.3, 0.28, 'hair-crown');
+      const crownRing = add(new THREE.TorusGeometry(0.26, 0.035, 8, 28), trim,
+        0, 3.82, -0.02, 0.25);
+      crownRing.name = 'heart-crown';
+      ell(heartM, 0, 3.82, 0.02, 0.12, 0.15, 0.05, 'crown-heart');
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 4 - 0.5) * Math.PI * 0.9;
+        add(new THREE.ConeGeometry(0.035, 0.2, 8), accent,
+          Math.sin(a)*0.28, 4.02 + Math.cos(a)*0.1, -0.04, 0, 0, -a * 0.5);
+      }
+      limb(trim, [0.66,1.7,0.42], [0.72,2.85,0.5], 0.035, 0.03, 'scepter-axe-shaft');
+      ell(heartM, 0.73, 2.95, 0.52, 0.11, 0.14, 0.06, 'scepter-heart');
+      add(new THREE.ConeGeometry(0.16, 0.5, 12), trim, 0.88, 2.62, 0.5, 0, 0, -1.9);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.4;
+        ell(heartM, Math.cos(a)*0.62, 0.22, Math.sin(a)*0.56, 0.09, 0.09, 0.09, 'hem-rose');
+      }
+      orbitShards(accent, 2.4, 0.85, 5);
+      break;
+    }
+    case 'alice-mirror': {
+      // Mirror Alice prop/decoy fallback: blue dress, white apron, split
+      // blonde/black hair, cracked mirror frame behind her (GLB 3.11 m
+      // incl. cage/mirror; body ~1.85 m).
+      const frame = add(new THREE.TorusGeometry(0.78, 0.07, 10, 36), trim,
+        0, 1.72, -0.42);
+      frame.scale.y = 1.35; frame.name = 'mirror-frame';
+      const glass = add(new THREE.CircleGeometry(0.74, 32),
+        new THREE.MeshStandardMaterial({color: '#9fd8ff', roughness: 0.12,
+          metalness: 0.6, transparent: true, opacity: 0.4,
+          emissive: '#22d3ee', emissiveIntensity: 0.35, side: THREE.DoubleSide}),
+        0, 1.72, -0.44);
+      glass.scale.y = 1.35; glass.name = 'mirror-glass';
+      lathe(body, [[0.52,0],[0.46,0.3],[0.28,0.72],[0.24,1.02],[0.3,1.24],[0.18,1.4]],
+        0, 0.04, 0, 'dress', 0.9);
+      ell(cloth, 0, 0.82, 0.3, 0.26, 0.42, 0.1, 'apron', 0.12);
+      ell(cloth, 0, 1.32, 0.24, 0.2, 0.16, 0.08, 'apron-bib');
+      ell(heartM, 0, 0.95, 0.42, 0.06, 0.08, 0.03, 'apron-heart');
+      for (const sx of [-1, 1]) {
+        limb(body, [sx*0.26,1.34,0.04], [sx*0.46,0.98,0.24], 0.08, 0.06, 'arm');
+        ell(pale, sx*0.48, 0.92, 0.3, 0.07, 0.07, 0.08, 'hand');
+        ell(dark, sx*0.16, 0.06, 0.14, 0.1, 0.06, 0.2, 'shoe');
+      }
+      ell(pale, 0, 1.66, 0.04, 0.2, 0.24, 0.2, 'head');
+      ell(accent, 0.08, 1.7, 0.22, 0.035, 0.045, 0.03, 'cyan-eye');
+      ell(dark, -0.08, 1.7, 0.22, 0.035, 0.045, 0.03, 'eye');
+      ell(mat('#e8c96a', 0.8, 0.05), -0.17, 1.58, -0.04, 0.13, 0.34, 0.18, 'hair-blonde');
+      ell(dark, 0.17, 1.58, -0.04, 0.13, 0.34, 0.18, 'hair-black');
+      ell(mat('#e8c96a', 0.8, 0.05), -0.08, 1.86, 0.02, 0.13, 0.12, 0.17, 'hair-top');
+      ell(dark, 0.09, 1.86, 0.02, 0.13, 0.12, 0.17, 'hair-top');
       break;
     }
     case 'card-knight-sentry': {
@@ -725,6 +836,8 @@ export function proceduralProp(propId: string): THREE.Group {
   const {g, add} = builder(`fallback-prop:${propId}`);
   const dark = mat('#1a1030', 0.55), trim = mat('#c9973f', 0.3, 0.8);
   switch (propId) {
+    case 'alice-mirror': // Mirror Alice prop (GLB in extras.wonderlandEnemies)
+      return proceduralEnemy('alice-mirror');
     case 'void-crystal':
       add(new THREE.CylinderGeometry(0.55, 0.7, 0.25, 8), dark, 0, 0.12, 0);
       add(new THREE.OctahedronGeometry(0.42), mat('#6d3aa8', 0.25, 0.2), 0, 1.05, 0)

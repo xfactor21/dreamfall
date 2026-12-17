@@ -474,3 +474,44 @@ button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
 @keyframes missionpop{0%{opacity:0;transform:translate(-50%,-12px)}8%,82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;visibility:hidden}}
 .br-minimal{position:fixed;top:12px;left:14px;z-index:7;display:flex;gap:14px;font-weight:900;text-shadow:0 2px 8px #000;pointer-events:none}
 @media(max-width:640px){.objective-tracker{top:48px;font-size:11px}.mission-popup{top:14%}}
+
+/* Wonderland Ch.4 loading screen — Queen holding Alice's cage keyframe */
+.wonderland-loading{position:fixed;inset:0;z-index:30;pointer-events:none;background:#0a0212 url('/brand/wonderland-loading.jpg') center/cover no-repeat;animation:wonderlandload 3.6s ease forwards}
+.wonderland-loading::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,0,12,.18),transparent 38%,rgba(5,0,12,.82))}
+.wonderland-loading-caption{position:absolute;left:50%;bottom:7vh;transform:translateX(-50%);z-index:1;text-align:center;color:#fff;text-shadow:0 2px 14px #000,0 0 26px rgba(255,45,149,.55);width:min(640px,92vw)}
+.wonderland-loading-caption small{display:block;letter-spacing:5px;font-weight:900;color:#ffb3d9}
+.wonderland-loading-caption b{display:block;font-size:clamp(28px,6vw,54px);letter-spacing:3px;line-height:1.05}
+.wonderland-loading-caption span{display:block;margin-top:6px;color:#e9dcff;font-weight:700}
+.wonderland-loading-bar{display:block;height:5px;margin:16px auto 0;width:min(420px,80vw);background:rgba(255,255,255,.22);border-radius:999px;overflow:hidden}
+.wonderland-loading-bar em{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff2d95,#8b5cf6,#22d3ee);animation:wonderlandbar 3.2s ease forwards}
+@keyframes wonderlandload{0%{opacity:0}8%,86%{opacity:1}100%{opacity:0;visibility:hidden}}
+@keyframes wonderlandbar{to{width:100%}}
+@media(prefers-reduced-motion:reduce){.wonderland-loading,.wonderland-loading-bar em{animation-duration:.01s}}
+
+/* Red Queen boss bar — 3 rounds, heart pips (Ch.4) */
+.cinematic{position:fixed;inset:0;z-index:8;pointer-events:none}
+.cine-bar{position:absolute;left:0;right:0;height:9vh;background:#000;opacity:.92}
+.cine-bar.top{top:0}.cine-bar.bottom{bottom:0}
+.cine-caption{position:absolute;left:50%;bottom:10.5vh;transform:translateX(-50%);width:min(720px,92vw);text-align:center;color:#fff;text-shadow:0 2px 8px #000}
+.cine-caption small{letter-spacing:4px;font-weight:900;color:#ff9fd2;font-size:12px}
+.cine-caption p{margin:6px 0 0;font-size:clamp(16px,2.6vw,22px);font-weight:700;line-height:1.35}
+.cine-caption b{color:#22d3ee;letter-spacing:1px}
+.cine-skip{position:absolute;right:18px;bottom:10.5vh;pointer-events:auto;background:rgba(7,3,15,.85);border:1px solid #ff2d95;color:#ffd7ee;font-weight:900;letter-spacing:2px;padding:10px 16px;border-radius:999px;cursor:pointer}
+.cine-skip span{opacity:.65;font-weight:700;letter-spacing:0;font-size:12px}
+.cine-skip:hover{background:rgba(90,10,55,.9)}
+@media(max-width:640px){.cine-skip{bottom:auto;top:10.5vh}.cine-caption{bottom:10vh}}
+.boss-bar{position:fixed;top:96px;left:50%;transform:translateX(-50%);z-index:7;width:min(560px,92vw);pointer-events:none;text-align:center;background:rgba(20,2,14,.72);border:1px solid rgba(255,45,149,.65);border-radius:14px;padding:8px 16px 7px;box-shadow:0 0 24px rgba(255,45,149,.25),0 2px 10px #000}
+.boss-bar-head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff}
+.boss-bar-head b{letter-spacing:3px;font-size:15px;text-shadow:0 0 12px #ff2d95,0 1px 4px #000}
+.boss-hearts{color:#ff2d95;font-size:17px;letter-spacing:3px;text-shadow:0 0 10px rgba(255,45,149,.8)}
+.boss-hearts i{font-style:normal;color:#6d4a63;text-shadow:none}
+.boss-round{font-weight:900;font-size:11px;letter-spacing:1.5px;color:#ffb3d9;white-space:nowrap}
+.boss-bar-track{height:13px;margin:6px 0 4px;background:rgba(7,3,15,.85);border:1px solid #7a1e4d;border-radius:999px;overflow:hidden}
+.boss-bar-track span{display:block;height:100%;background:linear-gradient(90deg,#7f1d3d,#e11d48,#ff2d95,#ff77bb);transition:width .18s ease-out}
+.boss-bar small{color:#e9b8d4;font-weight:800;letter-spacing:1.5px;font-size:10px}
+.boss-bar.transition{border-color:#ffc440;box-shadow:0 0 28px rgba(255,196,64,.4),0 2px 10px #000}
+.boss-bar.transition .boss-round{color:#ffc440}
+.boss-bar.transition .boss-bar-track span{background:linear-gradient(90deg,#92600a,#ffc440,#ffe9b8)}
+.boss-bar.staggered{border-color:#fff;box-shadow:0 0 32px rgba(255,255,255,.45),0 2px 10px #000}
+.boss-bar.staggered .boss-round{color:#fff}
+@media(max-width:640px){.boss-bar{top:86px;padding:6px 10px 5px}.boss-bar-head b{font-size:12px;letter-spacing:2px}.boss-hearts{font-size:14px}}
