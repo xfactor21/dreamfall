@@ -239,6 +239,57 @@ export function normalizeWsUrl(input:string):string{
   if(/^http:\/\//.test(raw))return 'ws://'+raw.slice(7);
   return 'ws://'+raw;
 }
+/** Health-check URL for waking a sleeping free-tier room server
+ *  (Railway/Render sleep when idle; wake can take far longer than
+ *  MP_CONNECT_TIMEOUT_MS, so the lobby pings /health on open and the
+ *  wake overlaps the player reading/typing instead of CREATE).
+ *  Accepts the same shapes as normalizeWsUrl (https/http/ws/wss or
+ *  bare host:port), strips any path/query/hash. Returns null when a
+ *  ping would be pointless or blocked:
+ *   - empty input (means same-origin default — see below)
+ *   - same origin as the page: either the static Vercel deploy (no
+ *     room server there; /health would just 404) or a self-hosted
+ *     server already serving this page (demonstrably awake)
+ *   - http:// target from an https:// page (mixed content blocks the
+ *     fetch — and the WebSocket too), loopback excepted
+ *   - unparseable input
+ *  pageOrigin is injectable for tests; defaults to location.origin. */
+export function mpHealthUrl(input:string,
+    pageOrigin?:string|null):string|null{
+  const raw=input.trim();
+  if(!raw)return null;
+  const httpish=/^wss:\/\//i.test(raw)?'https://'+raw.slice(6)
+    :/^ws:\/\//i.test(raw)?'http://'+raw.slice(5)
+    :/^https?:\/\//i.test(raw)?raw
+    :'http://'+raw;
+  let url:URL;
+  try{url=new URL(httpish)}catch{return null}
+  if(!url.hostname)return null;
+  const origin=pageOrigin!==undefined?pageOrigin
+    :typeof location!=='undefined'?location.origin:null;
+  if(origin&&url.origin===origin)return null;
+  const loopback=url.hostname==='localhost'
+    ||url.hostname==='127.0.0.1'||url.hostname==='[::1]';
+  if(origin?.startsWith('https://')&&url.protocol==='http:'&&!loopback)
+    return null;
+  return `${url.origin}/health`;
+}
+/** Best-effort wake ping. Never throws, never blocks: fire-and-forget.
+ *  mode:'no-cors' because the response is never read and a sleeping
+ *  host's wake proxy may not send CORS headers (the server's own
+ *  /health does send access-control-allow-origin:*). The request
+ *  reaching the host is what starts the wake. fetchFn injectable
+ *  for tests. */
+export function prewarmMpServer(input:string,
+    fetchFn:typeof fetch|undefined=
+      typeof fetch!=='undefined'?fetch:undefined):void{
+  const url=mpHealthUrl(input);
+  if(!url||!fetchFn)return;
+  try{
+    void fetchFn(url,{method:'GET',mode:'no-cors',cache:'no-store'})
+      .catch(()=>{/* wake ping only — CREATE surfaces real errors */});
+  }catch{/* never throw into the lobby UI */}
+}
 export const defaultServerUrl=():string=>{
   try{
     const saved=localStorage.getItem('dreamfall-mp-server');

@@ -1,0 +1,17 @@
+# Render Blueprint — DREAMFALL private-room MP server, Free instance.
+# Deploy: render.com > New > Blueprint > pick xfactor21/dreamfall.
+# Free limits (Dec 2026): spins down after 15 min without inbound
+# traffic, ~1 min wake, 750 instance-hours/workspace/month, 512 MB.
+# NOTE: the client's CREATE ROOM gives up after 6 s. Opening the
+# online lobby pre-warms GET /health (Dec 21), so wake usually
+# overlaps typing; an instant CREATE on a sleeping instance can
+# still land LOCAL ONLY — RETRY SERVER works once awake. See
+# docs/MULTIPLAYER-PRIVATE-ROOM.md.
+services:
+  - type: web
+    name: dreamfall-mp
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true

@@ -115,3 +115,37 @@ always-on Node host (Render/Railway/Fly-style, honours `PORT`), then
 paste its `https://…` address as the server address in the lobby (or
 bake it as the production default once it exists). Vercel alone
 cannot host it.
+
+## Deploy-ready configs (Dec 21, prepared, NOT deployed)
+
+Repo root now carries `Dockerfile` + `.dockerignore` (WS-only image:
+node:22-alpine + tsx + `apps/server/src`; runtime imports are node
+builtins + `./room`, protocol is type-only — no workspace install, no
+game build, static 404s, `/health` + WS upgrade only; honours `PORT`),
+plus `render.yaml` (Free instance), `railway.json` (Dockerfile build,
+/health check) and `fly.toml` (shared-cpu-1x 256 MB, auto-suspend).
+Standalone layout verified locally Dec 21: `/health` ok, WS create
+returned a room code with bot fill to 8, no dist present.
+
+$0 ranking (Dec 2026 pricing, verify at signup): **Railway Free** —
+$5/mo usage credit, no card, sleeps after 5–10 min without outbound
+traffic, wakes on next request; **Render Free** — $0, 512 MB, sleeps
+after 15 min idle, ~1 min wake (longer than the client's 6 s CREATE
+timeout, so first attempt lands LOCAL ONLY, RETRY SERVER then works),
+750 instance-hours/mo. Fly smallest always-on ~$2.19/mo (possible
+$5/mo personal-org credit with card — reports conflict). Koyeb free
+instance exists but new signups are pushed to Pro $29/mo + card hold.
+Oracle Always Free VM is truly always-on $0 but needs card + VM/TLS
+ops. Cloud Run free tier ~67 vCPU-hours and WS capped at 60 min.
+
+After deploy: paste the host `https://…` URL as server address in the
+lobby (client upgrades to wss://, saved in localStorage), or bake it
+into `defaultServerUrl()` in `apps/game/src/net/mp.ts` and redeploy
+Vercel. Client pre-warm shipped Dec 21 (still 0.15.0, no version
+bump): opening the online lobby fires a best-effort `GET /health`
+(`prewarmMpServer`/`mpHealthUrl` in `apps/game/src/net/mp.ts`,
+no-cors, never throws/blocks; re-pings debounced if the server
+address is edited while open; no-op for the same-origin Vercel
+default) so free-tier wake overlaps reading/typing instead of
+CREATE ROOM's 6 s timeout. Hitting CREATE instantly on a sleeping
+host can still land LOCAL ONLY — RETRY SERVER then works.

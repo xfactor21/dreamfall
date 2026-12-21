@@ -18,7 +18,7 @@ import {CardThumb} from './CardThumb';
 import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
 import {linearLevelByChapter} from '../worlds/linear/levels';
 import {DEFAULT_LAYOUT,DEFAULT_SETTINGS,type ControlSettings} from '../input/controls';
-import {MpClient,defaultServerUrl} from '../net/mp';
+import {MpClient,defaultServerUrl,prewarmMpServer} from '../net/mp';
 function Slider({label,value,min,max,step,format,onChange}:{
   label:string;value:number;min:number;max:number;step:number;
   format:(v:number)=>string;onChange:(v:number)=>void}){
@@ -292,6 +292,20 @@ export function App(){
     onlineReturnFocusRef.current?.focus?.();
   };
   useEffect(()=>{if(showOnline)onlineCloseRef.current?.focus()},[showOnline]);
+  // Pre-warm the room server the moment the lobby opens: free hosts
+  // sleep when idle and wake slower than CREATE's 6s timeout, so the
+  // wake overlaps reading/typing. Re-prewarm (debounced, no per-
+  // keystroke spam) if the server address is edited while open.
+  // Best-effort only — prewarmMpServer never throws or blocks.
+  const onlineWasOpenRef=useRef(false);
+  useEffect(()=>{
+    const justOpened=showOnline&&!onlineWasOpenRef.current;
+    onlineWasOpenRef.current=showOnline;
+    if(!showOnline)return;
+    if(justOpened){prewarmMpServer(mpServer);return}
+    const t=setTimeout(()=>prewarmMpServer(mpServer),800);
+    return()=>clearTimeout(t);
+  },[showOnline,mpServer]);
   // Each menu tab starts at its top; the panel itself is the scroller.
   useEffect(()=>{panelRef.current?.scrollTo({top:0})},[tab]);
   useEffect(()=>{

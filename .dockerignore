@@ -1,0 +1,7 @@
+# MP-server image needs only apps/server/src (see Dockerfile).
+*
+!apps
+apps/*
+!apps/server
+apps/server/*
+!apps/server/src

@@ -1,0 +1,32 @@
+# Fly.io — DREAMFALL private-room MP server. NOT $0 by default:
+# smallest always-on Machine (shared-cpu-1x, 256 MB, iad/ewr) is
+# ~$2.19/mo; Dec 2026 reports say personal orgs get $5/mo usage
+# credit with a card on file (verify at signup — older docs say no
+# free tier). auto_stop keeps it near-$0 but adds cold-start wake.
+# Deploy (needs flyctl + Chris's Fly account/card): fly launch --copy-config
+app = "dreamfall-mp"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8932"
+
+[http_service]
+  internal_port = 8932
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[http_service.checks]]
+  grace_period = "10s"
+  interval = "30s"
+  method = "GET"
+  timeout = "5s"
+  path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {localLobbyPlayers,makeLocalRoomCode,MpClient,normalizeWsUrl}
-  from './mp';
+import {localLobbyPlayers,makeLocalRoomCode,MpClient,mpHealthUrl,
+  normalizeWsUrl,prewarmMpServer} from './mp';
 
 /** 0.15 Phase B regression: "multiplayer not working, generating a
  *  code just not working at all". Production is static hosting with
@@ -160,6 +160,65 @@ describe('MpClient join',()=>{
     const rejoin=JSON.parse(last().sent[0]!);
     expect(rejoin).toMatchObject(
       {type:'rejoin',code:'SRVR42',playerId:'p-0',token:'tok'});
+  });
+});
+
+describe('mpHealthUrl — pre-warm derivation',()=>{
+  const page='https://dreamfall.planet-x.co';
+  it('https/http pass through to origin + /health, path stripped',()=>{
+    expect(mpHealthUrl('https://dreamfall-mp.up.railway.app',page))
+      .toBe('https://dreamfall-mp.up.railway.app/health');
+    expect(mpHealthUrl('https://x.example/some/path?mp=ABC#frag',page))
+      .toBe('https://x.example/health');
+    expect(mpHealthUrl('http://localhost:8932',page))
+      .toBe('http://localhost:8932/health');
+  });
+  it('ws/wss downgrade to http/https; bare host:port gets http',()=>{
+    expect(mpHealthUrl('wss://x.example',page))
+      .toBe('https://x.example/health');
+    expect(mpHealthUrl('ws://192.168.1.42:8932/rooms',null))
+      .toBe('http://192.168.1.42:8932/health');
+    expect(mpHealthUrl('192.168.1.42:8932',null))
+      .toBe('http://192.168.1.42:8932/health');
+    expect(mpHealthUrl('  https://x.example:8443  ',page))
+      .toBe('https://x.example:8443/health');
+  });
+  it('same-origin (Vercel default / self-hosted) is a no-op',()=>{
+    expect(mpHealthUrl('https://dreamfall.planet-x.co',page)).toBeNull();
+    expect(mpHealthUrl('wss://dreamfall.planet-x.co',page)).toBeNull();
+    expect(mpHealthUrl('',page)).toBeNull();
+    expect(mpHealthUrl('   ',page)).toBeNull();
+  });
+  it('http target from https page is blocked mixed content (loopback ok)',()=>{
+    expect(mpHealthUrl('http://192.168.1.42:8932',page)).toBeNull();
+    expect(mpHealthUrl('http://127.0.0.1:8932',page))
+      .toBe('http://127.0.0.1:8932/health');
+    // From an http page (LAN self-host) the same target is fine.
+    expect(mpHealthUrl('http://192.168.1.42:8932','http://192.168.1.9'))
+      .toBe('http://192.168.1.42:8932/health');
+  });
+  it('unparseable input is a no-op, never throws',()=>{
+    expect(mpHealthUrl('http://',page)).toBeNull();
+    expect(mpHealthUrl('://nope',page)).toBeNull();
+  });
+});
+
+describe('prewarmMpServer',()=>{
+  it('fires one no-cors GET at /health and swallows rejection',async()=>{
+    const fetchFn=vi.fn(()=>Promise.reject(new Error('wake proxy')));
+    expect(()=>prewarmMpServer('https://x.example',
+      fetchFn as unknown as typeof fetch)).not.toThrow();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(fetchFn).toHaveBeenCalledWith('https://x.example/health',
+      expect.objectContaining({method:'GET',mode:'no-cors'}));
+    await Promise.resolve(); // rejection handled, no unhandled throw
+  });
+  it('no-ops for empty input and missing fetch',()=>{
+    const fetchFn=vi.fn(()=>Promise.resolve(new Response()));
+    prewarmMpServer('',fetchFn as unknown as typeof fetch);
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(()=>prewarmMpServer('https://x.example',undefined))
+      .not.toThrow();
   });
 });
 
