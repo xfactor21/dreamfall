@@ -31,6 +31,8 @@ export interface MonumentPhase{
   waypoint:Vec&{radius:number};
   checkpoint:Vec;
   need?:number; durationSec?:number;
+  /** Finale gate: charge alone never wins — boss must also be dead. */
+  bossGate?:boolean;
 }
 export interface Vec{x:number;z:number;y:number}
 export interface StoryBeat{speaker:'leXy'|'EGO';line:string}
@@ -336,7 +338,7 @@ export const CH4_WONDERLAND:LinearLevel={
      // vanished before the player ever reached them — Chris never saw
      // the teapot. Teapot dead ahead on the route, knights flanking.
      placements:[p('card-knight',0,39),p('card-knight',12,36),
-       {...p('neon-royal-teapot',6,41),label:'NEON ROYAL TEAPOT'},
+       {...teapotPlacement(6,41,0,1),label:'NEON ROYAL TEAPOT'},
        cheshirePlacement(6,38,0,0,0)],
      beats:{enter:[beat('leXy','Down the rabbit hole, dreamer. Mind the doors — half of them are lying.'),
                    beat('EGO','Card Knights. Shield discipline, suit ranks. Break their line, take the glowing door.')],
@@ -381,9 +383,9 @@ export const CH4_WONDERLAND:LinearLevel={
         hint:'Shield ranks in the hedge lanes. Resonance kills break formations; the turret stairs flank them.',
         waypoint:{x:0,z:-48,y:0,radius:8},checkpoint:{x:0,z:-36,y:0}},
        {id:'great-hall',title:'The Great Hall',kind:'charge',
-        durationSec:20,
+        durationSec:20,bossGate:true,
         label:'Inside the castle — free Alice, hold the cage ring',
-        hint:'Wind the Gearheart Key in the ring. The Red Queen summons card ranks at 66% and 33% health — her hanging cage drops a notch per round — keep moving between volleys.',
+        hint:'Defeat the Red Queen through all 3 rounds AND wind the Gearheart Key in the ring — the cage only opens when she falls. Each round she gains new attacks; cage drops a notch per round.',
         waypoint:{x:0,z:-64,y:0.8,radius:5.5},checkpoint:{x:0,z:-54,y:0}},
      ],
      placements:[
@@ -393,7 +395,7 @@ export const CH4_WONDERLAND:LinearLevel={
        p('card-knight',0,-53,0,1),cheshirePlacement(-8,-43,0,1,7),
        // tier-3 teapot: courtyard mini-brute in the centre hedge lane
        {...teapotPlacement(0,-46,1,3),label:'NEON ROYAL TEAPOT'},
-       {typeId:'red-queen',x:0,z:-70,y:0,wave:2,health:520,boss:true},
+       {typeId:'red-queen',x:0,z:-70,y:0,wave:2,health:900,boss:true},
        p('card-knight',-6,-62,0,2),p('card-knight',6,-62,0,2),
      ],
      beats:{enter:[beat('leXy','There it is, dreamer. Her castle, her moat, her temper. Alice is in the great hall.'),

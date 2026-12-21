@@ -32,7 +32,8 @@ describe('wonderland spawns (0.15)',()=>{
       expect(sp.enemyId).toBe('neon-royal-teapot');
       expect(sp.motion).toBe('hover');
     }
-    expect(spawns[0]!.scale).toBe(1);
+    expect(spawns[0]!.scale).toBeGreaterThanOrEqual(1.9); // brute-sized (Chris Dec 21)
+    expect(spawns[2]!.scale).toBeGreaterThanOrEqual(3);
     expect(spawns[1]!.scale).toBeGreaterThan(spawns[0]!.scale!);
     expect(spawns[2]!.scale).toBeGreaterThan(spawns[1]!.scale!);
     expect(spawns[2]!.health).toBeGreaterThan(spawns[0]!.health!);

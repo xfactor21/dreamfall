@@ -110,12 +110,12 @@ export const ENEMY_TYPES:EnemyType[]=[
   // (see WONDERLAND_SPAWN_ORDER); bigger tiers toward the castle via
   // teapotPlacement(). Rifleman behaviour on the standard bot FSM.
   {id:'neon-royal-teapot',name:'Neon Royal Teapot',levelId:'ch4-wonderland',
-   role:'rifleman',operatorId:'host',motion:'hover',hoverHeight:0.25,
-   health:160,scale:1,patrol:3,
-   speedMul:0.8,fireIntervalMul:1.1,damageMul:1.15,aggroMul:1,
-   preferredRange:12,assetId:'neon-royal-teapot',
-   tell:'A royal teapot, spout steaming neon — it pours volleys, not tea.',
-   counterplay:'Same drill as a Card Knight: break line of sight, flank the spout.'},
+   role:'brute',operatorId:'host',motion:'hover',hoverHeight:0.35,
+   health:520,scale:1.9,patrol:2.5,
+   speedMul:0.55,fireIntervalMul:1.45,damageMul:2,aggroMul:1,
+   preferredRange:13,assetId:'neon-royal-teapot',
+   tell:'A ROYAL teapot — house-sized, spout steaming neon. It pours volleys, not tea.',
+   counterplay:'Brute drill: kite it around cover, never trade in the open, punish the slow pour.'},
   // The Hatter himself (0.12 brain/rig in bots/hatter.ts + dummies.ts):
   // placed at the Mad Tea Party table — until Dec 16 he was only ever
   // talked about in beats, never actually spawned in the campaign.
@@ -126,7 +126,7 @@ export const ENEMY_TYPES:EnemyType[]=[
    tell:'Skips, never walks — hat boomerang, riddle confusion, March Hare at half health.',
    counterplay:'Shoot the watch on his chest; when he dances or sips tea, punish him.'},
   {id:'red-queen',name:'The Red Queen',levelId:'ch4-wonderland',
-   role:'brute',operatorId:'royal',motion:'hover',hoverHeight:0.3,health:520,scale:1.5,patrol:2,
+   role:'brute',operatorId:'royal',motion:'hover',hoverHeight:0.3,health:900,scale:1.5,patrol:2,
    speedMul:0.6,fireIntervalMul:1.2,damageMul:2.3,aggroMul:1.1,
    preferredRange:11,assetId:'red-queen',
    tell:'"Off with their heads" — huge, furious, guards Alice personally.',
@@ -215,9 +215,9 @@ export const cheshirePlacement=(x:number,z:number,y=0,wave=0,_index=0):
  *  pours toward the castle. Tier scales mesh/hitbox AND health so a
  *  tier-3 reads as a mini-brute, not a balloon. */
 export const TEAPOT_TIERS=[
-  {tier:1,scale:1,health:160},
-  {tier:2,scale:1.35,health:260},
-  {tier:3,scale:1.7,health:400},
+  {tier:1,scale:1.9,health:520},
+  {tier:2,scale:2.5,health:820},
+  {tier:3,scale:3.2,health:1250},
 ] as const;
 export const teapotPlacement=(x:number,z:number,wave=0,tier=1,y=0):
   EnemyPlacement=>{

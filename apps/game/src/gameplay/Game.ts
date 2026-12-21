@@ -1175,6 +1175,7 @@ export class Game{
       }
       const dt=frameMs/1000;
       if(this.mode==='play'&&this.overlay&&this.kind==='campaign'){
+        this.acc=0; // no banked sim time: resume never fast-forwards
         input.poll(match.tick); // still read gamepad Start so it can unpause
         post.render(scene,camera); // frozen frame; clock does not advance
         return;
@@ -1702,7 +1703,7 @@ export class Game{
           toast='♥ HEART EXPOSED — HIT HER NOW!';
           toastSeq++;audio.bossNova();emitHud();
           // brain returns to active after staggerMs; bar label follows
-          setTimeout(()=>{if(queenBossState==='staggered'){
+          setTimeout(()=>{if(queenBossState==='staggered'&&!this.overlay){
             queenBossState='active';emitHud()}},2600);
         }else if(ev.type==='heal-channel'){
           dummies.healBoss(ev.amount??90);
@@ -1807,7 +1808,7 @@ export class Game{
         if(director&&!finished)applyDirector(director.update({
           dtSec:dt,playerPos:player.pos,alive:dummies.aliveCount,
           totalSpawned:sectionSpawned,resonantKills,shardsCollected,
-          objectiveHits}));
+          objectiveHits,bossAlive:dummies.bossAlive()}));
         else checkCampaign();
       }
 

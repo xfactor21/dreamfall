@@ -1,6 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {localLobbyPlayers,makeLocalRoomCode,MpClient,mpHealthUrl,
-  normalizeWsUrl,prewarmMpServer} from './mp';
+  normalizeWsUrl,prewarmMpServer,defaultServerUrl,
+  PRODUCTION_MP_SERVER} from './mp';
 
 /** 0.15 Phase B regression: "multiplayer not working, generating a
  *  code just not working at all". Production is static hosting with
@@ -230,5 +231,15 @@ describe('normalizeWsUrl',()=>{
     expect(normalizeWsUrl('wss://x.example')).toBe('wss://x.example');
     expect(normalizeWsUrl('192.168.1.42:8932'))
       .toBe('ws://192.168.1.42:8932');
+  });
+});
+
+describe('defaultServerUrl (0.15.1)',()=>{
+  it('bakes in the production Render server, wss-upgradable',()=>{
+    expect(PRODUCTION_MP_SERVER).toBe('https://dreamfall-mp.onrender.com');
+    expect(normalizeWsUrl(PRODUCTION_MP_SERVER))
+      .toBe('wss://dreamfall-mp.onrender.com');
+    expect(mpHealthUrl(PRODUCTION_MP_SERVER,'https://dreamfall.planet-x.co'))
+      .toBe('https://dreamfall-mp.onrender.com/health');
   });
 });

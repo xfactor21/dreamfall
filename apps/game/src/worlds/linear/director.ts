@@ -30,6 +30,8 @@ export interface DirectorInput{
   /** Shootable-objective hits this phase (bell strikes on the beat).
    *  Game counts only valid hits (on-beat, in the bell chamber). */
   objectiveHits?:number;
+  /** Boss-gated finale: true while the boss lives (charge != win). */
+  bossAlive?:boolean;
 }
 export type DirectorEvent=
   |{type:'section-enter';sectionIndex:number;sectionId:string;
@@ -142,7 +144,7 @@ export class LinearDirector{
    *  the player's height to match the waypoint, so walking the hall
    *  floor under the bell deck never completes the climb. */
   private objectiveDone(
-      obj:{kind:string;need?:number;durationSec?:number;
+      obj:{kind:string;need?:number;durationSec?:number;bossGate?:boolean;
         waypoint:{x:number;z:number;y:number;radius:number};
         placements?:EnemyPlacement[]},
       input:DirectorInput):boolean{
@@ -177,7 +179,8 @@ export class LinearDirector{
           &&(this.phaseIdx===0||this.phaseElapsedSec>1.5);
       }
       case 'charge':
-        return this.holdSec>=(obj.durationSec??0);
+        return this.holdSec>=(obj.durationSec??0)
+          &&(!obj.bossGate||input.bossAlive===false);
       case 'clear':
       default:
         return input.alive<=(this.section.kind==='monument'

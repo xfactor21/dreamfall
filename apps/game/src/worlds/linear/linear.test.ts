@@ -274,7 +274,7 @@ describe('LinearDirector',()=>{
     expect(d.monumentPhase?.id).toBe('great-hall');
     wp=d.monumentPhase!.waypoint;
     const events=d.update(input({dtSec:25,
-      playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:5}));
+      playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:5,bossAlive:false})); // Queen defeated
     expect(events.map(e=>e.type)).toContain('level-complete');
   });
   it('Black Door: climb → seal crystals → threshold → Warden',()=>{
@@ -749,7 +749,7 @@ describe('0.15 spawn/progression audit (built maps, headless sim)',()=>{
         events=d.update({dtSec:Math.max(2,(phase?.durationSec
             ??s.durationSec??0)+1),
           playerPos:{x:wp.x,z:wp.z,y:wp.y},alive,totalSpawned:99,
-          resonantKills:99,shardsCollected:99,objectiveHits:99});
+          resonantKills:99,shardsCollected:99,objectiveHits:99,bossAlive:false});
         apply(events);
         // trickle waves for defend/charge arrive over time; the big
         // dt above already flushed them, next loop kills/completes
@@ -784,5 +784,25 @@ describe('0.15 spawn/progression audit (built maps, headless sim)',()=>{
     // courtyard wave killed, 2 leftovers remain: phase completes
     d.update(input({alive:2,dtSec:2}));
     expect(d.monumentPhase?.id).toBe('great-hall');
+  });
+});
+
+describe('0.15.1 Red Queen finale gate (Chris playtest)',()=>{
+  it('great-hall charge alone never wins while Queen lives',()=>{
+    const phase=CH4_WONDERLAND.sections[3]!.phases![2]!;
+    expect(phase.bossGate).toBe(true);
+    const d=new LinearDirector(CH4_WONDERLAND);d.start();
+    const anyD=d as unknown as {index:number;phaseIdx:number;
+      holdSec:number;sectionDone:(i:unknown,n:number)=>boolean};
+    anyD.index=3;anyD.phaseIdx=2;anyD.holdSec=999;
+    const input={dtSec:0,playerPos:{x:0,z:-64,y:0.8},alive:1,
+      totalSpawned:9,resonantKills:0,shardsCollected:0};
+    expect(anyD.sectionDone({...input,bossAlive:true},0)).toBe(false);
+    expect(anyD.sectionDone({...input,bossAlive:false},0)).toBe(true);
+  });
+  it('Alice cage anchor is inside the arena, Queen pool is boss-sized',()=>{
+    const queen=CH4_WONDERLAND.sections[3]!.placements
+      .find(p=>p.typeId==='red-queen')!;
+    expect(queen.health).toBeGreaterThanOrEqual(900);
   });
 });

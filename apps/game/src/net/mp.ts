@@ -290,13 +290,20 @@ export function prewarmMpServer(input:string,
       .catch(()=>{/* wake ping only — CREATE surfaces real errors */});
   }catch{/* never throw into the lobby UI */}
 }
+/** Production room server (Render free, live Dec 21 2026). Baked in
+ *  0.15.1 so join-by-code works out of the box on web + exe; the
+ *  lobby field still overrides it, and pre-warm pings its /health. */
+export const PRODUCTION_MP_SERVER='https://dreamfall-mp.onrender.com';
 export const defaultServerUrl=():string=>{
   try{
     const saved=localStorage.getItem('dreamfall-mp-server');
-    if(saved)return saved;
+    // Ignore a stale same-origin save from before the server existed
+    // (the static site can never host rooms); real overrides win.
+    if(saved&&!(typeof location!=='undefined'
+      &&saved.replace(/\/$/,'')===location.origin))return saved;
   }catch{/* ok */}
-  if(typeof location!=='undefined'&&location.protocol.startsWith('http')
-    &&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')
-    return location.origin;
-  return 'http://localhost:8932';
+  if(typeof location!=='undefined'
+    &&(location.hostname==='localhost'||location.hostname==='127.0.0.1'))
+    return 'http://localhost:8932';
+  return PRODUCTION_MP_SERVER;
 };

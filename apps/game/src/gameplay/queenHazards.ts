@@ -35,7 +35,7 @@ export interface QueenFrameCtx{
 }
 
 /** Cage anchor: great-hall end, Queen spawns at (0,-70) in front. */
-export const QUEEN_CAGE_POS=new THREE.Vector3(0,0,-72.6);
+export const QUEEN_CAGE_POS=new THREE.Vector3(6.8,0,-66.5); // 0.15.1: inside arena, focal right of ring (was -72.6 beyond wall)
 const TELE_COLOR='#ff3355';
 const clamp=(v:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,v));
 
@@ -142,7 +142,7 @@ export class QueenHazards{
   private buildCage(){
     const pos=QUEEN_CAGE_POS;
     const groundY=this.host.groundY(pos.x,pos.z);
-    this.cageBaseY=groundY+3.4;
+    this.cageBaseY=groundY+2.1;
     this.cageTargetY=this.cageBaseY;
     const gold=new THREE.MeshStandardMaterial({color:'#8a6d2f',
       metalness:0.75,roughness:0.38,emissive:'#ffc440',emissiveIntensity:0.06});
