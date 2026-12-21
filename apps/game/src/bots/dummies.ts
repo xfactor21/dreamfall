@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {HatterBrain,type HatterClip,type HatterEvent} from './hatter';
+import {TricksterBrain,TRICKSTER,type TricksterEvent} from './trickster';
 import {RedQueenBrain,type QueenEvent} from './redQueen';
 import {resolveCircle,moveCircle,circleBlocked,segmentBlocked,
   type SolidBox} from '../worlds/physics';
@@ -146,6 +147,9 @@ interface Dummy{
   /** Mad Hatter v3 authored rig (only enemyId mad-hatter-brute). */
   /** Red Queen 3-round boss brain (boss + queen asset only). */
   queen?:{brain:RedQueenBrain};
+  /** Phantom Trickster elite brain + fading decoy ghosts. */
+  trickster?:{brain:TricksterBrain;
+    decoys:{group:THREE.Group;ms:number;shotDone:boolean}[]};
   /** Authored Wonderland rig playback (card/cheshire/queen/alice GLBs). */
   rig?:RigPlayback;
   hatter?:{brain:HatterBrain;mixer:THREE.AnimationMixer;
@@ -202,14 +206,20 @@ export interface RigPlayback{
 }
 export const WONDERLAND_RIG_IDS=new Set(
   ['card-knight-sentry','cheshire-drone','cheshire-hq','neon-royal-teapot',
-   'red-queen','alice-mirror']);
+   'phantom-trickster','red-queen','alice-mirror']);
 const RIG_CLIP_PREFS:Record<string,Partial<Record<RigClipRole,string[]>>>={
-  'card-knight-sentry':{idle:['march'],move:['march'],
-    attack:['spear_thrust','paint_splash','card_wall','shuffle_flip'],
-    hurt:['card_wall'],death:['fold_death']},
-  'cheshire-drone':{idle:['float_idle'],move:['float_idle'],
-    attack:['grin_bite','tail_whip','riddle_taunt','teleport_vanish'],
-    hurt:['grin_bite'],death:['teleport_vanish']},
+  // 0.15.2 Chris models: Crimson Heart Knight + Phantom Trickster
+  // clips are Idle/Walk/Attack(/_Scepter/_Cloak)/Hit/Death.
+  'card-knight-sentry':{idle:['Idle','march'],move:['Walk','march'],
+    attack:['Attack','spear_thrust','paint_splash'],
+    hurt:['Hit','card_wall'],death:['Death','fold_death']},
+  'phantom-trickster':{idle:['Idle'],move:['Walk'],
+    attack:['Attack','Attack_Scepter','Attack_Cloak'],
+    hurt:['Hit'],death:['Death']},
+  // cheshire-drone asset IS Chris's HQ Cheshire (byte copy) — same
+  // clip contract, no other Cheshire exists anywhere.
+  'cheshire-drone':{idle:['Idle','float_idle'],move:['Walk','float_idle'],
+    attack:['Attack','grin_bite'],hurt:['Hit'],death:['Death','teleport_vanish']},
   // HQ Cheshire: same clip contract as stock (fuzzy fallback covers
   // renamed re-exports); identical stats, mesh-only A/B.
   // Authored clips (Dec 16 exports): Idle/Walk/Attack/Hit/Death.
@@ -390,6 +400,8 @@ export class Dummies{
         mul:{speed:spawn.speedMul??1,fire:spawn.fireIntervalMul??1,
           damage:spawn.damageMul??1,aggro:spawn.aggroMul??1},
         wantRange:spawn.preferredRange??(boss?11:14)};
+      if(enemyId==='phantom-trickster')
+        dummy.trickster={brain:new TricksterBrain(),decoys:[]};
       if(boss&&(enemyId==='queen-of-hearts-eye'||enemyId==='red-queen')){
         dummy.queen={brain:new RedQueenBrain(hp,
           this.difficulty==='rookie'?'rookie'
@@ -504,6 +516,8 @@ export class Dummies{
   hatterEvents:HatterEvent[]=[];
   /** Red Queen events for Game (transitions/summons/attacks). */
   queenEvents:QueenEvent[]=[];
+  /** Phantom Trickster events (blink/taunt) for Game toasts/audio. */
+  tricksterEvents:TricksterEvent[]=[];
   /** Crossfade the authored rig to a clip. One-shots latch (holdSec)
    *  for `holdSec` or the clip duration so locomotion/brain idle
    *  ticks cannot interrupt an attack/hurt/death mid-swing. */
@@ -530,6 +544,48 @@ export class Dummies{
     const hold=holdSec??(role==='attack'
       ?(r.actions.get(name)?.getClip().duration??1)*0.8:undefined);
     this.playRigClip(d,name,role==='idle'||role==='move',hold);
+  }
+
+  /** Phantom Trickster blink: leave a fading decoy ghost at the old
+   *  spot, reappear at a validated mid-range flank (never inside a
+   *  wall, never point-blank). Decoy has no hitbox; it fires one
+   *  harmless fake tracer so the player tracks the wrong hat. */
+  private tricksterBlink(d:Dummy,target:THREE.Vector3){
+    const pos=d.group.position;
+    if(d.trickster){
+      const ghost=cloneSkinned(d.visual) as THREE.Group;
+      ghost.traverse(o=>{
+        if(o instanceof THREE.Mesh){
+          o.userData.sharedGeometry=true;
+          const mats=Array.isArray(o.material)?o.material:[o.material];
+          o.material=mats.map(m=>{const c=(m as THREE.Material).clone();
+            c.transparent=true;c.opacity=0.45;return c}) as never;
+        }});
+      const holder=new THREE.Group();
+      holder.position.copy(pos); holder.rotation.y=d.group.rotation.y;
+      holder.scale.setScalar(d.scale); holder.add(ghost);
+      ghost.position.y=d.visual.position.y;
+      this.group.add(holder);
+      d.trickster.decoys.push({group:holder,ms:TRICKSTER.decoyLifeMs,
+        shotDone:false});
+    }
+    const a0=Math.random()*Math.PI*2;
+    for(const radius of[12,10,14,8]){
+      for(let k=0;k<16;k++){
+        const a=a0+k/16*Math.PI*2;
+        const x=target.x+Math.cos(a)*radius;
+        const z=target.z+Math.sin(a)*radius;
+        const y=this.groundFn?this.groundFn(x,z,pos.y):pos.y;
+        if(Math.abs(y-pos.y)>2.6)continue;
+        if(this.solidsFn&&circleBlocked({x,z},0.45*d.scale,
+          y+d.spec.hover,this.solidsFn()))continue;
+        pos.set(x,y,z); d.prevX=x; d.prevZ=z; d.baseY=y;
+        d.group.rotation.y=Math.atan2(target.x-x,target.z-z);
+        if(d.rig){d.rig.holdSec=0;
+          this.playRigClip(d,'Teleport',false,1.1)}
+        return;
+      }
+    }
   }
   /** Per-tick rig drive for living bots: queen follows brain.clip
    *  (unauthored clips fall back), others idle/move by ground speed.
@@ -754,6 +810,10 @@ export class Dummies{
             d.rig.mixer.stopAllAction();this.playRigRole(d,'idle')}
           if(d.queen){d.queen.brain.reset();
             d.health=d.maxHealth=d.queen.brain.poolHealth()}
+          if(d.trickster){d.trickster.brain.reset();
+            for(const decoy of d.trickster.decoys)
+              this.group.remove(decoy.group);
+            d.trickster.decoys=[]}
           if(d.hatter){d.hatter.brain.reset();
             d.hatter.hareMeshes.forEach(m=>m.visible=false);
             d.hatter.hatMeshes.forEach(m=>m.visible=true);
@@ -932,6 +992,33 @@ export class Dummies{
           engaged:d.state==='engage'||d.state==='strafe'||d.alertedMs>0,
           distToPlayer:dist,aliveAdds}));
       }
+      if(d.trickster){
+        const engaged=d.state==='engage'||d.state==='strafe'||d.alertedMs>0;
+        for(const ev of d.trickster.brain.update(sdt*1000,
+            {engaged,dist,healthFrac:d.health/d.maxHealth})){
+          this.tricksterEvents.push(ev);
+          if(ev.type==='blink')this.tricksterBlink(d,target);
+          if(ev.type==='taunt'&&d.rig){d.rig.holdSec=0;
+            this.playRigClip(d,'Taunt',false,1.4)}
+        }
+        for(const decoy of[...d.trickster.decoys]){
+          decoy.ms-=sdt*1000;
+          const fade=Math.max(0,decoy.ms/TRICKSTER.decoyLifeMs);
+          decoy.group.traverse(o=>{
+            if(o instanceof THREE.Mesh){
+              const mats=Array.isArray(o.material)?o.material:[o.material];
+              mats.forEach(m=>{(m as THREE.Material).opacity=0.45*fade});
+            }});
+          if(!decoy.shotDone&&decoy.ms<TRICKSTER.decoyLifeMs-700){
+            decoy.shotDone=true;
+            shots.push({from:decoy.group.position.clone()
+              .add(new THREE.Vector3(0,1.8*d.scale,0)),
+              to:target.clone(),damage:0,target:'player'});
+          }
+          if(decoy.ms<=0){this.group.remove(decoy.group);
+            d.trickster.decoys.splice(d.trickster.decoys.indexOf(decoy),1)}
+        }
+      }
       if(d.rig)this.updateRig(d,sdt,groundSpeed);
       if(d.hatter){
         const h=d.hatter, engaged=d.state==='engage'||d.state==='strafe';
@@ -997,22 +1084,32 @@ export class Dummies{
         this.hatterEvents.push({type:'hat-thrown'});
       }else if(canFire&&d.shootMs<=0){
         d.fireMs=200;
-        // Authored attack clip on the shot (queen's brain drives hers).
-        if(d.rig&&!d.queen&&d.rig.holdSec<=0)
-          this.playRigRole(d,'attack');
+        // Phantom Trickster: brain picks pour burst / scepter beam /
+        // cloak slash by range and drives its own clip.
+        const trick=d.trickster?.brain.pickAttack(dist);
+        if(trick)this.tricksterEvents.push(trick);
+        if(d.rig&&!d.queen&&d.rig.holdSec<=0){
+          if(trick){d.rig.holdSec=0;
+            this.playRigClip(d,trick.clip,false,
+              (d.rig.actions.get(trick.clip)?.getClip().duration??1)*0.8)}
+          else this.playRigRole(d,'attack');
+        }
         d.shootMs=tune.fireIntervalMs*d.mul.fire*(0.8+Math.random()*0.5)*(d.boss?0.8:1);
         const from=pos.clone().add(new THREE.Vector3(...d.spec.muzzle)
           .multiplyScalar(d.scale)
           .applyAxisAngle(new THREE.Vector3(0,1,0),d.group.rotation.y));
         const spread=(0.5+dist*0.035)*tune.spread*(d.boss?0.8:1);
-        const aim=target.clone();
-        const to=aim.add(new THREE.Vector3(
-          (Math.random()-0.5)*spread*2,(Math.random()-0.5)*spread,
-          (Math.random()-0.5)*spread*2));
-        const hitTarget=to.distanceTo(target)<0.85;
-        shots.push({from,to:hitTarget?target.clone():to,
-          damage:this.decoy?0:hitTarget?tune.damage*d.mul.damage*(0.75+Math.random()*0.5):0,
-          target:this.decoy?'decoy':'player'});
+        const burst=trick?.shots??1;
+        for(let b=0;b<burst;b++){
+          const to=target.clone().add(new THREE.Vector3(
+            (Math.random()-0.5)*spread*2,(Math.random()-0.5)*spread,
+            (Math.random()-0.5)*spread*2));
+          const hitTarget=to.distanceTo(target)<0.85;
+          shots.push({from:from.clone(),to:hitTarget?target.clone():to,
+            damage:this.decoy?0:hitTarget?tune.damage*d.mul.damage
+              *(trick?.damageMul??1)*(0.75+Math.random()*0.5):0,
+            target:this.decoy?'decoy':'player'});
+        }
       }
     }
     // Separation: enemies never stack into one capsule (or into walls).

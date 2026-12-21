@@ -59,7 +59,16 @@ describe('asset manifest', () => {
     expect(stock?.authored).toBe(true);
     expect(stock?.animations).toEqual(expect.arrayContaining(
       ['gun_idle', 'run', 'jump', 'hit', 'death', 'shoot', 'aim']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(10);
+    expect(ASSET_MANIFEST.counts.extras).toBe(11);
+    // 0.15.2 Chris models: Crimson Heart Knight, teapot, Trickster
+    for (const id of ['card-knight-sentry','phantom-trickster']) {
+      expect(extras[id]?.path).toBe(`enemies/${id}.glb`);
+      expect(extras[id]?.authored).toBe(true);
+      expect(extras[id]?.animations).toEqual(expect.arrayContaining(
+        ['Idle','Walk','Attack','Hit','Death']));
+    }
+    expect(extras['phantom-trickster']?.animations).toEqual(
+      expect.arrayContaining(['Attack_Scepter','Attack_Cloak','Teleport']));
   });
   it('parses asset ids and resolves urls', () => {
     expect(parseAssetId('operator:ego')).toEqual({category: 'operator', id: 'ego'});

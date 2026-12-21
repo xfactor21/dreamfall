@@ -30,8 +30,8 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
   it('each level has 3 distinct enemy types, all placed, real skins',()=>{
     for(const level of LINEAR_LEVELS){
       const types=enemyTypesForLevel(level.id);
-      // Ch.4 carries extra types (Neon Royal Teapot + Mad Hatter).
-      expect(types).toHaveLength(level.chapter===4?5:3);
+      // Ch.4 carries extra types (Teapot + Hatter + Trickster elite).
+      expect(types).toHaveLength(level.chapter===4?6:3);
       const sigs=new Set(types.map(t=>[t.speedMul,t.fireIntervalMul,
         t.damageMul,t.preferredRange,t.health].join('/')));
       expect(sigs.size).toBe(types.length);
@@ -40,7 +40,7 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
         expect(t.assetId,t.id).toBeTruthy(); // GLB swap-ready
       }
     }
-    expect(ENEMY_TYPES).toHaveLength(20);
+    expect(ENEMY_TYPES).toHaveLength(21);
   });
   it('Ch1 ends holding the Clocktower door; Ch4 frees Alice',()=>{
     const kinds=CH1_GEARHEART_RUN.sections.map(s=>s.kind);

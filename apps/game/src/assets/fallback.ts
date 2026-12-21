@@ -121,13 +121,15 @@ export const ENEMY_VISUALS: Record<string, EnemyVisualSpec> = {
   'firefly-wisp':      {motion:'fly',   hover:0.4, bobAmp:0.14,hitY:1.48,hitRadius:0.44,hitLength:0.5, barY:2.5, muzzle:[0,1.55,0.85]},
   'spore-husk':        {motion:'ground',hover:0,   bobAmp:0.025,hitY:1.05,hitRadius:0.55,hitLength:1.1,barY:2.35,muzzle:[0,1.1,0.62]},
   'thorn-brute':       {motion:'ground',hover:0,   bobAmp:0.02,hitY:1.45,hitRadius:0.6, hitLength:1.7, barY:3.25,muzzle:[0,1.6,0.62]},
-  // Authored Wonderland rigs (Dec 16): heights from the GLB bounds —
-  // card 3.28 m, cheshire floats 0.26..2.26 m, queen 4.01 m incl. crown/FX.
-  'card-knight-sentry':{motion:'ground',hover:0,   bobAmp:0.03,hitY:1.55,hitRadius:0.46,hitLength:2.0, barY:3.45,muzzle:[0.6,1.8,1.1]},
+  // Authored Wonderland rigs: 0.15.2 Chris models — Crimson Heart
+  // Knight 1.76 m, Neon Royal Teapot 1.01 m (brute tiers scale it),
+  // Phantom Trickster 3.5 m (spawn scale 0.72), Cheshire HQ, Queen.
+  'card-knight-sentry':{motion:'ground',hover:0.07,bobAmp:0.04,hitY:0.95,hitRadius:0.52,hitLength:0.9, barY:2.0,muzzle:[0.45,1.15,0.65]},
+  'phantom-trickster': {motion:'hover', hover:0.1, bobAmp:0.07,hitY:1.76,hitRadius:0.72,hitLength:2.0, barY:3.75,muzzle:[0.85,2.3,0.8]},
   'cheshire-drone':    {motion:'fly',   hover:0.2, bobAmp:0.12,hitY:1.45,hitRadius:0.5, hitLength:0.7, barY:2.85,muzzle:[0,1.55,0.62]},
   // HQ twin: identical visual contract to stock (A/B is mesh-only).
   'cheshire-hq':       {motion:'fly',   hover:0.2, bobAmp:0.12,hitY:1.45,hitRadius:0.5, hitLength:0.7, barY:2.85,muzzle:[0,1.55,0.62]},
-  'neon-royal-teapot': {motion:'hover', hover:0.25,bobAmp:0.08,hitY:1.25,hitRadius:0.55,hitLength:1.0, barY:2.75,muzzle:[0.55,1.55,0.75]},
+  'neon-royal-teapot': {motion:'hover', hover:0.05,bobAmp:0.05,hitY:0.6, hitRadius:0.58,hitLength:0.35,barY:1.3, muzzle:[0.3,0.72,0.55]},
   'mad-hatter-brute':  {motion:'ground',hover:0,   bobAmp:0.025,hitY:1.35,hitRadius:0.6, hitLength:1.5, barY:3.45,muzzle:[-0.78,2.3,0.72]},
   'queen-of-hearts-eye':{motion:'hover',hover:0.3, bobAmp:0.09,hitY:1.55,hitRadius:0.58,hitLength:1.1, barY:2.95,muzzle:[0,1.62,0.72]},
   'red-queen':         {motion:'hover', hover:0.15,bobAmp:0.05,hitY:1.9, hitRadius:0.62,hitLength:2.2, barY:4.3, muzzle:[0.65,2.3,0.75]},
@@ -160,6 +162,7 @@ const ENEMY_PALETTES: Record<string, Palette & {cloth: string}> = {
   'cheshire-drone':    {body:'#5e2a7a',trim:'#ff78dc',glow:'#22d3ee',cloth:'#3b1d5e'},
   'cheshire-hq':       {body:'#3a2a8a',trim:'#22d3ee',glow:'#ff2d95',cloth:'#241a5e'},
   'neon-royal-teapot': {body:'#7a1e4a',trim:'#ffc440',glow:'#ff2d95',cloth:'#4a0d2e'},
+  'phantom-trickster': {body:'#14101f',trim:'#ffc440',glow:'#ff2d95',cloth:'#241640'},
   'mad-hatter-brute':  {body:'#3a2a5e',trim:'#ffc440',glow:'#ff2d95',cloth:'#241640'},
   'queen-of-hearts-eye':{body:'#5e1226',trim:'#ffc440',glow:'#ff3355',cloth:'#4a0d20'},
   'red-queen':         {body:'#8a0f2e',trim:'#ffc440',glow:'#ff3355',cloth:'#2a0a18'},
@@ -820,6 +823,19 @@ export function proceduralEnemy(enemyId: string): THREE.Group {
         lathe(cloth, [[0.1,0],[0.4,0.34],[0.56,0.8],[0.44,1.2],[0.26,1.44]],
           0, 0.24, -0.34, 'void-cloak', 0.9);
       }
+      break;
+    }
+    case 'phantom-trickster': { // fallback: hat-body + card cloak cone
+      lathe(cloth, [[0.08,0],[0.55,0.3],[0.72,0.9],[0.55,1.5],[0.34,1.8]], 0, 0.05, -0.05, 'card-cloak', 0.9);
+      add(new THREE.CylinderGeometry(1.05, 1.14, 0.09, 26), dark, 0, 1.92, 0);
+      lathe(dark, [[0.62,0],[0.66,0.5],[0.6,1.1],[0.5,1.45],[0.05,1.55]], 0, 1.95, 0, 'top-hat-body');
+      for (const sx of [-1, 1]) {
+        ell(eye, sx*0.24, 2.75, 0.55, 0.07, 0.11, 0.05, 'eye');
+        ell(bone, sx*1.05, 1.7, 0.35, 0.16, 0.14, 0.18, 'glove-hand');
+      }
+      teeth(0, 2.35, 0.62, 7, 0.42, 1.1);
+      ell(accent, 1.05, 2.15, 0.5, 0.09, 0.13, 0.09, 'scepter-crystal');
+      ell(body, -1.05, 1.95, 0.45, 0.26, 0.22, 0.26, 'teapot-hand');
       break;
     }
     default: {

@@ -62,4 +62,21 @@ describe('wonderland spawns (0.15)',()=>{
   it('Red Queen wears her authored asset, not the eye',()=>{
     expect(enemyTypeById('red-queen')!.assetId).toBe('red-queen');
   });
+  it('phantom trickster elite placed late, after knights/teapot (0.15.2)',()=>{
+    const t=enemyTypeById('phantom-trickster')!;
+    expect(t.assetId).toBe('phantom-trickster');
+    expect(t.health).toBeGreaterThan(500);
+    const sections=CH4_WONDERLAND.sections;
+    const placed=sections.flatMap(sec=>sec.placements
+      .filter(p=>p.typeId==='phantom-trickster')
+      .map(p=>({section:sec.id,wave:p.wave??0})));
+    expect(placed.length).toBe(2);
+    // never in the opening sections; elite waves only
+    expect(placed.map(p=>p.section)).toEqual(
+      ['mad-tea-party','red-queen-castle']);
+    for(const p of placed)expect(p.wave).toBeGreaterThanOrEqual(1);
+    const order=[...WONDERLAND_SPAWN_ORDER.at(-1)!.order] as string[];
+    expect(order.indexOf('phantom-trickster'))
+      .toBeGreaterThan(order.indexOf('neon-royal-teapot'));
+  });
 });

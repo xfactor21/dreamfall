@@ -363,7 +363,8 @@ export const CH4_WONDERLAND:LinearLevel={
        p('card-knight',-2,-16),cheshirePlacement(13,-16,0,0,4),
        p('card-knight',0,-8,0,1),cheshirePlacement(11,-11,0,1,5),
        {...teapotPlacement(4,-12.5,1,2),label:'NEON ROYAL TEAPOT'},
-       p('card-knight',7,-17.5,0,2)],
+       p('card-knight',7,-17.5,0,2),
+       {...p('phantom-trickster',12,-13,0,2),label:'PHANTOM TRICKSTER'}],
      beats:{enter:[beat('leXy','Forty seconds, dreamer. The Hatter hides the castle road in a riddle — keep his table standing.')],
             complete:[beat('EGO','Riddle solved: "the Queen plays at home." The castle, north. Storm it.')]}},
     {id:'red-queen-castle',title:'The Red Queen\'s Castle',kind:'monument',
@@ -395,6 +396,7 @@ export const CH4_WONDERLAND:LinearLevel={
        p('card-knight',0,-53,0,1),cheshirePlacement(-8,-43,0,1,7),
        // tier-3 teapot: courtyard mini-brute in the centre hedge lane
        {...teapotPlacement(0,-46,1,3),label:'NEON ROYAL TEAPOT'},
+       {...p('phantom-trickster',7,-52,0,1),label:'PHANTOM TRICKSTER'},
        {typeId:'red-queen',x:0,z:-70,y:0,wave:2,health:900,boss:true},
        p('card-knight',-6,-62,0,2),p('card-knight',6,-62,0,2),
      ],
@@ -697,9 +699,9 @@ export function validateLinearLevel(level:LinearLevel):string[]{
       issues.push(`${level.id}: monument must be the main section (>=35% of par)`);
   }
   const defined=enemyTypesForLevel(level.id);
-  // 3 core types per chapter; Ch.4 adds the Neon Royal Teapot
-  // comparison spawn and the Mad Hatter as 4th/5th.
-  const wantTypes=level.chapter===4?5:3;
+  // 3 core types per chapter; Ch.4 adds Teapot, Mad Hatter and the
+  // Phantom Trickster elite as 4th/5th/6th (0.15.2).
+  const wantTypes=level.chapter===4?6:3;
   if(defined.length!==wantTypes)
     issues.push(`${level.id}: must define exactly ${wantTypes} enemy types, has ${defined.length}`);
   for(const t of defined)

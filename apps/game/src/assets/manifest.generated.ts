@@ -2133,36 +2133,35 @@ export const ASSET_MANIFEST = {
         "forward": "+Z",
         "path": "enemies/card-knight-sentry.glb",
         "url": "models/enemies/card-knight-sentry.glb",
-        "bytes": 1517008,
-        "triangles": 27556,
-        "vertices": 21243,
-        "parts": 234,
-        "materials": 18,
+        "bytes": 1727396,
+        "triangles": 24406,
+        "vertices": 14844,
+        "parts": 8,
+        "materials": 10,
         "bounds": {
           "min": [
-            -0.9316912293434143,
-            0.010000001639127731,
-            -0.27747249603271484
+            -0.699999988079071,
+            0.07199999690055847,
+            -0.46799999475479126
           ],
           "max": [
-            0.9589182734489441,
-            3.281033992767334,
-            0.48116302490234375
+            0.7367965579032898,
+            1.8292653560638428,
+            0.7395645380020142
           ],
           "size": [
-            1.8906095027923584,
-            3.2710339911282063,
-            0.7586355209350586
+            1.4367965459823608,
+            1.7572653591632843,
+            1.2075645327568054
           ]
         },
         "authored": true,
         "animations": [
-          "card_wall",
-          "fold_death",
-          "march",
-          "paint_splash",
-          "shuffle_flip",
-          "spear_thrust"
+          "Idle",
+          "Walk",
+          "Attack",
+          "Hit",
+          "Death"
         ]
       },
       "red-queen": {
@@ -2330,6 +2329,51 @@ export const ASSET_MANIFEST = {
           "Death"
         ]
       },
+      "phantom-trickster": {
+        "name": "Phantom Trickster",
+        "level": "wonderland",
+        "role": "elite",
+        "motion": "hover",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "enemies/phantom-trickster.glb",
+        "url": "models/enemies/phantom-trickster.glb",
+        "bytes": 2719824,
+        "triangles": 50972,
+        "vertices": 30581,
+        "parts": 8,
+        "materials": 11,
+        "bounds": {
+          "min": [
+            -1.251609444618225,
+            0.014999999664723873,
+            -1.251609444618225
+          ],
+          "max": [
+            1.251609444618225,
+            3.509999990463257,
+            1.3179086446762085
+          ],
+          "size": [
+            2.50321888923645,
+            3.494999990798533,
+            2.5695180892944336
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Idle",
+          "Walk",
+          "Attack",
+          "Attack_Scepter",
+          "Attack_Cloak",
+          "Hit",
+          "Teleport",
+          "Taunt",
+          "Death",
+          "Summon"
+        ]
+      },
       "dreamworld-wraith": {
         "name": "Dreamworld Wraith",
         "level": "dreamworld",
@@ -2438,6 +2482,7 @@ export const ASSET_MANIFEST = {
     "enemy:alice-mirror": "enemies/alice-mirror.glb",
     "enemy:cheshire-hq": "enemies/cheshire-hq.glb",
     "enemy:neon-royal-teapot": "enemies/neon-royal-teapot.glb",
+    "enemy:phantom-trickster": "enemies/phantom-trickster.glb",
     "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb"
   },
   "counts": {
@@ -2448,9 +2493,9 @@ export const ASSET_MANIFEST = {
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 10,
+    "extras": 11,
     "total": 50,
-    "grandTotal": 74
+    "grandTotal": 75
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;

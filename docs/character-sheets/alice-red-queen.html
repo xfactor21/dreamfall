@@ -1,0 +1,124 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DREAMFALL — Alice + The Red Queen · Character Sheet</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0618;color:#f3efff;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.55}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 18px 64px}
+.hero{position:relative;border:1px solid #3b2566;border-radius:20px;overflow:hidden;background:linear-gradient(135deg,#1a0b33,#2b0a2e 55%,#062a3a)}
+.hero img{width:100%;height:460px;object-fit:contain;background:#14082b;display:block}
+.hero .cap{padding:22px 26px 26px}
+.kicker{letter-spacing:.22em;font-size:12px;color:#22d3ee;font-weight:700}
+h1{margin:6px 0 4px;font-size:clamp(30px,5.5vw,52px);line-height:1.05}h1 .pink{color:#ff2d95}h1 .cyan{color:#22d3ee}
+.quote{color:#d8c9ff;font-style:italic;margin:8px 0 0}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.badge{border:1px solid #5b3a9e;background:#170b33;border-radius:999px;padding:5px 12px;font-size:13px}.badge b{color:#ff77bb}
+h2{font-size:26px;margin:38px 0 6px}h2 .pink{color:#ff2d95}h2 .cyan{color:#22d3ee}
+.lede{color:#cfc2f5;max-width:75ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:16px}
+figure{margin:0;border:1px solid #3b2566;border-radius:16px;overflow:hidden;background:#120826}
+figure img{width:100%;height:300px;object-fit:cover;object-position:center 20%;display:block}
+figcaption{padding:10px 14px;font-size:13px;color:#bfa9f2}
+.card{border:1px solid #3b2566;border-left:4px solid var(--acc,#ff2d95);border-radius:16px;background:#120826;padding:18px 20px;margin-top:16px}
+.card h3{margin:0;font-size:19px;color:var(--acc,#ff77bb);letter-spacing:.04em}.sub{color:#bfa9f2;margin:4px 0 12px;font-size:14px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px;min-width:640px}
+th{text-align:left;color:#22d3ee;border-bottom:1px solid #5b3a9e;padding:7px 9px;white-space:nowrap}
+td{border-bottom:1px solid #271650;padding:8px 9px;vertical-align:top;color:#e6dcff}td.dmg{color:#ff77bb;font-weight:700;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.stat{border:1px solid #3b2566;border-radius:14px;background:#150a30;padding:14px;text-align:center}
+.stat .n{font-size:28px;font-weight:800;color:#ff2d95}.stat .n.c{color:#22d3ee}.stat .n.v{color:#a78bfa}
+.stat .l{font-size:12px;letter-spacing:.08em;color:#bfa9f2;text-transform:uppercase;margin-top:2px}
+ul{color:#e6dcff;padding-left:20px}li{margin:6px 0}b{color:#fff}code{background:#241047;border-radius:6px;padding:1px 6px;color:#7ef0ff;font-size:.92em}
+.note{border:1px dashed #8b5cf6;border-radius:14px;padding:14px 18px;background:#160a2e;color:#d8c9ff;margin-top:14px}
+footer{margin-top:44px;border-top:1px solid #3b2566;padding-top:16px;color:#9d86d6;font-size:13px}
+@media(max-width:600px){.hero img{height:220px}figure img{height:230px}}
+</style></head><body><div class="wrap">
+<header class="hero"><img src="red-queen-cage.png" alt="The Red Queen holding Alice's cage — 0.15 character render">
+<div class="cap"><div class="kicker">DREAMFALL · CH.4 WONDERLAND FINALE · BUILD 0.15 · CHARACTER SHEET</div>
+<h1><span class="cyan">Alice</span> + <span class="pink">The Red Queen</span></h1>
+<p class="quote">“Off with their heads” — huge, furious, guards Alice personally.<br>
+Counterplay, in one line: use the cage bars as cover; wind the key between her volleys.</p>
+<div class="badges"><span class="badge"><b>3</b> health rounds</span><span class="badge"><b>720 / 900 / 1,080</b> HP</span>
+<span class="badge"><b>14</b> attacks</span><span class="badge">heart exposed <b>×2.5</b></span>
+<span class="badge">cage drops <b>1 notch / round</b></span><span class="badge">adds cap <b>2 → 3 → 4</b></span></div>
+</div></header>
+
+<h2>The fight in <span class="pink">one paragraph</span></h2>
+<p class="lede">The Red Queen is <b>not one health bar with 66%/33% phases</b>. She is <b>three health rounds</b>.
+Emptying the bar in Rounds 1–2 does not kill her: she laughs, the crown cracks, <b>Alice's cage drops one notch</b>,
+the bar <b>refills bigger</b>, and she gains new, stronger attacks. Only emptying Round 3 kills her and opens the cage.
+The objective is double-gated: you must also <b>wind the Gearheart Key in the cage ring for 20 s</b>
+(<code>bossGate</code> — charging alone never wins).</p>
+
+<div class="grid">
+<figure><img src="alice-closeup.png" alt="Alice close-up"><figcaption><b>Alice</b> — split-half blonde/blue + black/red, one cyan eye, somber at cage distance.</figcaption></figure>
+<figure><img src="red-queen-closeup.png" alt="Red Queen close-up"><figcaption><b>The Red Queen</b> — gaunt porcelain heart-face, Alice's bone structure stretched. No teeth, no blush.</figcaption></figure>
+<figure><img src="alice-cage.png" alt="Alice in the hanging cage"><figcaption><b>The cage</b> — inside the arena at (6.8, 0, −66.5), focal right of the ring. Her bars are your cover.</figcaption></figure>
+<figure><img src="cheshire-hq.png" alt="HQ Cheshire"><figcaption><b>HQ Cheshire</b> — joins her summons from Round 2. One Cheshire + Card Knights, capped.</figcaption></figure>
+</div>
+
+<h2>The Red Queen — <span class="pink">stats</span></h2>
+<p class="lede">Placement (Great Hall): <code>{typeId:'red-queen', x:0, z:-70, wave:2, health:900, boss:true}</code>,
+flanked by two Card Knights at (±6, −62). Role <b>brute</b> · operator <b>royal</b> · hover 0.3 m · scale 1.5× ·
+preferred range 11 m · damageMul 2.3 · aggroMul 1.1.</p>
+<div class="stats">
+<div class="stat"><div class="n c">720</div><div class="l">Round 1 · ×0.8</div></div>
+<div class="stat"><div class="n v">900</div><div class="l">Round 2 · ×1.0</div></div>
+<div class="stat"><div class="n">1,080</div><div class="l">Round 3 · ×1.2</div></div>
+<div class="stat"><div class="n">2,700</div><div class="l">Total effective HP</div></div>
+<div class="stat"><div class="n c">×2.5</div><div class="l">Stagger heart dmg</div></div>
+<div class="stat"><div class="n v">3.6 s</div><div class="l">Invuln transition</div></div>
+</div>
+<div class="card" style="--acc:#8b5cf6"><h3>HOW SHE FIGHTS</h3><ul>
+<li><b>Round transition:</b> 3,600 ms fully invulnerable, cooldowns cleared, 1,200 ms grace, then an opener summon announces the new round. Cage drops a notch.</li>
+<li><b>Stagger:</b> 2,600 ms at <b>×2.5 damage taken</b> — axe stuck in the floor, execution-dash crash, or paint-channel interrupt. Heart shot outside stagger ×1.5, body ×1.0.</li>
+<li><b>Attack selection:</b> range-banded, never the same attack twice, 65% preference for the current round's new attacks. Cage attacks mostly answer you winding the key (25% otherwise).</li>
+<li><b>Soft enrage:</b> after 150 s in one round her breathing gap (1,600 → 1,200 → 850 ms) shrinks to ×0.7. Anti-camp, never a hard fail.</li>
+<li><b>Fairness rule:</b> every damaging shape is drawn on the floor for its full telegraph <i>before</i> it can hurt; one dodgeable pulse; jumping clears ground shapes; volleys are physical projectiles — never hitscan.</li>
+<li><b>Difficulty:</b> Rookie telegraph ×1.35 / damage ×0.7 / adds −1 · Standard ×1.0 · Nightmare telegraph ×0.75 / damage ×1.35 / adds +1.</li>
+</ul></div>
+
+<h2>Attack modes <span class="pink">by round</span></h2>
+<p class="lede">*Damage is base at Standard — multiply by round scaling (×1.0 / ×1.15 / ×1.3) and difficulty.
+Attacks unlocked earlier stay in her kit. Cooldowns run 4.2–24 s.</p>
+<section class="card round" style="--acc:#22d3ee"><h3>ROUND 1 — THE COURT</h3><p class="sub">720 HP · pool ×0.8 · adds cap 2 · Card Knights only</p>
+        <div class="tw"><table><thead><tr><th>Attack</th><th>Telegraph</th><th>Range</th><th>Dmg*</th><th>Tell</th><th>Counter</th></tr></thead><tbody><tr><td><b>Axe Chop</b></td><td>900 ms</td><td>0–7 m</td><td class='dmg'>26</td><td>Axe rises overhead, laughing shake, red lane on floor</td><td>Sidestep the lane; blade sticks 1.2 s = heart exposed</td></tr><tr><td><b>Scepter Volley</b></td><td>700 ms</td><td>7–40 m</td><td class='dmg'>12</td><td>Scepter heart flares, 5-heart fan (7 from Round 2)</td><td>Strafe through the fan gaps; cage bars are cover</td></tr><tr><td><b>Summon Ranks</b></td><td>800 ms</td><td>any</td><td class='dmg'>—</td><td>“OFF WITH THEIR HEADS!”, arms up, summon ring</td><td>Capped adds; break formation, pop paint buckets</td></tr><tr><td><b>Cage Swing</b></td><td>1,000 ms</td><td>any</td><td class='dmg'>18</td><td>Turns to cage, taps chain, cage shadow sweeps arena</td><td>Leave the swing shadow; winding pauses, never resets</td></tr></tbody></table></div></section><section class="card round" style="--acc:#a78bfa"><h3>ROUND 2 — PAINT THE ROSES</h3><p class="sub">900 HP · pool ×1.0 · adds cap 3 · +1 HQ Cheshire in summons · damage ×1.15</p>
+        <div class="tw"><table><thead><tr><th>Attack</th><th>Telegraph</th><th>Range</th><th>Dmg*</th><th>Tell</th><th>Counter</th></tr></thead><tbody><tr><td><b>Thorn Lanes</b></td><td>1,100 ms</td><td>5–40 m</td><td class='dmg'>16</td><td>Claws rake floor, 3 thorn lanes glow before erupting</td><td>Stand between lanes; lanes root 1 s if caught</td></tr><tr><td><b>Rose Nova</b></td><td>1,200 ms</td><td>0–13 m</td><td class='dmg'>24</td><td>Roses bloom at hem, expanding petal ring telegraph</td><td>Leave ring or jump the petal wave; punishes camping</td></tr><tr><td><b>Shuffle Teleport</b></td><td>600 ms</td><td>9 m+</td><td class='dmg'>—</td><td>Card-shuffle riffle, she flips edge-on and vanishes</td><td>Reappears at mid-range flank, never point-blank; listen</td></tr><tr><td><b>Paint Channel</b></td><td>900 ms</td><td>10 m+</td><td class='dmg'>heals 90</td><td>Painters rush white roses; she channels, heart bright</td><td>Interrupt: heart hits or kill painters; heal never pays if hit</td></tr></tbody></table></div></section><section class="card round" style="--acc:#ff2d95"><h3>ROUND 3 — OFF WITH HER HEAD</h3><p class="sub">1,080 HP · pool ×1.2 · adds cap 4 · damage ×1.30 · fastest gaps (850 ms)</p>
+        <div class="tw"><table><thead><tr><th>Attack</th><th>Telegraph</th><th>Range</th><th>Dmg*</th><th>Tell</th><th>Counter</th></tr></thead><tbody><tr><td><b>Axe Combo</b></td><td>750 ms</td><td>0–8 m</td><td class='dmg'>30</td><td>Chop, wrench, second cross-chop without pause</td><td>Dodge twice; only the second stick exposes the heart</td></tr><tr><td><b>Execution Dash</b></td><td>1,000 ms</td><td>8–30 m</td><td class='dmg'>32</td><td>Crown candles flare, long red dash lane across arena</td><td>Perpendicular dodge; she crashes into throne = stagger</td></tr><tr><td><b>Guillotine Hearts</b></td><td>1,300 ms</td><td>any</td><td class='dmg'>28</td><td>Heart outlines mark drop zones, shadow shrinks</td><td>Keep moving; zones never cover whole arena / checker safe tiles</td></tr><tr><td><b>Mirror Alice</b></td><td>900 ms</td><td>8 m+</td><td class='dmg'>14*</td><td>Cracked mirror rises; shadow Alice steps out, cyan eye</td><td>Shoot the mirror, not Alice; *decoy shots do no real damage</td></tr><tr><td><b>Cage Yank</b></td><td>1,100 ms</td><td>any</td><td class='dmg'>20</td><td>Grabs chain, cage ring flashes, chain drags across floor</td><td>Leave ring briefly; lock progress kept, Alice warns first</td></tr><tr><td><b>Spiral Volley</b></td><td>800 ms</td><td>7–40 m</td><td class='dmg'>13</td><td>Scepter spins; spiral heart stream with one safe gap</td><td>Rotate with the gap; do not back into thorn lanes</td></tr></tbody></table></div></section>
+
+<h2><span class="cyan">Alice</span> — role, cage objective, lore</h2>
+<div class="card" style="--acc:#22d3ee"><h3>THE RESCUE OBJECTIVE</h3><ul>
+<li><b>Role:</b> not a combatant — she is the cover, the clock, and the prize. She warns you (Cage Yank: “Alice warns first”).</li>
+<li><b>Cage:</b> <code>QUEEN_CAGE_POS = (6.8, 0, −66.5)</code> — inside the arena, focal right of the ring (moved in 0.15.1 from beyond the wall, where nobody could see her). Queen spawns at (0, −70) in front of it.</li>
+<li><b>Notches:</b> hangs at ground + 2.1 m on a 16-link chain; <b>each cleared round drops it 0.85 m</b> with a gold/pink burst at the heart lock — progress you can see.</li>
+<li><b>Win:</b> defeat all 3 rounds <b>AND</b> wind the Gearheart Key 20 s in the ring (pauses, never resets). Then the cage lowers, the door swings wide, and Alice walks out toward you.</li>
+<li><b>Cover play:</b> her bars block heart projectiles — fighting <i>around</i> Alice is intended, and the Queen's cage attacks punish camping there.</li>
+</ul></div>
+<div class="card" style="--acc:#a78bfa"><h3>LORE THREAD</h3>
+<p>Ch.1 steal the Gearheart Key (the Queen “has been locking dreamers in”) → Ch.2 Alice's voice hides in the
+Codefall signal (“the Queen keeps the key to—”) → Ch.3 the Mother Mushroom's spores reveal the Rabbit Hole →
+Ch.4 rescue Alice. leXy on comms, EGO on tactics. Ch.5 then re-weaves Alice's cut thread — the Queen's damage
+outlives her.</p><p class="quote">“Cage open. Alice, meet the dreamer who stole a key, crossed four worlds, and never once was late.”</p></div>
+<div class="card" style="--acc:#ff2d95"><h3>DESIGN — DARK MIRROR</h3>
+<p>Alice B split-half kept: half blonde/blue, half black/black-red, rounder younger head, bigger somber
+half-lidded eyes (one cyan), tear streaks removed, fuller bell skirt. The Queen is her dark mirror — gaunt
+porcelain heart-face on Alice's bone structure stretched, hollow cheeks, small sealed heart lips, thin
+heart-frame crown, near-black/crimson gown. Anchors: American McGee's <i>Alice</i>, Burton, Chris's concepts.
+<b>Mirror Alice</b> is the same figure shadow-swapped with one cyan eye — the tell she isn't real; her cyan
+shots do zero damage. <b>Shoot the mirror, never Alice</b> — the fight's thesis in one mechanic.</p></div>
+
+<h2>Honest <span class="pink">design notes</span></h2>
+<div class="note"><ul style="margin:0">
+<li><b>Not AAA, and not pretending.</b> Procedural Blender primitives, rigid bone weights — no sculpted skin, cloth/hair sim, or facial blendshapes. Silhouette, palette and face read are the win; hand-sculpted (or Chris-supplied GLBs like HQ Cheshire) is the next tier.</li>
+<li><b>Alice in the cage is procedural-first:</b> the game tries <code>alice-mirror.glb</code> (scaled 1.52 m) and keeps the procedural ~1.5 m figure on any load failure. Verify live per build — don't assume from this sheet.</li>
+<li><b>New Queen clips fall back</b> to existing clips until authored (laugh, stagger, thorn, nova, shuffle, paint, combo, dash, guillotine, mirror, yank). Logic and floor telegraphs are live regardless — the floor tells the truth even when animation is borrowed.</li>
+<li><b>Paint Channel heal (90)</b> is wired as an event + interrupt toast; the heal itself has no Dummies health API yet. Today it's a pressure/interrupt beat — 90 is design intent until it lands.</li>
+<li><b>Stale hint text:</b> the castle section hint still says “at 66% and 33% she summons” — pre-redesign copy, fix owed. The fight is 3 rounds.</li>
+<li><b>Untested here:</b> read from source + 0.15 screenshots, not a fresh playtest. Mobile telegraph readability and Round 3 fairness on a phone are Chris's retest calls.</li>
+</ul></div>
+
+<footer>Sources: <code>apps/game/src/bots/redQueen.ts</code> · <code>apps/game/src/gameplay/queenHazards.ts</code> ·
+<code>apps/game/src/worlds/linear/enemies.ts</code> · <code>apps/game/src/worlds/linear/levels.ts</code> ·
+<code>docs/WONDERLAND-CHARACTERS-0.15.md</code> · screenshots copied alongside from <code>docs/screenshots-0.15/</code>.
+No game code was edited for this sheet.<br><br><b style="color:#ff77bb">xFactor | planet.X</b> · https://planet-x.co</footer>
+</div></body></html>

@@ -93,7 +93,7 @@ export const ENEMY_TYPES:EnemyType[]=[
    counterplay:'Use the mushroom stem as a pillar; kill its runners first.'},
   // --- Ch.4 Wonderland (Down the Rabbit Hole) -----------------------------
   {id:'card-knight',name:'Card Knight',levelId:'ch4-wonderland',
-   role:'rifleman',operatorId:'royal',motion:'ground',health:140,scale:0.94,patrol:3.5,
+   role:'rifleman',operatorId:'royal',motion:'ground',health:140,scale:0.98,patrol:3.5,
    speedMul:0.92,fireIntervalMul:0.95,damageMul:1.1,aggroMul:1,
    preferredRange:14,assetId:'card-knight-sentry',
    tell:'Suit-rank shield wall, disciplined volleys in formation.',
@@ -125,6 +125,17 @@ export const ENEMY_TYPES:EnemyType[]=[
    preferredRange:9,assetId:'mad-hatter-brute',
    tell:'Skips, never walks — hat boomerang, riddle confusion, March Hare at half health.',
    counterplay:'Shoot the watch on his chest; when he dances or sips tea, punish him.'},
+  // Phantom Trickster Sovereign (0.15.2, Chris's model): Wonderland
+  // ELITE — blinks to a flank leaving a decoy ghost, teapot-pour
+  // bursts, scepter beam, cloak slash up close (bots/trickster.ts).
+  // Placement order: Knights first, teapot second, Trickster late.
+  {id:'phantom-trickster',name:'Phantom Trickster',levelId:'ch4-wonderland',
+   role:'ambusher',operatorId:'host',motion:'hover',hoverHeight:0.3,
+   health:680,scale:0.72,patrol:3,
+   speedMul:0.95,fireIntervalMul:1.25,damageMul:1.5,aggroMul:1.15,
+   preferredRange:13,assetId:'phantom-trickster',
+   tell:'A giant top hat with a grin — it blinks, and the hat you shot was a decoy.',
+   counterplay:'Track the real grin after each blink; punish the scepter charge, never face-tank the cloak.'},
   {id:'red-queen',name:'The Red Queen',levelId:'ch4-wonderland',
    role:'brute',operatorId:'royal',motion:'hover',hoverHeight:0.3,health:900,scale:1.5,patrol:2,
    speedMul:0.6,fireIntervalMul:1.2,damageMul:2.3,aggroMul:1.1,
@@ -242,13 +253,15 @@ export const WONDERLAND_SPAWN_ORDER=[
    note:'Cheshire canopy ambush first here (their forest), knight on '+
     'the path, tier-2 teapot guarding the far stairs.'},
   {section:'mad-tea-party',order:['mad-hatter','card-knight',
-    'neon-royal-teapot','cheshire-drone'],teapotTier:2,
+    'neon-royal-teapot','cheshire-drone','phantom-trickster'],teapotTier:2,
    note:'Hatter set-piece; tier-2 teapot joins a later defend wave; '+
-    'Cheshire trickle mixed in.'},
+    'Cheshire trickle mixed in; Phantom Trickster elite crashes the '+
+    'last wave.'},
   {section:'red-queen-castle',order:['card-knight','neon-royal-teapot',
-    'cheshire-drone','red-queen'],teapotTier:3,
+    'cheshire-drone','phantom-trickster','red-queen'],teapotTier:3,
    note:'Courtyard knights, tier-3 teapot as courtyard mini-brute, '+
-    'Cheshire floaters, Queen finale (summons knights + Cheshire).'},
+    'Cheshire floaters, Trickster elite guarding the hall approach, '+
+    'Queen finale (summons knights + Cheshire).'},
 ] as const;
 
 /** Placement → Dummies spawn spec. Throws on unknown typeId: level data

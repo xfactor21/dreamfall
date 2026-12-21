@@ -1551,6 +1551,8 @@ export const WONDERLAND_ENEMIES = [
     palette: {block: '#3a2a8a', trim: ['#22d3ee', '#ff2d95']}},
   {id: 'neon-royal-teapot', level: 'wonderland', name: 'Neon Royal Teapot', role: 'grunt', motion: 'hover',
     palette: {block: '#7a1e4a', trim: ['#ffc440', '#ff2d95']}},
+  {id: 'phantom-trickster', level: 'wonderland', name: 'Phantom Trickster', role: 'elite', motion: 'hover',
+    palette: {block: '#14101f', trim: ['#ff2d95', '#ffc440']}},
   {id: 'dreamworld-wraith', level: 'dreamworld', name: 'Dreamworld Wraith', role: 'grunt', motion: 'hover',
     palette: {block: '#3b2a6e', trim: ['#a855f7', '#22d3ee']}},
 ];
