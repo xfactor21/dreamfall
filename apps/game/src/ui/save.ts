@@ -66,7 +66,7 @@ export function mergeSave(raw:unknown):Save{
   if(r.equippedWeaponLook===null)s.equippedWeaponLook=null;
   else if(r.equippedWeaponLook&&WEAPON_LOOKS.some(l=>l.id===r.equippedWeaponLook))
     s.equippedWeaponLook=r.equippedWeaponLook;
-  s.loadout=normalizeLoadout(r.loadout);
+  s.loadout=normalizeLoadout(r.loadout,s.equippedSkin);
   if(Array.isArray(r.seenPrompts))
     s.seenPrompts=[...new Set(r.seenPrompts.filter(
       (x):x is string=>typeof x==='string'))];

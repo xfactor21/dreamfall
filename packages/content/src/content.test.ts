@@ -13,7 +13,9 @@ describe('beta content data',()=>{
   it('every weapon look binds to a real weapon; original four have looks',()=>{
     for(const l of WEAPON_LOOKS)
       expect(WEAPONS.some(w=>w.id===l.weaponId),l.id).toBe(true);
-    for(const w of WEAPONS)
+    // Shared-pool weapons have store looks; signature weapons are
+    // avatar-locked and intentionally have none (yet).
+    for(const w of WEAPONS.filter(w=>!w.signatureFor))
       expect(looksForWeapon(w.id).length,w.id).toBeGreaterThan(0);
   });
   it('each world has a unique theme + landscape',()=>{

@@ -165,11 +165,12 @@ export type SfxKind='fire'|'hit'|'kill'|'checkpoint'|'ability'|'weave'|
  *  the sword voice is the swing whoosh (no gun transient), the bazooka
  *  voice is the launch; detonation is audio.explosion(pos). */
 export type WeaponVoiceId='pulse'|'scatter'|'keytar'|'lance'|'smg'|
-  'burst'|'bazooka'|'sword'|'beam';
+  'burst'|'bazooka'|'sword'|'beam'|'sparkler'|'xshuriken'|'needle'|'gear'|'spore'|'shard'|'talon'|'popper'|'heart'|'aria'|'wake'|'zapper'|'mirror'|'mic';
 export const WEAPON_VOICES:Record<string,WeaponVoiceId>={
   'pulse-rifle':'pulse','scattergun':'scatter','keytar-blaster':'keytar',
   'monolith-lance':'lance','glitch-smg':'smg','echo-burst-rifle':'burst',
   'comet-bazooka':'bazooka','nightmare-sword':'sword','prism-beam':'beam',
+  'chaos-sparkler':'sparkler', 'x-shuriken-launcher':'xshuriken', 'void-needle':'needle', 'gear-repeater':'gear', 'spore-burster':'spore', 'obsidian-shardcaster':'shard', 'dread-talon':'talon', 'dream-popper':'popper', 'heart-lance':'heart', 'starlight-aria':'aria', 'wake-cannon':'wake', 'channel-zapper':'zapper', 'mirror-shard-fan':'mirror', 'x-mic-cannon':'mic',
 };
 export function weaponVoiceFor(weaponId?:string):WeaponVoiceId{
   if(!weaponId)return'pulse';
@@ -585,6 +586,30 @@ export class AudioEngine{
         this.tone({type:'sine',freq:1480*detune,dur:0.07,
           gain:0.03*gain,pan,reverb:0.15});
         break;
+
+      case 'sparkler': gun(1500,500,0.05,0.14,0.03,3400,160);
+        this.noise({dur:0.12,gain:0.1*gain,filterType:'highpass',freq:4200,pan,reverb:0.2}); break;
+      case 'xshuriken': // spinning X whoosh + pink zap
+        this.noise({dur:0.28,gain:0.2*gain,filterType:'bandpass',freq:900,freqEnd:3400,q:3,pan,reverb:0.3});
+        this.tone({type:'sawtooth',freq:1180,freqEnd:590,dur:0.18,gain:0.07*gain,filterFreq:2600,pan,reverb:0.3}); break;
+      case 'needle': gun(1700,700,0.04,0.1,0.025,3600,180); break;
+      case 'gear': for(let i=0;i<3;i++)gun(760-i*40,180,0.07,0.18,0.05,2100,110,t+i*0.055); break;
+      case 'spore': gun(420,90,0.14,0.2,0.1,1100,90);
+        this.noise({dur:0.25,gain:0.12*gain,filterType:'lowpass',freq:700,freqEnd:240,pan,reverb:0.35}); break;
+      case 'shard': gun(560,80,0.2,0.24,0.11,1700,85);
+        this.tone({type:'sine',freq:2093,freqEnd:1046,dur:0.22,gain:0.05*gain,pan,reverb:0.4}); break;
+      case 'talon': this.tone({type:'sawtooth',freq:520*detune,freqEnd:500,dur:0.07,gain:0.05*gain,filterFreq:1400,pan,reverb:0.2}); break;
+      case 'popper': gun(1100,300,0.06,0.15,0.04,2800,130); break;
+      case 'heart': this.noise({dur:0.22,gain:0.16*gain,filterType:'bandpass',freq:1200,freqEnd:2600,q:2.5,pan,reverb:0.3});
+        this.tone({type:'sine',freq:880,freqEnd:440,dur:0.16,gain:0.06*gain,pan,reverb:0.35}); break;
+      case 'aria': this.tone({type:'sine',freq:1046*detune,freqEnd:1050,dur:0.06,gain:0.05*gain,pan,reverb:0.4}); break;
+      case 'wake': gun(380,70,0.18,0.24,0.13,1000,80);
+        this.noise({dur:0.35,gain:0.16*gain,filterType:'lowpass',freq:900,freqEnd:300,pan,reverb:0.35}); break;
+      case 'zapper': for(let i=0;i<2;i++)gun(1320-i*120,260,0.05,0.15,0.04,3000,140,t+i*0.045); break;
+      case 'mirror': gun(1400,420,0.07,0.16,0.04,3200,150);
+        for(const f of[2637,3520])this.tone({type:'sine',freq:f*detune,dur:0.14,gain:0.03*gain,pan,reverb:0.45}); break;
+      case 'mic': gun(700,120,0.13,0.22,0.1,1600,95);
+        this.tone({type:'square',freq:220,freqEnd:110,dur:0.14,gain:0.08*gain,filterFreq:900,pan,reverb:0.3}); break;
     }
   }
   /** Bazooka detonation (splash centre). Positional + music duck. */

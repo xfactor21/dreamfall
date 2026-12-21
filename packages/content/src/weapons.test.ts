@@ -24,12 +24,19 @@ const median=(xs:number[])=>{
 };
 
 describe('weapon roster (0.11 Pass 7)',()=>{
-  it('9 weapons, original four keep slots 1-4 (saves/store/bots)',()=>{
-    expect(WEAPONS.map(w=>w.id)).toEqual([
+  it('23 weapons: 9 shared originals first, then 14 signatures',()=>{
+    expect(WEAPONS.slice(0,9).map(w=>w.id)).toEqual([
       'pulse-rifle','scattergun','keytar-blaster','monolith-lance',
       'glitch-smg','echo-burst-rifle','comet-bazooka',
       'nightmare-sword','prism-beam']);
-    expect(new Set(WEAPONS.map(w=>w.design.silhouette)).size).toBe(9);
+    expect(WEAPONS.length).toBe(23);
+    expect(new Set(WEAPONS.map(w=>w.design.silhouette)).size)
+      .toBe(WEAPONS.length);
+    // 15 signature weapons (keytar-blaster is Keytar Dreamer's),
+    // one per avatar, each naming its avatar.
+    const sigs=WEAPONS.filter(w=>w.signatureFor);
+    expect(sigs.length).toBe(15);
+    expect(new Set(sigs.map(w=>w.signatureFor)).size).toBe(15);
     for(const w of WEAPONS){
       expect(weaponById(w.id)).toBe(w);
       expect(WEAPONS[weaponIndexById(w.id)]).toBe(w);

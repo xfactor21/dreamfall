@@ -781,6 +781,426 @@
           1.365
         ]
       }
+    },
+    "chaos-sparkler": {
+      "name": "CHAOS SPARKLER",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/chaos-sparkler.glb",
+      "url": "models/weapons/chaos-sparkler.glb",
+      "bytes": 85304,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "x-shuriken-launcher": {
+      "name": "X-SHURIKEN LAUNCHER",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/x-shuriken-launcher.glb",
+      "url": "models/weapons/x-shuriken-launcher.glb",
+      "bytes": 85304,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "void-needle": {
+      "name": "VOID NEEDLE",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/void-needle.glb",
+      "url": "models/weapons/void-needle.glb",
+      "bytes": 85328,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "gear-repeater": {
+      "name": "GEAR REPEATER",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/gear-repeater.glb",
+      "url": "models/weapons/gear-repeater.glb",
+      "bytes": 85284,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "spore-burster": {
+      "name": "SPORE BURSTER",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/spore-burster.glb",
+      "url": "models/weapons/spore-burster.glb",
+      "bytes": 85284,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "obsidian-shardcaster": {
+      "name": "OBSIDIAN SHARDCASTER",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/obsidian-shardcaster.glb",
+      "url": "models/weapons/obsidian-shardcaster.glb",
+      "bytes": 85300,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "dread-talon": {
+      "name": "DREAD TALON",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/dread-talon.glb",
+      "url": "models/weapons/dread-talon.glb",
+      "bytes": 85332,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "dream-popper": {
+      "name": "DREAM POPPER",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/dream-popper.glb",
+      "url": "models/weapons/dream-popper.glb",
+      "bytes": 85332,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "heart-lance": {
+      "name": "HEART LANCE",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/heart-lance.glb",
+      "url": "models/weapons/heart-lance.glb",
+      "bytes": 85280,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "starlight-aria": {
+      "name": "STARLIGHT ARIA",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/starlight-aria.glb",
+      "url": "models/weapons/starlight-aria.glb",
+      "bytes": 85284,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "wake-cannon": {
+      "name": "WAKE CANNON",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/wake-cannon.glb",
+      "url": "models/weapons/wake-cannon.glb",
+      "bytes": 85328,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "channel-zapper": {
+      "name": "CHANNEL ZAPPER",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/channel-zapper.glb",
+      "url": "models/weapons/channel-zapper.glb",
+      "bytes": 85288,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "mirror-shard-fan": {
+      "name": "MIRROR SHARD FAN",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/mirror-shard-fan.glb",
+      "url": "models/weapons/mirror-shard-fan.glb",
+      "bytes": 85296,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "x-mic-cannon": {
+      "name": "X MIC CANNON",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/x-mic-cannon.glb",
+      "url": "models/weapons/x-mic-cannon.glb",
+      "bytes": 85284,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
     }
   },
   "weaponLooks": {
@@ -2549,6 +2969,20 @@
     "weapon:comet-bazooka": "weapons/comet-bazooka.glb",
     "weapon:nightmare-sword": "weapons/nightmare-sword.glb",
     "weapon:prism-beam": "weapons/prism-beam.glb",
+    "weapon:chaos-sparkler": "weapons/chaos-sparkler.glb",
+    "weapon:x-shuriken-launcher": "weapons/x-shuriken-launcher.glb",
+    "weapon:void-needle": "weapons/void-needle.glb",
+    "weapon:gear-repeater": "weapons/gear-repeater.glb",
+    "weapon:spore-burster": "weapons/spore-burster.glb",
+    "weapon:obsidian-shardcaster": "weapons/obsidian-shardcaster.glb",
+    "weapon:dread-talon": "weapons/dread-talon.glb",
+    "weapon:dream-popper": "weapons/dream-popper.glb",
+    "weapon:heart-lance": "weapons/heart-lance.glb",
+    "weapon:starlight-aria": "weapons/starlight-aria.glb",
+    "weapon:wake-cannon": "weapons/wake-cannon.glb",
+    "weapon:channel-zapper": "weapons/channel-zapper.glb",
+    "weapon:mirror-shard-fan": "weapons/mirror-shard-fan.glb",
+    "weapon:x-mic-cannon": "weapons/x-mic-cannon.glb",
     "weaponLook:w-neonx": "weapons/w-neonx.glb",
     "weaponLook:w-gold": "weapons/w-gold.glb",
     "weaponLook:w-keytar": "weapons/w-keytar.glb",
@@ -2605,14 +3039,14 @@
   },
   "counts": {
     "operators": 16,
-    "weapons": 9,
+    "weapons": 23,
     "weaponLooks": 13,
     "enemies": 9,
     "props": 6,
     "banners": 6,
     "terrain": 8,
     "extras": 11,
-    "total": 53,
-    "grandTotal": 78
+    "total": 67,
+    "grandTotal": 92
   }
 }

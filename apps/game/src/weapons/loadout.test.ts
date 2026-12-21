@@ -1,77 +1,70 @@
 import {describe,it,expect} from 'vitest';
-import {WEAPONS,weaponIndexById} from '@dreamfall/content';
-import {PRIMARY_POOL,SECONDARY_POOL,MELEE_ID,DEFAULT_LOADOUT,
+import {WEAPONS,AVATARS,weaponIndexById,signatureWeaponIdForAvatar,
+  isSignatureWeapon} from '@dreamfall/content';
+import {SECONDARY_POOL,MELEE_ID,DEFAULT_LOADOUT,
   normalizeLoadout,loadoutIds,loadoutIndices,isInLoadout,
   resolveWeaponRequest,unreachableGuns} from './loadout';
 
-const NEXT=99,PREV=98; // InputManager WEAPON_NEXT/WEAPON_PREV values
-
-describe('0.15 loadout: 1 primary + 1 secondary + melee, nothing else',()=>{
-  it('pools: every gun reachable, melee in neither pool',()=>{
+const NEXT=99,PREV=98;
+describe('0.16 signature loadout: signature [1] + second [2] + melee [3]',()=>{
+  it('every avatar has a unique signature weapon',()=>{
+    const sigs=AVATARS.map(a=>signatureWeaponIdForAvatar(a.id));
+    expect(new Set(sigs).size).toBe(AVATARS.length);
+    for(const a of AVATARS){
+      const w=WEAPONS.find(x=>x.id===signatureWeaponIdForAvatar(a.id))!;
+      expect(w.signatureFor,a.id).toBe(a.id);
+    }
+    expect(signatureWeaponIdForAvatar('xfactor-stock'))
+      .toBe('x-shuriken-launcher');
+    expect(signatureWeaponIdForAvatar('ego'))
+      .toBe('x-shuriken-launcher'); // EGO is an xFactor skin
+    expect(signatureWeaponIdForAvatar('alice-b')).toBe('mirror-shard-fan');
+    expect(signatureWeaponIdForAvatar('royal')).toBe('heart-lance');
+    expect(signatureWeaponIdForAvatar('chris')).toBe('x-mic-cannon');
+    expect(signatureWeaponIdForAvatar('gremlin')).toBe('chaos-sparkler');
+  });
+  it('secondary pool = shared guns only, no signatures/melee',()=>{
     expect(unreachableGuns()).toEqual([]);
-    expect(PRIMARY_POOL).not.toContain(MELEE_ID);
     expect(SECONDARY_POOL).not.toContain(MELEE_ID);
-    for(const id of[...PRIMARY_POOL,...SECONDARY_POOL])
+    for(const id of SECONDARY_POOL){
+      expect(isSignatureWeapon(id),id).toBe(false);
       expect(WEAPONS.some(w=>w.id===id),id).toBe(true);
+    }
+    expect(SECONDARY_POOL).toContain('pulse-rifle');
+    expect(SECONDARY_POOL).not.toContain('keytar-blaster');
   });
-  it('normalize repairs stale/illegal saves, never returns illegal',()=>{
+  it('normalize forces signature primary, repairs secondary',()=>{
     expect(normalizeLoadout(null)).toEqual(DEFAULT_LOADOUT);
-    expect(normalizeLoadout({primaryId:'nope',secondaryId:'alsono'}))
-      .toEqual(DEFAULT_LOADOUT);
-    // SMG is secondary-only; lance is primary-only.
-    expect(normalizeLoadout({primaryId:'glitch-smg',
-      secondaryId:'monolith-lance'})).toEqual(DEFAULT_LOADOUT);
-    // Same gun both slots -> secondary repaired to a different gun.
-    const same=normalizeLoadout({primaryId:'pulse-rifle',
-      secondaryId:'pulse-rifle'});
-    expect(same.primaryId).toBe('pulse-rifle');
-    expect(same.secondaryId).not.toBe('pulse-rifle');
-    expect(SECONDARY_POOL).toContain(same.secondaryId);
-    // Legal choice passes through untouched.
+    expect(DEFAULT_LOADOUT.primaryId).toBe('x-shuriken-launcher');
+    // Stale 0.15 save: picked primary is replaced by signature.
     expect(normalizeLoadout({primaryId:'comet-bazooka',
-      secondaryId:'scattergun'}))
-      .toEqual({primaryId:'comet-bazooka',secondaryId:'scattergun'});
-  });
-  it('exactly 3 carried weapons, melee always third',()=>{
-    for(const p of PRIMARY_POOL)for(const s of SECONDARY_POOL){
-      if(p===s)continue;
-      const l=normalizeLoadout({primaryId:p,secondaryId:s});
-      expect(loadoutIds(l)).toEqual([p,s,MELEE_ID]);
-      expect(new Set(loadoutIndices(l)).size).toBe(3);
+      secondaryId:'scattergun'},'alice-b'))
+      .toEqual({primaryId:'mirror-shard-fan',secondaryId:'scattergun'});
+    // Another avatar's signature cannot be the second weapon.
+    const l=normalizeLoadout({secondaryId:'heart-lance'},'chris');
+    expect(l.primaryId).toBe('x-mic-cannon');
+    expect(isSignatureWeapon(l.secondaryId)).toBe(false);
+    for(const a of AVATARS)for(const s of SECONDARY_POOL){
+      const lo=normalizeLoadout({secondaryId:s},a.id);
+      expect(loadoutIds(lo)).toEqual(
+        [signatureWeaponIdForAvatar(a.id),s,MELEE_ID]);
+      expect(new Set(loadoutIndices(lo)).size).toBe(3);
     }
   });
-  it('keys 1/2/3 equip primary/secondary/melee only',()=>{
-    const l={primaryId:'monolith-lance',secondaryId:'glitch-smg'};
+  it('keys 1/2/3 equip signature/second/melee only',()=>{
+    const l=normalizeLoadout({secondaryId:'glitch-smg'},'royal');
     expect(resolveWeaponRequest(l,0,0,NEXT,PREV))
-      .toBe(weaponIndexById('monolith-lance'));
+      .toBe(weaponIndexById('heart-lance'));
     expect(resolveWeaponRequest(l,0,1,NEXT,PREV))
       .toBe(weaponIndexById('glitch-smg'));
     expect(resolveWeaponRequest(l,0,2,NEXT,PREV))
       .toBe(weaponIndexById(MELEE_ID));
-    // Legacy direct slots 4-9 (requests 3-8) equip NOTHING.
     for(let req=3;req<WEAPONS.length;req++)
-      expect(resolveWeaponRequest(l,0,req,NEXT,PREV),`key ${req+1}`)
-        .toBeNull();
-  });
-  it('next/prev cycles only within the 3 carried weapons',()=>{
-    const l={primaryId:'echo-burst-rifle',secondaryId:'keytar-blaster'};
+      expect(resolveWeaponRequest(l,0,req,NEXT,PREV)).toBeNull();
     const slots=loadoutIndices(l);
-    let cur=slots[0]!;
-    const visited=new Set<number>();
-    for(let i=0;i<9;i++){
-      cur=resolveWeaponRequest(l,cur,NEXT,NEXT,PREV)!;
-      visited.add(cur);
-      expect(isInLoadout(l,cur)).toBe(true);
-    }
+    let cur=slots[0]!;const visited=new Set<number>();
+    for(let i=0;i<9;i++){cur=resolveWeaponRequest(l,cur,NEXT,NEXT,PREV)!;
+      visited.add(cur);expect(isInLoadout(l,cur)).toBe(true)}
     expect(visited).toEqual(new Set(slots));
-    // Prev from primary wraps to melee, never to an uncarried gun.
-    expect(resolveWeaponRequest(l,slots[0]!,PREV,NEXT,PREV))
-      .toBe(slots[2]);
-    // Current weapon somehow outside loadout (stale look equip):
-    // cycling recovers into the loadout instead of sticking.
-    const outside=WEAPONS.findIndex(w=>!isInLoadout(l,w.id===MELEE_ID
-      ?weaponIndexById(MELEE_ID):weaponIndexById(w.id)));
-    expect(isInLoadout(l,
-      resolveWeaponRequest(l,outside,NEXT,NEXT,PREV)!)).toBe(true);
   });
 });

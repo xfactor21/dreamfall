@@ -1,7 +1,8 @@
 import {WEAPONS,weaponById,weaponDamagePerTrigger,weaponTtkMs}
   from '@dreamfall/content';
-import {PRIMARY_POOL,SECONDARY_POOL,MELEE_ID,normalizeLoadout,
+import {SECONDARY_POOL,MELEE_ID,normalizeLoadout,
   type Loadout} from '../weapons/loadout';
+import {avatarById} from '@dreamfall/content';
 
 /** Pre-mission loadout select (0.15): pick ONE primary [1] + ONE
  *  secondary [2]; Nightmare Sword melee [3] is always carried. Stats
@@ -33,20 +34,34 @@ function WeaponRow({label,keyHint,pool,selected,disabledId,onPick}:{
   </div>);
 }
 
-export function LoadoutSelect({loadout,onChange}:{
-  loadout:Loadout;onChange:(l:Loadout)=>void}){
-  const l=normalizeLoadout(loadout);
+export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock'}:{
+  loadout:Loadout;onChange:(l:Loadout)=>void;avatarId?:string}){
+  const l=normalizeLoadout(loadout,avatarId);
   const melee=weaponById(MELEE_ID);
+  const sig=weaponById(l.primaryId);
+  const avatar=avatarById(avatarId);
   return(<section className="loadout-select" aria-label="Loadout select">
-    <h3>LOADOUT — PICK 2 GUNS + MELEE</h3>
-    <p className="sub">You carry only what you pick here. Swap with
-      1 / 2 / 3, RB/View or touch WEAPON. Everything else stays home.</p>
-    <WeaponRow label="PRIMARY" keyHint="1" pool={PRIMARY_POOL}
-      selected={l.primaryId} disabledId={l.secondaryId}
-      onPick={id=>onChange(normalizeLoadout({...l,primaryId:id}))}/>
-    <WeaponRow label="SECONDARY" keyHint="2" pool={SECONDARY_POOL}
+    <h3>LOADOUT — SIGNATURE + SECOND WEAPON + MELEE</h3>
+    <p className="sub">Slot [1] is {avatar.name.split('—')[0]!.trim()}'s
+      unique SIGNATURE weapon — it comes with the character. Pick your
+      second weapon for [2]. Swap with 1 / 2 / 3, RB/View or touch WEAPON.</p>
+    <div className="loadout-row">
+      <div className="loadout-row-head"><b>SIGNATURE [1] — LOCKED TO {avatar.name.split('—')[0]!.trim().toUpperCase()}</b>
+        <small>key 1 in game</small></div>
+      <div className="loadout-opts">
+        <div className="loadout-opt sel melee"
+          style={{borderColor:sig.design.glow}}>
+          <b>✦ {sig.name}</b>
+          <small>{sig.rangeClass.toUpperCase()} · {weaponDamagePerTrigger(sig)} dmg
+            {' · '}{(weaponTtkMs(sig,130)/1000).toFixed(2)}s vs standard
+            {' · '}{sig.effectiveRangeM}m</small>
+          <small>{sig.role}</small>
+        </div>
+      </div>
+    </div>
+    <WeaponRow label="SECOND WEAPON" keyHint="2" pool={SECONDARY_POOL}
       selected={l.secondaryId} disabledId={l.primaryId}
-      onPick={id=>onChange(normalizeLoadout({...l,secondaryId:id}))}/>
+      onPick={id=>onChange(normalizeLoadout({...l,secondaryId:id},avatarId))}/>
     <div className="loadout-row">
       <div className="loadout-row-head"><b>MELEE — ALWAYS CARRIED</b>
         <small>key 3 in game</small></div>
@@ -60,7 +75,7 @@ export function LoadoutSelect({loadout,onChange}:{
         </div>
       </div>
     </div>
-    <p className="sub">Carrying 3 of {WEAPONS.length} weapons this
-      mission — pick for the range you expect to fight at.</p>
+    <p className="sub">Every avatar brings their own signature — switch
+      avatar above and slot [1] changes with them.</p>
   </section>);
 }

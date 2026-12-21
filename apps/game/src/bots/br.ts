@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {OPERATORS,WEAPONS,operatorById} from '@dreamfall/content';
+import {OPERATORS,WEAPONS,operatorById,signatureWeaponIdForAvatar} from '@dreamfall/content';
 import {operatorMesh,animateOperator,operatorFire,operatorHit} from '../characters/operatorMesh';
 import {resolveCircle,moveCircle,circleBlocked,segmentBlocked,
   groundHeightAt,type SolidBox} from '../worlds/physics';
@@ -161,8 +161,8 @@ export class BrMatch{
     const angle0=this.rng()*Math.PI*2;
     for(let i=0;i<count;i++){
       const op=skins[i%skins.length]!;
-      const botPool=WEAPONS.filter(w=>w.kind==='hitscan'||w.kind==='beam');
-      const weapon=botPool[Math.floor(this.rng()*botPool.length)]!;
+      // 0.16: bots fight with their avatar's SIGNATURE weapon.
+      const weapon=WEAPONS.find(w=>w.id===signatureWeaponIdForAvatar(op.id))!;
       const a=angle0+(i/count)*Math.PI*2;
       const bot:BotInternal={
         id:`br-${i+1}`,name:CALLSIGNS[i%CALLSIGNS.length]!,
@@ -420,7 +420,7 @@ export class BrMatch{
 
       // Movement: rotate into the ring first when caught outside it;
       // otherwise fight at weapon range / orbit / break away.
-      const want=WEAPON_RANGE[bot.weaponId]??14;
+      const want=WEAPON_RANGE[bot.weaponId]??Math.min(24,Math.max(8,(WEAPONS.find(w=>w.id===bot.weaponId)?.effectiveRangeM??28)*0.45));
       let mx=0,mz=0,speed=tune.speed;
       const toward=(x:number,z:number)=>{
         const dx=x-bot.pos.x,dz2=z-bot.pos.z,d=Math.hypot(dx,dz2)||1;

@@ -15,9 +15,10 @@ import {dreamPassTiers,BUILD_VERSION} from '../gameplay/beta2';
 import {audio} from '../audio/engine';
 import {VirtualGamepad} from './VirtualGamepad';
 import {LoadoutSelect} from './LoadoutSelect';
+import {normalizeLoadout} from '../weapons/loadout';
 import {AssetPreview} from './AssetPreview';
 import {CardThumb} from './CardThumb';
-import {ALICE_B_SHEET} from './aliceSheet';
+import {ALICE_B_SHEET,ALICE_SHADOW_SELF} from './aliceSheet';
 import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
 import {linearLevelByChapter} from '../worlds/linear/levels';
 import {DEFAULT_LAYOUT,DEFAULT_SETTINGS,type ControlSettings} from '../input/controls';
@@ -412,7 +413,7 @@ export function App(){
   const patchSettings=(patch:Partial<ControlSettings>)=>input.updateSettings(patch);
   const claim=(id:string)=>setSave(s=>({...s,owned:[...new Set([...s.owned,id])]}));
   const equipSkin=(id:string)=>{ // equip AVATAR (legacy name)
-    setSave(s=>({...s,equippedSkin:id,owned:[...new Set([...s.owned,id])]}));
+    setSave(s=>({...s,equippedSkin:id,loadout:normalizeLoadout(s.loadout,id),owned:[...new Set([...s.owned,id])]}));
     setPreviewOp(id);gameRef.current?.setOperator(id);
   };
   const equipAvatarSkin=(avatarId:string,skinId:string)=>{
@@ -508,7 +509,7 @@ export function App(){
         </div>
         <button className="play-btn" onClick={quickPlay}>
           {arenaUnlocked?'PLAY':'PLAY CHAPTER 1'}</button>
-        <LoadoutSelect loadout={save.loadout}
+        <LoadoutSelect loadout={save.loadout} avatarId={save.equippedSkin}
           onChange={l=>setSave(s=>({...s,loadout:l}))}/>
         <div className="loadout">LOADOUT · {op.name}
           {' · '}{WEAPONS.find(w=>w.id===save.loadout.primaryId)?.name} [1]
@@ -567,10 +568,10 @@ export function App(){
         <div className="loadout-slots">
           <div className="slot-card" style={{borderColor:op.accent}}><small>AVATAR</small>
             <b>{op.name}</b><small>skin: {equippedSkinOf(op.id)?.name}</small></div>
-          <div className="slot-card"><small>PRIMARY [1]</small>
+          <div className="slot-card"><small>SIGNATURE [1] ✦</small>
             <b>{WEAPONS.find(w=>w.id===save.loadout.primaryId)?.name}</b>
             <small>{equippedLook?equippedLook.name:'stock finish'}</small></div>
-          <div className="slot-card"><small>SECONDARY [2]</small>
+          <div className="slot-card"><small>SECOND WEAPON [2]</small>
             <b>{WEAPONS.find(w=>w.id===save.loadout.secondaryId)?.name}</b>
             <small>swap in game</small></div>
           <div className="slot-card"><small>MELEE [3]</small><b>NIGHTMARE SWORD</b>
@@ -619,7 +620,7 @@ export function App(){
               {(save.equippedAvatarSkin[previewOp]??defaultSkinId(previewOp))===sk.id
                 ?'EQUIPPED':'CLAIM + EQUIP FREE'}</button></div>))}
         </div>
-        <LoadoutSelect loadout={save.loadout}
+        <LoadoutSelect loadout={save.loadout} avatarId={save.equippedSkin}
           onChange={l=>setSave(s=>({...s,loadout:l}))}/>
         <h3>ABILITIES [X]</h3>
         <div className="grid">{ABILITIES.map(a=>(
@@ -656,8 +657,10 @@ export function App(){
             <div className="kicker">⏳ LIMITED TIME CHARACTER</div>
             <h3>{f.name}</h3>
             <p className="sub">{f.desc}</p>
-            {f.id==='alice-b'&&<img className="limited-sheet" src={ALICE_B_SHEET}
-              alt="Alice B character sheet — split blonde/black, bleeding-heart apron, cracked gold mirror, dark shadow self behind her"/>}
+            {f.id==='alice-b'&&<><img className="limited-sheet shadow-self" src={ALICE_SHADOW_SELF}
+              alt="Alice B with her tall smoky dark shadow self behind her — cyan glowing eyes, wrong grin"/>
+            <img className="limited-sheet" src={ALICE_B_SHEET}
+              alt="Alice B character sheet — split blonde/black, bleeding-heart apron, cracked gold mirror, dark shadow self behind her"/></>}
             <p className="sub">Rotation slot: {f.limited?.slot} · free + indefinite
               for now — the limited separation is live so the rotation is real
               when it starts ending. Also in store: {LIMITED_AVATARS.filter(a=>a.id!==f.id)
@@ -985,7 +988,7 @@ export function App(){
       <div className="hud-br">
         <div className="weapon-slots">{hud.loadoutIndices.map((wi,slot)=>(
           <span key={slot} title={WEAPONS[wi]?.name}
-            className={wi===hud.weaponIndex?'slot on':'slot'}>{slot+1}</span>))}</div>
+            className={wi===hud.weaponIndex?'slot on':'slot'}>{slot===0?'✦1':slot+1}</span>))}</div>
         <div className="weapon-name">{hud.weaponName}
           {equippedLook&&equippedLook.weaponId===WEAPONS[hud.weaponIndex]?.id
             ?` · ${equippedLook.name.split('—')[1]?.trim()??''}`:''}</div>

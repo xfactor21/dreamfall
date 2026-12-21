@@ -10,8 +10,8 @@ import {
 } from './beta2';
 
 describe('BUILD_VERSION (C1/C5)',()=>{
-  it('is the 0.15.8 release stamp with a player-facing label',()=>{
-    expect(BUILD_VERSION).toBe('0.15.8');
+  it('is the 0.16.0 release stamp with a player-facing label',()=>{
+    expect(BUILD_VERSION).toBe('0.16.0');
     expect(BUILD_LABEL).toBe(`DREAMFALL ${BUILD_VERSION}`);
   });
 });

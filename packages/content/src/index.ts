@@ -22,6 +22,8 @@ export type WeaponKind='hitscan'|'projectile'|'melee'|'beam';
 export type WeaponRangeClass='melee'|'close'|'mid'|'long'|'splash';
 export interface Weapon{
   id:string;name:string;kind:WeaponKind;
+  /** Avatar id this weapon is the SIGNATURE (locked primary) for. */
+  signatureFor?:string;
   /** One-line identity + the tradeoff that keeps it from dominating. */
   role:string;weakness:string;rangeClass:WeaponRangeClass;
   /** Damage per pellet/round/tick/swing. Direct-hit total for projectile
@@ -412,3 +414,20 @@ export const ARENA_PLATFORMS:Record<string,Platform[]>={
 /** Platforms that exist in a given world (0.9: every arena). */
 export const platformsFor=(worldId:string):Platform[]=>
   ARENA_PLATFORMS[worldId]??[];
+
+/** SIGNATURE WEAPONS (0.16, Chris): every avatar's first weapon is
+ *  their own unique signature, locked to slot [1] — xFactor shoots
+ *  glowing pink X shurikens, Alice fans mirror shards, Card Knight
+ *  throws heart lances, Chris blasts an X mic cannon, etc. Slot [2]
+ *  is a freely equipped second weapon. EGO is a skin of xFactor, so
+ *  it inherits the X-Shuriken Launcher. */
+export const SIGNATURE_WEAPON_BY_AVATAR:Record<string,string>=
+  Object.fromEntries(WEAPONS.filter(w=>w.signatureFor)
+    .map(w=>[w.signatureFor!,w.id]));
+export const signatureWeaponIdForAvatar=(avatarId:string)=>
+  SIGNATURE_WEAPON_BY_AVATAR[avatarId==='ego'?'xfactor-stock':avatarId]
+  ??SIGNATURE_WEAPON_BY_AVATAR['xfactor-stock']!;
+export const signatureWeaponForAvatar=(avatarId:string)=>
+  weaponById(signatureWeaponIdForAvatar(avatarId));
+export const isSignatureWeapon=(weaponId:string)=>
+  WEAPONS.some(w=>w.id===weaponId&&!!w.signatureFor);

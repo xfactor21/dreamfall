@@ -149,7 +149,7 @@ export class WeaponView{
       finish(0,0.02,-0.98); return;
     }
     if(w.kind==='projectile'){ // comet bazooka: fat tube, bell, warhead
-      add(new THREE.CylinderGeometry(0.105,0.115,0.98,22),dark,
+      add(new THREE.CylinderGeometry(w.signatureFor?0.07:0.105,w.signatureFor?0.08:0.115,0.98,22),dark,
         0,0.07,-0.18,Math.PI/2);
       add(new THREE.CylinderGeometry(0.16,0.108,0.2,22,1,true),violet,
         0,0.07,-0.72,Math.PI/2); // flared bell muzzle
@@ -269,6 +269,24 @@ export class WeaponView{
       const prism=add(new THREE.OctahedronGeometry(0.055),glowM,
         0,0.045,-len*1.04);
       prism.scale.set(0.7,1.5,0.7);
+    }
+    if(w.signatureFor){ // signature emblem floating over receiver
+      if(w.id==='x-shuriken-launcher'||w.id==='x-mic-cannon'){
+        for(const r of[Math.PI/4,-Math.PI/4]){
+          const bar=add(new THREE.BoxGeometry(0.035,0.2,0.035),glowM,0,0.24,-len*0.35);
+          bar.rotation.z=r;}
+      }else if(w.id==='mirror-shard-fan'){
+        const mir=add(new THREE.CylinderGeometry(0.09,0.09,0.02,24),glowM,0,0.24,-len*0.35,Math.PI/2);
+        mir.scale.set(1,1,1.25);
+        add(new THREE.TorusGeometry(0.095,0.014,8,26),brass,0,0.24,-len*0.35);
+      }else if(w.id==='heart-lance'){
+        const h=add(new THREE.OctahedronGeometry(0.08),glowM,0,0.24,-len*0.35);
+        h.scale.set(1,1.35,0.55);
+      }else{
+        const gem=add(new THREE.OctahedronGeometry(0.06),glowM,0,0.23,-len*0.35);
+        gem.scale.y=1.6;
+        add(new THREE.TorusGeometry(0.085,0.012,8,24),brass,0,0.23,-len*0.35);
+      }
     }
     if(look)this.applyLookPattern(look,add,glowM,brass,len);
     finish(0,0.045,-len*0.98);

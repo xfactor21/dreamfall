@@ -218,7 +218,7 @@ export class Game{
     // 0.15 loadout: you spawn holding your PRIMARY. An equipped store
     // look skins its weapon when that weapon is in hand; it no longer
     // decides what you spawn with (that was the 9-gun carry).
-    const loadout=normalizeLoadout(opts.loadout);
+    const loadout=normalizeLoadout(opts.loadout,opts.operatorId);
     const carried=loadoutIndices(loadout);
     const startWeaponIndex=carried[0];
     const weaponView=new WeaponView(startWeaponIndex,op.accent,
@@ -328,7 +328,11 @@ export class Game{
       }
     }
     const echoMesh=new THREE.Mesh(new THREE.CapsuleGeometry(0.46,1.15,4,10),
-      new THREE.MeshBasicMaterial({color:'#22d3ee',transparent:true,opacity:0.45}));
+      new THREE.MeshBasicMaterial({color:'#14102a',transparent:true,opacity:0.62}));
+    for(const sx of[-1,1]){ // cyan glowing eyes of the shadow self
+      const eye=new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8),
+        new THREE.MeshBasicMaterial({color:'#4fe3ff'}));
+      eye.position.set(sx*0.16,0.62,0.42);echoMesh.add(eye);}
     echoMesh.visible=false;scene.add(echoMesh);
     let finished=false,finishFired=false;
     let checkpoint={...linear?.start.spawn??level?.start.spawn??{x:0,y:0,z:34}};
@@ -427,8 +431,8 @@ export class Game{
     let weaponIndex=startWeaponIndex,fireCooldownMs=0,reloadMs=-1,prevFire=false;
     let lastButtons={fire:false,ads:false};
     // 0.11 weapons: live rockets, queued burst rounds, beam ramp, lunge cd
-    const rockets:{mesh:THREE.Mesh;vel:THREE.Vector3;ageMs:number;
-      travelled:number;resMul:number}[]=[];
+    const rockets:{mesh:THREE.Object3D;vel:THREE.Vector3;ageMs:number;
+      travelled:number;resMul:number;weaponId:string}[]=[];
     let burstQueue:{atMs:number}[]=[];
     let beamOnTargetMs=0,lungeReadyMs=0;
     let lastHurtMs=-99999,deaths=0;
@@ -824,11 +828,24 @@ export class Game{
       }
       if(w.kind==='projectile'&&w.projectile){
         const dir=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
-        const mesh=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,10),
-          new THREE.MeshBasicMaterial({color:'#ffc440'}));
+        // Signature projectiles read as themselves: xFactor throws a
+        // spinning glowing pink X, Card Knight a crimson heart.
+        let mesh:THREE.Object3D;
+        if(w.id==='x-shuriken-launcher'){
+          mesh=new THREE.Group();
+          const xm=new THREE.MeshBasicMaterial({color:'#ff2d95'});
+          for(const r of[Math.PI/4,-Math.PI/4]){
+            const bar=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.52,0.05),xm);
+            bar.rotation.z=r;mesh.add(bar);}
+        }else if(w.id==='heart-lance'){
+          mesh=new THREE.Mesh(new THREE.OctahedronGeometry(0.22),
+            new THREE.MeshBasicMaterial({color:'#ff2d5e'}));
+          mesh.scale.set(1,1.35,0.55);
+        }else mesh=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,10),
+          new THREE.MeshBasicMaterial({color:w.design.glow}));
         mesh.position.copy(muzzleWorld);scene.add(mesh);
         rockets.push({mesh,vel:dir.multiplyScalar(w.projectile.speedMps),
-          ageMs:0,travelled:0,resMul:resonance.multiplier});
+          ageMs:0,travelled:0,resMul:resonance.multiplier,weaponId:w.id});
         return;
       }
       for(let pellet=0;pellet<w.pellets;pellet++){
@@ -1042,6 +1059,7 @@ export class Game{
         switch(cast.ability.id){
           case 'mirror-step':{ // blink forward, shadow decoy left behind
             echoMesh.position.set(player.pos.x,player.pos.y+1.05,player.pos.z);
+            echoMesh.scale.set(1,1,1);
             echoMesh.visible=true;echoMs=3000;
             dummies.setDecoy(echoMesh.position.clone());
             br?.setDecoy(echoMesh.position.clone());
@@ -1076,8 +1094,9 @@ export class Game{
             spawnSpark(eye,aliceKit.stance==='dark'?'#b3122e':'#7fa8c9',3);
             break;
           case 'both-of-her':{ // ult: shadow twin decoy + slow + pulse
-            echoMesh.position.set(player.pos.x-fwd.z*3,player.pos.y+1.05,
+            echoMesh.position.set(player.pos.x-fwd.z*3,player.pos.y+1.35,
               player.pos.z+fwd.x*3);
+            echoMesh.scale.set(1.25,1.55,1.25); // tall smoky shadow self
             echoMesh.visible=true;echoMs=cast.ability.amount;
             dummies.setDecoy(echoMesh.position.clone());
             br?.setDecoy(echoMesh.position.clone());
@@ -1447,7 +1466,7 @@ export class Game{
       }
       // rockets (bazooka): integrate, segment-hit, splash
       for(let ri=rockets.length-1;ri>=0;ri--){
-        const r=rockets[ri]!;const wp=WEAPONS.find(x=>x.projectile)!;
+        const r=rockets[ri]!;const wp=WEAPONS.find(x=>x.id===r.weaponId)??WEAPONS.find(x=>x.projectile)!;
         r.ageMs+=frameMs;
         r.vel.y-=wp.projectile!.gravityMps2*dt;
         const from=r.mesh.position.clone();
@@ -1463,7 +1482,7 @@ export class Game{
         if((hit&&armed)||r.travelled>=wp.maxRangeM||from.y<0){
           const at=hit?hit.point:from.clone().add(step);
           audio.explosion(at);
-          spawnBurst(at,'#ffc440',26,7);spawnSpark(at,'#ffc440',1.6);
+          spawnBurst(at,wp.design.glow,26,7);spawnSpark(at,wp.design.glow,1.6);
           const pr=wp.projectile!;
           for(const pos of enemyPositions()){
             const dist=pos.clone().add(new THREE.Vector3(0,1,0)).distanceTo(at);
@@ -1487,10 +1506,13 @@ export class Game{
           }
           const destId=hit?.object.userData.destructibleId as string|undefined;
           if(destId)built.damageDestructible?.(destId,wp.dmg);
-          scene.remove(r.mesh);r.mesh.geometry.dispose();
-          (r.mesh.material as THREE.Material).dispose();
+          scene.remove(r.mesh);
+          r.mesh.traverse(o=>{if(o instanceof THREE.Mesh){
+            o.geometry.dispose();
+            (o.material as THREE.Material).dispose();}});
           rockets.splice(ri,1);
-        }else r.mesh.position.add(step);
+        }else{r.mesh.position.add(step);
+          if(r.weaponId==='x-shuriken-launcher')r.mesh.rotation.z+=dt*22;}
       }
       // pickups (Pass 5)
       if(built.collectPickups&&!player.dead&&!awaitingClick){
