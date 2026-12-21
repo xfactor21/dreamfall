@@ -191,6 +191,23 @@ export function weaponVoiceFor(weaponId?:string):WeaponVoiceId{
 }
 export type Surface='metal'|'stone'|'moss'|'wood'|'code'|'glass';
 
+/** Recorded music (0.17.1, Chris Dec 21): vocal theme in menus,
+ *  instrumental under gameplay. Files in public/music (mp3, loudness-
+ *  normalized, silence-trimmed). Routed through musicBus so existing
+ *  ducking + master volume/mute apply; gameplay sits lower. While a
+ *  track is actually playing the synth beat loop is silenced (no
+ *  clash); if the file fails to load/decode, synth music resumes as
+ *  fallback. */
+export type MusicMode='menu'|'game'|'off';
+export const MUSIC_TRACKS:Record<Exclude<MusicMode,'off'>,
+  {src:string;gain:number}> = {
+  menu:{src:'music/menu-theme.mp3',gain:0.9},
+  game:{src:'music/gameplay.mp3',gain:0.42},
+};
+export function musicTrackFor(mode:MusicMode){
+  return mode==='off'?null:MUSIC_TRACKS[mode];
+}
+
 export class AudioEngine{
   private ctx:AudioContext|null=null;
   private master:GainNode|null=null;
@@ -214,6 +231,11 @@ export class AudioEngine{
   private _chapter='clock';
   private listener:Vec3Like&{yaw:number}={x:0,y:1.6,z:0,yaw:0};
   private stepSide=1;           // footstep alternation
+  private _musicMode:MusicMode='menu';
+  private musicEl:HTMLAudioElement|null=null;
+  private musicGain:GainNode|null=null;
+  private musicPlaying=false;   // track confirmed playing (synth off)
+  private musicFailed=new Set<MusicMode>();
 
   get volume(){return this._volume}
   get muted(){return this._muted}
@@ -221,12 +243,15 @@ export class AudioEngine{
   get chapter(){return this._chapter}
   get isStarted(){return this.ctx!==null}
   get isRunning(){return this.ctx?.state==='running'}
+  get musicMode(){return this._musicMode}
+  get musicTrackPlaying(){return this.musicPlaying}
 
   /** Create/resume the context and start the beat loop. Call from a user
    *  gesture. Returns false (no throw) when WebAudio is unavailable. */
   start():boolean{
     if(this.ctx){
       if(this.ctx.state==='suspended')void this.ctx.resume();
+      this.applyMusicMode();
       return true;
     }
     const AC=typeof globalThis!=='undefined'
@@ -268,10 +293,12 @@ export class AudioEngine{
     this.startedAtCtx=this.nextStepTime;
     this.timer=setInterval(()=>this.schedule(),25);
     this.schedule();
+    this.applyMusicMode();
     return true;
   }
   /** Suspend the loop (context kept for a fast restart via start()). */
   stop(){
+    this.musicEl?.pause(); this.musicPlaying=false;
     if(this.timer){clearInterval(this.timer);this.timer=null}
     if(this.ctx&&this.ctx.state==='running')void this.ctx.suspend();
   }
@@ -279,6 +306,52 @@ export class AudioEngine{
   setMuted(m:boolean){this._muted=m;this.applyVolume()}
   /** 0 = sparse pulse (menu), 1 = full combat loop. Safe pre-start. */
   setIntensity(v:number){this._intensity=clamp01(v);this.applyIntensity()}
+  /** Switch recorded music: 'menu' vocal theme / 'game' instrumental
+   *  (lower, ducked) / 'off'. Safe pre-start; applies on start(). */
+  setMusicMode(mode:MusicMode){
+    if(mode===this._musicMode&&this.musicPlaying)return;
+    this._musicMode=mode; this.applyMusicMode();
+  }
+  private applyMusicMode(){
+    const track=musicTrackFor(this._musicMode);
+    if(!this.ctx||!this.musicBus||typeof Audio==='undefined')return;
+    if(!track||this.musicFailed.has(this._musicMode)){
+      this.musicEl?.pause(); this.musicPlaying=false; return;
+    }
+    try{
+      if(!this.musicEl){
+        this.musicEl=new Audio(); this.musicEl.loop=true;
+        this.musicEl.preload='auto'; this.musicEl.crossOrigin='anonymous';
+        const src=this.ctx.createMediaElementSource(this.musicEl);
+        this.musicGain=this.ctx.createGain(); this.musicGain.gain.value=0;
+        src.connect(this.musicGain); this.musicGain.connect(this.musicBus);
+        this.musicEl.addEventListener('playing',()=>{
+          this.musicPlaying=true;});
+        if(typeof document!=='undefined')
+          document.addEventListener('visibilitychange',()=>{
+            if(!this.musicEl)return;
+            if(document.hidden)this.musicEl.pause();
+            else if(this._musicMode!=='off')
+              void this.musicEl.play().catch(()=>{});
+          });
+        this.musicEl.addEventListener('error',()=>{
+          this.musicFailed.add(this._musicMode);
+          this.musicPlaying=false; // synth fallback resumes
+        });
+      }
+      const base=(typeof import.meta!=='undefined'&&
+        (import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL)||'./';
+      const url=new URL(track.src,new URL(base,
+        typeof location!=='undefined'?location.href:'http://localhost/'))
+        .href;
+      if(this.musicEl.src!==url){this.musicEl.src=url;this.musicPlaying=false}
+      const t=this.ctx.currentTime;
+      this.musicGain?.gain.cancelScheduledValues(t);
+      this.musicGain?.gain.setTargetAtTime(track.gain,t,0.6); // fade in
+      void this.musicEl.play().then(()=>{this.musicPlaying=true})
+        .catch(()=>{this.musicPlaying=false});
+    }catch{this.musicPlaying=false}
+  }
   /** Chapter 1-6 or world id: ambient bed, reverb tail, motif. */
   setChapter(chapter:number|string){
     const key=typeof chapter==='number'?CHAPTER_ORDER[chapter-1]:chapter;
@@ -363,6 +436,7 @@ export class AudioEngine{
     }
   }
   private scheduleStep(step:number,when:number){
+    if(this.musicPlaying)return; // recorded track owns the music bus
     const s=step%16, bar=Math.floor(step/16), k=this._intensity;
     // kick: four-on-the-floor, halved when calm
     if(s%4===0&&(k>=0.15||s%8===0))

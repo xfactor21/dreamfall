@@ -199,6 +199,17 @@ export function App(){
     ?weaponLookById(save.equippedWeaponLook):undefined;
 
   useEffect(()=>{const off=input.onDeviceChange(setDevice);return()=>{off()}},[]);
+  // Menu theme: browsers need a gesture before audio; first tap/key
+  // anywhere starts the engine + vocal menu track (settings respected).
+  useEffect(()=>{
+    const kick=()=>{audio.start();
+      audio.setVolume(saveRef.current.audioVolume);
+      audio.setMuted(saveRef.current.muted);
+      audio.setMusicMode(stateRef.current.playing?'game':'menu')};
+    addEventListener('pointerdown',kick); addEventListener('keydown',kick);
+    return()=>{removeEventListener('pointerdown',kick);
+      removeEventListener('keydown',kick)};
+  },[]);
   useEffect(()=>input.onSettingsChange(setSettings),[]);
   useEffect(()=>{persistSave(save)},[save]);
 
@@ -254,7 +265,8 @@ export function App(){
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[sessionKey]);
   useEffect(()=>{gameRef.current?.setMode(playing?'play':'menu',kind)},[playing,kind]);
-  useEffect(()=>{gameRef.current?.setOverlay(playing&&paused,kind)},[playing,paused,kind]);
+   useEffect(()=>{gameRef.current?.setOverlay(playing&&paused,kind)},[playing,paused,kind]);
+  useEffect(()=>{if(playing)audio.duck(paused?0.35:1,paused?9999:0.01,0.4)},[paused,playing]);
   // Menu backdrop framing + live previews (hover/focus swaps the hero and
   // weapon meshes; equip persists to save and re-skins the viewmodel).
   useEffect(()=>{
@@ -273,6 +285,7 @@ export function App(){
     setLocalArena(arenaOverride??null);
     audio.start();audio.setVolume(saveRef.current.audioVolume);
     audio.setMuted(saveRef.current.muted);audio.setIntensity(k==='campaign'?0.7:0.9);
+    audio.setMusicMode('game');
     setChapterId(chapter);
     setWonderlandLoading(k==='campaign'&&chapter===4);
     setCompletion(null);setKind(k);setPaused(false);setRearrange(false);
@@ -292,6 +305,7 @@ export function App(){
     if(device==='keyboard'||(gesture&&hasFinePointer()))input.requestAim();
   };
   const exitToMenu=()=>{
+    audio.setMusicMode('menu');
     setCompletion(null);setPaused(false);setRearrange(false);setPlaying(false);
     setKind('br'); // menu backdrop = selected arena world
     setPreviewOp(saveRef.current.equippedSkin);

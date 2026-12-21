@@ -9,7 +9,7 @@
  *   - level-start: orbit around the landing showing character + map,
  *     then dolly into first person.
  *   - castle-dialogue (Ch.4): zoom toward the Red Queen's castle /
- *     Alice's cage with placeholder Queen/Alice dialogue, then return
+ *     Alice's cage with Queen/Alice dialogue, then return
  *     control.
  *   - landmark: one establishing spot per chapter (Matrix waterfall
  *     in Ch.2, clocktower, Mother Mushroom, tea party, Loom, Black
@@ -138,7 +138,7 @@ export function levelStartShot(opts:{
   };
 }
 
-/** Ch.4 castle zoom + placeholder Queen/Alice dialogue. Camera pushes
+/** Ch.4 castle zoom + Queen/Alice dialogue. Camera pushes
  *  from the player toward the castle gate, FOV narrows (zoom), focus
  *  rides up to the cage; then eases back to the player's eyes. */
 export function castleDialogueShot(opts:{
@@ -159,9 +159,9 @@ export function castleDialogueShot(opts:{
     endPos:eyeOf(player),endLook:lookAhead(player,yaw),
     fovStart:62,fovEnd:78,
     lines:[
-      {speaker:'RED QUEEN',line:'(placeholder) “Who dares knock at MY castle?”'},
-      {speaker:'ALICE',line:'(placeholder) “Dreamer! The cage — the Gearheart Key fits!”'},
-      {speaker:'RED QUEEN',line:'(placeholder) “Off with their heads. ALL of them.”'},
+      {speaker:'RED QUEEN',line:'“Who dares knock at MY castle?”'},
+      {speaker:'ALICE',line:'“Dreamer! The cage — the Gearheart Key fits!”'},
+      {speaker:'RED QUEEN',line:'“Off with their heads. ALL of them.”'},
       {speaker:'leXy',line:'Winch, courtyard, cage. You heard her, dreamer — move.'},
     ],
   };

@@ -171,3 +171,20 @@ describe('weapon voices (0.11 Pass 7)',()=>{
     }).not.toThrow();
   });
 });
+
+import {musicTrackFor,MUSIC_TRACKS} from './engine';
+describe('recorded music tracks (0.17.1)',()=>{
+  it('menu vocal theme louder than gameplay instrumental',()=>{
+    expect(musicTrackFor('menu')!.src).toContain('menu-theme');
+    expect(musicTrackFor('game')!.src).toContain('gameplay');
+    expect(MUSIC_TRACKS.game.gain).toBeLessThan(MUSIC_TRACKS.menu.gain);
+    expect(musicTrackFor('off')).toBeNull();
+  });
+  it('setMusicMode is safe pre-start / in Node',()=>{
+    const a=new AudioEngine();
+    expect(()=>{a.setMusicMode('game');a.setMusicMode('menu');
+      a.setMusicMode('off')}).not.toThrow();
+    expect(a.musicMode).toBe('off');
+    expect(a.musicTrackPlaying).toBe(false);
+  });
+});
