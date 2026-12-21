@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DREAMFALL ARENA</string>
+    <string name="title_activity_main">DREAMFALL ARENA</string>
+    <string name="package_name">co.planetx.dreamfall</string>
+    <string name="custom_url_scheme">co.planetx.dreamfall</string>
+</resources>
