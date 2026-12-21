@@ -17,13 +17,13 @@ import {operatorMesh,animateOperator,operatorFire,operatorHit,
  *  Origin at feet, faces +Z (Game sets rotation.y = player.yaw + PI). */
 export type StockClipRole='idle'|'walk'|'run'|'jump'|'hit'|'death'|'gun'|'aim';
 const STOCK_CLIP_PREFS:Record<StockClipRole,string[]> = {
-  idle:['gun_idle','idle','Idle'],
-  walk:['walk','Walk'],
+  idle:['idle','gun_idle','Idle','cage_idle_somber'],
+  walk:['walk','Walk','walk_somber'],
   run:['run','Run','walk'],
   jump:['jump','Jump'],
   hit:['hit','Hit','hurt'],
-  death:['death','Death','die'],
-  gun:['shoot','gun_fire','fire','attack','Attack'],
+  death:['death','Death','die','hurt'],
+  gun:['shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack'],
   aim:['aim','gun_idle','idle'],
 };
 const STOCK_CLIP_PATTERNS:Record<StockClipRole,RegExp> = {
@@ -43,6 +43,32 @@ export function mapStockClips(clipNames:string[]):
   if(!out.run)out.run=out.walk??out.idle;
   if(!out.aim)out.aim=out.idle;
   return out;
+}
+
+
+/** Operators with an authored Blender GLB body (others: procedural rig). */
+export const AUTHORED_OPERATORS=new Set(['xfactor-stock','alice-b']);
+/** Prepare an authored Alice GLB for play/cage: hide the baked birdcage
+ *  prop (the engine owns THE cage — showing both made a tiny Alice in a
+ *  double cage), scale her BODY (cage+shadow excluded) to heightM, feet
+ *  at y=0, centred on XZ. Shadow self stays for Split Heart. */
+export function prepareAliceGlb(glb:THREE.Group,heightM=1.62):THREE.Group{
+  const hidden:THREE.Object3D[]=[];
+  glb.traverse(o=>{
+    if(/^cage(__|$)/.test(o.name)){o.visible=false;hidden.push(o);}
+    else if(/^(shadow|eye_flare)(__|$)/.test(o.name)&&o.visible){
+      o.visible=false;hidden.push(o);}
+  });
+  const box=new THREE.Box3().setFromObject(glb);
+  const size=box.getSize(new THREE.Vector3());
+  const scale=size.y>0.01?heightM/size.y:1;
+  glb.scale.setScalar(scale);
+  glb.position.set(-(box.min.x+box.max.x)/2*scale,-box.min.y*scale,
+    -(box.min.z+box.max.z)/2*scale);
+  for(const o of hidden)
+    if(!/^cage(__|$)/.test(o.name))o.visible=true;
+  glb.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
+  return glb;
 }
 
 export interface PlayerAvatarState{
@@ -88,11 +114,12 @@ export class PlayerAvatar{
   /** Stock GLB swap: only xfactor-stock has an authored body; a failed
    *  fetch (file not dropped yet / offline) keeps the procedural rig. */
   private maybeLoadStock(){
-    if(this.operatorId!=='xfactor-stock')return;
+    if(!AUTHORED_OPERATORS.has(this.operatorId))return;
     const seq=++this.loadSeq;
-    void assets.loadOperator('xfactor-stock').then(loaded=>{
+    void assets.loadOperator(this.operatorId).then(loaded=>{
       if(this.disposed||seq!==this.loadSeq||loaded.source!=='glb')return;
       const glb=loaded.group;
+      if(this.operatorId==='alice-b')prepareAliceGlb(glb,1.62);
       // Feet-origin convention; nudge small ground offsets to y=0.
       const box=new THREE.Box3().setFromObject(glb);
       if(Number.isFinite(box.min.y)&&Math.abs(box.min.y)<0.35)
@@ -182,12 +209,13 @@ export class PlayerAvatar{
  *  on fetch failure). Returns a cancel fn for hover churn. */
 export function attachStockToPreview(preview:THREE.Group):()=>void{
   let cancelled=false;
-  if(preview.userData.operatorId!=='xfactor-stock')return()=>{};
-  void assets.loadOperator('xfactor-stock').then(loaded=>{
+  if(!AUTHORED_OPERATORS.has(preview.userData.operatorId))return()=>{};
+  void assets.loadOperator(preview.userData.operatorId).then(loaded=>{
     const inner=preview.userData.preview as THREE.Group|undefined;
     if(cancelled||loaded.source!=='glb'||!inner
-        ||preview.userData.operatorId!=='xfactor-stock')return;
+        ||!AUTHORED_OPERATORS.has(preview.userData.operatorId))return;
     const glb=loaded.group;
+    if(preview.userData.operatorId==='alice-b')prepareAliceGlb(glb,1.62);
     const box=new THREE.Box3().setFromObject(glb);
     if(Number.isFinite(box.min.y)&&Math.abs(box.min.y)<0.35)
       glb.position.y-=box.min.y;

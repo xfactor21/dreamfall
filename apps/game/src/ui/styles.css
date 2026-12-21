@@ -529,3 +529,6 @@ button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
 .loadout-opt:disabled{opacity:.38;cursor:not-allowed}
 .loadout-opt.melee{cursor:default}
 .env-prompt-x{pointer-events:auto;margin-left:10px;background:transparent;border:1px solid currentColor;color:inherit;border-radius:999px;width:22px;height:22px;line-height:1;cursor:pointer;font-weight:900}
+
+/* Legendary operator cards (Alice B 0.15.4): gold/pink glow read */
+.card.legendary{box-shadow:0 0 0 1px #ffc44088,0 0 18px #ff2d9555,inset 0 0 24px #ffc44018;background:linear-gradient(160deg,#2a1030,#120826 60%)}

@@ -114,6 +114,10 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
     for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
       add('chest',new THREE.BoxGeometry(0.07,0.1,0.04),trim,Math.cos(a)*0.21,1.36+Math.sin(a)*0.21,0.4*W,0,0,a);}
     add('chest',new THREE.OctahedronGeometry(0.07),accent,0,1.36,0.43*W);
+  }else if(chest==='heart'){ // Alice B bleeding heart
+    const heart=add('chest',new THREE.OctahedronGeometry(0.17),accent,0.1,1.3,0.4*W);
+    heart.scale.set(1,1.2,0.35);
+    add('chest',new THREE.BoxGeometry(0.045,0.2,0.03),accent,0.1,1.05,0.4*W);
   }else if(chest==='spade'||chest==='star'||chest==='leaf'){
     const mark=add('chest',new THREE.OctahedronGeometry(0.19),accent,0,1.38,0.4*W);
     mark.scale.set(0.85,1.25,0.3);
@@ -275,13 +279,44 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       add('chest',new RoundedBoxGeometry(0.3,0.4,0.2,3,0.07),dark,0,1.3,-0.44);
       add('chest',new THREE.SphereGeometry(0.13,12,10),accent,0,1.3,-0.56);
       break}
+    case 'alice':{ // Alice B fallback: split hair, opposite bows, mirror
+      const blonde=mat('#e3c98f',0.5,0.05),blackHair=mat('#17141c',0.45,0.1);
+      for(const sx of[-1,1]){
+        const hair=add('head',new THREE.SphereGeometry(0.34,18,14),
+          sx<0?blonde:blackHair,sx*0.16,1.82,-0.1);
+        hair.scale.set(0.72,1.45,0.85);
+        const fall=add('chest',new THREE.CapsuleGeometry(0.11,0.5,4,10),
+          sx<0?blonde:blackHair,sx*0.3,1.28,-0.18);
+        fall.scale.z=0.6;
+        // opposite bows: black over blonde, crimson over black
+        const bowMat=sx<0?dark:accent;
+        for(const bx of[-1,1]){
+          const wing=add('head',new THREE.ConeGeometry(0.09,0.22,4),bowMat,
+            sx*0.17+bx*0.09,2.22,0.08,0,0,bx*Math.PI/2);
+          wing.scale.z=0.45;
+        }
+      }
+      // split apron: white half / black half + red seam stitches
+      const apronW=add('hips',new THREE.ConeGeometry(0.34,0.85,10,1,false,0,Math.PI),
+        pale,-0.02,0.55,0.1); apronW.rotation.y=Math.PI/2;
+      const apronB=add('hips',new THREE.ConeGeometry(0.34,0.85,10,1,false,0,Math.PI),
+        dark,0.02,0.55,0.1); apronB.rotation.y=-Math.PI/2;
+      for(let i=0;i<6;i++)
+        add('chest',new THREE.BoxGeometry(0.1,0.025,0.03),accent,0,1.55-i*0.16,0.42*W,0,0,i%2?0.6:-0.6);
+      // gold cracked hand mirror in right hand
+      add('weapon',new THREE.TorusGeometry(0.17,0.035,8,22),trim,0.34,1.62,0.5);
+      const glass=add('weapon',new THREE.CircleGeometry(0.16,22),
+        mat('#3a0a18',0.15,0.6),0.34,1.62,0.5);
+      glass.name='alice-mirror';
+      add('weapon',new THREE.CylinderGeometry(0.025,0.03,0.24,10),trim,0.34,1.34,0.5);
+      break}
     default:{ // rookie cap
       add('head',new THREE.SphereGeometry(0.35,20,12,0,Math.PI*2,0,Math.PI*0.5),c1,0,1.94,0);
       add('head',new RoundedBoxGeometry(0.4,0.05,0.3,2,0.025),accent,0,2.02,0.36);
     }
   }
   // backpack cell (skins with a signature back piece already have theirs)
-  if(!['knight','royal','keytar','surfer','host','mushroom'].includes(kind)){
+  if(!['knight','royal','keytar','surfer','host','mushroom','alice'].includes(kind)){
     const pack=add('chest',new THREE.CapsuleGeometry(0.24*W,0.34,6,16),dark,0,1.3,-0.44);
     pack.scale.z=0.55;
     add('chest',new RoundedBoxGeometry(0.3*W,0.4,0.05,2,0.025),accent,0,1.3,-0.53);

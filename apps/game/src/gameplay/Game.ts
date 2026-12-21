@@ -35,6 +35,8 @@ import {CinematicDirector,levelStartShot,castleDialogueShot,
   landmarkForChapter,landmarkShot,inLandmarkTrigger}
   from './cinematics';
 import {cheshireVariant} from '../worlds/linear/enemies';
+import {ALICE_OPERATOR_ID,createAliceKit,castAliceKit,aliceNextAbility,
+  aliceDamageMul,aliceRegenPerSec} from './aliceKit';
 
 /** Campaign HUD snapshot (Ch.1 Gearheart Run linear A→B). */
 export interface CampaignHud{
@@ -263,6 +265,7 @@ export class Game{
     const enemyAlive=(h:THREE.Object3D)=>br?br.isAlive(h):dummies.isAlive(h);
     const enemyPositions=()=>br?br.positions():dummies.positions();
     const damageEnemy=(h:THREE.Object3D,amt:number,head:boolean)=>{
+      if(op.id===ALICE_OPERATOR_ID)amt*=aliceDamageMul(aliceKit);
       if(br){const killed=br.damage(h,amt,head,WEAPONS[weaponIndex]?.id);
         if(killed)brKills++; return killed}
       return dummies.damage(h,amt,head)};
@@ -304,6 +307,7 @@ export class Game{
     let objectiveIndex=0,resonantKills=0,campaignKills=0,objectiveHits=0;
     let shardsCollected=0,weavesBuilt=0,bossKills=0,abilityCooldownMs=0;
     let dilateMs=0,echoMs=0,confusionMs=0,bossNovaMs=6000,bossEnraged=false;
+    let aliceKit=createAliceKit(); // Alice B legendary kit state (0.15.4)
     let bossPrevFrac=1,bossPhaseSeen=1;
     // Red Queen arena (Ch.4 only): hazards + Alice cage, built below
     // once spark/burst exist; declared here so emitHud can read it.
@@ -1020,6 +1024,72 @@ export class Game{
       toast=kindW==='wall'?'DREAMWALL WOVEN':'DREAM RAMP WOVEN';toastSeq++;emitHud();
     };
     const useAbility=()=>{
+      if(op.id===ALICE_OPERATOR_ID){ // legendary kit replaces [X] slot
+        const cast=castAliceKit(aliceKit,match.timeMs);
+        if(!cast)return;
+        aliceKit=cast.state;abilityCooldownMs=cast.ability.cooldownMs;
+        audio.ability();playerAvatar.fire();
+        const eye=new THREE.Vector3(player.pos.x,player.pos.y+1.4,player.pos.z);
+        const fwd=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
+        switch(cast.ability.id){
+          case 'mirror-step':{ // blink forward, shadow decoy left behind
+            echoMesh.position.set(player.pos.x,player.pos.y+1.05,player.pos.z);
+            echoMesh.visible=true;echoMs=3000;
+            dummies.setDecoy(echoMesh.position.clone());
+            br?.setDecoy(echoMesh.position.clone());
+            spawnSpark(eye,'#4fe3ff',2.6);
+            let dist=cast.ability.amount;
+            while(dist>1&&losBlocked(player.pos,
+              {x:player.pos.x+fwd.x*dist,y:player.pos.y+1,
+               z:player.pos.z+fwd.z*dist}))dist-=1;
+            player.pos.x+=fwd.x*dist;player.pos.z+=fwd.z*dist;
+            player.pos.y=groundFn(player.pos.x,player.pos.z,player.pos.y+2);
+            spawnSpark(new THREE.Vector3(player.pos.x,player.pos.y+1.4,
+              player.pos.z),'#ff2d95',2.6);break}
+          case 'shard-fan':{ // mirror shards, cone damage
+            for(const pos of enemyPositions()){
+              const to=pos.clone().sub(eye);const d=to.length();
+              if(d>(cast.ability.radius??13)||d<0.01)continue;
+              if(to.normalize().dot(fwd)<0.5)continue;
+              const hit=enemyHitMeshes().find(h=>enemyAlive(h)&&
+                h.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2);
+              if(hit&&damageEnemy(hit,cast.ability.amount,false)){
+                campaignKills++;if(chapterId===6&&isCampaign)bossKills++;}
+            }
+            spawnSpark(eye.clone().addScaledVector(fwd,2),'#c8d2ff',3);break}
+          case 'key-turn': // winds her own lock: heal/shield/matter
+            player.health=Math.min(100,player.health+cast.ability.amount);
+            player.shield=Math.min(100,player.shield+
+              (cast.ability.shieldAmount??0));
+            player.matter=Math.min(MATTER_MAX,player.matter+
+              (cast.ability.matterAmount??0));
+            spawnSpark(eye,'#ffc440',2.6);break;
+          case 'split-heart':
+            spawnSpark(eye,aliceKit.stance==='dark'?'#b3122e':'#7fa8c9',3);
+            break;
+          case 'both-of-her':{ // ult: shadow twin decoy + slow + pulse
+            echoMesh.position.set(player.pos.x-fwd.z*3,player.pos.y+1.05,
+              player.pos.z+fwd.x*3);
+            echoMesh.visible=true;echoMs=cast.ability.amount;
+            dummies.setDecoy(echoMesh.position.clone());
+            br?.setDecoy(echoMesh.position.clone());
+            dilateMs=cast.ability.amount;
+            dummies.setSlowFactor(cast.ability.radius??0.55);
+            br?.setSlowFactor(cast.ability.radius??0.55);
+            for(const pos of enemyPositions()){
+              if(pos.distanceTo(eye)>=11)continue;
+              const hit=enemyHitMeshes().find(h=>enemyAlive(h)&&
+                h.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2);
+              if(hit&&damageEnemy(hit,45,false)){
+                campaignKills++;if(chapterId===6&&isCampaign)bossKills++;}
+            }
+            spawnSpark(eye,'#4fe3ff',4.2);break}
+        }
+        toast=cast.ability.id==='split-heart'
+          ?`SPLIT HEART — ${aliceKit.stance.toUpperCase()}`
+          :`${cast.ability.name.toUpperCase()}!`;
+        toastSeq++;emitHud();return;
+      }
       if(abilityCooldownMs>0)return;
       abilityCooldownMs=ability.cooldownMs; audio.ability();
       const eye=new THREE.Vector3(player.pos.x,player.pos.y+1.4,player.pos.z);
@@ -1647,6 +1717,9 @@ export class Game{
         player.shield=Math.min(100,player.shield+26*dt);
 
       abilityCooldownMs=Math.max(0,abilityCooldownMs-frameMs);
+      if(op.id===ALICE_OPERATOR_ID&&player.health>0)
+        player.health=Math.min(100,player.health+
+          aliceRegenPerSec(aliceKit)*dt);
       player.matter=Math.min(MATTER_MAX,player.matter+dt*12);
       if(dilateMs>0){dilateMs-=frameMs;if(dilateMs<=0){dummies.setSlowFactor(1);br?.setSlowFactor(1)}}
       if(echoMs>0){echoMs-=frameMs;echoMesh.rotation.y+=dt*2;
@@ -1890,7 +1963,11 @@ export class Game{
           sprinting:player.sprinting,sliding:player.sliding,
           dashReady:player.dashCooldownMs<=0,
           beatPhase:(match.timeMs%500)/500,onBeat:res.onBeat,
-          wave,abilityReady:abilityCooldownMs<=0,matter:Math.round(player.matter),
+          wave,abilityReady:abilityCooldownMs<=0,
+          abilityName:op.id===ALICE_OPERATOR_ID
+            ?`${aliceNextAbility(aliceKit).name} · ${aliceKit.stance}`
+            :ability.name,
+          matter:Math.round(player.matter),
           goalLabel:mp?`🌐 ROOM ${mp.session?.code??''} · ${mp.players.filter(p=>p.alive).length} ALIVE · ${mp.players.filter(p=>!p.bot).length} HUMANS + BOTS`
             :isCampaign?(linear?linear.sub:chapter.goal.label)
             :br?`BR · ${br.match.aliveCount} ALIVE · RING ${Math.round(br.match.zone.radius)}m`

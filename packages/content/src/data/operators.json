@@ -336,5 +336,31 @@
       "trim": "#ffc440",
       "previewPose": "hero"
     }
+  },
+  {
+    "id": "alice-b",
+    "name": "Alice B \u2014 Split Alice",
+    "rarity": "legendary",
+    "desc": "LEGENDARY. The girl the Queen caged, both halves of her. Split blonde/black, bleeding-heart apron, cracked gold mirror. Kit on [X]: Mirror Step \u2192 Shard Fan \u2192 Key Turn \u2192 Split Heart \u2192 ult Both of Her. Free for now.",
+    "coins": 0,
+    "shards": 0,
+    "usd": "FREE",
+    "c1": "#7fa8c9",
+    "c2": "#17141c",
+    "accent": "#b3122e",
+    "role": "Legendary Avatar",
+    "model": "assets/models/operators/alice-b.glb",
+    "status": "authored-legendary",
+    "skin": {
+      "kind": "alice",
+      "headgear": "split blonde/black hair, opposite bows",
+      "back": "shadow self",
+      "chest": "heart",
+      "pattern": "split-seam",
+      "visor": "ice-blue eyes, one cyan",
+      "silhouette": "gown",
+      "trim": "#a67c2e",
+      "previewPose": "hero"
+    }
   }
 ]

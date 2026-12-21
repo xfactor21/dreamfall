@@ -534,7 +534,7 @@ export function App(){
         </div>
         <div className="grid" onMouseLeave={()=>setPreviewOp(save.equippedSkin)}>
           {OPERATORS.map(o=>(
-          <button key={o.id} className="card" style={{borderColor:o.accent}}
+          <button key={o.id} className={o.rarity==='legendary'?'card legendary':'card'} style={{borderColor:o.accent}}
             onMouseEnter={()=>setPreviewOp(o.id)} onFocus={()=>setPreviewOp(o.id)}
             onClick={()=>equipSkin(o.id)}>
             <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
@@ -572,7 +572,7 @@ export function App(){
         {storeCat==='operators'&&(<><h3>OPERATORS</h3>
         <div className="grid" onMouseLeave={()=>setPreviewOp(save.equippedSkin)}>
           {OPERATORS.map(o=>(
-          <div key={o.id} className="card" style={{borderColor:o.accent}}
+          <div key={o.id} className={o.rarity==='legendary'?'card legendary':'card'} style={{borderColor:o.accent}}
             onMouseEnter={()=>setPreviewOp(o.id)} onClick={()=>setPreviewOp(o.id)}>
             <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
             <b>{o.name}</b>

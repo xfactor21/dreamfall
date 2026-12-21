@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type {QueenAttack} from '../bots/redQueen';
+import {prepareAliceGlb} from '../characters/playerAvatar';
 
 /** Red Queen hazard damage + Alice's cage (Ch.4 finale, Dec 16).
  *
@@ -219,22 +220,19 @@ export class QueenHazards{
     const url=`${base.endsWith('/')?base:`${base}/`}models/enemies/alice-mirror.glb`;
     new GLTFLoader().loadAsync(url).then(gltf=>{
       if(this.disposed)return;
-      const model=gltf.scene;
-      const box=new THREE.Box3().setFromObject(model);
-      const size=box.getSize(new THREE.Vector3());
-      const scale=size.y>0.01?1.52/size.y:1;
-      model.scale.setScalar(scale);
-      model.position.set(
-        -(box.min.x+box.max.x)/2*scale,-box.min.y*scale,
-        -(box.min.z+box.max.z)/2*scale);
-      model.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
+      // Alice B body at 1.52m inside THE engine cage at QUEEN_CAGE_POS
+      // (6.8,-66.5, inside arena). prepareAliceGlb hides her baked
+      // birdcage prop + scales by body, not cage+shadow (0.15.4 fix:
+      // she was ~0.8m in a double cage).
+      const model=prepareAliceGlb(gltf.scene as THREE.Group,1.52);
       for(const child of[...this.alice.children]){
         this.alice.remove(child);this.disposeObj(child);
       }
       this.alice.add(model);
       if(gltf.animations.length){
         this.aliceMixer=new THREE.AnimationMixer(model);
-        const clip=gltf.animations.find(a=>/idle/i.test(a.name))
+        const clip=gltf.animations.find(a=>a.name==='cage_idle_somber')
+          ??gltf.animations.find(a=>/idle/i.test(a.name))
           ??gltf.animations[0]!;
         this.aliceMixer.clipAction(clip).play();
       }

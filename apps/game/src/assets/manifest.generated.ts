@@ -406,6 +406,55 @@ export const ASSET_MANIFEST = {
           1.766
         ]
       }
+    },
+    "alice-b": {
+      "name": "Alice B — Split Alice",
+      "kind": "alice",
+      "origin": "feet",
+      "forward": "+Z",
+      "path": "operators/alice-b.glb",
+      "url": "models/operators/alice-b.glb",
+      "bytes": 3120748,
+      "triangles": 65556,
+      "vertices": 42467,
+      "parts": 94,
+      "materials": 39,
+      "bounds": {
+        "min": [
+          -0.6299999952316284,
+          0,
+          -0.9202766418457031
+        ],
+        "max": [
+          0.7400000095367432,
+          3.111999988555908,
+          0.6603879928588867
+        ],
+        "size": [
+          1.3700000047683716,
+          3.111999988555908,
+          1.5806646347045898
+        ]
+      },
+      "authored": true,
+      "animations": [
+        "both_of_her",
+        "cage_idle_somber",
+        "eye_flare",
+        "hurt",
+        "idle",
+        "jump",
+        "key_turn",
+        "mirror_raise",
+        "mirror_step",
+        "reach_bars",
+        "rescue_drop",
+        "run",
+        "shard_fan",
+        "split_heart",
+        "victory",
+        "walk_somber"
+      ]
     }
   },
   "weapons": {
@@ -2223,7 +2272,7 @@ export const ASSET_MANIFEST = {
         "forward": "+Z",
         "path": "enemies/alice-mirror.glb",
         "url": "models/enemies/alice-mirror.glb",
-        "bytes": 2873956,
+        "bytes": 3120748,
         "triangles": 65556,
         "vertices": 42467,
         "parts": 94,
@@ -2247,12 +2296,21 @@ export const ASSET_MANIFEST = {
         },
         "authored": true,
         "animations": [
+          "both_of_her",
           "cage_idle_somber",
           "eye_flare",
           "hurt",
+          "idle",
+          "jump",
+          "key_turn",
           "mirror_raise",
+          "mirror_step",
           "reach_bars",
           "rescue_drop",
+          "run",
+          "shard_fan",
+          "split_heart",
+          "victory",
           "walk_somber"
         ]
       },
@@ -2429,6 +2487,7 @@ export const ASSET_MANIFEST = {
     "operator:singer": "operators/singer.glb",
     "operator:surfer": "operators/surfer.glb",
     "operator:host": "operators/host.glb",
+    "operator:alice-b": "operators/alice-b.glb",
     "weapon:pulse-rifle": "weapons/pulse-rifle.glb",
     "weapon:scattergun": "weapons/scattergun.glb",
     "weapon:keytar-blaster": "weapons/keytar-blaster.glb",
@@ -2493,7 +2552,7 @@ export const ASSET_MANIFEST = {
     "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb"
   },
   "counts": {
-    "operators": 13,
+    "operators": 14,
     "weapons": 9,
     "weaponLooks": 13,
     "enemies": 9,
@@ -2501,8 +2560,8 @@ export const ASSET_MANIFEST = {
     "banners": 6,
     "terrain": 8,
     "extras": 11,
-    "total": 50,
-    "grandTotal": 75
+    "total": 51,
+    "grandTotal": 76
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;

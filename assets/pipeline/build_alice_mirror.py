@@ -1,5 +1,5 @@
 """
-Alice B — Mirror Alice v3 face/proportion pass (DREAMFALL), somber/haunted per Chris:
+Alice B — Mirror Alice v4 (0.15.4 playable legendary + cage) face/proportion pass (DREAMFALL), somber/haunted per Chris:
 NOT smiley in the cage. Downcast brows, flat downturned mouth, tear streak,
 one cyan glowing eye. Split half blonde/blue + half black/black-red,
 torn half-white/half-black apron with bleeding heart, red/black bows,
@@ -1082,6 +1082,126 @@ key('hurt', 31, {'head': (None, (20, 0, 3)), 'chest': (None, (9, 0, 0)),
  'upper_arm.R': (None, (-16, 0, 12)), 'forearm.R': (None, (-36, 0, 0)), 'mirror': (None, (34, 0, 16))})
 bone_scale('hurt', 31, 'eye_flare', 1.0); bone_scale('hurt', 31, 'shadow', 1.0)
 
+
+# ---------- 0.15.4 PLAYABLE CLIPS (legendary avatar) ----------
+# Cage prop scaled away in every playable clip; shadow self only swells
+# for split_heart / both_of_her. Poses from alice-b reference sheet.
+def playable(action, shadow=0.35):
+    for f in (1, 41):
+        bone_scale(action, f, 'cage', 0.001)
+        bone_scale(action, f, 'shadow', shadow)
+# IDLE: mirror held out, sway, hair lag
+rest('idle',1); rest('idle',41); playable('idle')
+for f,sw in ((1,0),(11,1),(21,0),(31,-1),(41,0)):
+    key('idle',f,{'root':((sw*0.012,0.01*abs(sw),0),(0,0,sw*1.6)),
+      'head':(None,(7,sw*5,2)),'chest':(None,(3,sw*3,0)),
+      'upper_arm.R':(None,(-38,0,-24)),'forearm.R':(None,(-52,0,0)),'mirror':(None,(18,0,14)),
+      'upper_arm.L':(None,(-12,0,18)),'forearm.L':(None,(-26,0,0)),
+      'skirt':(None,(2,0,sw*3)),'hair_blonde':(None,(4,0,sw*4)),'hair_black':(None,(5,0,-sw*5))})
+# RUN: faster gait than walk_somber, mirror pumped, skirt flare
+rest('run',1); rest('run',25); playable('run')
+for f in (1,7,13,19,25):
+    ph=(f-1)/24*2*math.pi; sn=math.sin(ph)
+    key('run',f,{'root':((sn*0.03,-0.02+abs(math.cos(ph))*0.05,0.04),(0,0,sn*4)),
+      'hips':(None,(10,sn*8,0)),'spine':(None,(13,-sn*6,0)),'chest':(None,(11,sn*6,0)),
+      'head':(None,(6,sn*4,2)),
+      'thigh.R':(None,(-58*sn-6,0,-3)),'shin.R':(None,(34+44*max(0,-sn),0,0)),'foot.R':(None,(-14*sn,0,0)),
+      'thigh.L':(None,(58*sn-6,0,3)),'shin.L':(None,(34+44*max(0,sn),0,0)),'foot.L':(None,(14*sn,0,0)),
+      'upper_arm.R':(None,(34*sn-24,0,-18)),'forearm.R':(None,(-64,0,0)),'mirror':(None,(26,0,18)),
+      'upper_arm.L':(None,(-34*sn-18,0,20)),'forearm.L':(None,(-58,0,0)),
+      'skirt':(None,(-9,0,sn*8)),'apron':(None,(-7,0,-sn*6)),
+      'hair_blonde':(None,(-12+4*sn,0,7)),'hair_black':(None,(-13-4*sn,0,-8))})
+# JUMP: crouch, launch mirror high, tuck, land
+rest('jump',1); playable('jump')
+key('jump',1,{'root':((0,-0.16,0),None),'hips':(None,(18,0,0)),'head':(None,(10,0,2)),
+  'thigh.R':(None,(-42,0,-5)),'shin.R':(None,(66,0,0)),'thigh.L':(None,(-42,0,5)),'shin.L':(None,(66,0,0)),
+  'upper_arm.R':(None,(18,0,-16)),'forearm.R':(None,(-30,0,0)),'mirror':(None,(34,0,14))})
+key('jump',9,{'root':((0,0.22,0.08),(-5,0,0)),'spine':(None,(-7,0,0)),'head':(None,(-9,0,2)),
+  'thigh.R':(None,(-18,0,-7)),'shin.R':(None,(28,0,0)),'thigh.L':(None,(12,0,7)),'shin.L':(None,(44,0,0)),
+  'upper_arm.R':(None,(-132,0,-34)),'forearm.R':(None,(-18,0,0)),'mirror':(None,(-24,0,16)),
+  'upper_arm.L':(None,(-64,0,48)),'forearm.L':(None,(-24,0,0)),
+  'skirt':(None,(-16,0,5)),'hair_blonde':(None,(-22,0,9)),'hair_black':(None,(-23,0,-10))})
+key('jump',18,{'root':((0,0.10,0.12),None),'thigh.R':(None,(-48,0,-8)),'shin.R':(None,(82,0,0)),
+  'thigh.L':(None,(-30,0,9)),'shin.L':(None,(70,0,0)),
+  'upper_arm.R':(None,(-96,0,-28)),'mirror':(None,(-8,0,18)),'upper_arm.L':(None,(-40,0,42))})
+key('jump',27,{'root':((0,-0.14,0.14),None),'hips':(None,(16,0,0)),'head':(None,(9,0,2)),
+  'thigh.R':(None,(-44,0,-6)),'shin.R':(None,(70,0,0)),'thigh.L':(None,(-44,0,6)),'shin.L':(None,(70,0,0)),
+  'upper_arm.R':(None,(-36,0,-22)),'forearm.R':(None,(-48,0,0)),'mirror':(None,(20,0,14))})
+key('jump',33,{'root':((0,0,0.14),None),'head':(None,(6,0,2)),
+  'upper_arm.R':(None,(-38,0,-24)),'forearm.R':(None,(-52,0,0)),'mirror':(None,(18,0,14))})
+# VICTORY: mirror raised high (sheet pose 12)
+rest('victory',1); playable('victory',0.55)
+key('victory',1,{'head':(None,(8,0,2)),'upper_arm.R':(None,(-30,0,-20)),'forearm.R':(None,(-44,0,0)),'mirror':(None,(22,0,14))})
+key('victory',14,{'root':((0,0.05,0),None),'spine':(None,(-5,0,0)),'head':(None,(-7,-6,3)),
+  'upper_arm.R':(None,(-158,0,-26)),'forearm.R':(None,(-10,0,0)),'mirror':(None,(-30,0,18)),
+  'upper_arm.L':(None,(-16,0,52)),'forearm.L':(None,(-72,0,0)),
+  'skirt':(None,(-6,0,4)),'hair_blonde':(None,(-10,0,7)),'hair_black':(None,(-11,0,-8))})
+bone_scale('victory',14,'eye_flare',1.8)
+key('victory',26,{'root':((0,0.02,0),None),'head':(None,(-5,-4,3)),
+  'upper_arm.R':(None,(-150,0,-22)),'mirror':(None,(-26,0,16)),'upper_arm.L':(None,(-14,0,48)),'forearm.L':(None,(-68,0,0))})
+key('victory',37,{'head':(None,(-6,-5,3)),'upper_arm.R':(None,(-156,0,-25)),'mirror':(None,(-29,0,18)),
+  'upper_arm.L':(None,(-15,0,50)),'forearm.L':(None,(-70,0,0))})
+# MIRROR_STEP: lunge through mirror, shadow decoy left behind
+rest('mirror_step',1); playable('mirror_step',0.8)
+key('mirror_step',1,{'root':((0,-0.08,-0.06),None),'head':(None,(9,0,2)),
+  'upper_arm.R':(None,(-24,0,-18)),'forearm.R':(None,(-58,0,0)),'mirror':(None,(26,0,14))})
+key('mirror_step',10,{'root':((0.06,-0.04,0.34),(0,-14,4)),'spine':(None,(16,-16,0)),'head':(None,(2,10,3)),
+  'thigh.R':(None,(-64,0,-8)),'shin.R':(None,(30,0,0)),'thigh.L':(None,(38,0,10)),'shin.L':(None,(52,0,0)),
+  'upper_arm.R':(None,(-88,0,-52)),'forearm.R':(None,(-16,0,0)),'mirror':(None,(-18,26,10)),
+  'upper_arm.L':(None,(30,0,44)),'forearm.L':(None,(-30,0,0)),
+  'skirt':(None,(-14,0,9)),'hair_blonde':(None,(-18,0,12)),'hair_black':(None,(-20,0,-13))})
+bone_scale('mirror_step',10,'eye_flare',2.6); bone_scale('mirror_step',10,'shadow',1.15)
+key('mirror_step',19,{'root':((0.03,0,0.52),(0,-6,2)),'head':(None,(5,4,2)),
+  'thigh.R':(None,(-34,0,-6)),'shin.R':(None,(44,0,0)),'thigh.L':(None,(-8,0,7)),'shin.L':(None,(30,0,0)),
+  'upper_arm.R':(None,(-58,0,-34)),'forearm.R':(None,(-42,0,0)),'mirror':(None,(6,12,14))})
+key('mirror_step',27,{'root':((0,0,0.55),None),'head':(None,(7,0,2)),
+  'upper_arm.R':(None,(-38,0,-24)),'forearm.R':(None,(-52,0,0)),'mirror':(None,(18,0,14))})
+# SHARD_FAN: both arms throw mirror shards in a fan
+rest('shard_fan',1); playable('shard_fan',0.5)
+key('shard_fan',1,{'root':((0,-0.05,0),(0,10,0)),'chest':(None,(5,14,0)),'head':(None,(6,-8,2)),
+  'upper_arm.R':(None,(-20,0,28)),'forearm.R':(None,(-88,0,0)),'mirror':(None,(30,0,20)),
+  'upper_arm.L':(None,(-24,0,-30)),'forearm.L':(None,(-84,0,0))})
+key('shard_fan',9,{'root':((0,0.02,0.10),(0,-8,0)),'chest':(None,(8,-18,0)),'head':(None,(3,8,2)),
+  'upper_arm.R':(None,(-86,0,-58)),'forearm.R':(None,(-8,0,0)),'mirror':(None,(-16,20,8)),
+  'upper_arm.L':(None,(-82,0,54)),'forearm.L':(None,(-10,0,0)),
+  'thigh.R':(None,(-26,0,-9)),'shin.R':(None,(36,0,0)),'thigh.L':(None,(16,0,10)),'shin.L':(None,(28,0,0)),
+  'skirt':(None,(-8,0,-7)),'hair_blonde':(None,(-14,0,10)),'hair_black':(None,(-15,0,-11))})
+bone_scale('shard_fan',9,'eye_flare',2.2)
+key('shard_fan',20,{'root':((0,0,0.12),None),'head':(None,(6,0,2)),
+  'upper_arm.R':(None,(-52,0,-36)),'forearm.R':(None,(-40,0,0)),'mirror':(None,(8,8,14)),
+  'upper_arm.L':(None,(-44,0,34)),'forearm.L':(None,(-42,0,0))})
+key('shard_fan',28,{'head':(None,(7,0,2)),'upper_arm.R':(None,(-38,0,-24)),'forearm.R':(None,(-52,0,0)),'mirror':(None,(18,0,14))})
+# KEY_TURN: key pendant thrust + twist, lock-light pose
+rest('key_turn',1); playable('key_turn',0.45)
+key('key_turn',1,{'head':(None,(12,0,2)),'upper_arm.L':(None,(-34,0,-6)),'forearm.L':(None,(-72,0,0)),
+  'upper_arm.R':(None,(-26,0,-16)),'forearm.R':(None,(-54,0,0)),'mirror':(None,(24,0,14))})
+key('key_turn',11,{'root':((0,-0.03,0.14),(0,-10,0)),'chest':(None,(9,-14,0)),'head':(None,(4,8,3)),
+  'upper_arm.L':(None,(-92,0,8)),'forearm.L':(None,(-6,0,0)),'hand.L':(None,(0,0,-70)),
+  'upper_arm.R':(None,(-48,0,-38)),'forearm.R':(None,(-46,0,0)),'mirror':(None,(4,16,12)),
+  'thigh.R':(None,(-34,0,-8)),'shin.R':(None,(42,0,0)),'thigh.L':(None,(10,0,9)),'shin.L':(None,(24,0,0))})
+bone_scale('key_turn',11,'eye_flare',2.0)
+key('key_turn',18,{'root':((0,-0.02,0.16),(0,-6,0)),'chest':(None,(8,-9,0)),
+  'upper_arm.L':(None,(-90,0,6)),'hand.L':(None,(0,0,55))})
+key('key_turn',28,{'head':(None,(7,0,2)),'upper_arm.L':(None,(-30,0,14)),'forearm.L':(None,(-40,0,0)),
+  'upper_arm.R':(None,(-38,0,-24)),'forearm.R':(None,(-52,0,0)),'mirror':(None,(18,0,14))})
+# SPLIT_HEART / BOTH_OF_HER: shadow self separates and looms
+for act,peak in (('split_heart',1.18),('both_of_her',1.34)):
+    rest(act,1); playable(act,0.6)
+    key(act,1,{'head':(None,(14,0,4)),'chest':(None,(8,0,0)),
+      'upper_arm.R':(None,(-18,0,-12)),'forearm.R':(None,(-44,0,0)),'mirror':(None,(28,0,14)),
+      'upper_arm.L':(None,(-14,0,16)),'forearm.L':(None,(-34,0,0))})
+    key(act,13,{'root':((0,0.03,0.05),None),'spine':(None,(-4,8,0)),'head':(None,(-3,-14,7)),
+      'upper_arm.R':(None,(-64,0,-66)),'forearm.R':(None,(-24,0,0)),'mirror':(None,(-12,22,10)),
+      'upper_arm.L':(None,(-58,0,62)),'forearm.L':(None,(-28,0,0)),
+      'skirt':(None,(-10,0,6)),'hair_blonde':(None,(-14,0,10)),'hair_black':(None,(-18,0,-14))})
+    bone_scale(act,13,'shadow',peak); bone_scale(act,13,'eye_flare',3.0)
+    key(act,24,{'root':((0,0.01,0.06),None),'head':(None,(-1,-10,6)),
+      'upper_arm.R':(None,(-52,0,-52)),'mirror':(None,(-4,16,12)),'upper_arm.L':(None,(-46,0,50))})
+    bone_scale(act,24,'shadow',peak-0.08)
+    key(act,36,{'head':(None,(6,-4,3)),'upper_arm.R':(None,(-38,0,-24)),'forearm.R':(None,(-52,0,0)),'mirror':(None,(18,0,14)),
+      'upper_arm.L':(None,(-24,0,20)),'forearm.L':(None,(-36,0,0))})
+    bone_scale(act,36,'shadow',0.75 if act=='split_heart' else 0.95)
+
 # ---------- LIGHTS / CAMERA / GROUND ----------
 def light(name, loc, energy, color, size=3):
     ld = bpy.data.lights.new(name, 'AREA'); ld.energy = energy; ld.color = color
@@ -1134,14 +1254,14 @@ set_cam((1.2, -4.35, 1.95), (0, 0, 1.20))
 CLIP_FRAMES = (('cage_idle_somber', [7, 19, 31, 43]), ('reach_bars', [1, 14, 22, 34]),
                ('eye_flare', [1, 12, 20, 27]), ('mirror_raise', [1, 16, 24, 33]),
                ('walk_somber', [1, 9, 17, 25]), ('rescue_drop', [1, 18, 27, 40]),
-               ('hurt', [1, 8, 16, 24]))
+               ('hurt', [1, 8, 16, 24]), ('idle', [11]), ('run', [7]), ('jump', [9]), ('victory', [14]), ('mirror_step', [10]), ('shard_fan', [9]), ('key_turn', [11]), ('split_heart', [13]))
 if QUICK: CLIP_FRAMES = tuple(c for c in CLIP_FRAMES if c[0] in QUICK.split(','))
 if os.environ.get('HERO') or os.environ.get('FACE'): CLIP_FRAMES = ()
 for action, frames in CLIP_FRAMES:
     for f in frames:
         # walk/eye/mirror read better cage-free; cage clips keep the cage
         render(os.path.join(OUT, f'{action}_{f:02d}.png'), action, f, res=(420, 540),
-               hide_cage=action in ('walk_somber', 'eye_flare', 'mirror_raise', 'hurt'))
+               hide_cage=action not in ('cage_idle_somber','reach_bars','rescue_drop'))
 
 tris = sum(len(o.data.polygons) for o, _ in parts)
 print('PARTS', len(parts), 'POLYS', tris)
