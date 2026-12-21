@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {WEAPONS,AVATARS,weaponIndexById,signatureWeaponIdForAvatar,
-  isSignatureWeapon} from '@dreamfall/content';
+  isSignatureWeapon,meleeProfileForAvatar,goggleXColor,avatarHeightScale,
+  GOGGLE_X_COLOR} from '@dreamfall/content';
 import {SECONDARY_POOL,MELEE_ID,DEFAULT_LOADOUT,
   normalizeLoadout,loadoutIds,loadoutIndices,isInLoadout,
   resolveWeaponRequest,unreachableGuns} from './loadout';
@@ -22,6 +23,22 @@ describe('0.16 signature loadout: signature [1] + second [2] + melee [3]',()=>{
     expect(signatureWeaponIdForAvatar('royal')).toBe('heart-lance');
     expect(signatureWeaponIdForAvatar('chris')).toBe('x-mic-cannon');
     expect(signatureWeaponIdForAvatar('gremlin')).toBe('chaos-sparkler');
+    expect(signatureWeaponIdForAvatar('wanderer')).toBe('throwable-axes');
+    // Chris specs: xFactor taller/no goggles, unique goggle X colors,
+    // everyone melee, sword/force faster+stronger.
+    expect(avatarHeightScale('xfactor-stock')).toBeGreaterThan(1);
+    expect(GOGGLE_X_COLOR['xfactor-stock']).toBeUndefined();
+    expect(new Set(Object.values(GOGGLE_X_COLOR)).size)
+      .toBe(Object.keys(GOGGLE_X_COLOR).length);
+    expect(goggleXColor('wanderer')).toBe('#f59e0b');
+    for(const a of AVATARS){
+      const m=meleeProfileForAvatar(a.id);
+      if(m.swordOrForce){expect(m.dmgMul).toBeGreaterThan(1);
+        expect(m.rateMul).toBeLessThan(1);}
+      else{expect(m.dmgMul).toBe(1);expect(m.rateMul).toBe(1);}
+    }
+    expect(meleeProfileForAvatar('royal').swordOrForce).toBe(true);
+    expect(meleeProfileForAvatar('wanderer').swordOrForce).toBe(true);
   });
   it('secondary pool = shared guns only, no signatures/melee',()=>{
     expect(unreachableGuns()).toEqual([]);

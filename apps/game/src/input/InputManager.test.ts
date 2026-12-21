@@ -54,7 +54,7 @@ describe('shouldUseTouchDevice (menu tap must not lock in touch)',()=>{
 
 describe('weapon keys 1..N (0.11 Pass 7 roster)',()=>{
   it('every roster slot has a digit key, 1-based',()=>{
-    expect(WEAPONS.length).toBe(23); // 9 shared + 14 new signatures
+    expect(WEAPONS.length).toBe(24); // 9 shared + 15 signatures
     // Loadout era: digits 1-3 are signature/second/melee slots;
     // 4-9 resolve as requests but loadout ignores uncarried guns.
     for(let i=0;i<9;i++)

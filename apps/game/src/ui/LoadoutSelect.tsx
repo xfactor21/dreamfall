@@ -2,7 +2,7 @@ import {WEAPONS,weaponById,weaponDamagePerTrigger,weaponTtkMs}
   from '@dreamfall/content';
 import {SECONDARY_POOL,MELEE_ID,normalizeLoadout,
   type Loadout} from '../weapons/loadout';
-import {avatarById} from '@dreamfall/content';
+import {avatarById,meleeProfileForAvatar,goggleXColor,isHumanAvatar} from '@dreamfall/content';
 
 /** Pre-mission loadout select (0.15): pick ONE primary [1] + ONE
  *  secondary [2]; Nightmare Sword melee [3] is always carried. Stats
@@ -44,7 +44,9 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock'}:{
     <h3>LOADOUT — SIGNATURE + SECOND WEAPON + MELEE</h3>
     <p className="sub">Slot [1] is {avatar.name.split('—')[0]!.trim()}'s
       unique SIGNATURE weapon — it comes with the character. Pick your
-      second weapon for [2]. Swap with 1 / 2 / 3, RB/View or touch WEAPON.</p>
+      second weapon for [2]. Swap with 1 / 2 / 3, RB/View or touch WEAPON.
+      {avatarId==='xfactor-stock'?' xFactor: fully masked, no goggles, slightly taller.'
+        :isHumanAvatar(avatarId)?` Black goggles, digital ✕ lenses in ${goggleXColor(avatarId)} — pull down at match start.`:''}</p>
     <div className="loadout-row">
       <div className="loadout-row-head"><b>SIGNATURE [1] — LOCKED TO {avatar.name.split('—')[0]!.trim().toUpperCase()}</b>
         <small>key 1 in game</small></div>
@@ -69,9 +71,10 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock'}:{
         <div className="loadout-opt sel melee"
           style={{borderColor:melee.design.glow}}>
           <b>{melee.name}</b>
-          <small>MELEE · {melee.dmg} dmg · {melee.melee?.rangeM}m
-            {' · '}lifesteal swing + lunge</small>
-          <small>{melee.role}</small>
+          <small>MELEE · {Math.round(melee.dmg*meleeProfileForAvatar(avatarId).dmgMul)} dmg
+            {' · '}{(melee.rateMs*meleeProfileForAvatar(avatarId).rateMul/1000).toFixed(2)}s swing
+            {' · '}{melee.melee?.rangeM}m · lifesteal + lunge</small>
+          <small>{meleeProfileForAvatar(avatarId).label}. Everyone has melee [3].</small>
         </div>
       </div>
     </div>

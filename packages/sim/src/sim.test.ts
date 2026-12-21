@@ -4,8 +4,8 @@ import {createMatch,stepMatch,resonanceAt,weaponDamage} from './index';
 import {emptyInput} from '@dreamfall/protocol';
 import {OPERATORS,WORLDS,WEAPONS,ABILITIES,CAMPAIGN} from '@dreamfall/content';
 describe('v5 content preserved',()=>{
-  it('counts',()=>{expect(OPERATORS).toHaveLength(16);expect(WORLDS).toHaveLength(6);
-    expect(WEAPONS).toHaveLength(23);expect(ABILITIES).toHaveLength(6);expect(CAMPAIGN).toHaveLength(6)});
+  it('counts',()=>{expect(OPERATORS).toHaveLength(17);expect(WORLDS).toHaveLength(6);
+    expect(WEAPONS).toHaveLength(24);expect(ABILITIES).toHaveLength(6);expect(CAMPAIGN).toHaveLength(6)});
   // Pulse dmg 16->15 in 0.15 recalibration (docs/WEAPONS-0.15.md).
   it('weapon stats pinned',()=>{expect(WEAPONS[0]).toMatchObject({name:'PULSE RIFLE',dmg:15,mag:30});
     expect(WEAPONS[3]).toMatchObject({name:'MONOLITH LANCE',dmg:95,pierce:true})});

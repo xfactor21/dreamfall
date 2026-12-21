@@ -193,7 +193,7 @@ export const skinById=(id:string)=>AVATAR_SKINS.find(s=>s.id===id);
 /** Human-type avatars: regular face/eyes in menu, pull-down goggles/
  *  visor (X lenses) at gameplay start. xFactor mask is full-time;
  *  Alice/Card Knight/knight/monolith keep their own face rules. */
-export const HUMAN_AVATAR_IDS=['rookie','host','keytar','singer','surfer','burrow','chris','gremlin'];
+export const HUMAN_AVATAR_IDS=['rookie','wanderer','host','keytar','singer','surfer','burrow','chris','gremlin'];
 export const isHumanAvatar=(id:string)=>HUMAN_AVATAR_IDS.includes(id);
 export const defaultSkinId=(avatarId:string)=>`${avatarId}-default`;
 export const weaponById=(id:string)=>WEAPONS.find(w=>w.id===id)??WEAPONS[0]!;
@@ -431,3 +431,24 @@ export const signatureWeaponForAvatar=(avatarId:string)=>
   weaponById(signatureWeaponIdForAvatar(avatarId));
 export const isSignatureWeapon=(weaponId:string)=>
   WEAPONS.some(w=>w.id===weaponId&&!!w.signatureFor);
+
+/** Character specs (Chris, Dec 21): center xFactor fully masked, NO
+ *  goggles, slightly taller than adjacent humans (1.06x). Humans wear
+ *  BLACK goggles with DIGITAL X lenses in their unique color.
+ *  Everyone has melee [3]; sword/force-weapon characters swing
+ *  faster + stronger. */
+export const AVATAR_HEIGHT_SCALE:Record<string,number>={
+  'xfactor-stock':1.06,'gremlin':0.82};
+export const avatarHeightScale=(id:string)=>AVATAR_HEIGHT_SCALE[id]??1;
+export const GOGGLE_X_COLOR:Record<string,string>={
+  gremlin:'#22d3ee',rookie:'#67e8f9',wanderer:'#f59e0b',host:'#ffc440',
+  keytar:'#ff78dc',singer:'#ffd7ee',surfer:'#2dd4bf',burrow:'#78ffaa',
+  chris:'#ff2d95'};
+export const goggleXColor=(id:string)=>GOGGLE_X_COLOR[id]??'#ff2d95';
+export interface MeleeProfile{dmgMul:number;rateMul:number;label:string;
+  swordOrForce:boolean}
+const FORCE_MELEE=new Set(['clock','royal','mono','nightmare','alice-b','void','wanderer']);
+export const meleeProfileForAvatar=(id:string):MeleeProfile=>
+  FORCE_MELEE.has(id)
+    ?{dmgMul:1.35,rateMul:0.72,label:'Sword/force melee — faster + stronger',swordOrForce:true}
+    :{dmgMul:1,rateMul:1,label:'Standard melee',swordOrForce:false};

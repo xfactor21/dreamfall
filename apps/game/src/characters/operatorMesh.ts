@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {operatorById,type Operator} from '@dreamfall/content';
+import {operatorById,goggleXColor,avatarHeightScale,type Operator} from '@dreamfall/content';
 import {buildOperatorRig,RigPartBuilder,getOperatorAnimator,
   type OperatorBoneName,type RigPartHandle} from './rig';
 export {getOperatorAnimator,operatorClips,OPERATOR_BONE_NAMES} from './rig';
@@ -183,7 +183,7 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   // Human types (0.15.7): regular skin face + eyes in menu, pull-down
   // goggles/visor with X lenses resting UP on the forehead; gameplay
   // start pulls them down (setGogglesDown). xFactor: XX mask full time.
-  const HUMAN=['rookie','host','keytar','singer','surfer','mushroom','chris','gremlin'];
+  const HUMAN=['rookie','wanderer','host','keytar','singer','surfer','mushroom','chris','gremlin'];
   const human=HUMAN.includes(kind);
   const skinMat=mat('#d9a37e',0.55,0.05);
   add('head',new THREE.SphereGeometry(0.32,26,20),
@@ -195,25 +195,33 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
     }
     add('head',new THREE.BoxGeometry(0.12,0.025,0.02),mat('#8a5a44',0.6,0),0,1.72,0.3); // mouth
     // goggles UP (forehead): frame + 2 X lenses + strap, named meshes
-    const frame=add('head',new RoundedBoxGeometry(0.52,0.16,0.07,2,0.03),dark,0,2.14,0.24);
+    const blackMat=mat('#050508',0.35,0.4);
+    const frame=add('head',new RoundedBoxGeometry(0.52,0.16,0.07,2,0.03),blackMat,0,2.14,0.24);
     frame.name='goggles-frame';
     for(const sx of[-1,1]){
       const lens=add('head',new RoundedBoxGeometry(0.2,0.12,0.03,2,0.02),
-        mat('#120826',0.2,0.6),sx*0.13,2.14,0.29);
+        mat('#050508',0.15,0.7),sx*0.13,2.14,0.29);
       lens.name=`goggles-lens-${sx<0?'l':'r'}`;
-      for(const r of[Math.PI/4,-Math.PI/4]){
-        const bar=add('head',new THREE.BoxGeometry(0.13,0.028,0.02),accent,sx*0.13,2.14,0.31);
-        bar.rotation.z=r;bar.name=`goggles-x-${sx<0?'l':'r'}-${r>0?'a':'b'}`;
+      // DIGITAL X: segmented pixel bars in the character's unique color
+      const xMat=new THREE.MeshStandardMaterial({color:goggleXColor(op.id),
+        emissive:goggleXColor(op.id),emissiveIntensity:2.2,roughness:0.3});
+      for(const r of[Math.PI/4,-Math.PI/4])for(let seg=-1;seg<=1;seg++){
+        const bar=add('head',new THREE.BoxGeometry(0.045,0.03,0.02),xMat,
+          sx*0.13+Math.cos(r)*seg*0.05,2.14+Math.sin(r)*seg*0.05,0.31);
+        bar.rotation.z=r;bar.name=`goggles-x-${sx<0?'l':'r'}-${r>0?'a':'b'}${seg+1}`;
       }
     }
-    const strap=add('head',new THREE.TorusGeometry(0.33,0.03,8,22),accent,0,2.14,0,Math.PI/2);
+    const strap=add('head',new THREE.TorusGeometry(0.33,0.03,8,22),blackMat,0,2.14,0,Math.PI/2);
     strap.name='goggles-strap';
   }else if(kind==='ego'||kind==='mono'||kind==='royal'||kind==='nightmare'||kind==='xfactor'){
     for(const sx of[-1,1])for(const r of[Math.PI/4,-Math.PI/4]){ // ✕ eyes
       const bar=add('head',new THREE.BoxGeometry(0.15,0.035,0.03),accent,sx*0.13,1.9,0.29);
       bar.rotation.z=r;
     }
-    if(kind==='xfactor'){ // stitched grin (mask, full time)
+    if(kind==='xfactor'){ // FULL mask plate — no face, NO goggles, ever
+      const mask=add('head',new THREE.SphereGeometry(0.335,24,18),mat('#0a0a12',0.4,0.3),0,1.86,0.03);
+      mask.scale.set(0.92,1.05,0.82);mask.name='xfactor-full-mask';
+      // stitched grin (mask, full time)
       add('head',new THREE.BoxGeometry(0.3,0.03,0.02),accent,0,1.68,0.29);
       for(let i=0;i<5;i++)
         add('head',new THREE.BoxGeometry(0.025,0.09,0.02),accent,-0.12+i*0.06,1.68,0.3);
@@ -397,13 +405,39 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       glass.name='alice-mirror';
       add('weapon',new THREE.CylinderGeometry(0.025,0.03,0.24,10),trim,0.34,1.34,0.5);
       break}
+    case 'wanderer':{ // cooler layered outfit, subtle stitched Xs,
+      // twin THROWABLE axes on back + one in hand
+      add('head',new THREE.ConeGeometry(0.42,0.72,16,1,true),c1,0,2.04,-0.06,-0.16); // hood
+      const coat=add('spine',new THREE.CylinderGeometry(0.46,0.58,0.95,18,1,true),c1,0,1.08,-0.04);
+      coat.scale.z=0.85;
+      add('hips',new THREE.TorusGeometry(0.5,0.045,8,22),dark,0,0.66,0,Math.PI/2); // coat hem
+      for(const sx of[-1,1]){ // subtle small stitched Xs (sleeve + hem)
+        for(const r of[Math.PI/4,-Math.PI/4]){
+          const bar=add(`shoulder-${sx<0?'l':'r'}` as OperatorBoneName,
+            new THREE.BoxGeometry(0.09,0.02,0.02),trim,sx*0.52,1.3,0.16);
+          bar.rotation.z=r;
+          const hem=add('hips',new THREE.BoxGeometry(0.08,0.018,0.02),trim,sx*0.3,0.78,0.42);
+          hem.rotation.z=r;
+        }
+        // back axes crossed
+        const handle=add('chest',new THREE.CylinderGeometry(0.028,0.028,0.72,8),dark,sx*0.16,1.42,-0.5,0,0,sx*0.55);
+        handle.name=`throwable-axe-back-${sx<0?'l':'r'}`;
+        const head=add('chest',new THREE.ConeGeometry(0.16,0.3,4),trim,sx*0.36,1.72,-0.5,0,0,sx*-0.9);
+        head.scale.z=0.35;head.name=`throwable-axe-head-${sx<0?'l':'r'}`;
+      }
+      // held throwable axe
+      const held=add('weapon',new THREE.CylinderGeometry(0.03,0.03,0.62,8),dark,0.38,1.28,0.52,0.5,0,0.35);
+      held.name='throwable-axe-held';
+      const blade=add('weapon',new THREE.ConeGeometry(0.19,0.36,4),trim,0.5,1.56,0.58,0,0,-0.9);
+      blade.scale.z=0.32;blade.name='throwable-axe-blade';
+      break}
     default:{ // rookie cap
       add('head',new THREE.SphereGeometry(0.35,20,12,0,Math.PI*2,0,Math.PI*0.5),c1,0,1.94,0);
       add('head',new RoundedBoxGeometry(0.4,0.05,0.3,2,0.025),accent,0,2.02,0.36);
     }
   }
   // backpack cell (skins with a signature back piece already have theirs)
-  if(!['knight','royal','keytar','surfer','host','mushroom','alice','xfactor','chris','gremlin'].includes(kind)){
+  if(!['knight','royal','keytar','surfer','host','mushroom','alice','xfactor','chris','gremlin','wanderer'].includes(kind)){
     const pack=add('chest',new THREE.CapsuleGeometry(0.24*W,0.34,6,16),dark,0,1.3,-0.44);
     pack.scale.z=0.55;
     add('chest',new RoundedBoxGeometry(0.3*W,0.4,0.05,2,0.025),accent,0,1.3,-0.53);
@@ -412,7 +446,7 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   add('head',new THREE.CylinderGeometry(0.016,0.016,0.42,6),dark,0.3*W,2.12,-0.08,0,0,-0.3);
   add('head',new THREE.SphereGeometry(0.05,10,10),accent,0.37*W,2.32,-0.08);
   parts.finalize(g);
-  if(kind==='gremlin')g.scale.setScalar(0.82); // petite
+  g.scale.setScalar(avatarHeightScale(op.id)); // xFactor 1.06 taller, Gremlin 0.82 petite
   g.userData={operatorId:op.id,skinKind:kind,accent:op.accent,
     previewPose:op.skin?.previewPose??'hero',accentMat:accent,rarity,rig};
   return g;

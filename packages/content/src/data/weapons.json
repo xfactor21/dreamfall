@@ -810,5 +810,45 @@
       "charm": "mic",
       "muzzle": "speaker"
     }
+  },
+  {
+    "id": "throwable-axes",
+    "name": "THROWABLE AXES",
+    "signatureFor": "wanderer",
+    "kind": "projectile",
+    "rangeClass": "mid",
+    "dmg": 46,
+    "rateMs": 420,
+    "mag": 10,
+    "reloadMs": 1300,
+    "auto": false,
+    "spread": 0.012,
+    "pellets": 1,
+    "effectiveRangeM": 34,
+    "maxRangeM": 95,
+    "falloffStartM": 24,
+    "falloffEndM": 55,
+    "falloffMinMul": 0.75,
+    "moveMul": 0.97,
+    "kick": 1.1,
+    "headshotMul": 1.5,
+    "role": "Wanderer's signature: twin axes are THROWABLES \u2014 spinning axe projectiles, fast feet, small impact burst.",
+    "weakness": "Axe travel time and arc at long range; whiffed throws leave a slow cycle.",
+    "projectile": {
+      "speedMps": 34,
+      "gravityMps2": 3,
+      "splashRadiusM": 1.8,
+      "splashDmg": 14,
+      "selfDmgMul": 0.2,
+      "armMs": 50
+    },
+    "design": {
+      "silhouette": "twin throwable axes",
+      "body": "#1c2438",
+      "trim": "#f59e0b",
+      "glow": "#f59e0b",
+      "charm": "axe",
+      "muzzle": "axe-edge"
+    }
   }
 ]

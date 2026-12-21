@@ -317,6 +317,36 @@ export const ASSET_MANIFEST = {
         ]
       }
     },
+    "wanderer": {
+      "name": "Wanderer",
+      "kind": "wanderer",
+      "origin": "feet",
+      "forward": "+Z",
+      "path": "operators/wanderer.glb",
+      "url": "models/operators/wanderer.glb",
+      "bytes": 557520,
+      "triangles": 22172,
+      "vertices": 15818,
+      "parts": 74,
+      "materials": 11,
+      "bounds": {
+        "min": [
+          -0.626,
+          0,
+          -0.557
+        ],
+        "max": [
+          0.626,
+          2.37,
+          1.07
+        ],
+        "size": [
+          1.252,
+          2.37,
+          1.627
+        ]
+      }
+    },
     "royal": {
       "name": "Card Knight — Crimson Heart",
       "kind": "royal",
@@ -1182,6 +1212,36 @@ export const ASSET_MANIFEST = {
       "path": "weapons/x-mic-cannon.glb",
       "url": "models/weapons/x-mic-cannon.glb",
       "bytes": 85284,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "throwable-axes": {
+      "name": "THROWABLE AXES",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/throwable-axes.glb",
+      "url": "models/weapons/throwable-axes.glb",
+      "bytes": 85340,
       "triangles": 2552,
       "vertices": 2311,
       "parts": 17,
@@ -2956,6 +3016,7 @@ export const ASSET_MANIFEST = {
     "operator:keytar": "operators/keytar.glb",
     "operator:nightmare": "operators/nightmare.glb",
     "operator:rookie": "operators/rookie.glb",
+    "operator:wanderer": "operators/wanderer.glb",
     "operator:royal": "operators/royal.glb",
     "operator:singer": "operators/singer.glb",
     "operator:surfer": "operators/surfer.glb",
@@ -2985,6 +3046,7 @@ export const ASSET_MANIFEST = {
     "weapon:channel-zapper": "weapons/channel-zapper.glb",
     "weapon:mirror-shard-fan": "weapons/mirror-shard-fan.glb",
     "weapon:x-mic-cannon": "weapons/x-mic-cannon.glb",
+    "weapon:throwable-axes": "weapons/throwable-axes.glb",
     "weaponLook:w-neonx": "weapons/w-neonx.glb",
     "weaponLook:w-gold": "weapons/w-gold.glb",
     "weaponLook:w-keytar": "weapons/w-keytar.glb",
@@ -3040,16 +3102,16 @@ export const ASSET_MANIFEST = {
     "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb"
   },
   "counts": {
-    "operators": 16,
-    "weapons": 23,
+    "operators": 17,
+    "weapons": 24,
     "weaponLooks": 13,
     "enemies": 9,
     "props": 6,
     "banners": 6,
     "terrain": 8,
     "extras": 11,
-    "total": 67,
-    "grandTotal": 92
+    "total": 69,
+    "grandTotal": 94
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;

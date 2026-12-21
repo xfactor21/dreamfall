@@ -165,12 +165,12 @@ export type SfxKind='fire'|'hit'|'kill'|'checkpoint'|'ability'|'weave'|
  *  the sword voice is the swing whoosh (no gun transient), the bazooka
  *  voice is the launch; detonation is audio.explosion(pos). */
 export type WeaponVoiceId='pulse'|'scatter'|'keytar'|'lance'|'smg'|
-  'burst'|'bazooka'|'sword'|'beam'|'sparkler'|'xshuriken'|'needle'|'gear'|'spore'|'shard'|'talon'|'popper'|'heart'|'aria'|'wake'|'zapper'|'mirror'|'mic';
+  'burst'|'bazooka'|'sword'|'beam'|'sparkler'|'xshuriken'|'needle'|'gear'|'spore'|'shard'|'talon'|'popper'|'heart'|'aria'|'wake'|'zapper'|'mirror'|'mic'|'axe';
 export const WEAPON_VOICES:Record<string,WeaponVoiceId>={
   'pulse-rifle':'pulse','scattergun':'scatter','keytar-blaster':'keytar',
   'monolith-lance':'lance','glitch-smg':'smg','echo-burst-rifle':'burst',
   'comet-bazooka':'bazooka','nightmare-sword':'sword','prism-beam':'beam',
-  'chaos-sparkler':'sparkler', 'x-shuriken-launcher':'xshuriken', 'void-needle':'needle', 'gear-repeater':'gear', 'spore-burster':'spore', 'obsidian-shardcaster':'shard', 'dread-talon':'talon', 'dream-popper':'popper', 'heart-lance':'heart', 'starlight-aria':'aria', 'wake-cannon':'wake', 'channel-zapper':'zapper', 'mirror-shard-fan':'mirror', 'x-mic-cannon':'mic',
+  'chaos-sparkler':'sparkler', 'x-shuriken-launcher':'xshuriken', 'void-needle':'needle', 'gear-repeater':'gear', 'spore-burster':'spore', 'obsidian-shardcaster':'shard', 'dread-talon':'talon', 'dream-popper':'popper', 'heart-lance':'heart', 'starlight-aria':'aria', 'wake-cannon':'wake', 'channel-zapper':'zapper', 'mirror-shard-fan':'mirror', 'x-mic-cannon':'mic','throwable-axes':'axe',
 };
 export function weaponVoiceFor(weaponId?:string):WeaponVoiceId{
   if(!weaponId)return'pulse';
@@ -608,6 +608,8 @@ export class AudioEngine{
       case 'zapper': for(let i=0;i<2;i++)gun(1320-i*120,260,0.05,0.15,0.04,3000,140,t+i*0.045); break;
       case 'mirror': gun(1400,420,0.07,0.16,0.04,3200,150);
         for(const f of[2637,3520])this.tone({type:'sine',freq:f*detune,dur:0.14,gain:0.03*gain,pan,reverb:0.45}); break;
+      case 'axe': this.noise({dur:0.3,gain:0.18*gain,filterType:'bandpass',freq:700,freqEnd:2800,q:2.6,pan,reverb:0.3});
+        this.tone({type:'sine',freq:1568,freqEnd:784,dur:0.16,gain:0.04*gain,pan,reverb:0.35}); break;
       case 'mic': gun(700,120,0.13,0.22,0.1,1600,95);
         this.tone({type:'square',freq:220,freqEnd:110,dur:0.14,gain:0.08*gain,filterFreq:900,pan,reverb:0.3}); break;
     }

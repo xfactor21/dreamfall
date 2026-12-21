@@ -260,6 +260,32 @@
     }
   },
   {
+    "id": "wanderer",
+    "name": "Wanderer",
+    "rarity": "epic",
+    "desc": "Base avatar. Cooler layered wanderer outfit, subtle stitched Xs, black digital-X goggles, twin THROWABLE axes.",
+    "coins": 0,
+    "shards": 0,
+    "usd": "FREE",
+    "c1": "#1c2438",
+    "c2": "#11141f",
+    "accent": "#f59e0b",
+    "role": "Base Avatar",
+    "model": "assets/models/operators/wanderer.glb",
+    "status": "procedural-preview",
+    "skin": {
+      "kind": "wanderer",
+      "headgear": "hood + black digital-X goggles (amber)",
+      "back": "twin throwable axes",
+      "chest": "subtle stitched \u2715",
+      "pattern": "layered-coat",
+      "visor": "black goggles, amber digital \u2715 lenses",
+      "silhouette": "slim",
+      "trim": "#f59e0b",
+      "previewPose": "scout"
+    }
+  },
+  {
     "id": "royal",
     "name": "Card Knight \u2014 Crimson Heart",
     "rarity": "legendary",

@@ -5,7 +5,7 @@
  *  - JSON/BIN chunk types, lengths, 4-byte alignment, JSON parses
  *  - buffer/bufferView/accessor bounds, POSITION min/max present
  *  - mesh/material/node references in range, scene root present
- *  - manifest completeness: 16 operators, 23 weapons, 13 looks,
+ *  - manifest completeness: 17 operators, 24 weapons, 13 looks,
  *    9 enemies (3 per level), 6 props; every manifest path exists
  *  - real parse through three.js GLTFLoader (the runtime loader)
  * Exit code 1 on any failure. Usage: node tools/validate-assets.mjs
@@ -20,7 +20,7 @@ const manifest = JSON.parse(readFileSync(join(MODELS, 'manifest.json'), 'utf8'))
 const failures = [];
 const check = (ok, msg) => { if (!ok) failures.push(msg); };
 
-const expect = {operators: 16, weapons: 23, weaponLooks: 13, enemies: 9, props: 6}; // 0.15: counts match 0.11+ roster (validator was stale)
+const expect = {operators: 17, weapons: 24, weaponLooks: 13, enemies: 9, props: 6}; // 0.15: counts match 0.11+ roster (validator was stale)
 for (const [k, n] of Object.entries(expect))
   check(Object.keys(manifest[k]).length === n,
     `manifest.${k}: expected ${n}, got ${Object.keys(manifest[k]).length}`);
@@ -128,4 +128,4 @@ if (failures.length) {
 }
 console.log(`✓ ${entries.length} GLBs valid (magic/version/chunks/accessors` +
   `${GLTFLoader ? ' + three GLTFLoader parse' : ''}); manifest complete ` +
-  `(16 operators, 23 weapons, 13 looks, 9 enemies 3/level, 6 props)`);
+  `(17 operators, 24 weapons, 13 looks, 9 enemies 3/level, 6 props)`);

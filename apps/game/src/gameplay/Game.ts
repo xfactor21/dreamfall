@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {WEAPONS,BETA_LEVEL_1,CAMPAIGN,operatorById,weaponLookById,
-  weaponIndexById,worldById,weaponDamageMulAtRange} from '@dreamfall/content';
+  weaponIndexById,worldById,weaponDamageMulAtRange,meleeProfileForAvatar} from '@dreamfall/content';
 import {MOVE,createMatch,resonanceAt,stepPlayer} from '@dreamfall/sim';
 import {createRenderer} from '../engine/renderer';
 import {createPost} from '../engine/post';
@@ -777,7 +777,8 @@ export class Game{
       const w=WEAPONS[weaponIndex]!;
       if(w.kind!=='melee'&&ammo[weaponIndex]!<=0){startReload();return}
       if(w.kind!=='melee')ammo[weaponIndex]!--;
-      if(!burstRound)fireCooldownMs=w.rateMs;
+      if(!burstRound)fireCooldownMs=w.kind==='melee'
+        ?w.rateMs*meleeProfileForAvatar(opts.operatorId).rateMul:w.rateMs;
       if(w.burst&&!burstRound)for(let i=1;i<w.burst.count;i++)
         burstQueue.push({atMs:match.timeMs+i*w.burst.intervalMs});
       const resonance=resonanceAt(match.timeMs,ability.kind==='beat-blast');
@@ -816,7 +817,7 @@ export class Game{
             m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
           if(!mesh)continue;
           anyHit=true;
-          const dealt=w.dmg*resonance.multiplier;
+          const dealt=w.dmg*meleeProfileForAvatar(opts.operatorId).dmgMul*resonance.multiplier;
           if(damageEnemy(mesh,dealt,false)){anyKill=true;campaignKills++}
           player.health=Math.min(100,player.health+dealt*w.melee.lifestealMul);
           audio.meleeHit(pos);spawnBurst(pos.clone().add(new THREE.Vector3(0,1.2,0)),'#ff2d95',10,4);
@@ -837,6 +838,15 @@ export class Game{
           for(const r of[Math.PI/4,-Math.PI/4]){
             const bar=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.52,0.05),xm);
             bar.rotation.z=r;mesh.add(bar);}
+        }else if(w.id==='throwable-axes'){ // spinning thrown axe
+          mesh=new THREE.Group();
+          const handle=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.62,8),
+            new THREE.MeshBasicMaterial({color:'#3a2a1a'}));
+          mesh.add(handle);
+          const blade=new THREE.Mesh(new THREE.ConeGeometry(0.2,0.38,4),
+            new THREE.MeshBasicMaterial({color:'#f59e0b'}));
+          blade.position.set(0.14,0.28,0);blade.rotation.z=-0.9;blade.scale.z=0.32;
+          mesh.add(blade);
         }else if(w.id==='heart-lance'){
           mesh=new THREE.Mesh(new THREE.OctahedronGeometry(0.22),
             new THREE.MeshBasicMaterial({color:'#ff2d5e'}));
@@ -1512,7 +1522,7 @@ export class Game{
             (o.material as THREE.Material).dispose();}});
           rockets.splice(ri,1);
         }else{r.mesh.position.add(step);
-          if(r.weaponId==='x-shuriken-launcher')r.mesh.rotation.z+=dt*22;}
+          if(r.weaponId==='x-shuriken-launcher'||r.weaponId==='throwable-axes')r.mesh.rotation.z+=dt*22;}
       }
       // pickups (Pass 5)
       if(built.collectPickups&&!player.dead&&!awaitingClick){
