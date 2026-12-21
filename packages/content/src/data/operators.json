@@ -1,5 +1,31 @@
 [
   {
+    "id": "gremlin",
+    "name": "Gremlin \u2014 Chaos Spark",
+    "rarity": "legendary",
+    "desc": "PERMANENT base roster, leftmost. Smaller, younger chaotic gremlin energy: pink/cyan twin-tails, oversized X hoodie, X goggles up, spray can + sparkler. Unlockable free.",
+    "coins": 0,
+    "shards": 0,
+    "usd": "FREE",
+    "c1": "#2a1240",
+    "c2": "#17141c",
+    "accent": "#22d3ee",
+    "role": "Base Avatar",
+    "model": "assets/models/operators/gremlin.glb",
+    "status": "procedural-preview",
+    "skin": {
+      "kind": "gremlin",
+      "headgear": "pink/cyan twin-tails + X goggles up",
+      "back": "spray-can pack",
+      "chest": "\u2715",
+      "pattern": "oversized-hoodie",
+      "visor": "X goggles (pull-down)",
+      "silhouette": "slim",
+      "trim": "#ff2d95",
+      "previewPose": "hero"
+    }
+  },
+  {
     "id": "xfactor-stock",
     "name": "xFactor",
     "rarity": "legendary",

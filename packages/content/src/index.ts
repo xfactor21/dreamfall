@@ -157,7 +157,7 @@ export const AVATARS:Avatar[]=OPERATORS.filter(o=>o.id!=='ego').map(o=>({
   ...(LIMITED[o.id]?{limited:{slot:LIMITED[o.id]!.slot,endsAt:null,
     freeForNow:true as const}}:{})}));
 export const BASE_AVATARS=AVATARS.filter(a=>a.availability==='base');
-export const LIMITED_AVATARS=AVATARS.filter(a=>a.availability==='limited');
+export const LIMITED_AVATARS=AVATARS.filter(a=>a.availability==='limited'); // exactly Alice/Card Knight/Chris
 export const avatarById=(id:string)=>AVATARS.find(a=>a.id===id)??AVATARS[0]!;
 /** The limited-time character featured beside the store right now:
  *  rotates daily through LIMITED_AVATARS so one is ALWAYS showing. */
@@ -191,7 +191,7 @@ export const skinById=(id:string)=>AVATAR_SKINS.find(s=>s.id===id);
 /** Human-type avatars: regular face/eyes in menu, pull-down goggles/
  *  visor (X lenses) at gameplay start. xFactor mask is full-time;
  *  Alice/Card Knight/knight/monolith keep their own face rules. */
-export const HUMAN_AVATAR_IDS=['rookie','host','keytar','singer','surfer','burrow','chris'];
+export const HUMAN_AVATAR_IDS=['rookie','host','keytar','singer','surfer','burrow','chris','gremlin'];
 export const isHumanAvatar=(id:string)=>HUMAN_AVATAR_IDS.includes(id);
 export const defaultSkinId=(avatarId:string)=>`${avatarId}-default`;
 export const weaponById=(id:string)=>WEAPONS.find(w=>w.id===id)??WEAPONS[0]!;

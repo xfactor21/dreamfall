@@ -87,6 +87,8 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
     for(const a of LIMITED_AVATARS){
       expect(a.limited?.freeForNow).toBe(true);
       expect(a.limited?.endsAt).toBeNull();}
+    expect(AVATARS[0]!.id).toBe('gremlin'); // permanent base, leftmost
+    expect(BASE_AVATARS[0]!.id).toBe('gremlin');
     expect(LIMITED_AVATARS).toContain(featuredLimitedAvatar(new Date(0)));
     expect(featuredLimitedAvatar(new Date(86400000)).id)
       .not.toBe(featuredLimitedAvatar(new Date(0)).id);

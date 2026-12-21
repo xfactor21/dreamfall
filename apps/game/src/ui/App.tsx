@@ -17,6 +17,7 @@ import {VirtualGamepad} from './VirtualGamepad';
 import {LoadoutSelect} from './LoadoutSelect';
 import {AssetPreview} from './AssetPreview';
 import {CardThumb} from './CardThumb';
+import {ALICE_B_SHEET} from './aliceSheet';
 import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
 import {linearLevelByChapter} from '../worlds/linear/levels';
 import {DEFAULT_LAYOUT,DEFAULT_SETTINGS,type ControlSettings} from '../input/controls';
@@ -655,6 +656,8 @@ export function App(){
             <div className="kicker">⏳ LIMITED TIME CHARACTER</div>
             <h3>{f.name}</h3>
             <p className="sub">{f.desc}</p>
+            {f.id==='alice-b'&&<img className="limited-sheet" src={ALICE_B_SHEET}
+              alt="Alice B character sheet — split blonde/black, bleeding-heart apron, cracked gold mirror, dark shadow self behind her"/>}
             <p className="sub">Rotation slot: {f.limited?.slot} · free + indefinite
               for now — the limited separation is live so the rotation is real
               when it starts ending. Also in store: {LIMITED_AVATARS.filter(a=>a.id!==f.id)

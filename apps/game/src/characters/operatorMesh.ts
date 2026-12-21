@@ -183,7 +183,7 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   // Human types (0.15.7): regular skin face + eyes in menu, pull-down
   // goggles/visor with X lenses resting UP on the forehead; gameplay
   // start pulls them down (setGogglesDown). xFactor: XX mask full time.
-  const HUMAN=['rookie','host','keytar','singer','surfer','mushroom','chris'];
+  const HUMAN=['rookie','host','keytar','singer','surfer','mushroom','chris','gremlin'];
   const human=HUMAN.includes(kind);
   const skinMat=mat('#d9a37e',0.55,0.05);
   add('head',new THREE.SphereGeometry(0.32,26,20),
@@ -244,6 +244,28 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       for(const sx of[-1,1]) // cargo pockets
         add(`knee-${sx<0?'l':'r'}` as OperatorBoneName,
           new RoundedBoxGeometry(0.24,0.3,0.14,2,0.04),dark,sx*0.3,0.62,0.12);
+      break}
+    case 'gremlin':{ // petite chaotic girl: pink/cyan twin-tails,
+      // oversized X hoodie, spray can + sparkler, modest full coverage
+      const pink=mat('#ff2d95',0.45,0.1),cyan=mat('#22d3ee',0.45,0.1);
+      for(const sx of[-1,1]){
+        const tail=add('head',new THREE.CapsuleGeometry(0.13,0.55,6,12),
+          sx<0?pink:cyan,sx*0.42,1.72,-0.08,0,0,sx*0.35);
+        tail.scale.z=0.75;
+        add('head',new THREE.SphereGeometry(0.11,12,10),sx<0?cyan:pink,sx*0.3,2.12,0.05); // tie
+        add(`shoulder-${sx<0?'l':'r'}` as OperatorBoneName, // baggy sleeves
+          new THREE.CapsuleGeometry(0.16,0.3,6,12),c1,sx*0.52,1.28,0.05,0,0,sx*0.25);
+      }
+      add('head',new THREE.SphereGeometry(0.35,20,12,0,Math.PI*2,0,Math.PI*0.45),dark,0,1.98,-0.03); // hair cap
+      const hoodie=add('spine',new THREE.CylinderGeometry(0.52,0.62,0.85,20),c1,0,1.12,0);
+      hoodie.scale.z=0.85; // oversized hoodie body
+      add('hips',new THREE.TorusGeometry(0.56,0.05,8,22),accent,0,0.72,0,Math.PI/2);
+      // spray can in right hand + sparkler sparks
+      add('weapon',new THREE.CylinderGeometry(0.07,0.07,0.24,12),cyan,0.42,1.18,0.48);
+      add('weapon',new THREE.CylinderGeometry(0.045,0.045,0.07,10),pink,0.42,1.33,0.48);
+      for(let i=0;i<6;i++)
+        add('weapon',new THREE.OctahedronGeometry(0.035),accent,
+          0.42+Math.sin(i*2.4)*0.16,1.48+Math.cos(i*1.7)*0.1,0.52);
       break}
     case 'chris':{ // Chris himself: pink spiky hair, X tank, tattoos,
       // jeans (c2), white X sneakers; sunglasses = his pull-down goggles
@@ -381,7 +403,7 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
     }
   }
   // backpack cell (skins with a signature back piece already have theirs)
-  if(!['knight','royal','keytar','surfer','host','mushroom','alice','xfactor','chris'].includes(kind)){
+  if(!['knight','royal','keytar','surfer','host','mushroom','alice','xfactor','chris','gremlin'].includes(kind)){
     const pack=add('chest',new THREE.CapsuleGeometry(0.24*W,0.34,6,16),dark,0,1.3,-0.44);
     pack.scale.z=0.55;
     add('chest',new RoundedBoxGeometry(0.3*W,0.4,0.05,2,0.025),accent,0,1.3,-0.53);
@@ -390,6 +412,7 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   add('head',new THREE.CylinderGeometry(0.016,0.016,0.42,6),dark,0.3*W,2.12,-0.08,0,0,-0.3);
   add('head',new THREE.SphereGeometry(0.05,10,10),accent,0.37*W,2.32,-0.08);
   parts.finalize(g);
+  if(kind==='gremlin')g.scale.setScalar(0.82); // petite
   g.userData={operatorId:op.id,skinKind:kind,accent:op.accent,
     previewPose:op.skin?.previewPose??'hero',accentMat:accent,rarity,rig};
   return g;

@@ -4,6 +4,36 @@
   "quality": "AAA-attempt procedural (chamfered/lathed/extruded/cloth/tube geometry, PBR + emissive-strength/clearcoat/sheen, vertex-colour AO, procedural UVs, named group hierarchy; no sculpt/textures/rig)",
   "note": "Paths are relative to assets/models/ (source) and served from models/ under the app base URL. Replace a .glb with a same-named export to swap art — see README.md. Canonical tables (operators/weapons/weaponLooks/enemies/props) are the 39 runtime assets; banners/terrain/extras are supplemental GLBs with the same swap contract, not yet wired into the runtime loader tables. counts.total is the canonical 39; counts.grandTotal includes supplemental.",
   "operators": {
+    "gremlin": {
+      "name": "Gremlin — Chaos Spark",
+      "kind": "gremlin",
+      "origin": "feet",
+      "forward": "+Z",
+      "path": "operators/gremlin.glb",
+      "url": "models/operators/gremlin.glb",
+      "bytes": 562704,
+      "triangles": 21916,
+      "vertices": 15896,
+      "parts": 79,
+      "materials": 11,
+      "bounds": {
+        "min": [
+          -0.626,
+          0,
+          -0.557
+        ],
+        "max": [
+          0.626,
+          2.37,
+          1.07
+        ],
+        "size": [
+          1.252,
+          2.37,
+          1.627
+        ]
+      }
+    },
     "xfactor-stock": {
       "name": "xFactor",
       "kind": "xfactor",
@@ -2494,6 +2524,7 @@
     }
   },
   "assets": {
+    "operator:gremlin": "operators/gremlin.glb",
     "operator:xfactor-stock": "operators/xfactor-stock.glb",
     "operator:ego": "operators/ego.glb",
     "operator:void": "operators/void.glb",
@@ -2573,7 +2604,7 @@
     "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb"
   },
   "counts": {
-    "operators": 15,
+    "operators": 16,
     "weapons": 9,
     "weaponLooks": 13,
     "enemies": 9,
@@ -2581,7 +2612,7 @@
     "banners": 6,
     "terrain": 8,
     "extras": 11,
-    "total": 52,
-    "grandTotal": 77
+    "total": 53,
+    "grandTotal": 78
   }
 }
