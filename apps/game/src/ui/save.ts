@@ -1,4 +1,4 @@
-import {OPERATORS,AVATARS,AVATAR_SKINS,defaultSkinId,WORLDS,WEAPON_LOOKS,STORE,ABILITIES} from '@dreamfall/content';
+import {OPERATORS,AVATARS,AVATAR_SKINS,defaultSkinId,WORLDS,WEAPON_LOOKS,STORE,ABILITIES,CORE_FREE_AVATAR_IDS,normalizeSignatureChoices} from '@dreamfall/content';
 import {normalizeLoadout,DEFAULT_LOADOUT,type Loadout}
   from '../weapons/loadout';
 
@@ -19,6 +19,9 @@ export interface Save{
   equippedWeaponLook:string|null;
   /** 0.15 loadout: 1 primary + 1 secondary (+ melee always carried). */
   loadout:Loadout;
+  /** 0.16.2 signature upgrade choices per avatar: [tier1,tier2,tier3]
+   *  mod ids or null. Owned tier = count of non-null (sequential). */
+  signatureUpgrades:Record<string,(string|null)[]>;
   /** Tutorial prompt ids already seen — each shows once ever. */
   seenPrompts:string[];
   arena:string; pass:boolean; totalKills:number; bestWave:number;
@@ -29,11 +32,11 @@ export interface Save{
 }
 export const SAVE_KEY='dreamfall-demo-v2';
 export const DEFAULT_SAVE:Save={
-  coins:1500,shards:300,owned:['xfactor-stock','rookie'],
+  coins:1500,shards:300,owned:[...CORE_FREE_AVATAR_IDS],
   equippedSkin:'xfactor-stock', // xFactor = default avatar
   equippedAvatarSkin:{},
   equippedAbility:'ab-nova',equippedWeaponLook:null,
-  loadout:{...DEFAULT_LOADOUT},seenPrompts:[],
+  loadout:{...DEFAULT_LOADOUT},signatureUpgrades:{},seenPrompts:[],
   arena:'clock',pass:false,totalKills:0,bestWave:0,
   equippedBanner:'bn-x',passTiersClaimed:[],difficulty:'standard',
   audioVolume:0.8,muted:false,reducedFlash:false,reducedMotion:false,
@@ -67,6 +70,14 @@ export function mergeSave(raw:unknown):Save{
   else if(r.equippedWeaponLook&&WEAPON_LOOKS.some(l=>l.id===r.equippedWeaponLook))
     s.equippedWeaponLook=r.equippedWeaponLook;
   s.loadout=normalizeLoadout(r.loadout,s.equippedSkin);
+  if(r.signatureUpgrades&&typeof r.signatureUpgrades==='object')
+    for(const [av,ch] of Object.entries(r.signatureUpgrades))
+      if(AVATARS.some(a=>a.id===av)){
+        const norm=normalizeSignatureChoices(ch);
+        if(norm.some(Boolean))s.signatureUpgrades[av]=norm;}
+  // Core Free roster is owned from the start, every save.
+  for(const id of CORE_FREE_AVATAR_IDS)
+    if(!s.owned.includes(id))s.owned.push(id);
   if(Array.isArray(r.seenPrompts))
     s.seenPrompts=[...new Set(r.seenPrompts.filter(
       (x):x is string=>typeof x==='string'))];

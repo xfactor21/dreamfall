@@ -1,4 +1,5 @@
-import {WEAPONS,weaponById,weaponDamagePerTrigger,weaponTtkMs}
+import {WEAPONS,weaponById,weaponDamagePerTrigger,weaponTtkMs,
+  SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,signatureTierOwned}
   from '@dreamfall/content';
 import {SECONDARY_POOL,MELEE_ID,normalizeLoadout,
   type Loadout} from '../weapons/loadout';
@@ -34,11 +35,16 @@ function WeaponRow({label,keyHint,pool,selected,disabledId,onPick}:{
   </div>);
 }
 
-export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock'}:{
-  loadout:Loadout;onChange:(l:Loadout)=>void;avatarId?:string}){
+export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
+  coins=0,signatureChoices=[null,null,null],onSignatureMod}:{
+  loadout:Loadout;onChange:(l:Loadout)=>void;avatarId?:string;
+  coins?:number;signatureChoices?:readonly (string|null)[];
+  onSignatureMod?:(tier:number,modId:string)=>void}){
   const l=normalizeLoadout(loadout,avatarId);
   const melee=weaponById(MELEE_ID);
-  const sig=weaponById(l.primaryId);
+  const sigBase=weaponById(l.primaryId);
+  const sig=applySignatureUpgrades(sigBase,signatureChoices);
+  const ownedTier=signatureTierOwned(signatureChoices);
   const avatar=avatarById(avatarId);
   return(<section className="loadout-select" aria-label="Loadout select">
     <h3>LOADOUT — SIGNATURE + SECOND WEAPON + MELEE</h3>
@@ -60,6 +66,29 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock'}:{
           <small>{sig.role}</small>
         </div>
       </div>
+    </div>
+    <div className="loadout-row">
+      <div className="loadout-row-head"><b>SIGNATURE UPGRADES — MAKE IT YOURS</b>
+        <small>● {coins.toLocaleString()} coins · tiers in order · switch owned mods free</small></div>
+      {SIGNATURE_UPGRADE_TIERS.map((t,i)=>{
+        const owned=i<ownedTier, next=i===ownedTier;
+        return(<div key={t.tier} className="loadout-opts" aria-label={`Upgrade tier ${t.tier}`}>
+          {t.mods.map(m=>{
+            const sel=signatureChoices[i]===m.id;
+            const afford=coins>=t.costCoins;
+            return(<button key={m.id} disabled={!owned&&(!next||!afford)}
+              className={`loadout-opt${sel?' sel':''}`}
+              style={{borderColor:sig.design.glow}} aria-pressed={sel}
+              onClick={()=>onSignatureMod?.(t.tier,m.id)}>
+              <b>T{t.tier} · {m.name}{sel?' ✓':''}</b>
+              <small>{m.desc}</small>
+              <small>{owned?(sel?'equipped':'switch free')
+                :next?(afford?`buy tier ${t.tier} — ● ${t.costCoins}`:`need ● ${t.costCoins}`)
+                :`unlock tier ${t.tier-1} first`}</small>
+            </button>)})}
+        </div>)})}
+      <p className="sub">Bounded by design: max +16% damage or faster
+        handling — your build, not a bigger gun than everyone else's.</p>
     </div>
     <WeaponRow label="SECOND WEAPON" keyHint="2" pool={SECONDARY_POOL}
       selected={l.secondaryId} disabledId={l.primaryId}

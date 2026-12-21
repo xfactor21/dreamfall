@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {WEAPONS,BETA_LEVEL_1,CAMPAIGN,operatorById,weaponLookById,
-  weaponIndexById,worldById,weaponDamageMulAtRange,meleeProfileForAvatar} from '@dreamfall/content';
+  weaponIndexById,worldById,weaponDamageMulAtRange,meleeProfileForAvatar,
+  applySignatureUpgrades} from '@dreamfall/content';
 import {MOVE,createMatch,resonanceAt,stepPlayer} from '@dreamfall/sim';
 import {createRenderer} from '../engine/renderer';
 import {createPost} from '../engine/post';
@@ -101,6 +102,8 @@ export interface GameOptions{
   worldId:string; operatorId:string; weaponLookId?:string|null;
   /** 0.15 loadout: 1 primary + 1 secondary (+ melee always). */
   loadout?:Loadout;
+  /** 0.16.2 chosen signature mods [tier1,tier2,tier3] for this avatar. */
+  signatureUpgrades?:readonly (string|null)[];
   /** Tutorial prompt ids already seen (persisted in save) + callback
    *  fired once when a new one finishes/dismisses, to persist it. */
   seenPrompts?:readonly string[];
@@ -219,6 +222,10 @@ export class Game{
     // look skins its weapon when that weapon is in hand; it no longer
     // decides what you spawn with (that was the 9-gun carry).
     const loadout=normalizeLoadout(opts.loadout,opts.operatorId);
+    // 0.16.2: player's signature carries their chosen upgrade mods;
+    // every other weapon (incl. bots' signatures) stays stock.
+    const effWeapons=WEAPONS.map(w=>w.id===loadout.primaryId
+      ?applySignatureUpgrades(w,opts.signatureUpgrades??[]):w);
     const carried=loadoutIndices(loadout);
     const startWeaponIndex=carried[0];
     const weaponView=new WeaponView(startWeaponIndex,op.accent,
@@ -427,7 +434,7 @@ export class Game{
     if(!director&&isCampaign)activateObjective(0,false);
 
     // --- shooting state ---
-    const ammo=WEAPONS.map(w=>w.mag);
+    const ammo=effWeapons.map(w=>w.mag);
     let weaponIndex=startWeaponIndex,fireCooldownMs=0,reloadMs=-1,prevFire=false;
     let lastButtons={fire:false,ads:false};
     // 0.11 weapons: live rockets, queued burst rounds, beam ramp, lunge cd
@@ -437,7 +444,7 @@ export class Game{
     let beamOnTargetMs=0,lungeReadyMs=0;
     let lastHurtMs=-99999,deaths=0;
     const hud:HudState={health:100,shield:100,ammo:ammo[weaponIndex]!,
-      mag:WEAPONS[weaponIndex]!.mag,weaponName:WEAPONS[weaponIndex]!.name,
+      mag:effWeapons[weaponIndex]!.mag,weaponName:effWeapons[weaponIndex]!.name,
       weaponIndex,reloading:false,kills:0,deaths:0,
       speed:0,sprinting:false,sliding:false,dashReady:true,beatPhase:0,
       onBeat:false,locked:false,needsClick:true,aimMode:input.aimState.mode,
@@ -774,7 +781,7 @@ export class Game{
       :envInCover?0.3:envCovert?0.4:envInRiver?0.55:1;
     const shoot=(burstRound=false)=>{
       if(mp&&!mpWasAlive)return; // dead: server respawn pending
-      const w=WEAPONS[weaponIndex]!;
+      const w=effWeapons[weaponIndex]!;
       if(w.kind!=='melee'&&ammo[weaponIndex]!<=0){startReload();return}
       if(w.kind!=='melee')ammo[weaponIndex]!--;
       if(!burstRound)fireCooldownMs=w.kind==='melee'
@@ -1017,7 +1024,7 @@ export class Game{
       if(w.kind!=='melee'&&ammo[weaponIndex]===0)startReload();
     };
     const startReload=()=>{
-      const w=WEAPONS[weaponIndex]!;
+      const w=effWeapons[weaponIndex]!;
       if(w.kind==='melee')return;
       if(reloadMs>=0||ammo[weaponIndex]===w.mag)return;
       reloadMs=w.reloadMs;
@@ -1409,7 +1416,7 @@ export class Game{
         const prevPos={...player.pos};
         // Linear maps: sim movement only; terrain/solids resolved here so
         // arena platform collision can never leak into campaign maps.
-        const moveMul=(WEAPONS[weaponIndex]?.moveMul??0.9)/0.9;
+        const moveMul=(effWeapons[weaponIndex]?.moveMul??0.9)/0.9;
         frame.moveX*=moveMul;frame.moveY*=moveMul;
         if(confusionMs>0){confusionMs-=STEP_MS;
           frame.moveX*=-1;frame.moveY*=-1} // Hatter riddle confusion
@@ -1462,7 +1469,7 @@ export class Game{
       lookSmoothX+=(lookX-lookSmoothX)*0.55;
       lookSmoothY+=(lookY-lookSmoothY)*0.55;
 
-      const w=WEAPONS[weaponIndex]!;
+      const w=effWeapons[weaponIndex]!;
       fireCooldownMs-=frameMs;
       if(reloadMs>=0){
         reloadMs-=frameMs;
@@ -1472,11 +1479,11 @@ export class Game{
       if(wantFire&&fireCooldownMs<=0&&reloadMs<0&&!this.overlay)shoot();
       while(burstQueue.length&&burstQueue[0]!.atMs<=match.timeMs){
         burstQueue.shift();
-        if(WEAPONS[weaponIndex]?.burst&&ammo[weaponIndex]!>0)shoot(true);
+        if(effWeapons[weaponIndex]?.burst&&ammo[weaponIndex]!>0)shoot(true);
       }
       // rockets (bazooka): integrate, segment-hit, splash
       for(let ri=rockets.length-1;ri>=0;ri--){
-        const r=rockets[ri]!;const wp=WEAPONS.find(x=>x.id===r.weaponId)??WEAPONS.find(x=>x.projectile)!;
+        const r=rockets[ri]!;const wp=effWeapons.find(x=>x.id===r.weaponId)??effWeapons.find(x=>x.projectile)!;
         r.ageMs+=frameMs;
         r.vel.y-=wp.projectile!.gravityMps2*dt;
         const from=r.mesh.position.clone();

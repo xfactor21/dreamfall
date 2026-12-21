@@ -149,17 +149,42 @@ export const operatorById=(id:string)=>OPERATORS.find(o=>o.id===id)??OPERATORS[0
  *  LIMITED avatars (Alice B, Card Knight) are store characters with a
  *  limited-time rotation slot — free + indefinite for now, but the
  *  separation/flag/countdown architecture is real. */
-export type AvatarAvailability='base'|'limited';
+export type AvatarAvailability='core'|'unlockable'|'limited';
 export interface Avatar extends Operator{availability:AvatarAvailability;
   limited?:{slot:string;endsAt:string|null;freeForNow:true}}
 const LIMITED:Record<string,{slot:string}>={'alice-b':{slot:'wonderland'},
   'royal':{slot:'wonderland'},'chris':{slot:'creator'}};
+/** CORE FREE (Chris lock Dec 21): the roster-image characters are the
+ *  free core playable set, owned from the first save, xFactor centre.
+ *  UNLOCKABLE/PURCHASABLE: the other existing characters, bought with
+ *  in-game coins (their `coins` price). LIMITED: Alice/Card Knight/Chris. */
+export const CORE_FREE_AVATAR_IDS=['gremlin','rookie','wanderer','host',
+  'xfactor-stock','keytar','singer','surfer','burrow'] as const;
+export const UNLOCKABLE_AVATAR_IDS=['void','clock','mono','nightmare'] as const;
+const availabilityOf=(id:string):AvatarAvailability=>
+  LIMITED[id]?'limited'
+  :(CORE_FREE_AVATAR_IDS as readonly string[]).includes(id)?'core':'unlockable';
 export const AVATARS:Avatar[]=OPERATORS.filter(o=>o.id!=='ego').map(o=>({
-  ...o,availability:LIMITED[o.id]?'limited':'base',
+  ...o,availability:availabilityOf(o.id),
   ...(LIMITED[o.id]?{limited:{slot:LIMITED[o.id]!.slot,endsAt:null,
     freeForNow:true as const}}:{})}));
-export const BASE_AVATARS=AVATARS.filter(a=>a.availability==='base');
+export const CORE_AVATARS=CORE_FREE_AVATAR_IDS.map(id=>
+  AVATARS.find(a=>a.id===id)!);
+export const UNLOCKABLE_AVATARS=UNLOCKABLE_AVATAR_IDS.map(id=>
+  AVATARS.find(a=>a.id===id)!);
+/** Back-compat: non-limited roster. */
+export const BASE_AVATARS=AVATARS.filter(a=>a.availability!=='limited');
 export const LIMITED_AVATARS=AVATARS.filter(a=>a.availability==='limited'); // exactly Alice/Card Knight/Chris
+export const AVATAR_SECTIONS=[
+  {id:'core' as const,label:'CORE FREE',avatars:CORE_AVATARS,
+   blurb:'The roster-image characters — free and owned from the start.'},
+  {id:'unlockable' as const,label:'UNLOCKABLE / PURCHASABLE',
+   avatars:UNLOCKABLE_AVATARS,
+   blurb:'Unlock with in-game coins earned by playing. No real money.'},
+  {id:'limited' as const,label:'LIMITED TIME',avatars:LIMITED_AVATARS,
+   blurb:'Limited-time characters — claim free during the window.'}];
+export const isCoreFreeAvatar=(id:string)=>
+  (CORE_FREE_AVATAR_IDS as readonly string[]).includes(id);
 export const avatarById=(id:string)=>AVATARS.find(a=>a.id===id)??AVATARS[0]!;
 /** The limited-time character featured beside the store right now:
  *  rotates daily through LIMITED_AVATARS so one is ALWAYS showing. */
@@ -452,3 +477,59 @@ export const meleeProfileForAvatar=(id:string):MeleeProfile=>
   FORCE_MELEE.has(id)
     ?{dmgMul:1.35,rateMul:0.72,label:'Sword/force melee — faster + stronger',swordOrForce:true}
     :{dmgMul:1,rateMul:1,label:'Standard melee',swordOrForce:false};
+
+/** SIGNATURE WEAPON UPGRADES (0.16.2, Chris): simple, bounded, and
+ *  personal — 3 tiers, pick 1 of 2 mods per tier, bought in order
+ *  with in-game coins, switchable free once the tier is owned, so
+ *  two players' same signature can play differently without either
+ *  being strictly stronger. Caps: damage ≤ +16%, rate ≥ 0.87×,
+ *  mag ≤ +38%. Applies ONLY to the avatar's signature weapon. */
+export interface SignatureMod{id:string;name:string;desc:string;
+  dmgMul?:number;rateMul?:number;magMul?:number;spreadMul?:number}
+export interface SignatureTier{tier:number;costCoins:number;mods:[SignatureMod,SignatureMod]}
+export const SIGNATURE_UPGRADE_TIERS:SignatureTier[]=[
+  {tier:1,costCoins:400,mods:[
+    {id:'sharpened',name:'Sharpened Dream',desc:'+8% signature damage',dmgMul:1.08},
+    {id:'swift',name:'Swift Hands',desc:'7% faster signature fire rate',rateMul:0.93}]},
+  {tier:2,costCoins:900,mods:[
+    {id:'extended',name:'Extended Dreamcell',desc:'+25% signature magazine',magMul:1.25},
+    {id:'steady',name:'Steady Hand',desc:'25% tighter signature spread',spreadMul:0.75}]},
+  {tier:3,costCoins:1800,mods:[
+    {id:'surge',name:'Signature Surge',desc:'+7% damage, brighter signature glow',dmgMul:1.07},
+    {id:'rapid',name:'Rapid Dream',desc:'6% faster fire rate, +10% magazine',rateMul:0.94,magMul:1.10}]},
+];
+export const signatureModById=(id:string|null|undefined)=>
+  SIGNATURE_UPGRADE_TIERS.flatMap(t=>t.mods).find(m=>m.id===id);
+/** Validate saved choices: array of ≤3, entry i must be a mod of tier
+ *  i+1, and tiers are sequential (no tier 2 without tier 1). */
+export function normalizeSignatureChoices(raw:unknown):(string|null)[]{
+  const out:(string|null)[]=[null,null,null];
+  if(!Array.isArray(raw))return out;
+  for(let i=0;i<3;i++){
+    const id=raw[i];
+    if(typeof id!=='string'||!SIGNATURE_UPGRADE_TIERS[i]!.mods
+      .some(m=>m.id===id))break;
+    out[i]=id;}
+  return out;
+}
+export const signatureTierOwned=(choices:readonly (string|null)[])=>
+  normalizeSignatureChoices(choices).filter(Boolean).length;
+/** Effective signature stats with chosen mods. Non-signature weapons
+ *  pass through unchanged; projectile splash scales with damage. */
+export function applySignatureUpgrades(w:Weapon,
+    choices:readonly (string|null)[]):Weapon{
+  if(!w.signatureFor)return w;
+  let dmgMul=1,rateMul=1,magMul=1,spreadMul=1;
+  for(const id of normalizeSignatureChoices(choices)){
+    const m=signatureModById(id);if(!m)continue;
+    dmgMul*=m.dmgMul??1;rateMul*=m.rateMul??1;
+    magMul*=m.magMul??1;spreadMul*=m.spreadMul??1;}
+  dmgMul=Math.min(dmgMul,1.16);rateMul=Math.max(rateMul,0.87);
+  magMul=Math.min(magMul,1.38);
+  return{...w,dmg:Math.round(w.dmg*dmgMul*10)/10,
+    rateMs:Math.round(w.rateMs*rateMul),
+    mag:Math.max(w.mag,Math.round(w.mag*magMul)),
+    spread:w.spread*spreadMul,
+    ...(w.projectile?{projectile:{...w.projectile,
+      splashDmg:Math.round(w.projectile.splashDmg*dmgMul*10)/10}}:{})};
+}

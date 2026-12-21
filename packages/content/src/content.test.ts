@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {OPERATORS,WORLDS,WEAPONS,WEAPON_LOOKS,CAMPAIGN,BETA_LEVEL_1,
   ALL_MAPS_UNLOCKED_FREE,ARENA_UNLOCKS,isArenaUnlocked,unlockedArenas,
   isArenaUnlockedByProgress,isChapterUnlocked,isChapterUnlockedByProgress,
-  nextChapter,completeChapter,looksForWeapon,MENU_TABS,AVATARS,BASE_AVATARS,LIMITED_AVATARS,AVATAR_SKINS,skinsForAvatar,featuredLimitedAvatar} from './index';
+  nextChapter,completeChapter,looksForWeapon,MENU_TABS,AVATARS,BASE_AVATARS,LIMITED_AVATARS,CORE_AVATARS,UNLOCKABLE_AVATARS,AVATAR_SECTIONS,AVATAR_SKINS,skinsForAvatar,featuredLimitedAvatar,SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,normalizeSignatureChoices,signatureWeaponForAvatar,weaponById} from './index';
 
 describe('beta content data',()=>{
   it('every operator has a designed, distinct skin kind',()=>{
@@ -83,14 +83,20 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
     expect(skinsForAvatar('xfactor-stock').map(s=>s.id))
       .toContain('ego-original');
   });
-  it('Alice B + Card Knight are limited, rest base, one always featured',()=>{
+  it('three sections: core free / unlockable / limited, one limited featured',()=>{
     expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','royal']);
     expect(BASE_AVATARS.length).toBe(AVATARS.length-3);
+    expect(CORE_AVATARS.map(a=>a.id)).toEqual(['gremlin','rookie','wanderer','host','xfactor-stock','keytar','singer','surfer','burrow']);
+    expect(CORE_AVATARS[4]!.id).toBe('xfactor-stock'); // centre of roster image
+    expect(UNLOCKABLE_AVATARS.map(a=>a.id)).toEqual(['void','clock','mono','nightmare']);
+    expect(AVATAR_SECTIONS.map(x=>x.id)).toEqual(['core','unlockable','limited']);
+    expect(AVATAR_SECTIONS.flatMap(x=>x.avatars).length).toBe(AVATARS.length);
+    for(const a of UNLOCKABLE_AVATARS)expect(a.coins).toBeGreaterThan(0);
     for(const a of LIMITED_AVATARS){
       expect(a.limited?.freeForNow).toBe(true);
       expect(a.limited?.endsAt).toBeNull();}
     expect(AVATARS[0]!.id).toBe('gremlin'); // permanent base, leftmost
-    expect(BASE_AVATARS[0]!.id).toBe('gremlin');
+    expect(CORE_AVATARS[0]!.id).toBe('gremlin');
     expect(LIMITED_AVATARS).toContain(featuredLimitedAvatar(new Date(0)));
     expect(featuredLimitedAvatar(new Date(86400000)).id)
       .not.toBe(featuredLimitedAvatar(new Date(0)).id);
@@ -100,5 +106,32 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
     for(const sk of AVATAR_SKINS)
       expect(AVATARS.some(a=>a.id===sk.avatarId),sk.id).toBe(true);
     for(const a of AVATARS)expect(skinsForAvatar(a.id).length).toBeGreaterThan(0);
+  });
+});
+
+describe('signature upgrades (0.16.2)',()=>{
+  it('3 tiers x 2 mods, sequential validation',()=>{
+    expect(SIGNATURE_UPGRADE_TIERS.length).toBe(3);
+    for(const t of SIGNATURE_UPGRADE_TIERS)expect(t.mods.length).toBe(2);
+    expect(normalizeSignatureChoices([null,'extended',null]))
+      .toEqual([null,null,null]);
+    expect(normalizeSignatureChoices(['sharpened','bogus','surge']))
+      .toEqual(['sharpened',null,null]);
+    expect(normalizeSignatureChoices('junk')).toEqual([null,null,null]);
+  });
+  it('bounded: max damage path <=+16%, rate path >=0.87x, mag capped',()=>{
+    const sig=signatureWeaponForAvatar('xfactor-stock');
+    const dmg=applySignatureUpgrades(sig,['sharpened','extended','surge']);
+    expect(dmg.dmg/sig.dmg).toBeLessThanOrEqual(1.161);
+    expect(dmg.mag).toBeLessThanOrEqual(Math.ceil(sig.mag*1.38));
+    const fast=applySignatureUpgrades(sig,['swift','steady','rapid']);
+    expect(fast.rateMs/sig.rateMs).toBeGreaterThanOrEqual(0.865);
+    expect(fast.spread).toBeLessThan(sig.spread);
+    expect(fast.dmg).toBe(sig.dmg); // handling path is not more damage
+  });
+  it('non-signature weapons never upgrade',()=>{
+    const shared=weaponById('glitch-smg');
+    expect(applySignatureUpgrades(shared,['sharpened','extended','surge']))
+      .toBe(shared);
   });
 });
