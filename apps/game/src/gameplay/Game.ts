@@ -134,6 +134,7 @@ export class Game{
     this.mode=mode;this.kind=kind;
     if(mode==='menu'){this.overlay=false;input.setOverlayOpen(false)}
     input.setGameplayActive(mode==='play');
+    this.pullGoggles(mode==='play'); // goggles down at gameplay start
   }
   /** Pause/settings overlay. ARENA: live menu — sim, enemies and the beat
    *  keep running on a neutral input frame (you can still be shot).
@@ -145,6 +146,7 @@ export class Game{
   setPreviewFocus(focus:'orbit'|'operator'|'weapon'){this.previewFocus=focus}
   // Assigned in constructor (closure state): live equip swaps, no rebuild.
   setOperator:(operatorId:string)=>void=()=>{};
+  pullGoggles:(down:boolean)=>void=()=>{};
   /** Skip the active cinematic (HUD button / Enter / Space / tap). */
   skipCinematic:()=>void=()=>{};
   setWeaponLook:(lookId:string|null)=>void=()=>{};
@@ -228,6 +230,7 @@ export class Game{
     // avatar (visible during cinematics; FPS keeps the viewmodel).
     let cancelStockPreview=attachStockToPreview(hero);
     const playerAvatar=new PlayerAvatar(op.id);
+    this.pullGoggles=(down:boolean)=>playerAvatar.pullGoggles(down);
     playerAvatar.group.visible=false;
     scene.add(playerAvatar.group);
     // Cinematic director: level-start orbit (campaign), Ch.4 castle

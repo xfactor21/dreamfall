@@ -82,14 +82,15 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
       .toContain('ego-original');
   });
   it('Alice B + Card Knight are limited, rest base, one always featured',()=>{
-    expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','royal']);
-    expect(BASE_AVATARS.length).toBe(AVATARS.length-2);
+    expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','royal']);
+    expect(BASE_AVATARS.length).toBe(AVATARS.length-3);
     for(const a of LIMITED_AVATARS){
       expect(a.limited?.freeForNow).toBe(true);
       expect(a.limited?.endsAt).toBeNull();}
     expect(LIMITED_AVATARS).toContain(featuredLimitedAvatar(new Date(0)));
     expect(featuredLimitedAvatar(new Date(86400000)).id)
       .not.toBe(featuredLimitedAvatar(new Date(0)).id);
+    expect(new Set([0,1,2].map(d=>featuredLimitedAvatar(new Date(d*86400000)).id)).size).toBe(3);
   });
   it('every skin belongs to a real avatar; every avatar has skins',()=>{
     for(const sk of AVATAR_SKINS)

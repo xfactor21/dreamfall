@@ -7,7 +7,7 @@ export const ASSET_MANIFEST = {
   "note": "Paths are relative to assets/models/ (source) and served from models/ under the app base URL. Replace a .glb with a same-named export to swap art — see README.md. Canonical tables (operators/weapons/weaponLooks/enemies/props) are the 39 runtime assets; banners/terrain/extras are supplemental GLBs with the same swap contract, not yet wired into the runtime loader tables. counts.total is the canonical 39; counts.grandTotal includes supplemental.",
   "operators": {
     "xfactor-stock": {
-      "name": "xFactor — Stock",
+      "name": "xFactor",
       "kind": "xfactor",
       "origin": "feet",
       "forward": "+Z",
@@ -451,6 +451,36 @@ export const ASSET_MANIFEST = {
         "Warn",
         "Rescue"
       ]
+    },
+    "chris": {
+      "name": "Chris — Creator",
+      "kind": "chris",
+      "origin": "feet",
+      "forward": "+Z",
+      "path": "operators/chris.glb",
+      "url": "models/operators/chris.glb",
+      "bytes": 562536,
+      "triangles": 21916,
+      "vertices": 15896,
+      "parts": 79,
+      "materials": 11,
+      "bounds": {
+        "min": [
+          -0.711,
+          0,
+          -0.571
+        ],
+        "max": [
+          0.711,
+          2.37,
+          1.07
+        ],
+        "size": [
+          1.422,
+          2.37,
+          1.641
+        ]
+      }
     }
   },
   "weapons": {
@@ -2480,6 +2510,7 @@ export const ASSET_MANIFEST = {
     "operator:surfer": "operators/surfer.glb",
     "operator:host": "operators/host.glb",
     "operator:alice-b": "operators/alice-b.glb",
+    "operator:chris": "operators/chris.glb",
     "weapon:pulse-rifle": "weapons/pulse-rifle.glb",
     "weapon:scattergun": "weapons/scattergun.glb",
     "weapon:keytar-blaster": "weapons/keytar-blaster.glb",
@@ -2544,7 +2575,7 @@ export const ASSET_MANIFEST = {
     "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb"
   },
   "counts": {
-    "operators": 14,
+    "operators": 15,
     "weapons": 9,
     "weaponLooks": 13,
     "enemies": 9,
@@ -2552,8 +2583,8 @@ export const ASSET_MANIFEST = {
     "banners": 6,
     "terrain": 8,
     "extras": 11,
-    "total": 51,
-    "grandTotal": 76
+    "total": 52,
+    "grandTotal": 77
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;

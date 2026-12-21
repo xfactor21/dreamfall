@@ -15,7 +15,7 @@ for(const p of ['package.json','pnpm-workspace.yaml','tsconfig.base.json','READM
  'docs/BUILD-PLAN.md','docs/DESIGN.md','docs/INPUT.md'])
   ok(existsSync(join(root,p)),'exists '+p);
 const data=n=>JSON.parse(readFileSync(join(root,'packages/content/src/data',n),'utf8'));
-ok(data('operators.json').length===14,'14 operators (incl. Alice B legendary)');
+ok(data('operators.json').length===15,'15 operators (incl. Alice B + Chris limited)');
 ok(data('worlds.json').length===6,'6 worlds');
 ok(data('weapons.json').length===9,'9 weapons');
 ok(data('abilities.json').length===6,'6 abilities');

@@ -151,7 +151,7 @@ export type AvatarAvailability='base'|'limited';
 export interface Avatar extends Operator{availability:AvatarAvailability;
   limited?:{slot:string;endsAt:string|null;freeForNow:true}}
 const LIMITED:Record<string,{slot:string}>={'alice-b':{slot:'wonderland'},
-  'royal':{slot:'wonderland'}};
+  'royal':{slot:'wonderland'},'chris':{slot:'creator'}};
 export const AVATARS:Avatar[]=OPERATORS.filter(o=>o.id!=='ego').map(o=>({
   ...o,availability:LIMITED[o.id]?'limited':'base',
   ...(LIMITED[o.id]?{limited:{slot:LIMITED[o.id]!.slot,endsAt:null,
@@ -188,6 +188,11 @@ export const AVATAR_SKINS:AvatarSkin[]=[
 export const skinsForAvatar=(avatarId:string)=>
   AVATAR_SKINS.filter(s=>s.avatarId===avatarId);
 export const skinById=(id:string)=>AVATAR_SKINS.find(s=>s.id===id);
+/** Human-type avatars: regular face/eyes in menu, pull-down goggles/
+ *  visor (X lenses) at gameplay start. xFactor mask is full-time;
+ *  Alice/Card Knight/knight/monolith keep their own face rules. */
+export const HUMAN_AVATAR_IDS=['rookie','host','keytar','singer','surfer','burrow','chris'];
+export const isHumanAvatar=(id:string)=>HUMAN_AVATAR_IDS.includes(id);
 export const defaultSkinId=(avatarId:string)=>`${avatarId}-default`;
 export const weaponById=(id:string)=>WEAPONS.find(w=>w.id===id)??WEAPONS[0]!;
 export const weaponIndexById=(id:string)=>Math.max(0,WEAPONS.findIndex(w=>w.id===id));

@@ -343,7 +343,7 @@ interface PendingPart {
   handle: RigPartHandle;
   quat?: THREE.Quaternion;
 }
-const KEEP_SEPARATE = /^(leg|arm|boot)-[lr]$|^float-shard$/;
+const KEEP_SEPARATE = /^(leg|arm|boot)-[lr]$|^float-shard$|^goggles-/;
 
 export class RigPartBuilder {
   private parts: PendingPart[] = [];

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {operatorById} from '@dreamfall/content';
 import {assets} from '../assets/loader';
 import {operatorMesh,animateOperator,operatorFire,operatorHit,
-  disposeObject} from './operatorMesh';
+  setGogglesDown,disposeObject} from './operatorMesh';
 
 /** Playable third-person player avatar (Dec 16): xFactor stock is the
  *  default operator — its authored GLB (assets/authored/xfactor-stock.glb,
@@ -47,7 +47,10 @@ export function mapStockClips(clipNames:string[]):
 
 
 /** Operators with an authored Blender GLB body (others: procedural rig). */
-export const AUTHORED_OPERATORS=new Set(['xfactor-stock','alice-b']);
+// xfactor-stock authored GLB is the OLD cap design; base xFactor is now
+// the striped-hoodie/XX-mask design (Chris refs Dec 21) built
+// procedurally in operatorMesh, so only Alice swaps to authored GLB.
+export const AUTHORED_OPERATORS=new Set(['alice-b']);
 /** Prepare an authored Alice GLB for play/cage: hide the baked birdcage
  *  prop (the engine owns THE cage — showing both made a tiny Alice in a
  *  double cage), scale her BODY (cage+shadow excluded) to heightM, feet
@@ -89,6 +92,7 @@ export class PlayerAvatar{
   private holdSec=0;      // one-shot (gun/hit/jump/death) latch
   private gait=0;
   private loadSeq=0;
+  private gogglesT=0; private gogglesTarget=0;
   private disposed=false;
 
   constructor(operatorId:string){
@@ -98,6 +102,8 @@ export class PlayerAvatar{
     this.group.add(this.inner);
     this.maybeLoadStock();
   }
+  /** Gameplay start: human avatars pull goggles down (menu = up). */
+  pullGoggles(down=true){this.gogglesTarget=down?1:0}
   setOperator(operatorId:string){
     if(operatorId===this.operatorId&&this.source==='glb')return;
     this.operatorId=operatorId;
@@ -181,6 +187,10 @@ export class PlayerAvatar{
   }
   update(dt:number,t:number,st:PlayerAvatarState){
     this.gait+=Math.min(st.speed,9)*dt*1.9;
+    if(this.gogglesT!==this.gogglesTarget){
+      this.gogglesT+=Math.sign(this.gogglesTarget-this.gogglesT)*dt*2.2;
+      this.gogglesT=Math.min(1,Math.max(0,this.gogglesT));
+      setGogglesDown(this.inner,this.gogglesT);}
     if(this.mixer&&this.roles){
       this.holdSec=Math.max(0,this.holdSec-dt);
       if(st.dead){

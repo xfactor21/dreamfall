@@ -179,12 +179,44 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
       add('weapon',new THREE.CylinderGeometry(0.03,0.03,0.24,14),trim,0.14,1.3,0.95,Math.PI/2);
     }
   }
-  // ---- head + visor ----
-  add('head',new THREE.SphereGeometry(0.32,26,20),c2,0,1.86,0);
-  if(kind==='ego'||kind==='mono'||kind==='royal'||kind==='nightmare'||kind==='xfactor'){
+  // ---- head + face ----
+  // Human types (0.15.7): regular skin face + eyes in menu, pull-down
+  // goggles/visor with X lenses resting UP on the forehead; gameplay
+  // start pulls them down (setGogglesDown). xFactor: XX mask full time.
+  const HUMAN=['rookie','host','keytar','singer','surfer','mushroom','chris'];
+  const human=HUMAN.includes(kind);
+  const skinMat=mat('#d9a37e',0.55,0.05);
+  add('head',new THREE.SphereGeometry(0.32,26,20),
+    human?skinMat:kind==='xfactor'?dark:c2,0,1.86,0);
+  if(human){
+    for(const sx of[-1,1]){
+      add('head',new THREE.SphereGeometry(0.045,10,8),dark,sx*0.12,1.92,0.29); // eye
+      add('head',new THREE.BoxGeometry(0.11,0.025,0.02),dark,sx*0.12,2.0,0.3); // brow
+    }
+    add('head',new THREE.BoxGeometry(0.12,0.025,0.02),mat('#8a5a44',0.6,0),0,1.72,0.3); // mouth
+    // goggles UP (forehead): frame + 2 X lenses + strap, named meshes
+    const frame=add('head',new RoundedBoxGeometry(0.52,0.16,0.07,2,0.03),dark,0,2.14,0.24);
+    frame.name='goggles-frame';
+    for(const sx of[-1,1]){
+      const lens=add('head',new RoundedBoxGeometry(0.2,0.12,0.03,2,0.02),
+        mat('#120826',0.2,0.6),sx*0.13,2.14,0.29);
+      lens.name=`goggles-lens-${sx<0?'l':'r'}`;
+      for(const r of[Math.PI/4,-Math.PI/4]){
+        const bar=add('head',new THREE.BoxGeometry(0.13,0.028,0.02),accent,sx*0.13,2.14,0.31);
+        bar.rotation.z=r;bar.name=`goggles-x-${sx<0?'l':'r'}-${r>0?'a':'b'}`;
+      }
+    }
+    const strap=add('head',new THREE.TorusGeometry(0.33,0.03,8,22),accent,0,2.14,0,Math.PI/2);
+    strap.name='goggles-strap';
+  }else if(kind==='ego'||kind==='mono'||kind==='royal'||kind==='nightmare'||kind==='xfactor'){
     for(const sx of[-1,1])for(const r of[Math.PI/4,-Math.PI/4]){ // ✕ eyes
       const bar=add('head',new THREE.BoxGeometry(0.15,0.035,0.03),accent,sx*0.13,1.9,0.29);
       bar.rotation.z=r;
+    }
+    if(kind==='xfactor'){ // stitched grin (mask, full time)
+      add('head',new THREE.BoxGeometry(0.3,0.03,0.02),accent,0,1.68,0.29);
+      for(let i=0;i<5;i++)
+        add('head',new THREE.BoxGeometry(0.025,0.09,0.02),accent,-0.12+i*0.06,1.68,0.3);
     }
   }else{
     const visor=add('head',new THREE.CapsuleGeometry(0.07,0.3,5,14),accent,0,1.9,0.26,0,0,Math.PI/2);
@@ -192,16 +224,49 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   }
   // ---- headgear / back piece per skin kind (the silhouette read) ----
   switch(kind){
-    case 'xfactor':{ // xFactor stock fallback: backwards pink cap, ✕ crest
-      add('head',new THREE.SphereGeometry(0.35,20,12,0,Math.PI*2,0,Math.PI*0.55),dark,0,1.94,0);
-      add('head',new RoundedBoxGeometry(0.4,0.05,0.3,2,0.025),accent,0,2.04,-0.36);
-      add('head',new THREE.TorusGeometry(0.345,0.032,8,22),accent,0,2.0,0,Math.PI/2);
-      for(const r of[Math.PI/4,-Math.PI/4]){
-        const bar=add('head',new THREE.BoxGeometry(0.22,0.045,0.03),accent,0,2.2,0.3);
+    case 'xfactor':{ // BASE xFactor (Chris refs): black/pink striped
+      // hoodie up, XX stitched mask, X chest/back, crossbody, cargos
+      const hood=add('head',new THREE.SphereGeometry(0.42,22,16,0,Math.PI*2,0,Math.PI*0.72),dark,0,1.92,-0.05);
+      hood.scale.set(1,1.08,1);
+      for(let i=0;i<3;i++) // hood pink stripes
+        add('head',new THREE.TorusGeometry(0.4-i*0.045,0.04,8,24),accent,0,2.06+i*0.11,-0.05,Math.PI/2);
+      add('head',new THREE.TorusGeometry(0.34,0.045,8,24),accent,0,1.86,0.1,Math.PI/2-0.35); // hood rim
+      for(const sx of[-1,1])for(let i=0;i<3;i++) // sleeve stripes
+        add(`shoulder-${sx<0?'l':'r'}` as OperatorBoneName,
+          new THREE.TorusGeometry(0.13,0.035,8,16),accent,sx*0.52,1.42-i*0.16,0.08,0,0,sx*0.35);
+      const strap=add('chest',new THREE.BoxGeometry(0.13,1.05,0.05),dark,0,1.32,0.43);
+      strap.rotation.z=0.7; // crossbody strap
+      add('hips',new RoundedBoxGeometry(0.42,0.3,0.18,2,0.05),dark,-0.3,1.02,0.36,0,0,0.15); // bag
+      for(const r of[Math.PI/4,-Math.PI/4]){ // big back X
+        const bar=add('chest',new THREE.BoxGeometry(0.72,0.13,0.04),accent,0,1.38,-0.46);
         bar.rotation.z=r;
       }
+      for(const sx of[-1,1]) // cargo pockets
+        add(`knee-${sx<0?'l':'r'}` as OperatorBoneName,
+          new RoundedBoxGeometry(0.24,0.3,0.14,2,0.04),dark,sx*0.3,0.62,0.12);
       break}
-    case 'beanie':{ // EGO pink/black striped beanie + pom
+    case 'chris':{ // Chris himself: pink spiky hair, X tank, tattoos,
+      // jeans (c2), white X sneakers; sunglasses = his pull-down goggles
+      const hairMat=mat('#ff2d95',0.45,0.1),hairDark=mat('#1a1030',0.5,0.05);
+      for(let i=0;i<9;i++){const a=(i/8-0.5)*1.9;
+        const spike=add('head',new THREE.ConeGeometry(0.09,0.34,6),
+          i%2?hairMat:hairDark,Math.sin(a)*0.24,2.24,Math.cos(a)*0.14-0.04);
+        spike.rotation.z=-Math.sin(a)*0.55;spike.rotation.x=0.25;}
+      add('head',new THREE.SphereGeometry(0.34,20,12,0,Math.PI*2,0,Math.PI*0.42),hairDark,0,1.96,-0.02);
+      for(const sx of[-1,1]){ // tattoo bands on bare arms
+        for(let i=0;i<3;i++)
+          add(`shoulder-${sx<0?'l':'r'}` as OperatorBoneName,
+            new THREE.TorusGeometry(0.115,0.028,8,16),dark,sx*0.5,1.44-i*0.13,0.06,0,0,sx*0.3);
+        const shoe=add(`ankle-${sx<0?'l':'r'}` as OperatorBoneName,
+          new RoundedBoxGeometry(0.2,0.13,0.42,2,0.05),pale,sx*0.19,0.07,0.1);
+        shoe.name=`boot-${sx<0?'l':'r'}`;
+        for(const r of[Math.PI/4,-Math.PI/4]){
+          const bar=add(`ankle-${sx<0?'l':'r'}` as OperatorBoneName,
+            new THREE.BoxGeometry(0.11,0.03,0.02),accent,sx*0.19,0.09,0.32);
+          bar.rotation.z=r;
+        }
+      }
+      break}    case 'beanie':{ // EGO pink/black striped beanie + pom
       add('head',new THREE.SphereGeometry(0.35,20,12,0,Math.PI*2,0,Math.PI*0.55),dark,0,1.92,0);
       for(let i=0;i<3;i++)
         add('head',new THREE.TorusGeometry(0.345-i*0.035,0.032,8,22),
@@ -316,7 +381,7 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
     }
   }
   // backpack cell (skins with a signature back piece already have theirs)
-  if(!['knight','royal','keytar','surfer','host','mushroom','alice'].includes(kind)){
+  if(!['knight','royal','keytar','surfer','host','mushroom','alice','xfactor','chris'].includes(kind)){
     const pack=add('chest',new THREE.CapsuleGeometry(0.24*W,0.34,6,16),dark,0,1.3,-0.44);
     pack.scale.z=0.55;
     add('chest',new RoundedBoxGeometry(0.3*W,0.4,0.05,2,0.025),accent,0,1.3,-0.53);
@@ -353,6 +418,14 @@ export function animateOperator(group:THREE.Group,opts:AnimateOperatorOptions){
     ?Math.min(0.05,Math.max(0.001,opts.t-animator.lastT)):1/60);
   animator.update(dt,{speed:opts.speed,phase:opts.phase,t:opts.t,
     aiming:opts.aiming,crouch:opts.crouch,dead:opts.dead,pose:opts.pose});
+}
+/** Pull-down goggles (0.15.7): t 0 = up on forehead (menu), 1 = down
+ *  over eyes (gameplay). Named goggles-* meshes translate as one. */
+export function setGogglesDown(group:THREE.Group,t:number){
+  const k=Math.min(1,Math.max(0,t));
+  group.traverse(o=>{if(o.name.startsWith('goggles-')){
+    o.position.y=-0.23*k;o.position.z=0.05*k;}});
+  group.userData.gogglesDown=k;
 }
 /** One-shot additive fire recoil (weapon kick + chest/shoulder). */
 export function operatorFire(group:THREE.Group){
