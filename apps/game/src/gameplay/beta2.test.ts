@@ -11,7 +11,7 @@ import {
 
 describe('BUILD_VERSION (C1/C5)',()=>{
   it('is the 0.15.4 release stamp with a player-facing label',()=>{
-    expect(BUILD_VERSION).toBe('0.15.4');
+    expect(BUILD_VERSION).toBe('0.15.5');
     expect(BUILD_LABEL).toBe(`DREAMFALL ${BUILD_VERSION}`);
   });
 });
