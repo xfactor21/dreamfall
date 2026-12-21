@@ -43,6 +43,7 @@ import {mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync, existsSync
   readdirSync, statSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {gunzipSync} from 'node:zlib';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MODELS = join(ROOT, 'assets/models');
@@ -2809,14 +2810,19 @@ function main() {
   const emitAuthored = (category, id, meta, assetKey) => {
     const authored = join(ROOT, 'assets/authored', `${id}.glb`);
     const authoredB64 = `${authored}.b64`;
-    if (!existsSync(authored) && !existsSync(authoredB64)) return null;
+    const authoredGzB64 = `${authored}.gz.b64`;
+    if (!existsSync(authored) && !existsSync(authoredB64)
+        && !existsSync(authoredGzB64)) return null;
     const rel = `${category}/${id}.glb`;
     mkdirSync(join(MODELS, category), {recursive: true});
-    // .b64 is canonical when present: binary .glb can't ride connector
-    // snapshot pushes, so a stale committed .glb must not shadow a newer .b64.
-    const buf = existsSync(authoredB64)
-      ? Buffer.from(readFileSync(authoredB64, 'utf8'), 'base64')
-      : readFileSync(authored);
+    // Encoded forms are canonical when present: binary .glb can't ride
+    // connector snapshot pushes, so a stale committed .glb must not shadow
+    // a newer .b64 / .gz.b64 (gz for models too large to push raw b64).
+    const buf = existsSync(authoredGzB64)
+      ? gunzipSync(Buffer.from(readFileSync(authoredGzB64, 'utf8'), 'base64'))
+      : existsSync(authoredB64)
+        ? Buffer.from(readFileSync(authoredB64, 'utf8'), 'base64')
+        : readFileSync(authored);
     writeFileSync(join(MODELS, rel), buf);
     const jsonLen = buf.readUInt32LE(12);
     const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString());
