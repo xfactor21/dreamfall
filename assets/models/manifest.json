@@ -286,7 +286,7 @@
       }
     },
     "royal": {
-      "name": "Neon Royal Card Knight",
+      "name": "Card Knight — Crimson Heart",
       "kind": "royal",
       "origin": "feet",
       "forward": "+Z",
@@ -412,46 +412,42 @@
       "forward": "+Z",
       "path": "operators/alice-b.glb",
       "url": "models/operators/alice-b.glb",
-      "bytes": 3120748,
-      "triangles": 65556,
-      "vertices": 42467,
-      "parts": 94,
-      "materials": 39,
+      "bytes": 1296120,
+      "triangles": 18112,
+      "vertices": 10028,
+      "parts": 2,
+      "materials": 19,
       "bounds": {
         "min": [
-          -0.6299999952316284,
-          0,
-          -0.9202766418457031
+          -0.35538339614868164,
+          0.0020319956820458174,
+          -0.3056297302246094
         ],
         "max": [
-          0.7400000095367432,
-          3.111999988555908,
-          0.6603879928588867
+          0.4022153615951538,
+          1.4702001810073853,
+          0.5247910022735596
         ],
         "size": [
-          1.3700000047683716,
-          3.111999988555908,
-          1.5806646347045898
+          0.7575987577438354,
+          1.4681681853253394,
+          0.830420732498169
         ]
       },
       "authored": true,
       "animations": [
-        "both_of_her",
-        "cage_idle_somber",
-        "eye_flare",
-        "hurt",
-        "idle",
-        "jump",
-        "key_turn",
-        "mirror_raise",
-        "mirror_step",
-        "reach_bars",
-        "rescue_drop",
-        "run",
-        "shard_fan",
-        "split_heart",
-        "victory",
-        "walk_somber"
+        "Idle",
+        "Run",
+        "Jump",
+        "MirrorStep_Attack",
+        "ShardFan_Ranged",
+        "KeyTurn_Melee",
+        "SplitHeart_Power",
+        "Hurt",
+        "Victory",
+        "Caged_Idle",
+        "Warn",
+        "Rescue"
       ]
     }
   },
@@ -2270,46 +2266,42 @@
         "forward": "+Z",
         "path": "enemies/alice-mirror.glb",
         "url": "models/enemies/alice-mirror.glb",
-        "bytes": 3120748,
-        "triangles": 65556,
-        "vertices": 42467,
-        "parts": 94,
-        "materials": 39,
+        "bytes": 1296080,
+        "triangles": 18112,
+        "vertices": 10028,
+        "parts": 2,
+        "materials": 19,
         "bounds": {
           "min": [
-            -0.6299999952316284,
-            0,
-            -0.9202766418457031
+            -0.35538339614868164,
+            0.0020319956820458174,
+            -0.3056297302246094
           ],
           "max": [
-            0.7400000095367432,
-            3.111999988555908,
-            0.6603879928588867
+            0.4022153615951538,
+            1.4702001810073853,
+            0.5247910022735596
           ],
           "size": [
-            1.3700000047683716,
-            3.111999988555908,
-            1.5806646347045898
+            0.7575987577438354,
+            1.4681681853253394,
+            0.830420732498169
           ]
         },
         "authored": true,
         "animations": [
-          "both_of_her",
-          "cage_idle_somber",
-          "eye_flare",
-          "hurt",
-          "idle",
-          "jump",
-          "key_turn",
-          "mirror_raise",
-          "mirror_step",
-          "reach_bars",
-          "rescue_drop",
-          "run",
-          "shard_fan",
-          "split_heart",
-          "victory",
-          "walk_somber"
+          "Idle",
+          "Run",
+          "Jump",
+          "MirrorStep_Attack",
+          "ShardFan_Ranged",
+          "KeyTurn_Melee",
+          "SplitHeart_Power",
+          "Hurt",
+          "Victory",
+          "Caged_Idle",
+          "Warn",
+          "Rescue"
         ]
       },
       "cheshire-hq": {

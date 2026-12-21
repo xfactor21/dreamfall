@@ -231,7 +231,8 @@ export class QueenHazards{
       this.alice.add(model);
       if(gltf.animations.length){
         this.aliceMixer=new THREE.AnimationMixer(model);
-        const clip=gltf.animations.find(a=>a.name==='cage_idle_somber')
+        const clip=gltf.animations.find(a=>a.name==='Caged_Idle')
+          ??gltf.animations.find(a=>a.name==='cage_idle_somber')
           ??gltf.animations.find(a=>/idle/i.test(a.name))
           ??gltf.animations[0]!;
         this.aliceMixer.clipAction(clip).play();

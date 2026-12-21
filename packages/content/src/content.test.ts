@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {OPERATORS,WORLDS,WEAPONS,WEAPON_LOOKS,CAMPAIGN,BETA_LEVEL_1,
   ALL_MAPS_UNLOCKED_FREE,ARENA_UNLOCKS,isArenaUnlocked,unlockedArenas,
   isArenaUnlockedByProgress,isChapterUnlocked,isChapterUnlockedByProgress,
-  nextChapter,completeChapter,looksForWeapon} from './index';
+  nextChapter,completeChapter,looksForWeapon,MENU_TABS,AVATARS,BASE_AVATARS,LIMITED_AVATARS,AVATAR_SKINS,skinsForAvatar,featuredLimitedAvatar} from './index';
 
 describe('beta content data',()=>{
   it('every operator has a designed, distinct skin kind',()=>{
@@ -69,5 +69,31 @@ describe('beta content data',()=>{
     expect(replay.rewardCoins).toBe(0);
     expect(replay.newlyUnlockedArenas).toEqual([]);
     expect(replay.progress.completed).toEqual([1]);
+  });
+});
+
+describe('avatar vs skin + limited time (0.15.6)',()=>{
+  it('LOADOUT tab replaces OPERATORS',()=>{
+    expect(MENU_TABS.map(t=>t.label)).toEqual(['PLAY','CAMPAIGN','LOADOUT','STORE — FREE']);
+  });
+  it('two xFactors merged: ego is a skin, not a roster avatar',()=>{
+    expect(AVATARS.some(a=>a.id==='ego')).toBe(false);
+    expect(skinsForAvatar('xfactor-stock').map(s=>s.id))
+      .toContain('ego-original');
+  });
+  it('Alice B + Card Knight are limited, rest base, one always featured',()=>{
+    expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','royal']);
+    expect(BASE_AVATARS.length).toBe(AVATARS.length-2);
+    for(const a of LIMITED_AVATARS){
+      expect(a.limited?.freeForNow).toBe(true);
+      expect(a.limited?.endsAt).toBeNull();}
+    expect(LIMITED_AVATARS).toContain(featuredLimitedAvatar(new Date(0)));
+    expect(featuredLimitedAvatar(new Date(86400000)).id)
+      .not.toBe(featuredLimitedAvatar(new Date(0)).id);
+  });
+  it('every skin belongs to a real avatar; every avatar has skins',()=>{
+    for(const sk of AVATAR_SKINS)
+      expect(AVATARS.some(a=>a.id===sk.avatarId),sk.id).toBe(true);
+    for(const a of AVATARS)expect(skinsForAvatar(a.id).length).toBeGreaterThan(0);
   });
 });

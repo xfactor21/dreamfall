@@ -132,11 +132,63 @@ export const ABILITIES=abilities as Ability[];
 export const CAMPAIGN=campaign as unknown as CampaignChapter[];
 export const STORE=store;
 export const WEAPON_LOOKS=store.weaponLooks as WeaponLook[];
-export const MENU_TABS=[{id:'play',label:'PLAY'},{id:'campaign',label:'CAMPAIGN'},{id:'operators',label:'OPERATORS'},{id:'store',label:'STORE — FREE'}] as const;
+export const MENU_TABS=[{id:'play',label:'PLAY'},{id:'campaign',label:'CAMPAIGN'},{id:'loadout',label:'LOADOUT'},{id:'store',label:'STORE — FREE'}] as const;
 export type MenuTab=typeof MENU_TABS[number]['id'];
 export const TUNING={bpm:120,resonanceWindowMs:95,resonanceMultiplier:1.5,resonanceAmpWindowMs:150,resonanceAmpMultiplier:1.75,arenaRadius:46,tickHz:30,saveKeys:{demo:'dreamfall-demo-v2',settings:'dreamfall-settings-v3'}} as const;
 export const worldById=(id:string)=>WORLDS.find(w=>w.id===id)??WORLDS[0]!;
 export const operatorById=(id:string)=>OPERATORS.find(o=>o.id===id)??OPERATORS[0]!;
+/** AVATAR vs SKIN (0.15.6, Chris): an AVATAR is a base playable
+ *  character (own silhouette/kit/identity), unlockable free. A SKIN
+ *  belongs to exactly one avatar and changes that avatar's appearance
+ *  (drastically, by design) — purchasable/claimable, equipped per
+ *  avatar in LOADOUT, never a separate roster slot. The two xFactor
+ *  entries merged: 'ego' is now a SKIN of the xFactor avatar (kept in
+ *  OPERATORS only so bots/MP/campaign ids resolve; not a roster slot).
+ *  LIMITED avatars (Alice B, Card Knight) are store characters with a
+ *  limited-time rotation slot — free + indefinite for now, but the
+ *  separation/flag/countdown architecture is real. */
+export type AvatarAvailability='base'|'limited';
+export interface Avatar extends Operator{availability:AvatarAvailability;
+  limited?:{slot:string;endsAt:string|null;freeForNow:true}}
+const LIMITED:Record<string,{slot:string}>={'alice-b':{slot:'wonderland'},
+  'royal':{slot:'wonderland'}};
+export const AVATARS:Avatar[]=OPERATORS.filter(o=>o.id!=='ego').map(o=>({
+  ...o,availability:LIMITED[o.id]?'limited':'base',
+  ...(LIMITED[o.id]?{limited:{slot:LIMITED[o.id]!.slot,endsAt:null,
+    freeForNow:true as const}}:{})}));
+export const BASE_AVATARS=AVATARS.filter(a=>a.availability==='base');
+export const LIMITED_AVATARS=AVATARS.filter(a=>a.availability==='limited');
+export const avatarById=(id:string)=>AVATARS.find(a=>a.id===id)??AVATARS[0]!;
+/** The limited-time character featured beside the store right now:
+ *  rotates daily through LIMITED_AVATARS so one is ALWAYS showing. */
+export const featuredLimitedAvatar=(now=new Date())=>
+  LIMITED_AVATARS[Math.floor(now.getTime()/86400000)%LIMITED_AVATARS.length]!;
+export interface AvatarSkin{id:string;avatarId:string;name:string;
+  rarity:string;desc:string;coins:number;accent:string;
+  /** Optional drastic-appearance model override (future skins). */
+  model?:string;design:SkinDesign}
+const egoOp=OPERATORS.find(o=>o.id==='ego')!;
+export const AVATAR_SKINS:AvatarSkin[]=[
+  ...AVATARS.map(a=>({id:`${a.id}-default`,avatarId:a.id,
+    name:`${a.name.split('—')[0]!.trim()} — Default`,rarity:'common',
+    desc:'Base look. Always owned with the avatar.',coins:0,
+    accent:a.accent,design:a.skin})),
+  {id:'ego-original',avatarId:'xfactor-stock',name:'EGO — Original',
+    rarity:'legendary',desc:'Pink/black beanie, ✕ eyes. The dreamer who started it — a skin of xFactor, not a second xFactor.',
+    coins:0,accent:egoOp.accent,design:egoOp.skin},
+  {id:'alice-mirror-skin',avatarId:'alice-b',name:'Mirror Alice',
+    rarity:'legendary',desc:'Shadow palette, one glowing cyan eye, fixed smile. Same girl, wrong reflection.',
+    coins:0,accent:'#4fe3ff',model:'assets/models/enemies/alice-mirror.glb',
+    design:{...avatarById('alice-b').skin,trim:'#4fe3ff',pattern:'mirror-shadow'}},
+  {id:'card-knight-gilded',avatarId:'royal',name:'Card Knight — Gilded',
+    rarity:'legendary',desc:'Gold-trim court plate for the Crimson Heart knight.',
+    coins:0,accent:'#ffc440',
+    design:{...avatarById('royal').skin,trim:'#ffc440',pattern:'gilded-card'}},
+];
+export const skinsForAvatar=(avatarId:string)=>
+  AVATAR_SKINS.filter(s=>s.avatarId===avatarId);
+export const skinById=(id:string)=>AVATAR_SKINS.find(s=>s.id===id);
+export const defaultSkinId=(avatarId:string)=>`${avatarId}-default`;
 export const weaponById=(id:string)=>WEAPONS.find(w=>w.id===id)??WEAPONS[0]!;
 export const weaponIndexById=(id:string)=>Math.max(0,WEAPONS.findIndex(w=>w.id===id));
 export const weaponLookById=(id:string)=>WEAPON_LOOKS.find(l=>l.id===id);

@@ -1,8 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
-import {MENU_TABS,WORLDS,OPERATORS,ABILITIES,CAMPAIGN,STORE,WEAPONS,
+import {MENU_TABS,WORLDS,OPERATORS,AVATARS,LIMITED_AVATARS,AVATAR_SKINS,
+  featuredLimitedAvatar,skinsForAvatar,skinById,defaultSkinId,
+  ABILITIES,CAMPAIGN,STORE,WEAPONS,
   WEAPON_LOOKS,ARENA_UNLOCKS,ALL_MAPS_UNLOCKED_FREE,isArenaUnlocked,
   isChapterUnlocked,unlockedArenas,completeChapter,
-  operatorById,weaponLookById,type MenuTab} from '@dreamfall/content';
+  operatorById,avatarById,weaponLookById,type MenuTab} from '@dreamfall/content';
 import {Game,type HudState,type SessionKind,type CampaignResult}
   from '../gameplay/Game';
 import {formatClock} from '../gameplay/campaign';
@@ -83,7 +85,7 @@ function RouteDiagram({chapter}:{chapter:number}){
   </svg>);
 }
 /** React shell: menus/HUD only. 3D + frame loop stay imperative.
- *  Locked menu grammar: PLAY | CAMPAIGN | OPERATORS | STORE — FREE,
+ *  Locked menu grammar: PLAY | CAMPAIGN | LOADOUT | STORE — FREE,
  *  wallet top-right, prompt bar bottom, Quick Play one tap in.
  *  Arena gating: progression design is fresh save = no arena, clearing a
  *  chapter unlocks its arena (persisted via campaign.completed). While
@@ -168,7 +170,7 @@ export function App(){
   const [settings,setSettings]=useState<ControlSettings>(input.settings);
   const [previewOp,setPreviewOp]=useState(
     PARAMS.get('previewOperator')??save.equippedSkin);
-  const [storeCat,setStoreCat]=useState<'operators'|'weapons'|'pass'|'banners'|'bundles'>('operators');
+  const [storeCat,setStoreCat]=useState<'avatars'|'skins'|'weapons'|'pass'|'banners'|'bundles'>('avatars');
   const [previewBanner,setPreviewBanner]=useState(save.equippedBanner);
   const [previewLook,setPreviewLook]=useState<string|null>(
     PARAMS.get('previewWeapon')??save.equippedWeaponLook);
@@ -245,7 +247,7 @@ export function App(){
   useEffect(()=>{
     if(playing)return;
     gameRef.current?.setPreviewFocus(
-      tab==='operators'?'operator':tab==='store'?'weapon':'orbit');
+      tab==='loadout'?'operator':tab==='store'?'weapon':'orbit');
   },[tab,playing,sessionKey]);
   useEffect(()=>{if(!playing)gameRef.current?.previewOperator(previewOp)},
     [previewOp,playing,sessionKey]);
@@ -324,19 +326,37 @@ export function App(){
     addEventListener('keydown',onKey); return()=>removeEventListener('keydown',onKey);
   });
 
-  // External controller: full menu navigation (A select, B back,
-  // LB/RB tabs, D-pad/stick focus) + cinematic skip. rAF poll; only
-  // acts on pad edges so keyboard/mouse/touch are untouched.
+  // External controller: FULL menu/pause/settings navigation (0.15.6).
+  // A select/toggle, B back, LB/RB tabs, D-pad/stick spatial focus,
+  // left/right adjusts sliders + selects, Menu pauses/resumes (via
+  // InputManager pause request), focus trapped in open overlays and
+  // always visible (button:focus-visible ring). rAF poll, pad edges only.
   useEffect(()=>{
     let raf=0;
-    const focusables=()=>[...document.querySelectorAll<HTMLElement>(
-      'button:not([disabled]),input,select,[tabindex="0"]')]
-      .filter(el=>el.offsetParent!==null);
+    const overlayRoot=()=>document.querySelector<HTMLElement>(
+      '.pause-overlay .pause-panel,.online-panel,.rearrange-bar');
+    const focusables=()=>{
+      const root=overlayRoot()??document;
+      return [...root.querySelectorAll<HTMLElement>(
+        'button:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex="0"]')]
+        .filter(el=>el.offsetParent!==null||el===document.activeElement);
+    };
     const moveFocus=(dx:number,dy:number)=>{
       const els=focusables();if(!els.length)return;
       const cur=document.activeElement as HTMLElement;
       const i=els.indexOf(cur);
-      if(i<0){els[0]!.focus();return}
+      if(i<0){(els.find(e=>e.tagName==='BUTTON')??els[0])!.focus();return}
+      // Sliders/selects: left/right adjusts instead of moving focus.
+      if(dx&&cur instanceof HTMLInputElement&&cur.type==='range'){
+        const step=Number(cur.step||1)*dx;
+        cur.value=String(Math.min(Number(cur.max),
+          Math.max(Number(cur.min),Number(cur.value)+step)));
+        cur.dispatchEvent(new Event('input',{bubbles:true}));
+        cur.dispatchEvent(new Event('change',{bubbles:true}));return}
+      if(dx&&cur instanceof HTMLSelectElement){
+        cur.selectedIndex=Math.min(cur.options.length-1,
+          Math.max(0,cur.selectedIndex+dx));
+        cur.dispatchEvent(new Event('change',{bubbles:true}));return}
       const r=cur.getBoundingClientRect();
       const cx=r.left+r.width/2,cy=r.top+r.height/2;
       let best:HTMLElement|null=null,bestScore=1e18;
@@ -347,7 +367,8 @@ export function App(){
         if(dy&&Math.sign(vy)!==dy)continue;
         const score=Math.abs(dx?vx:vy)+Math.abs(dx?vy:vx)*3;
         if(score<bestScore){bestScore=score;best=el}}
-      (best??els[(i+(dx||dy)+els.length)%els.length])!.focus();
+      const next=best??els[(i+(dx||dy)+els.length)%els.length]!;
+      next.focus();next.scrollIntoView({block:'nearest'});
     };
     const loop=()=>{
       raf=requestAnimationFrame(loop);
@@ -355,18 +376,26 @@ export function App(){
       if(!pressed.size&&!dir.x&&!dir.y)return;
       if(hud?.cinematic&&playing&&(pressed.has(0)||pressed.has(1)||pressed.has(9))){
         gameRef.current?.skipCinematic();return}
-      if(playing&&!paused)return; // gameplay reads pad in InputManager
+      if(playing&&!paused&&!rearrange&&!completion)return;
       if(showControls&&(pressed.has(1)||pressed.has(9))){setShowControls(false);return}
       if(showOnline&&(pressed.has(1)||pressed.has(9))){closeOnline();return}
       if(!playing&&(pressed.has(4)||pressed.has(5))){
         const i=MENU_TABS.findIndex(t=>t.id===tab);
         const n=(i+(pressed.has(5)?1:-1)+MENU_TABS.length)%MENU_TABS.length;
-        selectTab(MENU_TABS[n]!.id);return}
+        selectTab(MENU_TABS[n]!.id);
+        requestAnimationFrame(()=>focusables()
+          .find(e=>e.classList.contains('mtab')&&e.classList.contains('on'))?.focus());
+        return}
       if(dir.x||dir.y)moveFocus(dir.x,dir.y);
       if(pressed.has(0)){const el=document.activeElement as HTMLElement;
-        if(el&&el.tagName==='BUTTON')el.click();
-        else if(!playing&&tab==='play')quickPlay()}
-      if(pressed.has(1)&&paused)resume();
+        if(el instanceof HTMLInputElement&&el.type==='checkbox')el.click();
+        else if(el&&el.tagName==='BUTTON')el.click();
+        else if(!playing&&tab==='play')quickPlay();
+        else if(!focusables().includes(el))moveFocus(0,1)}
+      if(pressed.has(1)){ // B = back everywhere
+        if(rearrange)setRearrange(false);
+        else if(paused)resume();
+        else if(!playing&&tab!=='play')selectTab('play');}
     };
     raf=requestAnimationFrame(loop);
     return()=>cancelAnimationFrame(raf);
@@ -381,17 +410,24 @@ export function App(){
 
   const patchSettings=(patch:Partial<ControlSettings>)=>input.updateSettings(patch);
   const claim=(id:string)=>setSave(s=>({...s,owned:[...new Set([...s.owned,id])]}));
-  const equipSkin=(id:string)=>{
+  const equipSkin=(id:string)=>{ // equip AVATAR (legacy name)
     setSave(s=>({...s,equippedSkin:id,owned:[...new Set([...s.owned,id])]}));
     setPreviewOp(id);gameRef.current?.setOperator(id);
   };
+  const equipAvatarSkin=(avatarId:string,skinId:string)=>{
+    setSave(s=>({...s,owned:[...new Set([...s.owned,skinId])],
+      equippedAvatarSkin:{...s.equippedAvatarSkin,[avatarId]:skinId}}));
+    if(avatarId===saveRef.current.equippedSkin)setPreviewOp(avatarId);
+  };
+  const equippedSkinOf=(avatarId:string)=>
+    skinById(save.equippedAvatarSkin[avatarId]??defaultSkinId(avatarId));
   const equipLook=(id:string|null)=>{
     setSave(s=>({...s,equippedWeaponLook:id,
       owned:id?[...new Set([...s.owned,id])]:s.owned}));
     setPreviewLook(id);gameRef.current?.setWeaponLook(id);
   };
   const claimEverything=()=>setSave(s=>({...s,pass:true,owned:[...new Set([
-    ...s.owned,...OPERATORS.map(o=>o.id),...ABILITIES.map(a=>a.id),
+    ...s.owned,...AVATARS.map(o=>o.id),...AVATAR_SKINS.map(x=>x.id),...ABILITIES.map(a=>a.id),
     ...WEAPON_LOOKS.map(l=>l.id),...STORE.banners.map(i=>i.id),
     ...STORE.bundles.map(i=>i.id),...STORE.shardPacks.map(i=>i.id)])]}));
   const selectTab=(t:MenuTab)=>{
@@ -523,39 +559,83 @@ export function App(){
             ?'Every chapter and arena is unlocked free for now.'
             :'Every chapter unlocks its own BR arena.'}</p>
       </section>)}
-      {tab==='operators'&&(<section><h2>OPERATORS — {OPERATORS.length} DREAMERS</h2>
+      {tab==='loadout'&&(<section><h2>LOADOUT — EVERYTHING YOU OWN + EQUIP</h2>
+        <p className="sub">Avatar ≠ skin: avatars are base playable characters
+          (unlockable free; Alice B + Card Knight are limited-time store
+          characters). Skins belong to one avatar and change its look.</p>
+        <div className="loadout-slots">
+          <div className="slot-card" style={{borderColor:op.accent}}><small>AVATAR</small>
+            <b>{op.name}</b><small>skin: {equippedSkinOf(op.id)?.name}</small></div>
+          <div className="slot-card"><small>PRIMARY [1]</small>
+            <b>{WEAPONS.find(w=>w.id===save.loadout.primaryId)?.name}</b>
+            <small>{equippedLook?equippedLook.name:'stock finish'}</small></div>
+          <div className="slot-card"><small>SECONDARY [2]</small>
+            <b>{WEAPONS.find(w=>w.id===save.loadout.secondaryId)?.name}</b>
+            <small>swap in game</small></div>
+          <div className="slot-card"><small>MELEE [3]</small><b>NIGHTMARE SWORD</b>
+            <small>always carried</small></div>
+          <div className="slot-card"><small>ABILITY [X]</small>
+            <b>{op.id==='alice-b'?'Alice kit (Mirror Step…)':
+              ABILITIES.find(a=>a.id===save.equippedAbility)?.name}</b>
+            <small>{op.id==='alice-b'?'legendary kit replaces [X]':'equipped below'}</small></div>
+          <div className="slot-card"><small>BANNER</small>
+            <b>{STORE.banners.find(b=>b.id===save.equippedBanner)?.name}</b>
+            <small>store → banners</small></div>
+        </div>
         <div className="preview-chip" style={{borderColor:previewOpData.accent}}>
-          {previewOp===save.equippedSkin?'EQUIPPED':'PREVIEWING'} · {previewOpData.name}
-          <small>{previewOpData.skin.headgear} · {previewOpData.skin.back} — tap/hover a card, drag the preview to orbit, click to equip</small>
+          {previewOp===save.equippedSkin?'EQUIPPED AVATAR':'PREVIEWING'} · {previewOpData.name}
+          {avatarById(previewOp).availability==='limited'?' · ⏳ LIMITED TIME':''}
+          <small>{previewOpData.skin.headgear} · {previewOpData.skin.back} — tap/hover a card, drag preview to orbit, click to equip</small>
         </div>
         <div className="preview-stage">
           <AssetPreview category="operator" id={previewOp} height={215} accent={previewOpData.accent}/>
           <span className="preview-hint">⟳ drag to orbit · animated preview</span>
         </div>
+        <h3>AVATARS — {AVATARS.length} PLAYABLE</h3>
         <div className="grid" onMouseLeave={()=>setPreviewOp(save.equippedSkin)}>
-          {OPERATORS.map(o=>(
+          {AVATARS.map(o=>(
           <button key={o.id} className={o.rarity==='legendary'?'card legendary':'card'} style={{borderColor:o.accent}}
             onMouseEnter={()=>setPreviewOp(o.id)} onFocus={()=>setPreviewOp(o.id)}
             onClick={()=>equipSkin(o.id)}>
             <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
-            <b>{o.name}</b><small>{o.rarity.toUpperCase()} · {save.equippedSkin===o.id?'EQUIPPED':save.owned.includes(o.id)?'OWNED':'FREE'}</small>
+            <b>{o.name}</b><small>{o.rarity.toUpperCase()}
+              {o.availability==='limited'?' · ⏳ LIMITED TIME':''} · {save.equippedSkin===o.id?'EQUIPPED':save.owned.includes(o.id)?'OWNED':'FREE'}</small>
             <small>{o.desc}</small></button>))}
         </div>
+        <h3>SKINS — {previewOpData.name.split('—')[0]!.trim().toUpperCase()}</h3>
+        <p className="sub">Optional purchasable skins for this avatar (free for now).
+          Equipping a skin never changes the avatar/kit.</p>
+        <div className="grid">
+          {skinsForAvatar(previewOp).map(sk=>(
+          <div key={sk.id} className={sk.rarity==='legendary'?'card legendary':'card'}
+            style={{borderColor:sk.accent}}>
+            <b>{sk.name}</b>
+            <small>{sk.rarity.toUpperCase()} · {sk.coins?`● ${sk.coins}`:'FREE'}
+              {' · '}{(save.equippedAvatarSkin[previewOp]??defaultSkinId(previewOp))===sk.id
+                ?'EQUIPPED':save.owned.includes(sk.id)||sk.coins===0?'OWNED / FREE':'LOCKED'}</small>
+            <small>{sk.desc}</small>
+            <button onClick={()=>equipAvatarSkin(previewOp,sk.id)}>
+              {(save.equippedAvatarSkin[previewOp]??defaultSkinId(previewOp))===sk.id
+                ?'EQUIPPED':'CLAIM + EQUIP FREE'}</button></div>))}
+        </div>
+        <LoadoutSelect loadout={save.loadout}
+          onChange={l=>setSave(s=>({...s,loadout:l}))}/>
         <h3>ABILITIES [X]</h3>
         <div className="grid">{ABILITIES.map(a=>(
           <button key={a.id} className="card" style={{borderColor:a.accent}}
             onClick={()=>{claim(a.id);setSave(s=>({...s,equippedAbility:a.id}))}}>
-            <b>{a.icon} {a.name}</b><small>{a.rarity.toUpperCase()} · {(a.cooldownMs/1000)}s cooldown</small>
+            <b>{a.icon} {a.name}</b><small>{a.rarity.toUpperCase()} · {(a.cooldownMs/1000)}s cooldown
+              {save.equippedAbility===a.id?' · EQUIPPED':''}</small>
             <small>{a.desc}</small></button>))}
         </div></section>)}
       {tab==='store'&&(<section><h2>STORE — FREE</h2>
         <p className="sub">Everything free · planned prices struck through · no card, no payment, ever.
-          Hover any operator or weapon look to preview it live on the turntable.</p>
+          Hover any avatar or weapon look to preview it live on the turntable.</p>
         <div className="preview-chip" style={{borderColor:previewLookData?.accent??previewOpData.accent}}>
           {previewLookData
             ?<>{previewLook===save.equippedWeaponLook?'EQUIPPED LOOK':'PREVIEWING LOOK'} · {previewLookData.name}
               <small>{previewLookData.desc}</small></>
-            :<>OPERATOR · {previewOpData.name}<small>Hover a weapon look to preview it beside your operator</small></>}
+             :<>AVATAR · {previewOpData.name}<small>Hover a weapon look to preview it beside your operator</small></>}
         </div>
         <div className="preview-stage">
         {storeCat==='banners'
@@ -565,20 +645,58 @@ export function App(){
           :<AssetPreview category="operator" id={previewOp} height={200} accent={previewOpData.accent}/>}
           <span className="preview-hint">⟳ drag to orbit · animated preview</span>
         </div>
+        {(()=>{const f=featuredLimitedAvatar();return(
+        <aside className="limited-feature" style={{borderColor:f.accent}}
+          aria-label={`Limited time character: ${f.name}`}>
+          <div className="limited-model">
+            <AssetPreview category="operator" id={f.id} height={300} accent={f.accent}/>
+          </div>
+          <div className="limited-copy">
+            <div className="kicker">⏳ LIMITED TIME CHARACTER</div>
+            <h3>{f.name}</h3>
+            <p className="sub">{f.desc}</p>
+            <p className="sub">Rotation slot: {f.limited?.slot} · free + indefinite
+              for now — the limited separation is live so the rotation is real
+              when it starts ending. Also in store: {LIMITED_AVATARS.filter(a=>a.id!==f.id)
+              .map(a=>a.name).join(', ')}.</p>
+            <button className="play-btn" onClick={()=>equipSkin(f.id)}>
+              {save.equippedSkin===f.id?'EQUIPPED':save.owned.includes(f.id)
+                ?'EQUIP IN LOADOUT':'CLAIM FREE + EQUIP'}</button>
+          </div>
+        </aside>)})()}
         <button className="tile big" onClick={claimEverything}>
           <b>🎁 CLAIM EVERYTHING + DREAM PASS</b><small><s>{STORE.dreamPass.usd}</s> FREE</small></button>
-        <nav className="store-cats">{(['operators','weapons','pass','banners','bundles'] as const).map(c=>(
+        <nav className="store-cats">{(['avatars','skins','weapons','pass','banners','bundles'] as const).map(c=>(
           <button key={c} className={storeCat===c?'scat on':'scat'} onClick={()=>setStoreCat(c)}>{c.toUpperCase()}</button>))}</nav>
-        {storeCat==='operators'&&(<><h3>OPERATORS</h3>
+        {storeCat==='avatars'&&(<><h3>AVATARS — BASE + LIMITED TIME</h3>
         <div className="grid" onMouseLeave={()=>setPreviewOp(save.equippedSkin)}>
-          {OPERATORS.map(o=>(
+          {AVATARS.map(o=>(
           <div key={o.id} className={o.rarity==='legendary'?'card legendary':'card'} style={{borderColor:o.accent}}
             onMouseEnter={()=>setPreviewOp(o.id)} onClick={()=>setPreviewOp(o.id)}>
             <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
             <b>{o.name}</b>
-            <small><s>{o.usd}</s> <b className="free">FREE</b> · {o.skin.kind}</small>
+            <small><s>{o.usd}</s> <b className="free">FREE</b>
+              {o.availability==='limited'?' · ⏳ LIMITED TIME':' · base avatar'}</small>
             <button onClick={()=>equipSkin(o.id)}>
               {save.equippedSkin===o.id?'EQUIPPED':save.owned.includes(o.id)?'EQUIP':'CLAIM + EQUIP FREE'}</button></div>))}
+        </div>
+</>)}
+        {storeCat==='skins'&&(<><h3>SKINS — PER AVATAR</h3>
+        <p className="sub">Skins change one avatar's appearance; they are not
+          separate characters. Free for now, in-game currency later — no real money.</p>
+        <div className="grid">
+          {AVATAR_SKINS.filter(sk=>!sk.id.endsWith('-default')).map(sk=>(
+          <div key={sk.id} className={sk.rarity==='legendary'?'card legendary':'card'}
+            style={{borderColor:sk.accent}}
+            onMouseEnter={()=>setPreviewOp(sk.avatarId)}>
+            <CardThumb category="operator" id={sk.avatarId} accent={sk.accent} label={sk.name}/>
+            <b>{sk.name}</b>
+            <small>skin for {avatarById(sk.avatarId).name} · {sk.rarity.toUpperCase()}
+              {' · '}<b className="free">FREE</b></small>
+            <small>{sk.desc}</small>
+            <button onClick={()=>equipAvatarSkin(sk.avatarId,sk.id)}>
+              {(save.equippedAvatarSkin[sk.avatarId]??defaultSkinId(sk.avatarId))===sk.id
+                ?'EQUIPPED':'CLAIM + EQUIP FREE'}</button></div>))}
         </div>
 </>)}
         {storeCat==='weapons'&&(<><h3>WEAPON LOOKS</h3>

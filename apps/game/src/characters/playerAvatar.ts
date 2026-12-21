@@ -17,14 +17,14 @@ import {operatorMesh,animateOperator,operatorFire,operatorHit,
  *  Origin at feet, faces +Z (Game sets rotation.y = player.yaw + PI). */
 export type StockClipRole='idle'|'walk'|'run'|'jump'|'hit'|'death'|'gun'|'aim';
 const STOCK_CLIP_PREFS:Record<StockClipRole,string[]> = {
-  idle:['idle','gun_idle','Idle','cage_idle_somber'],
+  idle:['Idle','idle','gun_idle','cage_idle_somber'],
   walk:['walk','Walk','walk_somber'],
-  run:['run','Run','walk'],
-  jump:['jump','Jump'],
-  hit:['hit','Hit','hurt'],
-  death:['death','Death','die','hurt'],
-  gun:['shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack'],
-  aim:['aim','gun_idle','idle'],
+  run:['Run','run','walk'],
+  jump:['Jump','jump'],
+  hit:['Hurt','hit','Hit','hurt'],
+  death:['death','Death','die','Hurt','hurt'],
+  gun:['ShardFan_Ranged','shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack'],
+  aim:['Idle','aim','gun_idle','idle'],
 };
 const STOCK_CLIP_PATTERNS:Record<StockClipRole,RegExp> = {
   idle:/gun_idle|idle/i, walk:/walk/i, run:/run|sprint/i,
@@ -157,6 +157,17 @@ export class PlayerAvatar{
     if(prev&&prev!==next)prev.crossFadeTo(next,0.16,false);
     this.current=name;
     this.holdSec=loop?0:(holdSec??next.getClip().duration);
+  }
+  /** Play a named authored clip one-shot (Alice kit: MirrorStep_Attack
+   *  / ShardFan_Ranged / KeyTurn_Melee / SplitHeart_Power / Victory). */
+  playClip(name:string,holdSec?:number){
+    const a=this.actions.get(name);if(!a)return false;
+    const prev=this.actions.get(this.current);
+    a.reset().setEffectiveWeight(1).setEffectiveTimeScale(1);
+    a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true;a.play();
+    if(prev&&prev!==a)prev.crossFadeTo(a,0.12,false);
+    this.current=name;this.holdSec=holdSec??a.getClip().duration;
+    return true;
   }
   /** Gun one-shot (shoot clip / procedural fire recoil). */
   fire(){

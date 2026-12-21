@@ -19,11 +19,20 @@ describe('xFactor stock avatar',()=>{
     expect(mapStockClips(['only']).idle).toBe('only');
     expect(mapStockClips([]).idle).toBeNull();
   });
+  it('maps imported Alice B clips (Idle/Run/Jump/Hurt/ShardFan)',()=>{
+    const roles=mapStockClips(['Idle','Run','Jump','MirrorStep_Attack',
+      'ShardFan_Ranged','KeyTurn_Melee','SplitHeart_Power','Hurt',
+      'Victory','Caged_Idle','Warn','Rescue']);
+    expect(roles).toMatchObject({idle:'Idle',run:'Run',jump:'Jump',
+      hit:'Hurt',gun:'ShardFan_Ranged',aim:'Idle'});
+  });
   it('xFactor stock is the default operator/skin for a fresh save',()=>{
     expect(DEFAULT_SAVE.equippedSkin).toBe('xfactor-stock');
     expect(DEFAULT_SAVE.owned).toContain('xfactor-stock');
     expect(mergeSave(null).equippedSkin).toBe('xfactor-stock');
-    // Existing saves keep their equipped skin.
-    expect(mergeSave({equippedSkin:'ego'}).equippedSkin).toBe('ego');
+    // 0.15.6: ego merged into xFactor as EGO — Original skin.
+    const migrated=mergeSave({equippedSkin:'ego'});
+    expect(migrated.equippedSkin).toBe('xfactor-stock');
+    expect(migrated.equippedAvatarSkin['xfactor-stock']).toBe('ego-original');
   });
 });

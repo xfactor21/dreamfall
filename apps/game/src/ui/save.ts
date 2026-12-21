@@ -1,4 +1,4 @@
-import {OPERATORS,WORLDS,WEAPON_LOOKS,STORE,ABILITIES} from '@dreamfall/content';
+import {OPERATORS,AVATARS,AVATAR_SKINS,defaultSkinId,WORLDS,WEAPON_LOOKS,STORE,ABILITIES} from '@dreamfall/content';
 import {normalizeLoadout,DEFAULT_LOADOUT,type Loadout}
   from '../weapons/loadout';
 
@@ -11,7 +11,10 @@ import {normalizeLoadout,DEFAULT_LOADOUT,type Loadout}
  *  so flipping the flag restores gating with saves intact. */
 export interface Save{
   coins:number; shards:number; owned:string[];
+  /** Equipped AVATAR id (legacy field name; avatars ≠ skins, 0.15.6). */
   equippedSkin:string; equippedAbility:string;
+  /** Equipped skin id per avatar id. */
+  equippedAvatarSkin:Record<string,string>;
   /** Store weapon look id (WEAPON_LOOKS) or null = stock finish. */
   equippedWeaponLook:string|null;
   /** 0.15 loadout: 1 primary + 1 secondary (+ melee always carried). */
@@ -27,7 +30,8 @@ export interface Save{
 export const SAVE_KEY='dreamfall-demo-v2';
 export const DEFAULT_SAVE:Save={
   coins:1500,shards:300,owned:['xfactor-stock','rookie'],
-  equippedSkin:'xfactor-stock', // xFactor stock = default operator/skin
+  equippedSkin:'xfactor-stock', // xFactor = default avatar
+  equippedAvatarSkin:{},
   equippedAbility:'ab-nova',equippedWeaponLook:null,
   loadout:{...DEFAULT_LOADOUT},seenPrompts:[],
   arena:'clock',pass:false,totalKills:0,bestWave:0,
@@ -45,7 +49,19 @@ export function mergeSave(raw:unknown):Save{
   if(typeof r.coins==='number'&&Number.isFinite(r.coins))s.coins=r.coins;
   if(typeof r.shards==='number'&&Number.isFinite(r.shards))s.shards=r.shards;
   if(Array.isArray(r.owned))s.owned=[...new Set(r.owned.filter(x=>typeof x==='string'))];
-  if(r.equippedSkin&&OPERATORS.some(o=>o.id===r.equippedSkin))s.equippedSkin=r.equippedSkin;
+  // Migration: 'ego' was a second xFactor roster slot; now it is the
+  // EGO — Original skin of the xFactor avatar.
+  if(r.equippedSkin==='ego'){s.equippedSkin='xfactor-stock';
+    s.equippedAvatarSkin['xfactor-stock']='ego-original';
+    if(!s.owned.includes('ego-original'))s.owned.push('ego-original');}
+  else if(r.equippedSkin&&AVATARS.some(o=>o.id===r.equippedSkin))
+    s.equippedSkin=r.equippedSkin;
+  if(r.equippedAvatarSkin&&typeof r.equippedAvatarSkin==='object')
+    for(const [av,sk] of Object.entries(r.equippedAvatarSkin))
+      if(AVATAR_SKINS.some(x=>x.id===sk&&x.avatarId===av))
+        s.equippedAvatarSkin[av]=sk;
+  if(s.owned.includes('ego')&&!s.owned.includes('ego-original'))
+    s.owned.push('ego-original');
   if(typeof r.equippedAbility==='string')s.equippedAbility=r.equippedAbility;
   if(r.equippedWeaponLook===null)s.equippedWeaponLook=null;
   else if(r.equippedWeaponLook&&WEAPON_LOOKS.some(l=>l.id===r.equippedWeaponLook))

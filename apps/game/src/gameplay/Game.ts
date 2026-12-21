@@ -1028,7 +1028,12 @@ export class Game{
         const cast=castAliceKit(aliceKit,match.timeMs);
         if(!cast)return;
         aliceKit=cast.state;abilityCooldownMs=cast.ability.cooldownMs;
-        audio.ability();playerAvatar.fire();
+        audio.ability();
+        // Imported Alice clips per kit ability (0.15.6); fire() fallback.
+        if(!playerAvatar.playClip({'mirror-step':'MirrorStep_Attack',
+          'shard-fan':'ShardFan_Ranged','key-turn':'KeyTurn_Melee',
+          'split-heart':'SplitHeart_Power','both-of-her':'Victory'}
+          [cast.ability.id]??''))playerAvatar.fire();
         const eye=new THREE.Vector3(player.pos.x,player.pos.y+1.4,player.pos.z);
         const fwd=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
         switch(cast.ability.id){
