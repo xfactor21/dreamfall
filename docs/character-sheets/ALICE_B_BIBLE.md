@@ -53,7 +53,8 @@ The blonde half is who she was. The black half is what the cage is making. The b
 | Ult: Both of Her | shadow twin fights 10 s from the other flank | use alice_b_mirror.glb |
 
 ## 6. Model and rig
-- About 18k triangles, 33 joints, flat PBR materials (no textures), Y-up, faces +Z, about 1.47 units tall, origin at the feet.
+- About 33k triangles, 33 joints, glTF PBR with embedded textures. Y-up, faces +Z, about 1.47 units tall, origin at the feet.
+- Textures: woven-cloth albedo + normal maps (blue, dark, apron, dark apron), strand-pattern hair maps, a painted 1024x1280 face (eyes, lashes, brows, cracks), vertex-colour hem grime. All also in `textures/`.
 - Joints: root, hips, spine, chest, neck, head; upperarm/forearm/hand, thigh/shin/foot, hair1/hair2 (.R/.L); skirt0–7; mirror, key, shards.
 - Morph targets on the Face mesh: blink, smile.
 - Hair and skirt motion is baked into the clips; there is no runtime physics.
@@ -85,7 +86,14 @@ Same mesh and rig with a shadow palette, one glowing cyan eye, fixed smile, extr
 - Godot 4: import the GLB; set loop mode on Idle, Run and Caged_Idle.
 - Unity: needs a glTF importer such as glTFast; use a Generic rig.
 
-## 10. Open for an art pass
-The model is a stylized low-poly build from code. A hand sculpt is still needed for the reference's face, flowing hair, fabric tears and painted detail. The Mirror Alice grin is a raised closed smile, not the wide grin in the concept. No textures or UVs, LODs or collision mesh are included.
+## 10. Quality tier: read this
+This build is a procedural, stylized, textured model. It does NOT match the painted concept (strand-level hair, fabric tears, skin detail). That needs a sculpt or an image-to-3D mesh, which is what section 11 is for. Known limits: no UV unwrap by an artist, no LODs, no collision mesh, Mirror Alice grin is a raised closed smile (concept shows a wide grin).
 
 **Source differences:** the sheet shows a mostly cream apron; the rundown says white/black, and the model follows the rundown. The concept's shadow has two cyan eyes; the shipped rule is one, and the model uses one.
+
+## 11. High-fidelity route (rig and clips stay the same)
+1. Make the mesh from `reference/` (front, back, side, details). Image-to-3D generators (Meshy, Tripo, Hunyuan3D) or a sculptor; ask for an A-pose, one mesh, 100k+ triangles.
+2. Clean up: mirror-correct the split palette, fix hands and face, remove the shadow self, bake PBR textures.
+3. Run `blender/transfer_rig_to_hires.py`: it scales the mesh onto the kit proxy, copies skin weights, parents it to the kit skeleton and exports a GLB with all 12 clips.
+4. Alternative without Blender: `alice_b_rig_animations.glb` is skeleton + clips only; retarget it in your tool of choice using the bone names in section 6.
+5. Check: seam stays hard, hearts readable at thumbnail size, mirror attaches to `mirror`, props scale correctly, skirt bones deform without leg clipping.
