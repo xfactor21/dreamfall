@@ -514,6 +514,23 @@ export class Dummies{
    *  (movement, facing and fire; decoy shots carry damage 0). null clears. */
   setDecoy(pos:THREE.Vector3|null){this.decoy=pos?pos.clone():null}
   get hasDecoy(){return this.decoy!==null}
+  /** 0.17 gravity grenade: drag living bots toward a point for one
+   *  tick (Game calls per frame while the well is open). Bosses
+   *  resist at 25%. Horizontal only; bots re-ground themselves. */
+  pullToward(center:{x:number;z:number},radiusM:number,
+      strengthMps:number,dtSec:number){
+    for(const d of this.list){
+      if(d.dead)continue;
+      const dx=center.x-d.group.position.x,dz=center.z-d.group.position.z;
+      const dist=Math.hypot(dx,dz);
+      if(dist<0.4||dist>radiusM)continue;
+      const step=Math.min(dist-0.4,
+        strengthMps*(1-dist/radiusM*0.5)*(d.boss?0.25:1)*dtSec);
+      d.group.position.x+=dx/dist*step;
+      d.group.position.z+=dz/dist*step;
+      d.prevX=d.group.position.x;d.prevZ=d.group.position.z;
+    }
+  }
   /** Mad Hatter events for Game (riddle/toasts/confusion). Drained by caller. */
   hatterEvents:HatterEvent[]=[];
   /** Red Queen events for Game (transitions/summons/attacks). */

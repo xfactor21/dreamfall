@@ -631,6 +631,20 @@ export class BrBots{
   /** Echo decoy: bots hunt the decoy instead of the player; shots at it
    *  carry damage 0 (mirrors Dummies.setDecoy). null clears. */
   setDecoy(pos:THREE.Vector3|null){this.decoy=pos?pos.clone():null}
+  /** 0.17 gravity grenade: drag living bots toward a point for one
+   *  tick (mirrors Dummies.pullToward). */
+  pullToward(center:{x:number;z:number},radiusM:number,
+      strengthMps:number,dtSec:number){
+    for(const b of this.match.bots){
+      if(!b.alive)continue;
+      const dx=center.x-b.pos.x,dz=center.z-b.pos.z;
+      const dist=Math.hypot(dx,dz);
+      if(dist<0.4||dist>radiusM)continue;
+      const step=Math.min(dist-0.4,
+        strengthMps*(1-dist/radiusM*0.5)*dtSec);
+      b.pos.x+=dx/dist*step;b.pos.z+=dz/dist*step;
+    }
+  }
   get aliveCount(){return this.match.botsAlive}
   get totalCount(){return this.match.bots.length}
   get kills(){return this.match.bots.filter(b=>!b.alive).length}

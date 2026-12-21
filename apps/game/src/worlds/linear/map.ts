@@ -22,6 +22,8 @@ import {CH1_MONUMENT_PLATFORMS,CH2_MONUMENT_PLATFORMS,CH2_FALL_STATICS,
   CH6_GRAVITY_COLUMNS,
   type MovingPlatformDef,type Volume} from '../monument';
 import {assets,normalizeToHeight} from '../../assets/loader';
+import {missionFor,secretForSection,secretPickupId,
+  type SecretPath} from '../../gameplay/missions';
 
 /** TRUE linear campaign maps (Mega Upgrade A2/B1-B4): ~135 m winding A→B
  *  routes on their own themed maps — S-curve divider walls with offset
@@ -1345,6 +1347,110 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   }
 
 
+  // =======================================================================
+  // 0.17 MAP EXTENSION KIT (missions.ts is the data source): shootable
+  // puzzle targets, secret paths (side/puzzle doors in the flank
+  // partition, diagonal/vertical wall ledges), a jump stack in the
+  // post-monument section and a diagonal wall-ledge in the finale.
+  // Everything registers real solids/pickups/destructibles on the
+  // existing contracts — no new Game plumbing beyond the target hook.
+  // =======================================================================
+  const missionTargetOrbs:{key:string;orb:THREE.Mesh}[]=[];
+  const buildMissionTargets=(s:typeof level.sections[number])=>{
+    const targets=missionFor(level.id,s.id)?.targets??[];
+    targets.forEach((tg,idx)=>{
+      const baseY=terrain(tg.x,tg.z);
+      const top=tg.y-0.35,h=Math.max(0.35,top-baseY);
+      cyl(0.3,0.48,h,matDark,tg.x,baseY+h/2,tg.z,12,'prop');
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(0.62,0.07,8,24),
+        idx===0?matTrimA:matTrimB);
+      ring.rotation.x=Math.PI/2;ring.position.set(tg.x,baseY+0.12,tg.z);
+      scene.add(ring);spinners.push(ring);
+      const orb=new THREE.Mesh(new THREE.OctahedronGeometry(0.42),
+        glow(kit.trimA,2.1));
+      orb.position.set(tg.x,tg.y,tg.z);
+      // Next-target read: the first (then each next, via objectiveHit)
+      // orb is scaled up so sequence order is legible in-world.
+      if(idx===0)orb.scale.setScalar(1.45);
+      orb.userData.monumentObjective='mission-target';
+      orb.userData.objectiveKey=tg.id;
+      scene.add(orb);colliders.push(orb);spinners.push(orb);
+      missionTargetOrbs.push({key:tg.id,orb});
+      objectiveMeshes.push({key:tg.id,mesh:orb});
+    });
+  };
+  /** Diagonal/vertical wall ledge: three ascending steps hugging the
+   *  side wall to a ledge platform (secret cache or finale overlook). */
+  const buildWallLedge=(x:number,rewardZ:number,topY:number)=>{
+    const steps:[number,number][]=[[5.0,topY*0.33],[3.3,topY*0.65],
+      [1.6,topY*0.96]];
+    for(const [dz,h] of steps){
+      const z=rewardZ+dz;
+      box(2.2,0.35,2.0,matWall,x,h-0.175,z,{solid:'platform'});
+      box(2.35,0.09,2.15,matTrimB,x,h+0.02,z,{solid:false,collide:false});
+      cyl(0.22,0.34,Math.max(0.3,h),matDark,x,h/2,z,9,'prop');
+    }
+    box(2.6,0.4,5.2,matWall,x,topY-0.2,rewardZ-1.0,{solid:'platform'});
+    box(2.75,0.1,5.35,matTrimA,x,topY+0.03,rewardZ-1.0,
+      {solid:false,collide:false});
+    cyl(0.3,0.45,Math.max(0.3,topY),matDark,x,topY/2,rewardZ-2.6,9,'prop');
+  };
+  const buildSecret=(secret:SecretPath)=>{
+    const {reward}=secret;
+    const ledge=secret.entrance==='diagonal-ledge'
+      ||secret.entrance==='vertical-ledge';
+    if(ledge)buildWallLedge(reward.x,reward.z,reward.y);
+    const groundY=ledge?reward.y:terrain(reward.x,reward.z);
+    // cache arch (posts + lintel) so the secret reads as a place
+    for(const dz of[-1.35,1.35])
+      box(0.45,2.9,0.45,matDark,reward.x,groundY+1.45,reward.z+dz,
+        {solid:'prop'});
+    box(0.55,0.45,3.3,matTrimA,reward.x,groundY+3.05,reward.z,
+      {solid:false,collide:false});
+    const pk=makePickup(secretPickupId(secret.id),
+      secret.unlockable.kind,reward.x,groundY,reward.z);
+    pk.amount=secret.unlockable.amount;
+    pk.respawnSec=99999; // one-time cache, not a farmable pad
+    pickupStates.push(pk);
+    // guard interactable: destructible/utilizable, rotating by chapter
+    const guardKind=(['barrel','crystal','cover'] as const)
+      [level.chapter%3]!;
+    if(ledge)addInteractable('barrel',reward.x,reward.z-2.2,
+      {y:reward.y});
+    else addInteractable(guardKind,reward.x,reward.z-3.4);
+    // glow trail from the entrance toward the cache (subtle tell)
+    for(let k=1;k<=3;k++){
+      const tx=secret.entrancePos.x
+        +(reward.x-secret.entrancePos.x)*k/4;
+      const tz=secret.entrancePos.z
+        +(reward.z-secret.entrancePos.z)*k/4;
+      const dot=new THREE.Mesh(new THREE.CircleGeometry(0.32,14),
+        glow(kit.trimB,1.1));
+      dot.rotation.x=-Math.PI/2;
+      dot.position.set(tx,terrain(tx,tz)+0.09,tz);
+      scene.add(dot);
+    }
+  };
+  /** Jump stack (post-monument section): four ascending platforms on
+   *  the spine side of the flank partition — a divergent vertical
+   *  route over the partition into the lane, or down onto the deck. */
+  const buildJumpStack=(side:number,wp:{x:number;z:number;y:number})=>{
+    const x=side*9.8;
+    const steps:[number,number][]=[[6,1.4],[3.5,2.8],[1,4.2]];
+    for(const [dz,h] of steps){
+      const z=wp.z+dz;
+      box(2.4,0.35,2.2,matWall,x,h-0.175,z,{solid:'platform'});
+      box(2.55,0.09,2.35,matTrimB,x,h+0.02,z,{solid:false,collide:false});
+      cyl(0.24,0.38,h,matDark,x,h/2,z,9,'prop');
+    }
+    box(2.6,0.4,3.0,matWall,x,4.4,wp.z-1.8,{solid:'platform'});
+    box(2.75,0.1,3.15,matTrimA,x,4.63,wp.z-1.8,
+      {solid:false,collide:false});
+    cyl(0.28,0.42,4.6,matDark,x,2.3,wp.z-1.8,9,'prop');
+    pickupStates.push(makePickup(
+      `ch${level.chapter}-jumpstack-matter`,'matter',x,4.6,wp.z-1.8));
+  };
+
   level.sections.forEach((s,i)=>{
     const wp=s.waypoint;
     const light=new THREE.PointLight(kit.trimA,30,36,1.9);
@@ -1440,9 +1546,39 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       const side=wp.x<0?1:-1;               // lane opposite the waypoint
       const laneX=side*16, wallX=side*11;
       const halfLen=i%2===0?7.5:5.5;
-      box(0.9,4.6,halfLen*2,matWall,wallX,2.3,wp.z);
-      box(1.1,0.35,halfLen*2,i%2?matTrimB:matTrimA,wallX,4.75,wp.z,
-        {solid:false,collide:false});
+      // 0.17 side doors: the partition is segmented with a framed
+      // door gap (position rotates by chapter/section so no two
+      // chapters read the same), plus the secret-path door when this
+      // section anchors one — a puzzle door is filled with shootable
+      // cover the player shreds (or vaults) to slip through.
+      const secretHere=secretForSection(level.id,s.id);
+      const doorZ=wp.z+[-4.5,0,4.5][(level.chapter+i)%3]!;
+      const gaps=[doorZ];
+      if(secretHere&&(secretHere.entrance==='side-door'
+          ||secretHere.entrance==='puzzle-door')){
+        if(Math.abs(secretHere.entrancePos.z-doorZ)<4.2)gaps.length=0;
+        gaps.push(secretHere.entrancePos.z);
+      }
+      gaps.sort((a,b)=>b-a);
+      const wallSeg=(zSouth:number,zNorth:number)=>{
+        if(zSouth-zNorth<0.4)return;
+        box(0.9,4.6,zSouth-zNorth,matWall,wallX,2.3,(zSouth+zNorth)/2);
+        box(1.1,0.35,zSouth-zNorth,i%2?matTrimB:matTrimA,wallX,4.75,
+          (zSouth+zNorth)/2,{solid:false,collide:false});
+      };
+      let cursor=wp.z+halfLen;
+      for(const gz of gaps){
+        wallSeg(cursor,gz+1.6);
+        for(const dz of[-1.85,1.85])
+          box(1.1,3.4,0.5,matDark,wallX,1.7,gz+dz);
+        box(1.1,0.5,4.2,i%2?matTrimA:matTrimB,wallX,3.65,gz,
+          {solid:false,collide:false});
+        if(secretHere?.entrance==='puzzle-door'
+          &&gz===secretHere.entrancePos.z)
+          addInteractable('cover',wallX,gz,{ry:Math.PI/2});
+        cursor=gz-1.6;
+      }
+      wallSeg(cursor,wp.z-halfLen);
       // lane cover so the flank is a real fight, not a corridor
       box(4.2,1.5,1.15,matCover,laneX,terrain(laneX,wp.z+2.5)+0.75,wp.z+2.5,
         {solid:'cover',ry:side*0.2});
@@ -1504,6 +1640,22 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
           {solid:false,collide:false});
         const hanging=addInteractable('hanging',laneX,hz,{y:hy});
         addInteractable('switch',side*9.6,hz,{linkedId:hanging.id});
+      }
+    }
+    if(!isMonument){
+      // 0.17 kit: puzzle targets, secret path, divergent verticals
+      buildMissionTargets(s);
+      const secretHere=secretForSection(level.id,s.id);
+      if(secretHere)buildSecret(secretHere);
+      const side=wp.x<0?1:-1;
+      if(i===2)buildJumpStack(side,wp);
+      if(i===3){
+        // finale diagonal wall-ledge overlook (matter + barrel)
+        buildWallLedge(side*18.8,wp.z-0.8,2.6);
+        pickupStates.push(makePickup(
+          `ch${level.chapter}-finale-ledge-matter`,'matter',
+          side*18.8,2.6,wp.z-0.8));
+        addInteractable('barrel',side*18.8,wp.z-3.0,{y:2.6});
       }
     }
     // divider gate to the next section (offset gap = S-curve)
@@ -2070,6 +2222,13 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       const rec=objectiveMeshes.find(o=>o.key===key&&o.mesh.visible)
         ??objectiveMeshes.find(o=>o.mesh.visible);
       if(!rec)return;
+      if(id==='mission-target'){
+        // highlight the next sequence/destroy target (scale read)
+        const idx=missionTargetOrbs.findIndex(o=>o.key===key);
+        const nextOrb=missionTargetOrbs.slice(idx+1)
+          .find(o=>o.orb.visible);
+        if(nextOrb)nextOrb.orb.scale.setScalar(1.45);
+      }
       rec.mesh.visible=false;
       rec.mesh.traverse(o=>{
         const ci=colliders.indexOf(o);

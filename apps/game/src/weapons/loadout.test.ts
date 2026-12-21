@@ -56,7 +56,8 @@ describe('0.16 signature loadout: signature [1] + second [2] + melee [3]',()=>{
     // Stale 0.15 save: picked primary is replaced by signature.
     expect(normalizeLoadout({primaryId:'comet-bazooka',
       secondaryId:'scattergun'},'alice-b'))
-      .toEqual({primaryId:'mirror-shard-fan',secondaryId:'scattergun'});
+      .toEqual({primaryId:'mirror-shard-fan',secondaryId:'scattergun',
+        grenadeId:'dream-pop'});
     // Another avatar's signature cannot be the second weapon.
     const l=normalizeLoadout({secondaryId:'heart-lance'},'chris');
     expect(l.primaryId).toBe('x-mic-cannon');

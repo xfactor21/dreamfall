@@ -22,11 +22,19 @@ import {LinearDirector,type DirectorEvent} from '../worlds/linear/director';
 import {placementsToSpawns} from '../worlds/linear/enemies';
 import {buildLinearMap} from '../worlds/linear/map';
 import {resolveCircle,groundHeightAt,segmentBlocked,coverNear,inRiver,
-  fallDamageAt,playerDamageAt,type SolidBox} from '../worlds/physics';
+  fallDamageAt,playerDamageAt,circleBlocked,type SolidBox}
+  from '../worlds/physics';
+import {grenadeById,GRENADE_CARRY_MAX,freshCarry,tryThrow,
+  tryGrenadePickup,cacheCarry,throwVelocity,makeGrenadeBody,
+  stepGrenade,clusterBombletDef,bombletVelocities,grenadeDamageAt,
+  hasUnlimitedAmmo,startReserveFor,applyAmmoPickup,reloadTransfer,
+  GRENADES,type GrenadeDef,type GrenadeBody,type GrenadeCarry}
+  from '../weapons/grenades';
 import {platformPoseAt,platformCarryDelta,standingOnPlatform,
   volumeEffects,arenaContract,bossPhasesCrossed} from '../worlds/monument';
 import {input,WEAPON_NEXT,WEAPON_PREV,type AimMode} from '../input/InputManager';
 import {objectiveProgress,yawToward,formatClock} from './campaign';
+import {MissionTracker,missionFor,secretByPickupId} from './missions';
 import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
   arenaWave,qualityScaler,initialQualityTier,weaveCost,MATTER_MAX} from './beta2';
 import {audio} from '../audio/engine';
@@ -52,6 +60,12 @@ export interface CampaignHud{
 /** HUD snapshot pushed to the React shell (throttled; events bump seq ids). */
 export interface HudState{
   health:number; shield:number; ammo:number; mag:number; weaponName:string;
+  /** 0.17 ammo economy: reserve rounds for the held weapon, or null =
+   *  UNLIMITED (signature [1] + melee). Secondary [2] is finite. */
+  reserveAmmo:number|null;
+  /** 0.17 grenades: carried count (max 2), equipped type id + name. */
+  grenades:number; grenadeMax:number; grenadeId:string;
+  grenadeName:string;
   weaponIndex:number; reloading:boolean; kills:number; deaths:number;
   speed:number; sprinting:boolean; sliding:boolean; dashReady:boolean;
   beatPhase:number; onBeat:boolean; locked:boolean; needsClick:boolean;
@@ -104,6 +118,12 @@ export interface GameOptions{
   loadout?:Loadout;
   /** 0.16.2 chosen signature mods [tier1,tier2,tier3] for this avatar. */
   signatureUpgrades?:readonly (string|null)[];
+  /** 0.17 equipped grenade type id (canonical or menu alias, e.g.
+   *  save.grenadeMod). Defaults to loadout.grenadeId. */
+  grenadeId?:string;
+  /** Fired when a world cache is collected: persist the unlock
+   *  (weapons/grenades findGrenade) + equipped type in the save. */
+  onGrenadeFound?:(grenadeId:string)=>void;
   /** Tutorial prompt ids already seen (persisted in save) + callback
    *  fired once when a new one finishes/dismisses, to persist it. */
   seenPrompts?:readonly string[];
@@ -346,6 +366,10 @@ export class Game{
     let toast='',toastSeq=0;
     let commsOverride='';
     const director=linear?new LinearDirector(linear):null;
+    const missionTracker=new MissionTracker(); // 0.17 puzzle targets
+    // 0.17: assigned once the grenade/pad system exists (below);
+    // section-enters restock + move checkpoint pads through this.
+    let onSectionEnter:((cp:{x:number;y:number;z:number})=>void)|null=null;
     let sectionSpawned=0;
     const commsFor=(i:number)=>{
       if(commsOverride)return commsOverride;
@@ -371,11 +395,17 @@ export class Game{
           bossPrevFrac=1;bossPhaseSeen=1;bossEnraged=false;
           queenArena?.reset();queenBossState='active';queenCageNotches=0;
           spentObjectives.clear();
+          // 0.17: ordered/any-order puzzle targets for this section
+          {const sec0=linear!.sections[ev.sectionIndex]!;
+           const mn=missionFor(linear!.id,sec0.id);
+           missionTracker.reset(mn?.targets??[],
+             sec0.kind==='sequence');}
           scene.remove(dummies.group); dummies.dispose();
           dummies=makeDummies(placementsToSpawns(ev.placements),
             {respawn:false,difficulty});
           scene.add(dummies.group);
           checkpoint={...ev.checkpoint};
+          onSectionEnter?.(checkpoint);
           built.setObjective(ev.sectionIndex);
           const sec=linear!.sections[ev.sectionIndex]!;
           spawnShards(sec.pickups??[]);
@@ -435,6 +465,21 @@ export class Game{
 
     // --- shooting state ---
     const ammo=effWeapons.map(w=>w.mag);
+    // 0.17 ammo economy: reserve per weapon index. Signature/melee
+    // reserve is meaningless (unlimited); secondary starts with
+    // startReserveFor() rounds and refills from ammo pickups.
+    const reserve=effWeapons.map(w=>startReserveFor(w)??0);
+    let grenadeCarry:GrenadeCarry=freshCarry(
+      opts.grenadeId??loadout.grenadeId??'dream-pop');
+    let grenadeCooldownMs=0,mpGrenadeToastShown=false;
+    // Slow sources compose (ability dilate vs freeze grenade): the
+    // stronger factor wins, neither expiry stomps the other.
+    let abilitySlowFactor=1,grenadeSlowFactor=1,grenadeSlowUntilMs=0;
+    let decoyOwner:''|'ability'|'grenade'='';
+    const applySlow=()=>{
+      const f=Math.min(abilitySlowFactor,
+        match.timeMs<grenadeSlowUntilMs?grenadeSlowFactor:1);
+      dummies.setSlowFactor(f);br?.setSlowFactor(f);};
     let weaponIndex=startWeaponIndex,fireCooldownMs=0,reloadMs=-1,prevFire=false;
     let lastButtons={fire:false,ads:false};
     // 0.11 weapons: live rockets, queued burst rounds, beam ramp, lunge cd
@@ -445,6 +490,9 @@ export class Game{
     let lastHurtMs=-99999,deaths=0;
     const hud:HudState={health:100,shield:100,ammo:ammo[weaponIndex]!,
       mag:effWeapons[weaponIndex]!.mag,weaponName:effWeapons[weaponIndex]!.name,
+      reserveAmmo:null,grenades:grenadeCarry.count,
+      grenadeMax:GRENADE_CARRY_MAX,grenadeId:grenadeCarry.typeId,
+      grenadeName:grenadeById(grenadeCarry.typeId).name,
       weaponIndex,reloading:false,kills:0,deaths:0,
       speed:0,sprinting:false,sliding:false,dashReady:true,beatPhase:0,
       onBeat:false,locked:false,needsClick:true,aimMode:input.aimState.mode,
@@ -782,7 +830,12 @@ export class Game{
     const shoot=(burstRound=false)=>{
       if(mp&&!mpWasAlive)return; // dead: server respawn pending
       const w=effWeapons[weaponIndex]!;
-      if(w.kind!=='melee'&&ammo[weaponIndex]!<=0){startReload();return}
+      if(w.kind!=='melee'&&ammo[weaponIndex]!<=0){
+        if(hasUnlimitedAmmo(w)||reserve[weaponIndex]!>0)startReload();
+        else{ // secondary dry: never a soft-lock, signature is unlimited
+          toast='SECONDARY DRY — signature unlimited · find an ammo pad';
+          toastSeq++;audio.hit();switchWeapon(carried[0]);emitHud();}
+        return}
       if(w.kind!=='melee')ammo[weaponIndex]!--;
       if(!burstRound)fireCooldownMs=w.kind==='melee'
         ?w.rateMs*meleeProfileForAvatar(opts.operatorId).rateMul:w.rateMs;
@@ -915,6 +968,23 @@ export class Game{
               toast='🔔 CLANG — OFF BEAT. STRIKE WHEN THE RING TURNS GOLD';
             }
             toastSeq++;emitHud();
+          }else if(monumentObj==='mission-target'){
+            // 0.17 sequence/destroy puzzle: only valid (in-order for
+            // sequence) hits count or spend the target — wrong order
+            // is rejected with the next target named, never soft-locks.
+            const key=(hit.object.userData.objectiveKey as string|undefined)
+              ??'';
+            const res=missionTracker.recordHit(key);
+            if(res.accepted&&!spentObjectives.has(key)){
+              spentObjectives.add(key);
+              built.objectiveHit?.(monumentObj,resonance.onBeat,key);
+              objectiveHits++;
+              toast=`◆ ${missionTracker.progressLabel()}`;
+              audio.checkpoint();
+            }else if(!res.accepted&&res.nextLabel){
+              toast=`◆ WRONG ORDER — NEXT: ${res.nextLabel}`;
+            }
+            toastSeq++;emitHud();
           }else if(monumentObj==='seal-crystal'
             ||monumentObj==='echo-statue'||monumentObj==='leaf-cover'){
             const key=(hit.object.userData.objectiveKey as string|undefined)
@@ -1027,6 +1097,8 @@ export class Game{
       const w=effWeapons[weaponIndex]!;
       if(w.kind==='melee')return;
       if(reloadMs>=0||ammo[weaponIndex]===w.mag)return;
+      // Finite secondary with an empty reserve cannot reload.
+      if(!hasUnlimitedAmmo(w)&&reserve[weaponIndex]!<=0)return;
       reloadMs=w.reloadMs;
     };
     const switchWeapon=(idx:number)=>{
@@ -1035,7 +1107,425 @@ export class Game{
       weaponIndex=idx; reloadMs=-1; burstQueue=[]; beamOnTargetMs=0;
       fireCooldownMs=Math.max(fireCooldownMs,220);
       weaponView.setWeapon(idx); player.weaponIndex=idx;
+      if(ammo[weaponIndex]!<=0)startReload();
       emitHud();
+    };
+
+    // --- 0.17 grenades: real throwables (weapons/grenades.ts) ---
+    // Carry max 2 of the equipped type; [G] throws with camera arc +
+    // player-velocity inherit; pure stepGrenade() drives bounce/fuse,
+    // this block renders bodies and applies booms/effects/pads.
+    interface LiveGrenade{body:GrenadeBody;mesh:THREE.Group;
+      fxMesh:THREE.Object3D|null;trailMs:number}
+    const liveGrenades:LiveGrenade[]=[];
+    interface BurnZone{pos:THREE.Vector3;radiusM:number;dps:number;
+      untilMs:number;mesh:THREE.Mesh}
+    const burnZones:BurnZone[]=[];
+    const grenadeMesh=(def:GrenadeDef):THREE.Group=>{
+      const g=new THREE.Group();
+      const body=new THREE.MeshBasicMaterial({color:def.look.body});
+      const glow=new THREE.MeshBasicMaterial({color:def.look.glow});
+      const add=(geo:THREE.BufferGeometry,mat:THREE.Material,
+        x=0,y=0,z=0)=>{const m=new THREE.Mesh(geo,mat);
+        m.position.set(x,y,z);g.add(m);return m};
+      switch(def.look.shape){
+        case 'disc':{const m=add(new THREE.CylinderGeometry(0.2,0.2,0.09,18),body);
+          m.rotation.x=Math.PI/2;add(new THREE.TorusGeometry(0.2,0.035,8,20),glow);break}
+        case 'bell':add(new THREE.ConeGeometry(0.19,0.34,14),body);
+          add(new THREE.SphereGeometry(0.07,10,8),glow,0,-0.2,0);break;
+        case 'shard':{const m=add(new THREE.OctahedronGeometry(0.2),body);
+          m.scale.set(0.7,1.5,0.7);add(new THREE.OctahedronGeometry(0.09),glow,0,0.16,0);break}
+        case 'capsule':add(new THREE.CapsuleGeometry(0.13,0.22,4,10),body);
+          add(new THREE.TorusGeometry(0.14,0.03,8,16),glow).rotation.x=Math.PI/2;break;
+        case 'star':add(new THREE.IcosahedronGeometry(0.2,0),body);
+          add(new THREE.IcosahedronGeometry(0.1,0),glow);break;
+        case 'ring':add(new THREE.SphereGeometry(0.13,14,10),
+            new THREE.MeshBasicMaterial({color:'#0a0618'}));
+          add(new THREE.TorusGeometry(0.24,0.045,8,24),glow).rotation.x=1.1;break;
+        case 'dart':{const m=add(new THREE.ConeGeometry(0.13,0.42,10),body);
+          m.rotation.x=Math.PI/2;add(new THREE.SphereGeometry(0.06,10,8),glow,0,0,0.16);break}
+        default: // orb + white X band (Dream Pop)
+          add(new THREE.SphereGeometry(0.17,16,12),body);
+          for(const r of[Math.PI/4,-Math.PI/4]){
+            const bar=add(new THREE.BoxGeometry(0.05,0.3,0.36),glow);
+            bar.rotation.x=r;}
+      }
+      return g;
+    };
+    const disposeGrenadeMesh=(o:THREE.Object3D)=>{
+      scene.remove(o);
+      o.traverse(x=>{if(x instanceof THREE.Mesh){
+        x.geometry.dispose();
+        (x.material as THREE.Material).dispose();}});};
+    const explodeGrenade=(def:GrenadeDef,at:THREE.Vector3,
+        boomIndex:number)=>{
+      audio.explosion(at);
+      spawnBurst(at,def.look.glow,opts.reducedFlash?12:26,7);
+      spawnSpark(at,def.look.body,opts.reducedFlash?0.9:1.7);
+      let anyHit=false,anyKill=false;
+      for(const pos of enemyPositions()){
+        const chest=pos.clone().add(new THREE.Vector3(0,1,0));
+        const dist=chest.distanceTo(at);
+        if(dist>def.radiusM)continue;
+        if(losBlocked(at,chest))continue; // cover really protects
+        const mesh=enemyHitMeshes().find(m=>enemyAlive(m)&&
+          m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
+        if(!mesh)continue;
+        anyHit=true;
+        if(damageEnemy(mesh,grenadeDamageAt(def,dist,boomIndex),false)){
+          anyKill=true;campaignKills++;audio.kill();}
+      }
+      // AoE cracks barrels/crystals/cover like a rocket hit would.
+      for(const d of built.destructibles??[]){
+        if(d.fallen)continue;
+        const dist=Math.hypot(d.x-at.x,d.z-at.z);
+        if(dist<=def.radiusM)
+          built.damageDestructible?.(d.id,grenadeDamageAt(def,dist,boomIndex));
+      }
+      // Self-blast: reduced, with a knockback hop (rocket-jump lite).
+      const pd=Math.hypot(player.pos.x-at.x,player.pos.y+1-at.y,
+        player.pos.z-at.z);
+      if(pd<def.radiusM&&!player.dead){
+        const dmg=grenadeDamageAt(def,pd,boomIndex)*def.selfDmgMul;
+        if(dmg>0.5){
+          const ab=Math.min(player.shield,dmg);
+          player.shield-=ab;player.health-=dmg-ab;
+          hud.hurtSeq++;lastHurtMs=match.timeMs;
+          const k=(1-pd/def.radiusM)*6.5;
+          const dx=player.pos.x-at.x,dz=player.pos.z-at.z;
+          const dl=Math.hypot(dx,dz)||1;
+          player.vel.x+=dx/dl*k;player.vel.z+=dz/dl*k;
+          player.vel.y=Math.max(player.vel.y,k*0.55);
+          player.grounded=false;
+          if(player.health<=0)respawnPlayer();
+        }
+      }
+      if(def.slow&&anyHit){ // freeze: radius-gated global slow
+        grenadeSlowFactor=def.slow.factor;
+        grenadeSlowUntilMs=match.timeMs+def.slow.durationMs;
+        applySlow();
+        toast='❄ BRAINFREEZE — they are crawling';toastSeq++;
+      }
+      if(def.burn){ // ember zone denies the floor for a few seconds
+        const gy=groundFn(at.x,at.z,at.y+1);
+        const mesh=new THREE.Mesh(
+          new THREE.CircleGeometry(def.burn.radiusM,26),
+          new THREE.MeshBasicMaterial({color:def.look.body,
+            transparent:true,opacity:0.4,depthWrite:false}));
+        mesh.rotation.x=-Math.PI/2;mesh.position.set(at.x,gy+0.06,at.z);
+        scene.add(mesh);
+        burnZones.push({pos:new THREE.Vector3(at.x,gy,at.z),
+          radiusM:def.burn.radiusM,dps:def.burn.dps,
+          untilMs:match.timeMs+def.burn.durationMs,mesh});
+      }
+      if(anyHit){audio.hit();hud.hitSeq++;hud.hitKill=anyKill;
+        hud.hitResonance=false;hud.hitHeadshot=false;
+        hud.kills=isCampaign?campaignKills:br?brKills:dummies.kills;}
+      emitHud();
+    };
+    const spawnLiveGrenade=(def:GrenadeDef,pos:THREE.Vector3,
+        vel:{x:number;y:number;z:number},bomblet=false)=>{
+      const mesh=grenadeMesh(def);
+      mesh.position.copy(pos);scene.add(mesh);
+      liveGrenades.push({body:makeGrenadeBody(def,
+        {x:pos.x,y:pos.y,z:pos.z},vel,bomblet),mesh,fxMesh:null,
+        trailMs:0});
+    };
+    const throwGrenade=()=>{
+      if(mp){ // not in the wire protocol yet — never fake it
+        if(!mpGrenadeToastShown){mpGrenadeToastShown=true;
+          toast='GRENADES OFFLINE IN PRIVATE ROOM — not synced yet';
+          toastSeq++;emitHud();}
+        return;}
+      if(player.dead||grenadeCooldownMs>0)return;
+      const next=tryThrow(grenadeCarry);
+      if(!next){
+        toast=`NO ${grenadeById(grenadeCarry.typeId).name} LEFT — grenade pads refill [G]`;
+        toastSeq++;audio.hit();emitHud();return;}
+      grenadeCarry=next;grenadeCooldownMs=450;
+      const def=grenadeById(grenadeCarry.typeId);
+      const dir=new THREE.Vector3(0,0,-1)
+        .applyQuaternion(camera.quaternion);
+      const from=camera.position.clone().addScaledVector(dir,0.55);
+      spawnLiveGrenade(def,from,throwVelocity(
+        {x:dir.x,y:dir.y,z:dir.z},def,player.vel));
+      playerAvatar.fire();weaponView.kick(0.7);
+      emitHud();
+    };
+    const updateGrenades=(dt:number)=>{
+      grenadeCooldownMs=Math.max(0,grenadeCooldownMs-dt*1000);
+      for(let i=liveGrenades.length-1;i>=0;i--){
+        const lg=liveGrenades[i]!,def=lg.body.def;
+        // Seeker target: nearest living enemy chest in range.
+        let seekTarget:{x:number;y:number;z:number}|null=null;
+        if(def.behavior==='seeker'&&def.seek){
+          let best=def.seek.rangeM;
+          for(const pos of enemyPositions()){
+            const d=Math.hypot(pos.x-lg.body.pos.x,
+              pos.y+1-lg.body.pos.y,pos.z-lg.body.pos.z);
+            if(d<best){best=d;seekTarget={x:pos.x,y:pos.y+1,z:pos.z};}}
+        }
+        const events=stepGrenade(lg.body,dt,{
+          groundY:(x,z)=>groundFn(x,z,lg.body.pos.y+1.5),
+          solids:solids(),seekTarget});
+        lg.mesh.position.set(lg.body.pos.x,lg.body.pos.y,lg.body.pos.z);
+        lg.mesh.rotation.x+=dt*9;lg.mesh.rotation.z+=dt*7;
+        lg.trailMs-=dt*1000;
+        if(lg.trailMs<=0&&lg.body.phase==='flying'){
+          lg.trailMs=def.behavior==='seeker'?70:110;
+          spawnSpark(lg.mesh.position.clone(),def.look.glow,0.32);}
+        // Deployed gravity well drags enemies (+ the player, weakly).
+        if(lg.body.phase==='deployed'&&def.behavior==='gravity'
+            &&def.pull){
+          dummies.pullToward(lg.body.pos,def.pull.radiusM,
+            def.pull.strengthMps,dt);
+          br?.pullToward(lg.body.pos,def.pull.radiusM,
+            def.pull.strengthMps,dt);
+          const dx=lg.body.pos.x-player.pos.x,
+            dz=lg.body.pos.z-player.pos.z;
+          const dist=Math.hypot(dx,dz);
+          if(dist>1.2&&dist<def.pull.radiusM&&!player.dead){
+            player.vel.x+=dx/dist*2.4*dt*3;
+            player.vel.z+=dz/dist*2.4*dt*3;}
+          if(lg.fxMesh){lg.fxMesh.rotation.z+=dt*3.4;
+            const sc=1+Math.sin(match.timeMs/90)*0.08;
+            lg.fxMesh.scale.set(sc,sc,1);}
+        }
+        if(lg.body.phase==='deployed'&&def.behavior==='decoy'
+            &&lg.fxMesh){
+          lg.fxMesh.rotation.y+=dt*1.6;
+          lg.fxMesh.position.y=lg.body.pos.y+1.05
+            +Math.sin(match.timeMs/160)*0.09; // inflatable wobble
+        }
+        for(const ev of events){
+          const at=new THREE.Vector3(ev.pos.x,ev.pos.y,ev.pos.z);
+          if(ev.type==='bounce'){
+            spawnSpark(at,def.look.glow,0.4);
+          }else if(ev.type==='boom'){
+            explodeGrenade(def,at,ev.boomIndex);
+            if(def.behavior==='decoy'&&decoyOwner==='grenade'){
+              decoyOwner='';dummies.setDecoy(null);br?.setDecoy(null);}
+            if(lg.fxMesh){disposeGrenadeMesh(lg.fxMesh);lg.fxMesh=null;}
+          }else if(ev.type==='deploy'){
+            if(def.behavior==='decoy'){
+              const holo=new THREE.Group();
+              const mat=new THREE.MeshBasicMaterial({color:def.look.body,
+                transparent:true,opacity:0.62});
+              const torso=new THREE.Mesh(
+                new THREE.CapsuleGeometry(0.42,1.05,4,10),mat);
+              holo.add(torso);
+              for(const r of[Math.PI/4,-Math.PI/4]){
+                const bar=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.62,0.05),
+                  new THREE.MeshBasicMaterial({color:def.look.glow,
+                    transparent:true,opacity:0.9}));
+                bar.rotation.z=r;bar.position.set(0,0.25,0.44);
+                holo.add(bar);}
+              holo.position.set(ev.pos.x,ev.pos.y+1.05,ev.pos.z);
+              scene.add(holo);lg.fxMesh=holo;
+              decoyOwner='grenade';
+              dummies.setDecoy(holo.position.clone());
+              br?.setDecoy(holo.position.clone());
+              toast='🎈 HYPE DECOY UP — they are shooting the inflatable';
+              toastSeq++;audio.ability();emitHud();
+            }else{ // gravity well visual: flat violet ring
+              const ring=new THREE.Mesh(
+                new THREE.RingGeometry(def.pull!.radiusM*0.82,
+                  def.pull!.radiusM,40),
+                new THREE.MeshBasicMaterial({color:def.look.glow,
+                  transparent:true,opacity:0.35,side:THREE.DoubleSide,
+                  depthWrite:false}));
+              ring.rotation.x=-Math.PI/2;
+              ring.position.set(ev.pos.x,
+                groundFn(ev.pos.x,ev.pos.z,ev.pos.y+1)+0.08,ev.pos.z);
+              scene.add(ring);lg.fxMesh=ring;
+              audio.ability();
+            }
+          }else if(ev.type==='split'){
+            audio.explosion(at);
+            spawnBurst(at,def.look.glow,18,5);
+            const bDef=clusterBombletDef(def);
+            for(const vel of bombletVelocities(def.maxBooms??6,
+                Math.random))
+              spawnLiveGrenade(bDef,at,vel,true);
+          }
+        }
+        if(lg.body.phase==='done'){
+          disposeGrenadeMesh(lg.mesh);
+          if(lg.fxMesh)disposeGrenadeMesh(lg.fxMesh);
+          liveGrenades.splice(i,1);
+        }
+      }
+      // Ember burn zones: tick damage, then fade out.
+      for(let i=burnZones.length-1;i>=0;i--){
+        const z=burnZones[i]!;
+        const left=z.untilMs-match.timeMs;
+        (z.mesh.material as THREE.MeshBasicMaterial).opacity=
+          Math.max(0,Math.min(0.4,left/900*0.4));
+        if(left<=0){disposeGrenadeMesh(z.mesh);
+          burnZones.splice(i,1);continue;}
+        for(const pos of enemyPositions()){
+          if(Math.hypot(pos.x-z.pos.x,pos.z-z.pos.z)>z.radiusM)continue;
+          const mesh=enemyHitMeshes().find(m=>enemyAlive(m)&&
+            m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
+          if(mesh&&damageEnemy(mesh,z.dps*dt,false)){
+            campaignKills++;audio.kill();}
+        }
+        if(!player.dead&&Math.hypot(player.pos.x-z.pos.x,
+            player.pos.z-z.pos.z)<=z.radiusM
+            &&Math.abs(player.pos.y-z.pos.y)<2){
+          const dmg=z.dps*0.5*dt;
+          const ab=Math.min(player.shield,dmg);
+          player.shield-=ab;player.health-=dmg-ab;
+          lastHurtMs=match.timeMs;
+          if(player.health<=0)respawnPlayer();
+        }
+        if(Math.random()<dt*14)spawnSpark(z.pos.clone().add(
+          new THREE.Vector3((Math.random()-0.5)*z.radiusM*1.4,0.4,
+            (Math.random()-0.5)*z.radiusM*1.4)),'#ffb37a',0.4);
+      }
+    };
+    // --- grenade / ammo / cache pads (Game-owned fallback placement;
+    // maps may also place 'grenade'/'grenade-cache' pickups, honoured
+    // in the collectPickups block below) ---
+    interface GrenadePad{kind:'grenade'|'ammo'|'cache';
+      grenadeId?:string;mesh:THREE.Group;pos:THREE.Vector3;
+      respawnAtMs:number;toastAtMs:number}
+    const grenadePads:GrenadePad[]=[];
+    const cacheGrenadeId=isCampaign
+      ?(GRENADES.find(g=>g.findChapter===chapterId)?.id??'stalker-spark')
+      :'stalker-spark';
+    const makePad=(kind:GrenadePad['kind'],
+        grenadeId?:string):GrenadePad=>{
+      const def=grenadeId?grenadeById(grenadeId):null;
+      const color=kind==='ammo'?'#78ffaa':def!.look.body;
+      const mesh=new THREE.Group();
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(0.85,0.07,8,26),
+        new THREE.MeshBasicMaterial({color}));
+      ring.rotation.x=Math.PI/2;ring.position.y=0.12;mesh.add(ring);
+      const icon=kind==='ammo'
+        ?(()=>{const g=new THREE.Group();
+            for(const dx of[-0.22,0,0.22]){
+              const cell=new THREE.Mesh(
+                new THREE.CapsuleGeometry(0.11,0.3,4,8),
+                new THREE.MeshBasicMaterial({color}));
+              cell.position.x=dx;g.add(cell);}return g})()
+        :grenadeMesh(def!);
+      icon.position.y=1.05;icon.scale.setScalar(kind==='cache'?1.7:1.25);
+      mesh.add(icon);mesh.userData.icon=icon;
+      scene.add(mesh);
+      const pad:GrenadePad={kind,grenadeId,mesh,
+        pos:new THREE.Vector3(),respawnAtMs:0,toastAtMs:0};
+      grenadePads.push(pad);return pad;
+    };
+    /** Find a clear spot near an anchor (not inside a solid, ground
+     *  within reach) so pads never spawn embedded in a wall. */
+    const padSpot=(ax:number,az:number,ay:number,
+        preferAngle:number):THREE.Vector3=>{
+      for(const r of[3.4,4.6,2.4,6]){
+        for(let i=0;i<8;i++){
+          const a=preferAngle+i*Math.PI/4;
+          const x=ax+Math.cos(a)*r,z=az+Math.sin(a)*r;
+          const y=groundFn(x,z,ay+2.5);
+          if(Math.abs(y-ay)>2.6)continue;
+          if(circleBlocked({x,z},0.7,y,solids()))continue;
+          return new THREE.Vector3(x,y,z);
+        }
+      }
+      return new THREE.Vector3(ax,groundFn(ax,az,ay+2.5),az);
+    };
+    const placePad=(pad:GrenadePad,at:THREE.Vector3)=>{
+      pad.pos.copy(at);pad.mesh.position.copy(at);
+      pad.respawnAtMs=0;pad.mesh.visible=true;};
+    const checkpointGrenadePad=makePad('grenade',grenadeCarry.typeId);
+    const checkpointAmmoPad=makePad('ammo');
+    const cachePad=makePad('cache',cacheGrenadeId);
+    const arenaGrenadePadB=makePad('grenade',grenadeCarry.typeId);
+    const layoutPads=(anchor:{x:number;y:number;z:number})=>{
+      if(mp){for(const p of grenadePads)p.mesh.visible=false;return}
+      if(isCampaign){
+        placePad(checkpointGrenadePad,
+          padSpot(anchor.x,anchor.z,anchor.y,Math.PI*0.75));
+        placePad(checkpointAmmoPad,
+          padSpot(anchor.x,anchor.z,anchor.y,-Math.PI*0.75));
+        arenaGrenadePadB.mesh.visible=false;
+      }else{ // arena / BR / practice: contested centre cache + flank pads
+        placePad(checkpointGrenadePad,padSpot(15,0,0,0));
+        placePad(arenaGrenadePadB,padSpot(-15,0,0,Math.PI));
+        placePad(checkpointAmmoPad,padSpot(0,17,0,Math.PI/2));
+      }
+    };
+    // Cache stays where it was first placed (chapter start / arena
+    // centre) so it can be backtracked to; respawns after 60s.
+    if(!mp)placePad(cachePad,isCampaign
+      ?padSpot(checkpoint.x,checkpoint.z,checkpoint.y,Math.PI)
+      :padSpot(0,-6,0,-Math.PI/2));
+    else cachePad.mesh.visible=false;
+    layoutPads(checkpoint);
+    const restockAtCheckpoint=()=>{
+      // Halo rule: a fresh section tops you up, never past max.
+      if(grenadeCarry.count<GRENADE_CARRY_MAX)
+        grenadeCarry={...grenadeCarry,count:grenadeCarry.count+1};
+      const secIdx=carried[1],sec=effWeapons[secIdx]!;
+      reserve[secIdx]=Math.max(reserve[secIdx]!,
+        startReserveFor(sec)??0);
+    };
+    onSectionEnter=(cp)=>{layoutPads(cp);restockAtCheckpoint();};
+    const collectGrenadePad=(pad:GrenadePad)=>{
+      const now=match.timeMs;
+      if(pad.kind==='grenade'){
+        const next=tryGrenadePickup(grenadeCarry);
+        if(!next){
+          if(now>pad.toastAtMs){pad.toastAtMs=now+4000;
+            toast=`GRENADES FULL (${GRENADE_CARRY_MAX}/${GRENADE_CARRY_MAX})`;
+            toastSeq++;emitHud();}
+          return;}
+        grenadeCarry=next;pad.respawnAtMs=now+30000;
+        toast=`✦ +1 ${grenadeById(grenadeCarry.typeId).name} (${grenadeCarry.count}/${GRENADE_CARRY_MAX}) [G]`;
+      }else if(pad.kind==='cache'){
+        grenadeCarry=cacheCarry(pad.grenadeId!);
+        pad.respawnAtMs=now+60000;
+        opts.onGrenadeFound?.(grenadeCarry.typeId);
+        toast=`✦ CACHE — ${grenadeById(grenadeCarry.typeId).name} EQUIPPED (${GRENADE_CARRY_MAX}/${GRENADE_CARRY_MAX}) [G]`;
+      }else{ // ammo pad feeds the SECONDARY reserve
+        const secIdx=carried[1],sec=effWeapons[secIdx]!;
+        const got=applyAmmoPickup(reserve[secIdx]!,sec);
+        if(got.taken<=0){
+          if(now>pad.toastAtMs){pad.toastAtMs=now+4000;
+            toast=`${sec.name} RESERVE FULL`;toastSeq++;emitHud();}
+          return;}
+        reserve[secIdx]=got.reserve;pad.respawnAtMs=now+25000;
+        toast=`✦ AMMO +${got.taken} ${sec.name} RESERVE (${got.reserve})`;
+        if(weaponIndex===secIdx&&ammo[weaponIndex]!<=0)startReload();
+      }
+      pad.mesh.visible=false;
+      toastSeq++;audio.checkpoint();emitHud();
+    };
+    const updateGrenadePads=(dt:number)=>{
+      if(mp||player.dead||this.overlay)return;
+      for(const pad of grenadePads){
+        if(pad.respawnAtMs>0){
+          if(match.timeMs>=pad.respawnAtMs){
+            pad.respawnAtMs=0;pad.mesh.visible=true;}
+          else continue;
+        }
+        if(!pad.mesh.visible)continue;
+        const icon=pad.mesh.userData.icon as THREE.Object3D;
+        icon.rotation.y+=dt*2.2;
+        icon.position.y=1.05+Math.sin(match.timeMs/380
+          +pad.pos.x)*0.14;
+        if(Math.hypot(player.pos.x-pad.pos.x,
+            player.pos.z-pad.pos.z)<1.7
+            &&Math.abs(player.pos.y-pad.pos.y)<2.3)
+          collectGrenadePad(pad);
+      }
+    };
+    /** Death refill (campaign/practice): full grenades, reserve back
+     *  to at least its starting level. BR/MP never call this. */
+    const refillOnRespawn=()=>{
+      grenadeCarry=freshCarry(grenadeCarry.typeId);
+      const secIdx=carried[1];
+      reserve[secIdx]=Math.max(reserve[secIdx]!,
+        startReserveFor(effWeapons[secIdx]!)??0);
     };
 
     const spawnWeave=(kindW:'wall'|'ramp')=>{
@@ -1077,7 +1567,7 @@ export class Game{
           case 'mirror-step':{ // blink forward, shadow decoy left behind
             echoMesh.position.set(player.pos.x,player.pos.y+1.05,player.pos.z);
             echoMesh.scale.set(1,1,1);
-            echoMesh.visible=true;echoMs=3000;
+            echoMesh.visible=true;echoMs=3000;decoyOwner='ability';
             dummies.setDecoy(echoMesh.position.clone());
             br?.setDecoy(echoMesh.position.clone());
             spawnSpark(eye,'#4fe3ff',2.6);
@@ -1115,11 +1605,11 @@ export class Game{
               player.pos.z+fwd.x*3);
             echoMesh.scale.set(1.25,1.55,1.25); // tall smoky shadow self
             echoMesh.visible=true;echoMs=cast.ability.amount;
+            decoyOwner='ability';
             dummies.setDecoy(echoMesh.position.clone());
             br?.setDecoy(echoMesh.position.clone());
             dilateMs=cast.ability.amount;
-            dummies.setSlowFactor(cast.ability.radius??0.55);
-            br?.setSlowFactor(cast.ability.radius??0.55);
+            abilitySlowFactor=cast.ability.radius??0.55;applySlow();
             for(const pos of enemyPositions()){
               if(pos.distanceTo(eye)>=11)continue;
               const hit=enemyHitMeshes().find(h=>enemyAlive(h)&&
@@ -1153,11 +1643,11 @@ export class Game{
           player.health=Math.min(100,player.health+45);
           player.shield=Math.min(100,player.shield+30);
           spawnSpark(eye,'#78ffaa',2.4);break;
-        case 'slow': dilateMs=ability.durationMs;dummies.setSlowFactor(ability.amount);br?.setSlowFactor(ability.amount);break;
+        case 'slow': dilateMs=ability.durationMs;abilitySlowFactor=ability.amount;applySlow();break;
         case 'decoy':
           echoMs=ability.durationMs;
           echoMesh.position.set(player.pos.x,player.pos.y+1.05,player.pos.z);
-          echoMesh.visible=true;
+          echoMesh.visible=true;decoyOwner='ability';
           dummies.setDecoy(echoMesh.position.clone());br?.setDecoy(echoMesh.position.clone());break;
         case 'matter':
           player.matter=MATTER_MAX;spawnWeave('wall');
@@ -1195,6 +1685,7 @@ export class Game{
         emitHud(); return;
       }
       if(linear&&director){
+        refillOnRespawn();
         player.health=100;player.shield=100;player.vel={x:0,y:0,z:0};
         player.pos={...director.checkpoint};
         player.pos.y=groundFn(player.pos.x,player.pos.z,player.pos.y+2);
@@ -1206,6 +1697,7 @@ export class Game{
         applyDirector(director.resetSection());
         emitHud(); return;
       }
+      refillOnRespawn();
       player.health=100; player.shield=100; player.vel={x:0,y:0,z:0};
       if(isCampaign&&!level){
         player.pos={x:0,y:0,z:34};player.yaw=0;player.pitch=0;
@@ -1462,6 +1954,7 @@ export class Game{
         }
         if(pressed.has('melee'))switchWeapon(carried[2]);
         if(pressed.has('reload'))startReload();
+        if(pressed.has('grenade')&&!this.overlay)throwGrenade();
         if(pressed.has('ability')&&!this.overlay)useAbility();
         if(pressed.has('dreamweaveWall')&&!this.overlay)spawnWeave('wall');
         if(pressed.has('dreamweaveRamp')&&!this.overlay)spawnWeave('ramp');
@@ -1473,7 +1966,12 @@ export class Game{
       fireCooldownMs-=frameMs;
       if(reloadMs>=0){
         reloadMs-=frameMs;
-        if(reloadMs<0)ammo[weaponIndex]=w.mag;
+        if(reloadMs<0){
+          if(hasUnlimitedAmmo(w))ammo[weaponIndex]=w.mag;
+          else{const t=reloadTransfer(ammo[weaponIndex]!,
+              reserve[weaponIndex]!,w.mag);
+            ammo[weaponIndex]=t.mag;reserve[weaponIndex]=t.reserve;}
+        }
       }
       const wantFire=lastButtons.fire&&(w.auto||!prevFire);
       if(wantFire&&fireCooldownMs<=0&&reloadMs<0&&!this.overlay)shoot();
@@ -1531,15 +2029,45 @@ export class Game{
         }else{r.mesh.position.add(step);
           if(r.weaponId==='x-shuriken-launcher'||r.weaponId==='throwable-axes')r.mesh.rotation.z+=dt*22;}
       }
+      if(!awaitingClick){updateGrenades(dt);updateGrenadePads(dt);}
       // pickups (Pass 5)
       if(built.collectPickups&&!player.dead&&!awaitingClick){
         for(const pk of built.collectPickups(player.pos,elapsed)){
-          if(pk.kind==='health')player.health=Math.min(100,player.health+40);
-          else if(pk.kind==='ammo')ammo[weaponIndex]=w.mag;
-          else if(pk.kind==='matter')player.matter=Math.min(MATTER_MAX,player.matter+50);
-          else if(pk.kind==='coin'){/* coins banked via HUD toast */}
-          toast=`✦ ${pk.kind.toUpperCase()} PICKUP`;toastSeq++;
-          audio.checkpoint();emitHud();
+          const kind=pk.kind as string;
+          if(kind==='health'){player.health=Math.min(100,player.health+pk.amount); // 0.17 secret caches carry a bigger amount
+            toast='✦ HEALTH PICKUP';}
+          else if(kind==='ammo'){
+            // 0.17: ammo pads feed the SECONDARY reserve (signature
+            // is unlimited). Map pads are consumed by worlds on
+            // collect, so a full reserve toasts instead of vanishing.
+            const secIdx=carried[1],sec=effWeapons[secIdx]!;
+            const got=applyAmmoPickup(reserve[secIdx]!,sec);
+            reserve[secIdx]=got.reserve;
+            toast=got.taken>0
+              ?`✦ AMMO +${got.taken} ${sec.name} RESERVE (${got.reserve})`
+              :`✦ ${sec.name} RESERVE ALREADY FULL`;
+            if(weaponIndex===secIdx&&ammo[weaponIndex]!<=0)startReload();
+          }
+          else if(kind==='grenade'){
+            const next=tryGrenadePickup(grenadeCarry);
+            if(next){grenadeCarry=next;
+              toast=`✦ +1 ${grenadeById(grenadeCarry.typeId).name} (${grenadeCarry.count}/${GRENADE_CARRY_MAX}) [G]`;}
+            else toast=`✦ GRENADES FULL (${GRENADE_CARRY_MAX}/${GRENADE_CARRY_MAX})`;
+          }
+          else if(kind==='grenade-cache'){
+            const gid=(pk as {grenadeId?:string}).grenadeId
+              ??cacheGrenadeId;
+            grenadeCarry=cacheCarry(gid);
+            opts.onGrenadeFound?.(grenadeCarry.typeId);
+            toast=`✦ CACHE — ${grenadeById(grenadeCarry.typeId).name} EQUIPPED [G]`;
+          }
+          else if(kind==='matter'){player.matter=Math.min(MATTER_MAX,player.matter+pk.amount);
+            toast='✦ MATTER PICKUP';}
+          else toast=`✦ ${kind.toUpperCase()} PICKUP`;
+          {const secret=secretByPickupId(pk.id); // 0.17 secret cache
+           if(secret)toast=
+             `🔓 SECRET FOUND — ${secret.unlockable.name.toUpperCase()}`;}
+          toastSeq++;audio.checkpoint();emitHud();
         }
       }
       prevFire=lastButtons.fire;
@@ -1768,9 +2296,14 @@ export class Game{
         player.health=Math.min(100,player.health+
           aliceRegenPerSec(aliceKit)*dt);
       player.matter=Math.min(MATTER_MAX,player.matter+dt*12);
-      if(dilateMs>0){dilateMs-=frameMs;if(dilateMs<=0){dummies.setSlowFactor(1);br?.setSlowFactor(1)}}
+      if(dilateMs>0){dilateMs-=frameMs;
+        if(dilateMs<=0){abilitySlowFactor=1;applySlow()}}
+      if(grenadeSlowFactor<1&&match.timeMs>=grenadeSlowUntilMs){
+        grenadeSlowFactor=1;applySlow()}
       if(echoMs>0){echoMs-=frameMs;echoMesh.rotation.y+=dt*2;
-        if(echoMs<=0){echoMesh.visible=false;dummies.setDecoy(null);br?.setDecoy(null)}}
+        if(echoMs<=0){echoMesh.visible=false;
+          if(decoyOwner==='ability'){decoyOwner='';
+            dummies.setDecoy(null);br?.setDecoy(null)}}}
       for(let i=weaveMeshes.length-1;i>=0;i--){
         const wv=weaveMeshes[i]!;wv.lifeMs-=frameMs;
         (wv.mesh.material as THREE.MeshStandardMaterial).opacity=
@@ -2005,6 +2538,10 @@ export class Game{
           health:Math.max(0,Math.round(player.health)),
           shield:Math.round(player.shield),
           ammo:ammo[weaponIndex]!,mag:w.mag,weaponName:w.name,weaponIndex,
+          reserveAmmo:hasUnlimitedAmmo(w)?null:reserve[weaponIndex]!,
+          grenades:grenadeCarry.count,grenadeMax:GRENADE_CARRY_MAX,
+          grenadeId:grenadeCarry.typeId,
+          grenadeName:grenadeById(grenadeCarry.typeId).name,
           reloading:reloadMs>=0,
           kills:isCampaign?campaignKills:br?brKills:dummies.kills,speed,
           sprinting:player.sprinting,sliding:player.sliding,
@@ -2058,6 +2595,10 @@ export class Game{
       remotes.clear();
       for(const wv of weaveMeshes){wv.mesh.geometry.dispose();
         (wv.mesh.material as THREE.Material).dispose()}
+      for(const lg of liveGrenades){disposeGrenadeMesh(lg.mesh);
+        if(lg.fxMesh)disposeGrenadeMesh(lg.fxMesh)}
+      for(const z of burnZones)disposeGrenadeMesh(z.mesh);
+      for(const pad of grenadePads)disposeGrenadeMesh(pad.mesh);
       post.dispose();
       renderer.dispose();
     };

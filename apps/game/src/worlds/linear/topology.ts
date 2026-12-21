@@ -1,3 +1,4 @@
+import {secretsForLevel,type SecretPath} from '../../gameplay/missions';
 /** Halo "District" top-down layout language, incorporated Dec 14:
  *  a readable main spine A→B with branching side loops that rejoin,
  *  vertical connectors (stairs/ramps), and landmark finale. Loops give
@@ -38,4 +39,34 @@ export function gateZBetween(
 export function topologyIsLinear(t:LevelTopology):boolean{
  const spine=t.nodes.filter(n=>n.kind==='spine'||n.kind==='finale');
  return spine.every((n,i)=>i===0||n.z<(spine[i-1]?.z??Infinity));
+}
+/** 0.17 branch topology for one campaign level: the A→B spine (one
+ *  node per section waypoint) plus a branch node per secret path,
+ *  entered through its side/puzzle door or diagonal/vertical ledge and
+ *  rejoining the spine at the same section — branches never skip a
+ *  divider gate, so a secret can never bypass section gating. */
+export function campaignBranchTopology(
+    level:{id:string;sections:{id:string;
+      waypoint:{x:number;z:number;y:number}}[]},
+    secrets:readonly SecretPath[]=secretsForLevel(level.id)):LevelTopology{
+  const nodes:TopoNode[]=[],edges:TopoEdge[]=[];
+  level.sections.forEach((s,i)=>{
+    nodes.push({id:s.id,x:s.waypoint.x,z:s.waypoint.z,y:s.waypoint.y,
+      kind:i===level.sections.length-1?'finale':'spine'});
+    if(i>0)edges.push({from:level.sections[i-1]!.id,to:s.id,kind:'spine'});
+  });
+  for(const secret of secrets){
+    const doorId=`${secret.id}-entrance`;
+    nodes.push({id:doorId,x:secret.entrancePos.x,z:secret.entrancePos.z,
+      y:0,kind:secret.entrance==='diagonal-ledge'
+        ||secret.entrance==='vertical-ledge'?'vertical':'branch'});
+    nodes.push({id:secret.id,x:secret.reward.x,z:secret.reward.z,
+      y:secret.reward.y,kind:'loop'});
+    edges.push({from:secret.sectionId,to:doorId,kind:'branch'});
+    edges.push({from:doorId,to:secret.id,
+      kind:secret.entrance==='diagonal-ledge'?'ramp'
+        :secret.entrance==='vertical-ledge'?'stairs':'branch'});
+    edges.push({from:secret.id,to:secret.sectionId,kind:'rejoin'});
+  }
+  return{nodes,edges};
 }

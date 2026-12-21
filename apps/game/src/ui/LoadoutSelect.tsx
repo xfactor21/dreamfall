@@ -1,22 +1,51 @@
-import {WEAPONS,weaponById,weaponDamagePerTrigger,weaponTtkMs,
-  SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,signatureTierOwned}
+import {weaponById,weaponDamagePerTrigger,weaponTtkMs,
+  SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,signatureTierOwned,
+  type Weapon}
   from '@dreamfall/content';
 import {SECONDARY_POOL,MELEE_ID,normalizeLoadout,
   type Loadout} from '../weapons/loadout';
 import {avatarById,meleeProfileForAvatar,goggleXColor,isHumanAvatar} from '@dreamfall/content';
+import {GrenadeModPicker} from './GrenadeModPicker';
+import {DEFAULT_GRENADE_MOD,grenadeModById} from './grenadeMods';
 
-/** Pre-mission loadout select (0.15): pick ONE primary [1] + ONE
- *  secondary [2]; Nightmare Sword melee [3] is always carried. Stats
- *  shown are the real balance numbers (docs/WEAPONS-0.15.md): damage
- *  per trigger and ideal TTK vs a standard (130 HP) enemy, so the
- *  choice is informed, not vibes. A gun picked in one slot is disabled
- *  in the other — same gun twice is not a loadout. */
+/** Pre-mission loadout select: signature [1] + second weapon [2] +
+ *  melee [3] + grenade mod [G]. Stats shown are the real balance
+ *  numbers: damage per trigger and ideal TTK vs a standard (130 HP)
+ *  enemy, so the choice is informed, not vibes. Enhancements are
+ *  spelled out where you pick them: signature upgrade tiers show
+ *  owned → next → locked with the exact stat change, and the grenade
+ *  slot shows what each mod does before you commit to it. */
+function StatBars({w}:{w:Weapon}){
+  const rows:[string,number,string][]=[
+    ['Damage',Math.min(100,weaponDamagePerTrigger(w)*1.1),
+      `${weaponDamagePerTrigger(w)} / trigger`],
+    ['Speed',Math.min(100,9000/w.rateMs),`${(1000/w.rateMs).toFixed(1)} /s`],
+    ['Range',Math.min(100,w.effectiveRangeM*2.4),`${w.effectiveRangeM}m`],
+    ['Magazine',Math.min(100,w.mag*2.6),`${w.mag}`],
+  ];
+  return(<span className="weapon-stats">{rows.map(([k,v,label])=>(
+    <span key={k} className="stat-row"><span>{k}</span>
+      <i><b style={{width:`${v}%`,background:w.design.glow}}/></i>
+      <em>{label}</em></span>))}</span>);
+}
+function WeaponFacts({w}:{w:Weapon}){
+  return(<>
+    <small>{w.rangeClass.toUpperCase()} · {weaponDamagePerTrigger(w)} dmg
+      {' · '}{(weaponTtkMs(w,130)/1000).toFixed(2)}s vs standard
+      {' · '}{w.effectiveRangeM}m · {w.auto?'AUTO':'SEMI'}
+      {w.pellets>1?` · ${w.pellets} pellets`:''}
+      {w.burst?` · burst ×${w.burst.count}`:''}
+      {w.reloadMs?` · ${(w.reloadMs/1000).toFixed(1)}s reload`:''}</small>
+    <small>{w.role}</small>
+    {w.weakness&&<small className="weapon-weak">Tradeoff: {w.weakness}</small>}
+  </>);
+}
 function WeaponRow({label,keyHint,pool,selected,disabledId,onPick}:{
   label:string;keyHint:string;pool:readonly string[];
   selected:string;disabledId:string;onPick:(id:string)=>void}){
   return(<div className="loadout-row">
     <div className="loadout-row-head"><b>{label}</b>
-      <small>key {keyHint} in game</small></div>
+      <small>key {keyHint} in game · tap a card to equip it in this slot</small></div>
     <div className="loadout-opts">{pool.map(id=>{
       const w=weaponById(id);
       const disabled=id===disabledId&&id!==selected;
@@ -25,34 +54,49 @@ function WeaponRow({label,keyHint,pool,selected,disabledId,onPick}:{
         style={{borderColor:w.design.glow}}
         aria-pressed={id===selected}
         onClick={()=>onPick(id)}>
-        <b>{w.name}</b>
-        <small>{w.rangeClass.toUpperCase()} · {weaponDamagePerTrigger(w)} dmg
-          {' · '}{(weaponTtkMs(w,130)/1000).toFixed(2)}s vs standard
-          {' · '}{w.effectiveRangeM}m</small>
-        <small>{disabled?'already in other slot':w.role}</small>
+        <b>{w.name}{id===selected?' ✓':''}</b>
+        {id===selected&&<span className="card-badge">EQUIPPED · [{keyHint}]</span>}
+        <WeaponFacts w={w}/>
+        <StatBars w={w}/>
+        {disabled&&<small>already in other slot</small>}
       </button>)})}
     </div>
   </div>);
 }
 
 export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
-  coins=0,signatureChoices=[null,null,null],onSignatureMod}:{
+  coins=0,signatureChoices=[null,null,null],onSignatureMod,
+  grenadeMod=DEFAULT_GRENADE_MOD,onGrenadeMod,grenadeOwned,grenadeFound=[],
+  grenadePicker=true}:{
   loadout:Loadout;onChange:(l:Loadout)=>void;avatarId?:string;
   coins?:number;signatureChoices?:readonly (string|null)[];
-  onSignatureMod?:(tier:number,modId:string)=>void}){
+  onSignatureMod?:(tier:number,modId:string)=>void;
+  grenadeMod?:string;onGrenadeMod?:(id:string)=>void;
+  grenadeOwned?:readonly string[];grenadeFound?:readonly string[];
+  /** Play tab passes false: summary line only, full picker in Loadout. */
+  grenadePicker?:boolean}){
   const l=normalizeLoadout(loadout,avatarId);
   const melee=weaponById(MELEE_ID);
   const sigBase=weaponById(l.primaryId);
   const sig=applySignatureUpgrades(sigBase,signatureChoices);
   const ownedTier=signatureTierOwned(signatureChoices);
   const avatar=avatarById(avatarId);
+  const grenade=grenadeModById(grenadeMod);
+  const upgraded=ownedTier>0;
   return(<section className="loadout-select" aria-label="Loadout select">
-    <h3>LOADOUT — SIGNATURE + SECOND WEAPON + MELEE</h3>
+    <h3>LOADOUT — SIGNATURE + SECOND WEAPON + MELEE + GRENADE</h3>
     <p className="sub">Slot [1] is {avatar.name.split('—')[0]!.trim()}'s
       unique SIGNATURE weapon — it comes with the character. Pick your
-      second weapon for [2]. Swap with 1 / 2 / 3, RB/View or touch WEAPON.
+      second weapon for [2] and a grenade mod for [G]. Swap weapons
+      with 1 / 2 / 3, RB/View or touch WEAPON.
       {avatarId==='xfactor-stock'?' xFactor: fully masked, no goggles, slightly taller.'
         :isHumanAvatar(avatarId)?` Black goggles, digital ✕ lenses in ${goggleXColor(avatarId)} — pull down at match start.`:''}</p>
+    <div className="loadout-summary" aria-label="Equipped loadout summary">
+      <span><small>[1] SIGNATURE</small><b>{sig.name}</b></span>
+      <span><small>[2] SECOND</small><b>{weaponById(l.secondaryId).name}</b></span>
+      <span><small>[3] MELEE</small><b>{melee.name}</b></span>
+      <span><small>[G] GRENADE</small><b>{grenade.icon} {grenade.name}</b></span>
+    </div>
     <div className="loadout-row">
       <div className="loadout-row-head"><b>SIGNATURE [1] — LOCKED TO {avatar.name.split('—')[0]!.trim().toUpperCase()}</b>
         <small>key 1 in game</small></div>
@@ -60,16 +104,27 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
         <div className="loadout-opt sel melee"
           style={{borderColor:sig.design.glow}}>
           <b>✦ {sig.name}</b>
-          <small>{sig.rangeClass.toUpperCase()} · {weaponDamagePerTrigger(sig)} dmg
-            {' · '}{(weaponTtkMs(sig,130)/1000).toFixed(2)}s vs standard
-            {' · '}{sig.effectiveRangeM}m</small>
-          <small>{sig.role}</small>
+          <span className="card-badge">EQUIPPED · [1]</span>
+          <WeaponFacts w={sig}/>
+          <StatBars w={sig}/>
+          {upgraded&&<small className="upgrade-delta">
+            Enhancements applied: dmg {weaponDamagePerTrigger(sigBase)} → {weaponDamagePerTrigger(sig)}
+            {' · '}mag {sigBase.mag} → {sig.mag}
+            {' · '}fire {(1000/sigBase.rateMs).toFixed(1)}/s → {(1000/sig.rateMs).toFixed(1)}/s
+          </small>}
         </div>
       </div>
     </div>
     <div className="loadout-row">
-      <div className="loadout-row-head"><b>SIGNATURE UPGRADES — MAKE IT YOURS</b>
-        <small>● {coins.toLocaleString()} coins · tiers in order · switch owned mods free</small></div>
+      <div className="loadout-row-head"><b>SIGNATURE ENHANCEMENTS — MAKE IT YOURS</b>
+        <small>● {coins.toLocaleString()} coins · tiers unlock in order · switch owned mods free</small></div>
+      <div className="tier-track" aria-label={`Enhancement progress: tier ${ownedTier} of 3 owned`}>
+        {SIGNATURE_UPGRADE_TIERS.map((t,i)=>(
+          <span key={t.tier} className={i<ownedTier?'done':i===ownedTier?'next':'locked'}>
+            {i<ownedTier?'✓':i===ownedTier?'▶':'🔒'} TIER {t.tier}
+            <small>{i<ownedTier?'owned':i===ownedTier?`● ${t.costCoins}`:'locked'}</small>
+          </span>))}
+      </div>
       {SIGNATURE_UPGRADE_TIERS.map((t,i)=>{
         const owned=i<ownedTier, next=i===ownedTier;
         return(<div key={t.tier} className="loadout-opts" aria-label={`Upgrade tier ${t.tier}`}>
@@ -81,14 +136,17 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
               style={{borderColor:sig.design.glow}} aria-pressed={sel}
               onClick={()=>onSignatureMod?.(t.tier,m.id)}>
               <b>T{t.tier} · {m.name}{sel?' ✓':''}</b>
+              {sel&&<span className="card-badge">EQUIPPED</span>}
               <small>{m.desc}</small>
-              <small>{owned?(sel?'equipped':'switch free')
-                :next?(afford?`buy tier ${t.tier} — ● ${t.costCoins}`:`need ● ${t.costCoins}`)
-                :`unlock tier ${t.tier-1} first`}</small>
+              <small>{owned?(sel?'equipped on your signature':'owned — tap to switch free')
+                :next?(afford?`▶ buy tier ${t.tier} — ● ${t.costCoins}`:`need ● ${t.costCoins} (you have ● ${coins.toLocaleString()})`)
+                :`🔒 unlock tier ${t.tier-1} first`}</small>
             </button>)})}
         </div>)})}
       <p className="sub">Bounded by design: max +16% damage or faster
-        handling — your build, not a bigger gun than everyone else's.</p>
+        handling — your build, not a bigger gun than everyone else's.
+        Enhancements belong to this avatar's signature and stay equipped
+        between matches.</p>
     </div>
     <WeaponRow label="SECOND WEAPON" keyHint="2" pool={SECONDARY_POOL}
       selected={l.secondaryId} disabledId={l.primaryId}
@@ -100,6 +158,7 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
         <div className="loadout-opt sel melee"
           style={{borderColor:melee.design.glow}}>
           <b>{melee.name}</b>
+          <span className="card-badge">EQUIPPED · [3]</span>
           <small>MELEE · {Math.round(melee.dmg*meleeProfileForAvatar(avatarId).dmgMul)} dmg
             {' · '}{(melee.rateMs*meleeProfileForAvatar(avatarId).rateMul/1000).toFixed(2)}s swing
             {' · '}{melee.melee?.rangeM}m · lifesteal + lunge</small>
@@ -107,7 +166,21 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
         </div>
       </div>
     </div>
+    <div className="loadout-row">
+      <div className="loadout-row-head"><b>GRENADE MOD [G] — PICK YOUR BOOM</b>
+        <small>throw: G · D-pad ▼ · touch GRENADE · carry max 2</small></div>
+      <p className="sub">One type equipped at a time. It changes what your
+        grenade <i>does</i> — split, bounce, pull, freeze — not just how
+        hard it hits. Tap an owned card to equip it, or buy/find a new
+        type; the detail strip explains exactly what you are bringing.</p>
+      {grenadePicker?<GrenadeModPicker selectedId={grenade.id}
+        onSelect={id=>onGrenadeMod?.(id)} ownedIds={grenadeOwned}
+        foundIds={grenadeFound} coins={coins}/>
+        :<p className="sub">Equipped: <b>{grenade.icon} {grenade.name}</b> — {grenade.tagline}
+          {' '}Change it in the LOADOUT tab (buy/find new types there or in STORE → GRENADES).</p>}
+    </div>
     <p className="sub">Every avatar brings their own signature — switch
-      avatar above and slot [1] changes with them.</p>
+      avatar above and slot [1] changes with them. Your second weapon,
+      grenade mod and enhancements carry over.</p>
   </section>);
 }

@@ -195,7 +195,8 @@ describe('linear interactables + dressing (headless build)',()=>{
     expect(built.solids!.some(s=>s.id===hanging.id)).toBe(false);
     // barrel pair chains in section 0
     const barrels=built.destructibles!.filter(d=>d.kind==='barrel');
-    expect(barrels.length).toBe(2);
+    // section-0 chain pair + 0.17 secret-ledge guard + finale-ledge barrel
+    expect(barrels.length).toBe(4);
     const res2=built.damageDestructible!(barrels[0]!.id,999)!;
     expect(res2.chained.map(c=>c.id)).toContain(barrels[1]!.id);
     // cover removal: solid gone, no AoE
@@ -203,8 +204,9 @@ describe('linear interactables + dressing (headless build)',()=>{
     expect(cover.fallDamage).toBe(0);
     built.damageDestructible!(cover.id,999);
     expect(built.solids!.some(s=>s.id===cover.id)).toBe(false);
-    // pickups (2 per non-monument section), bounce pads, dressing
-    expect(built.pickups!.length).toBe(6);
+    // pickups: 2 per non-monument section + 0.17 (2 secret caches,
+    // jump-stack matter, finale-ledge matter), bounce pads, dressing
+    expect(built.pickups!.length).toBe(10);
     expect(built.bouncePads!.length).toBe(2);
     expect(built.volumes!.filter(v=>v.id.includes('bounce')).length)
       .toBe(2);
@@ -223,7 +225,8 @@ describe('linear interactables + dressing (headless build)',()=>{
       for(const k of ['pillar','barrel','crystal','cover','hanging',
         'switch'] as const)
         expect(kinds.has(k),`ch${ch} missing ${k}`).toBe(true);
-      expect(built.pickups!.length,`ch${ch} pickups`).toBe(6);
+      expect(built.pickups!.length,`ch${ch} pickups`)
+        .toBe(ch===4?9:10); // ch4 finale is the castle monument (no ledge pad)
       expect(built.bouncePads!.length,`ch${ch} pads`).toBe(2);
       expect(built.dressing!.sculta.length,`ch${ch} sculta`).toBe(3);
       // no interactable solid blocks the route spine at ground level

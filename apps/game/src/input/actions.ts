@@ -21,6 +21,6 @@ export const PROMPTS:Record<DeviceKind,{select:string;back:string;tabs:string;na
   touch:{select:'Tap Select',back:'Tap ✕ Back',tabs:'Tap Tabs',nav:'Swipe / Tap'}};
 /** In-match HUD prompts, re-labelled live when the active device switches. */
 export const GAME_PROMPTS:Record<DeviceKind,string[]> ={
-  keyboard:['WASD Move','Mouse Aim','Shift Sprint','Alt Dash','Ctrl Slide','Space Jump','LMB Fire · RMB ADS','1/2/3 Loadout','R Reload','X Ability','Q/E Weave','Esc/P Pause'],
+  keyboard:['WASD Move','Mouse Aim','Shift Sprint','Alt Dash','Ctrl Slide','Space Jump','LMB Fire · RMB ADS','1/2/3 Loadout','R Reload','G Grenade','X Ability','Q/E Weave','Esc/P Pause'],
   gamepad:['Stick Move','L3 Sprint','LB Dash','B Slide','A Jump','RT Fire · LT ADS','RB/View Weapon','X Reload','Y Ability','D-pad Weave/Grenade/Melee','R3 Melee','Start Pause'],
   touch:['Touchpad Move','Swipe Look','FIRE','AIM','JUMP','❚❚ Pause']};

@@ -14,6 +14,13 @@ import type {LinearLevel,LinearSection,MonumentPhase,StoryBeat,Vec} from './leve
  *   - collect levels ship spare pickups (validated in levels.ts)
  *   - defend/charge timers pause outside the ring, never reset
  *   - defend ends early if every wave is spawned and cleared
+ *   - 0.17 wave elimination: a multi-wave 'clear' section completes
+ *     only once EVERY wave has trickled in and died (killing wave 0
+ *     fast no longer skips the rest); validation requires a trickle
+ *     interval wherever wave>0 placements exist, so it cannot stall
+ *   - 0.17 destroy/sequence sections complete on objectiveHits (Game
+ *     counts only in-order hits for sequence — see missions.ts); the
+ *     targets are always shootable, so neither can soft-lock
  *   - ambush sections cannot complete before their trigger is crossed
  *     (alive=0 before the spawn must never read as "cleared") */
 export interface DirectorInput{
@@ -166,9 +173,11 @@ export class LinearDirector{
       case 'collect':
         return input.shardsCollected>=(obj.need??1);
       case 'destroy':
-        // Shootable objectives (seal crystals / echo statues): Game
-        // counts each destroyed object once; always shootable, so the
-        // gate cannot soft-lock.
+      case 'sequence':
+        // Shootable objectives (seal crystals / echo statues / 0.17
+        // mission targets): Game counts each valid hit once (sequence:
+        // in-order only); always shootable, so the gate cannot
+        // soft-lock.
         return (input.objectiveHits??0)>=(obj.need??1);
       case 'defend':{
         if(this.holdSec>=(obj.durationSec??0))return true;
@@ -219,9 +228,17 @@ export class LinearDirector{
       }
       case 'charge':
         return this.holdSec>=(s.durationSec??0);
+      case 'destroy':
+      case 'sequence':
+        return (input.objectiveHits??0)>=(s.need??1);
       case 'clear':
-      default:
-        return input.alive<=0&&this.spawnedWaves.has(0);
+      default:{
+        // Wave elimination: every authored wave must have spawned
+        // (trickle) and died — no skipping waves by clearing fast.
+        const waves=new Set(s.placements.map(pl=>pl.wave??0));
+        return input.alive<=0
+          &&[...waves].every(w=>this.spawnedWaves.has(w));
+      }
     }
   }
 
@@ -357,10 +374,19 @@ export class LinearDirector{
           s.waypoint.z-input.playerPos.z);
         return`◆ ${Math.max(0,Math.round(d))}m`;
       }
+      case 'destroy':
+        return`◆ TARGETS ${Math.min(input.objectiveHits??0,s.need??1)} / ${s.need??1}`;
+      case 'sequence':
+        return`◆ SEQUENCE ${Math.min(input.objectiveHits??0,s.need??1)} / ${s.need??1}`;
       case 'clear':
       default:{
         if(s.trigger&&!this.triggered)return'⚠ AMBUSH AHEAD — PUSH IN';
         const down=Math.max(0,input.totalSpawned-input.alive);
+        const waves=new Set(s.placements.map(pl=>pl.wave??0));
+        if(waves.size>1){
+          const wave=Math.min(waves.size,this.spawnedWaves.size);
+          return`WAVE ${wave} / ${waves.size} · ${down} / ${input.totalSpawned} DOWN`;
+        }
         return`${down} / ${input.totalSpawned} DOWN`;
       }
     }

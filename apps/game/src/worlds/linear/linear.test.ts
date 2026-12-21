@@ -65,7 +65,7 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
       ...l.sections.map(s=>s.kind),
       ...l.sections.flatMap(s=>s.phases?.map(ph=>ph.kind)??[])]));
     expect(kinds).toEqual(new Set(
-      ['clear','resonant','defend','charge','collect','reach','monument','destroy']));
+      ['clear','resonant','defend','charge','collect','reach','monument','destroy','sequence']));
     // no two chapters share the same objective sequence
     const seqs=LINEAR_LEVELS.map(l=>l.sections.map(s=>s.kind==='monument'
       ?`monument(${s.phases?.map(ph=>ph.kind).join('/')})`:s.kind).join(','));
@@ -93,7 +93,7 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
   it('Ch4 Cheshire: HQ model everywhere, no split, no labels (0.15)',()=>{
     const placements=CH4_WONDERLAND.sections
       .flatMap(s=>s.placements).filter(p=>p.typeId==='cheshire-drone');
-    expect(placements).toHaveLength(8);
+    expect(placements).toHaveLength(11); // 0.17 wave additions (mushroom x2, tea x1)
     expect(placements.every(p=>p.assetId==='cheshire-hq')).toBe(true);
     expect(placements.every(p=>p.label===undefined)).toBe(true);
     expect(cheshireVariant(8).assetId).toBe('cheshire-hq');
@@ -175,8 +175,11 @@ describe('LinearDirector',()=>{
     }
     expect(d.start()).toEqual([]);
     expect(d.update(input({alive:1}))).toEqual([]);
-    const events=d.update(input({alive:0}));
-    expect(events.map(e=>e.type)).toEqual(['section-complete','section-enter']);
+    // 0.17 wave elimination: killing wave 0 fast does not skip waves
+    expect(d.update(input({alive:0}))).toEqual([]);
+    const events=d.update(input({alive:0,dtSec:40}));
+    expect(events.map(e=>e.type)).toContain('section-complete');
+    expect(events.map(e=>e.type)).toContain('section-enter');
     expect(d.sectionIndex).toBe(1);
     expect(d.checkpoint).toEqual(CH1_GEARHEART_RUN.sections[1]!.checkpoint);
   });
@@ -223,7 +226,7 @@ describe('LinearDirector',()=>{
   it('monument ambush: Hollow Elder phases gate on clear/reach/defend',()=>{
     const d=new LinearDirector(linearLevelByChapter(3)!);
     d.start();
-    d.update(input({alive:0})); // fern hollow
+    d.update(input({shardsCollected:4})); // fern hollow (0.17 collect)
     expect(d.section.id).toBe('hollow-elder');
     expect(d.monumentPhase?.id).toBe('root-cathedral');
     expect(d.checkpoint).toEqual({x:0,z:26,y:0});
@@ -241,7 +244,8 @@ describe('LinearDirector',()=>{
   });
   it('collect + charge sections complete on their own rules',()=>{
     const loom=new LinearDirector(linearLevelByChapter(5)!);
-    loom.start();loom.update(input({alive:0})); // atelier gardens
+    loom.start();
+    loom.update(input({objectiveHits:3})); // atelier statues (0.17 destroy)
     expect(loom.section.id).toBe('loom-of-echoes');
     expect(loom.monumentPhase?.id).toBe('weave-crossing');
     expect(loom.update(input({shardsCollected:2,alive:3}))).toEqual([]);
@@ -279,7 +283,8 @@ describe('LinearDirector',()=>{
   });
   it('Black Door: climb → seal crystals → threshold → Warden',()=>{
     const d=new LinearDirector(linearLevelByChapter(6)!);
-    d.start();d.update(input({alive:0})); // shattered approach
+    d.start();
+    d.update(input({objectiveHits:3})); // shattered seam (0.17 sequence)
     expect(d.section.id).toBe('black-door-climb');
     expect(d.monumentPhase?.id).toBe('shard-climb');
     d.update(input({playerPos:{x:0,z:-13,y:0},alive:3}));
@@ -291,7 +296,7 @@ describe('LinearDirector',()=>{
     expect(d.monumentPhase?.id).toBe('threshold');
     d.update(input({alive:0,dtSec:2}));
     expect(d.section.id).toBe('broken-ring');
-    d.update(input({alive:0}));
+    d.update(input({alive:0,dtSec:25})); // flush bat-add wave
     expect(d.section.id).toBe('monolith-warden');
     const boss=d.section.placements.find(pl=>pl.boss);
     expect(boss).toMatchObject({typeId:'husk-brute',scale:1.9,
@@ -300,7 +305,7 @@ describe('LinearDirector',()=>{
   it('death resets only the current section',()=>{
     const d=new LinearDirector(CH1_GEARHEART_RUN);
     d.start();
-    d.update(input({alive:0}));
+    d.update(input({alive:0,dtSec:40})); // gear-yard waves flushed+down
     d.update(input({dtSec:10,alive:2}));
     const events=d.resetSection();
     expect(d.sectionIndex).toBe(1);
@@ -313,7 +318,7 @@ describe('LinearDirector',()=>{
 describe('monument composite gates (0.9 Phase 2)',()=>{
   it('Ch1 clocktower: clear hall → climb → bell ×3, checkpoints move',()=>{
     const d=new LinearDirector(CH1_GEARHEART_RUN);
-    d.start();d.update(input({alive:0})); // gear yard
+    d.start();d.update(input({alive:0,dtSec:40})); // gear yard waves
     expect(d.section.id).toBe('gearheart-clocktower');
     expect(d.monumentPhase?.id).toBe('gear-hall');
     expect(d.checkpoint).toEqual({x:0,z:30,y:0}); // threshold
@@ -339,7 +344,8 @@ describe('monument composite gates (0.9 Phase 2)',()=>{
   });
   it('Ch2 lake/waterfall: collect → climb → pylon charge',()=>{
     const d=new LinearDirector(linearLevelByChapter(2)!);
-    d.start();d.update(input({alive:0})); // causeway
+    d.start();
+    d.update(input({objectiveHits:3})); // glyph sequence (0.17)
     expect(d.section.id).toBe('codefall-lake-waterfall');
     expect(d.monumentPhase?.id).toBe('code-lake');
     d.update(input({shardsCollected:4,alive:3}));
@@ -768,7 +774,7 @@ describe('0.15 spawn/progression audit (built maps, headless sim)',()=>{
     // hall of doors (reach) -> mushroom forest (clear) -> tea (defend)
     let wp=d.section.waypoint;
     d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:4}));
-    d.update(input({alive:0}));
+    d.update(input({alive:0,dtSec:45})); // mushroom waves flushed+down
     wp=d.section.waypoint;
     d.update(input({dtSec:45,playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
     expect(d.section.id).toBe('red-queen-castle');

@@ -370,6 +370,11 @@ export class InputManager{
       if(code==='KeyF')pressed.add('melee');
       if(code==='KeyX')pressed.add('ability');
       if(code==='Space')pressed.add('jump');
+      // 0.17: G/Q/E set held buttons but never entered `pressed`, so
+      // keyboard grenade + dreamweave were dead (pad/touch worked).
+      if(code==='KeyG')pressed.add('grenade');
+      if(code==='KeyQ')pressed.add('dreamweaveWall');
+      if(code==='KeyE')pressed.add('dreamweaveRamp');
     }
     this.prevKeys=new Set(k);
     for(const a of this.touch.buttons){

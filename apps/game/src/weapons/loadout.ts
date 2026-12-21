@@ -1,5 +1,6 @@
 import {WEAPONS,weaponIndexById,signatureWeaponIdForAvatar,
   isSignatureWeapon} from '@dreamfall/content';
+import {DEFAULT_GRENADE_ID,resolveGrenadeId} from './grenades';
 
 /** 0.16 signature loadout (Chris): slot [1] is your AVATAR's unique
  *  SIGNATURE weapon — locked, it comes with the character (xFactor
@@ -12,7 +13,11 @@ import {WEAPONS,weaponIndexById,signatureWeaponIdForAvatar,
  *  Secondary pool = every shared (non-signature, non-melee) gun, so
  *  any owned second weapon works; another avatar's signature can
  *  never be equipped as a secondary — signatures stay unique. */
-export interface Loadout{primaryId:string;secondaryId:string}
+/** grenadeId: equipped grenade type (0.17, weapons/grenades.ts) —
+ *  thrown with [G], carry max 2. Optional for legacy saves/callers;
+ *  normalizeLoadout always fills it. */
+export interface Loadout{primaryId:string;secondaryId:string;
+  grenadeId?:string}
 export const MELEE_ID='nightmare-sword';
 export const SECONDARY_POOL:readonly string[]=WEAPONS
   .filter(w=>w.kind!=='melee'&&!w.signatureFor).map(w=>w.id);
@@ -21,7 +26,7 @@ export const PRIMARY_POOL:readonly string[]=[];
 export const DEFAULT_AVATAR_ID='xfactor-stock';
 export const DEFAULT_LOADOUT:Loadout={
   primaryId:signatureWeaponIdForAvatar(DEFAULT_AVATAR_ID),
-  secondaryId:'glitch-smg'};
+  secondaryId:'glitch-smg',grenadeId:DEFAULT_GRENADE_ID};
 
 const inPool=(pool:readonly string[],id:unknown):id is string=>
   typeof id==='string'&&pool.includes(id);
@@ -30,14 +35,21 @@ const inPool=(pool:readonly string[],id:unknown):id is string=>
  *  (stale saves with a picked primary migrate automatically);
  *  secondary must be a shared-pool gun different from the signature. */
 export function normalizeLoadout(raw:unknown,
-    avatarId:string=DEFAULT_AVATAR_ID):Loadout{
+    avatarId:string=DEFAULT_AVATAR_ID,
+    ownedGrenadeIds?:readonly string[]):Loadout{
   const primaryId=signatureWeaponIdForAvatar(avatarId);
   const r=(raw&&typeof raw==='object')?raw as Partial<Loadout>:{};
   let secondaryId=inPool(SECONDARY_POOL,r.secondaryId)
     ?r.secondaryId:DEFAULT_LOADOUT.secondaryId;
   if(secondaryId===primaryId||isSignatureWeapon(secondaryId))
     secondaryId=SECONDARY_POOL.find(id=>id!==primaryId)!;
-  return{primaryId,secondaryId};
+  // Grenade: valid type, and owned when the caller knows ownership
+  // (save merge passes save.grenades.owned; in-game equip is trusted).
+  const picked=resolveGrenadeId(r.grenadeId);
+  const grenadeId=picked
+    &&(!ownedGrenadeIds||ownedGrenadeIds.includes(picked))
+    ?picked:DEFAULT_GRENADE_ID;
+  return{primaryId,secondaryId,grenadeId};
 }
 /** Slot order everywhere (HUD, keys 1-3, cycle): signature, secondary, melee. */
 export const loadoutIds=(l:Loadout):[string,string,string]=>

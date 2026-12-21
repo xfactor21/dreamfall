@@ -1,6 +1,9 @@
 import {OPERATORS,AVATARS,AVATAR_SKINS,defaultSkinId,WORLDS,WEAPON_LOOKS,STORE,ABILITIES,CORE_FREE_AVATAR_IDS,normalizeSignatureChoices} from '@dreamfall/content';
 import {normalizeLoadout,DEFAULT_LOADOUT,type Loadout}
   from '../weapons/loadout';
+import {normalizeGrenadeSave,DEFAULT_GRENADE_SAVE,type GrenadeSave}
+  from '../weapons/grenades';
+import {DEFAULT_GRENADE_MOD} from './grenadeMods';
 
 /** Player save (localStorage `dreamfall-demo-v2`, v5-compatible key).
  *  Arena unlocks are NOT stored separately: they derive from
@@ -22,6 +25,11 @@ export interface Save{
   /** 0.16.2 signature upgrade choices per avatar: [tier1,tier2,tier3]
    *  mod ids or null. Owned tier = count of non-null (sequential). */
   signatureUpgrades:Record<string,(string|null)[]>;
+  /** 0.17 grenades: owned/equipped type + mod (weapons/grenades.ts).
+   *  loadout.grenadeId mirrors grenades.equipped after merge. */
+  grenades:GrenadeSave;
+  /** Equipped grenade mod id (ui/grenadeMods catalogue). */
+  grenadeMod:string;
   /** Tutorial prompt ids already seen — each shows once ever. */
   seenPrompts:string[];
   arena:string; pass:boolean; totalKills:number; bestWave:number;
@@ -36,7 +44,7 @@ export const DEFAULT_SAVE:Save={
   equippedSkin:'xfactor-stock', // xFactor = default avatar
   equippedAvatarSkin:{},
   equippedAbility:'ab-nova',equippedWeaponLook:null,
-  loadout:{...DEFAULT_LOADOUT},signatureUpgrades:{},seenPrompts:[],
+  loadout:{...DEFAULT_LOADOUT},signatureUpgrades:{},grenadeMod:DEFAULT_GRENADE_MOD,grenades:structuredClone(DEFAULT_GRENADE_SAVE),seenPrompts:[],
   arena:'clock',pass:false,totalKills:0,bestWave:0,
   equippedBanner:'bn-x',passTiersClaimed:[],difficulty:'standard',
   audioVolume:0.8,muted:false,reducedFlash:false,reducedMotion:false,
@@ -69,7 +77,20 @@ export function mergeSave(raw:unknown):Save{
   if(r.equippedWeaponLook===null)s.equippedWeaponLook=null;
   else if(r.equippedWeaponLook&&WEAPON_LOOKS.some(l=>l.id===r.equippedWeaponLook))
     s.equippedWeaponLook=r.equippedWeaponLook;
-  s.loadout=normalizeLoadout(r.loadout,s.equippedSkin);
+  // Grenades: canonical save.grenades wins; a legacy grenadeMod-only
+  // save seeds ownership with that type so nobody loses their pick.
+  s.grenades=normalizeGrenadeSave(r.grenades??(r.grenadeMod
+    ?{owned:[r.grenadeMod],equipped:r.grenadeMod,found:[]}:undefined));
+  // Equipped grenade lives in three mirrors (grenades.equipped,
+  // loadout.grenadeId, grenadeMod): an explicit loadout pick wins,
+  // else the store-equipped type; merge keeps all three in sync.
+  const rawLoadout=(r.loadout&&typeof r.loadout==='object')
+    ?r.loadout as Partial<Loadout>:{};
+  s.loadout=normalizeLoadout(
+    {...rawLoadout,grenadeId:rawLoadout.grenadeId??s.grenades.equipped},
+    s.equippedSkin,s.grenades.owned);
+  s.grenades.equipped=s.loadout.grenadeId!;
+  s.grenadeMod=s.grenades.equipped;
   if(r.signatureUpgrades&&typeof r.signatureUpgrades==='object')
     for(const [av,ch] of Object.entries(r.signatureUpgrades))
       if(AVATARS.some(a=>a.id===av)){

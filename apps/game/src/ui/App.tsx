@@ -5,7 +5,7 @@ import {MENU_TABS,WORLDS,OPERATORS,AVATARS,LIMITED_AVATARS,AVATAR_SKINS,
   ABILITIES,CAMPAIGN,STORE,WEAPONS,
   WEAPON_LOOKS,ARENA_UNLOCKS,ALL_MAPS_UNLOCKED_FREE,isArenaUnlocked,
   isChapterUnlocked,unlockedArenas,completeChapter,
-  operatorById,avatarById,weaponLookById,type MenuTab} from '@dreamfall/content';
+  operatorById,avatarById,weaponLookById,weaponById,worldById,type MenuTab} from '@dreamfall/content';
 import {Game,type HudState,type SessionKind,type CampaignResult}
   from '../gameplay/Game';
 import {formatClock} from '../gameplay/campaign';
@@ -19,6 +19,10 @@ import {LoadoutSelect} from './LoadoutSelect';
 import {normalizeLoadout} from '../weapons/loadout';
 import {AssetPreview} from './AssetPreview';
 import {CardThumb} from './CardThumb';
+import {MapCard,MapGrid} from './LevelSelect';
+import {GrenadeModPicker,GrenadeArt} from './GrenadeModPicker';
+import {grenadeModById,canonicalGrenadeId} from './grenadeMods';
+import {purchaseGrenadeItem,normalizeGrenadeSave,findGrenade} from '../weapons/grenades';
 import {ALICE_B_SHEET,ALICE_SHADOW_SELF} from './aliceSheet';
 import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
 import {linearLevelByChapter} from '../worlds/linear/levels';
@@ -173,7 +177,9 @@ export function App(){
   const [settings,setSettings]=useState<ControlSettings>(input.settings);
   const [previewOp,setPreviewOp]=useState(
     PARAMS.get('previewOperator')??save.equippedSkin);
-  const [storeCat,setStoreCat]=useState<'avatars'|'skins'|'weapons'|'pass'|'banners'|'bundles'>('avatars');
+  const [storeCat,setStoreCat]=useState<'avatars'|'skins'|'weapons'|'grenades'|'pass'|'banners'|'bundles'>('avatars');
+  const [previewWeapon,setPreviewWeapon]=useState<string|null>(null);
+  const [selectedChapter,setSelectedChapter]=useState(()=>Number(PARAMS.get('chapter')??1)||1);
   const [previewBanner,setPreviewBanner]=useState(save.equippedBanner);
   const [previewLook,setPreviewLook]=useState<string|null>(
     PARAMS.get('previewWeapon')??save.equippedWeaponLook);
@@ -232,6 +238,9 @@ export function App(){
       chapterId,abilityId:s.equippedAbility,difficulty:s.difficulty,
       reducedFlash:s.reducedFlash,reducedMotion:s.reducedMotion,
       onHud:setHud,onCampaignComplete:r=>completeRef.current(r),
+      onGrenadeFound:id=>setSave(prev=>{const g=findGrenade(normalizeGrenadeSave(prev.grenades),id).save;
+        return{...prev,grenades:g,grenadeMod:g.equipped,
+          loadout:{...prev.loadout,grenadeId:g.equipped}}}),
       onWaveClear:(wave,reward)=>setSave(prev=>({...prev,
         coins:prev.coins+reward,bestWave:Math.max(prev.bestWave,wave)})),
       onBrComplete:r=>setSave(prev=>({...prev,coins:prev.coins+r.coins,
@@ -454,6 +463,20 @@ export function App(){
       owned:id?[...new Set([...s.owned,id])]:s.owned}));
     setPreviewLook(id);gameRef.current?.setWeaponLook(id);
   };
+  /** Equip an owned grenade type, or buy+equip it with coins
+   *  (purchaseGrenadeItem is the pure helper from weapons/grenades). */
+  const equipGrenadeMod=(rawId:string)=>setSave(s=>{
+    const id=canonicalGrenadeId(rawId);
+    const grenades=normalizeGrenadeSave(s.grenades);
+    if(grenades.owned.includes(id))
+      return{...s,grenadeMod:id,grenades:{...grenades,equipped:id},
+        loadout:normalizeLoadout({...s.loadout,grenadeId:id},
+          s.equippedSkin,grenades.owned)};
+    const r=purchaseGrenadeItem(s.coins,grenades,id);
+    return r.ok?{...s,coins:r.coins,grenades:r.save,
+      grenadeMod:r.save.equipped,
+      loadout:normalizeLoadout({...s.loadout,grenadeId:r.save.equipped},
+        s.equippedSkin,r.save.owned)}:s;});
   const claimEverything=()=>setSave(s=>({...s,pass:true,owned:[...new Set([
     ...s.owned,...AVATARS.map(o=>o.id),...AVATAR_SKINS.map(x=>x.id),...ABILITIES.map(a=>a.id),
     ...WEAPON_LOOKS.map(l=>l.id),...STORE.banners.map(i=>i.id),
@@ -522,29 +545,44 @@ export function App(){
           <b>🏰 CAMPAIGN — {next?`CHAPTER ${next.id}: ${next.title.toUpperCase()}`:'ALL 6 COMPLETE — REPLAY'}</b>
           <small>{next?`${next.sub} · ${next.goal.label}`
             :'Replay any chapter from the Campaign tab for faster times'}</small></button>
-        <div className="world-row">{WORLDS.map(w=>{
-          const unlocked=isArenaUnlocked(w.id,completed);
-          const unlock=ARENA_UNLOCKS.find(a=>a.arena===w.id);
-          return(<button key={w.id}
-            className={`world${save.arena===w.id&&unlocked?' sel':''}${unlocked?'':' locked'}`}
-            style={{borderColor:w.trim[0]}}
-            onClick={()=>unlocked?setSave(s=>({...s,arena:w.id})):selectTab('campaign')}>
-            <b>{unlocked?w.name.toUpperCase():`🔒 ${w.name.toUpperCase()}`}</b>
-            <small>{unlocked?(save.arena===w.id?'✓ SELECTED':w.prop)
-              :`Clear Chapter ${unlock?.byChapter} to unlock`}</small></button>)})}
-        </div>
+        <h3 className="section-head">👑 BATTLE ROYALE — PICK YOUR ARENA</h3>
+        <p className="sub">Tap a map to select it, ▶ to drop straight in.
+          12 dreamers, player-avatar bots, shrinking dream ring — last
+          dreamer standing. {ALL_MAPS_UNLOCKED_FREE
+            ?'All 6 arenas unlocked free for now.':'Clear a chapter to unlock its arena.'}</p>
+        <MapGrid label="Battle Royale arena select">
+          {[...WORLDS].sort((a,b)=>a.unlock.byChapter-b.unlock.byChapter).map(w=>{
+            const unlocked=isArenaUnlocked(w.id,completed);
+            const unlock=ARENA_UNLOCKS.find(a=>a.arena===w.id);
+            return(<MapCard key={w.id} world={w}
+              kicker={`ARENA ${w.unlock.byChapter} · BATTLE ROYALE`}
+              title={w.name.toUpperCase()}
+              desc={unlocked?w.tagline
+                :`Clear Chapter ${unlock?.byChapter} to unlock this arena.`}
+              chips={['👥 12','◎ ring',`⚑ ${w.landmark}`]}
+              badge={unlocked?undefined:'🔒 LOCKED'}
+              selected={unlocked&&save.arena===w.id} locked={!unlocked}
+              actionLabel={unlocked?'▶ PLAY':'🏰 CAMPAIGN'}
+              onSelect={()=>unlocked?setSave(prev=>({...prev,arena:w.id}))
+                :selectTab('campaign')}
+              onAction={()=>{if(!unlocked){selectTab('campaign');return}
+                setSave(prev=>({...prev,arena:w.id}));start('br',chapterId,w.id)}}/>)})}
+        </MapGrid>
         <button className="play-btn" onClick={quickPlay}>
           {arenaUnlocked?'PLAY':'PLAY CHAPTER 1'}</button>
         <LoadoutSelect loadout={save.loadout} avatarId={save.equippedSkin}
           coins={save.coins}
           signatureChoices={save.signatureUpgrades[save.equippedSkin]??[null,null,null]}
           onSignatureMod={signatureMod}
-          onChange={l=>setSave(s=>({...s,loadout:l}))}/>
+          grenadeMod={save.grenadeMod} onGrenadeMod={equipGrenadeMod}
+          grenadeOwned={save.grenades.owned} grenadeFound={save.grenades.found}
+          onChange={l=>setSave(s=>({...s,loadout:l}))} grenadePicker={false}/>
         <div className="loadout">LOADOUT · {op.name}
           {' · '}{WEAPONS.find(w=>w.id===save.loadout.primaryId)?.name} [1]
           {' · '}{WEAPONS.find(w=>w.id===save.loadout.secondaryId)?.name} [2]
           {' · '}NIGHTMARE SWORD [3]
           {equippedLook?` · ${equippedLook.name}`:' · Stock weapon'}
+          {' · '}{grenadeModById(save.grenadeMod).icon} {grenadeModById(save.grenadeMod).name} [G]
           {' · '}{ABILITIES.find(a=>a.id===save.equippedAbility)?.name} [X]</div>
         <p className="sub">{ALL_MAPS_UNLOCKED_FREE
           ?'All 6 campaign chapters + all 6 rumble arenas unlocked free for now — jump straight to Wonderland/Alice, no sign-in, no play-through. BR bots fight each other; waves = Practice. Private-room online via the 🌐 ONLINE button up top: website + PC together, bots fill.'
@@ -566,21 +604,46 @@ export function App(){
         <p className="sub">EGO runs tactics · leXy runs comms · {ALL_MAPS_UNLOCKED_FREE
           ?'all chapters unlocked free for now — play in any order'
           :'each chapter unlocks its arena layer'}</p>
+        <MapGrid label="Campaign chapter select">
         {CAMPAIGN.map(c=>{
           const done=completed.includes(c.id);
           const playable=isChapterUnlocked(c.id,save.campaign.unlocked);
           const stars=save.campaign.stars[String(c.id)]??0;
-          return(<div key={c.id} className="row-card"><div>
-            <b>CHAPTER {c.id} — {c.title} {stars?`· ${'★'.repeat(stars)}${'☆'.repeat(3-stars)}`:''}</b>
-            <small>{c.sub} · 🎯 {c.goal.label} · Reward ● {c.reward}
-              {c.unlocks.note?` · ${c.unlocks.note}`:''}</small>
-            <small>{c.lines[0]![0]}: “{c.lines[0]![1]}”</small>
-            {linearLevelByChapter(c.id)&&<small className="route-stops">
-              🗺 {linearLevelByChapter(c.id)!.sections.map((sec,i)=>
-                `${i+1} ${sec.title}`).join(' → ')}</small>}</div>
-            <RouteDiagram chapter={c.id}/>
-            <button disabled={!playable} onClick={()=>start('campaign',c.id)}>
-              {playable?(done?'↻ REPLAY':'▶ PLAY'):'🔒 LOCKED'}</button></div>)})}
+          const w=worldById(c.arena);
+          const sections=linearLevelByChapter(c.id)?.sections.length??4;
+          return(<MapCard key={c.id} world={w}
+            kicker={`CHAPTER ${c.id} · LINEAR A → B`}
+            title={c.title.toUpperCase()}
+            desc={playable?c.goal.label
+              :`Locked — clear Chapter ${c.id-1} to open this layer.`}
+            chips={[`⏱ par ${formatClock(c.parTimeSec)}`,`● ${c.reward}`,
+              `🗺 ${sections} stops`,
+              stars?`${'★'.repeat(stars)}${'☆'.repeat(3-stars)}`:'☆☆☆']}
+            badge={done?'✓ COMPLETE':next?.id===c.id?'▶ UP NEXT':undefined}
+            selected={selectedChapter===c.id} locked={!playable}
+            actionLabel={playable?(done?'↻ REPLAY':'▶ PLAY'):'🔒 LOCKED'}
+            onSelect={()=>setSelectedChapter(c.id)}
+            onAction={()=>{if(playable)start('campaign',c.id)}}
+            route={<RouteDiagram chapter={c.id}/>}/>)})}
+        </MapGrid>
+        {(()=>{const c=CAMPAIGN.find(x=>x.id===selectedChapter)??CAMPAIGN[0]!;
+          const playable=isChapterUnlocked(c.id,save.campaign.unlocked);
+          return(<div className="map-detail" aria-live="polite">
+            <div>
+              <b>CHAPTER {c.id} — {c.title}</b>
+              <small>{c.sub}</small>
+              <small>🎯 {c.goal.label} · Reward ● {c.reward}
+                {c.unlocks.note?` · ${c.unlocks.note}`:''}</small>
+              <small>{c.lines[0]![0]}: “{c.lines[0]![1]}”</small>
+              {linearLevelByChapter(c.id)&&<small className="route-stops">
+                🗺 {linearLevelByChapter(c.id)!.sections.map((sec,i)=>
+                  `${i+1} ${sec.title}`).join(' → ')}</small>}
+            </div>
+            <button className="play-btn" disabled={!playable}
+              onClick={()=>start('campaign',c.id)}>
+              {playable?(completed.includes(c.id)?'↻ REPLAY CHAPTER':'▶ PLAY CHAPTER')
+                :'🔒 LOCKED'}</button>
+          </div>)})()}
         <p className="sub">The Alice thread: Gearheart Run (steal the key) → Codefall Run
           (her voice in the signal) → Rootway (follow her trail) → Down the Rabbit Hole
           (rescue her from the Red Queen) → Loom of Echoes (re-weave her thread)
@@ -610,31 +673,81 @@ export function App(){
             <b>{op.id==='alice-b'?'Alice kit (Mirror Step…)':
               ABILITIES.find(a=>a.id===save.equippedAbility)?.name}</b>
             <small>{op.id==='alice-b'?'legendary kit replaces [X]':'equipped below'}</small></div>
+          <div className="slot-card" style={{borderColor:grenadeModById(save.grenadeMod).accent}}>
+            <small>GRENADE MOD [G]</small>
+            <b>{grenadeModById(save.grenadeMod).icon} {grenadeModById(save.grenadeMod).name}</b>
+            <small>{grenadeModById(save.grenadeMod).tagline}</small></div>
           <div className="slot-card"><small>BANNER</small>
             <b>{STORE.banners.find(b=>b.id===save.equippedBanner)?.name}</b>
             <small>store → banners</small></div>
         </div>
-        <div className="preview-chip" style={{borderColor:previewOpData.accent}}>
-          {previewOp===save.equippedSkin?'EQUIPPED AVATAR':'PREVIEWING'} · {previewOpData.name}
-          {avatarById(previewOp).availability==='limited'?' · ⏳ LIMITED TIME':''}
-          <small>{previewOpData.skin.headgear} · {previewOpData.skin.back} — tap/hover a card, drag preview to orbit, click to equip</small>
-        </div>
-        <div className="preview-stage">
-          <AssetPreview category="operator" id={previewOp} height={215} accent={previewOpData.accent}/>
-          <span className="preview-hint">⟳ drag to orbit · animated preview</span>
+        <div className="detail-stage" style={{borderColor:previewOpData.accent}}>
+          <div className="detail-viewer">
+            <AssetPreview category="operator" id={previewOp} height={440} accent={previewOpData.accent}/>
+          </div>
+          <aside className="detail-panel" aria-live="polite">
+            <small className="detail-kicker">
+              {previewOp===save.equippedSkin?'✓ EQUIPPED AVATAR':'PREVIEWING AVATAR'}
+              {avatarById(previewOp).availability==='limited'?' · ⏳ LIMITED TIME'
+                :avatarById(previewOp).availability==='core'?' · CORE FREE'
+                :` · UNLOCKABLE ● ${avatarById(previewOp).coins}`}</small>
+            <b className="detail-title">{previewOpData.name}</b>
+            <span className="chip-row">
+              <i>{previewOpData.rarity.toUpperCase()}</i>
+              <i>skin: {equippedSkinOf(previewOp)?.name}</i>
+              <i>{save.owned.includes(previewOp)?'OWNED':'NOT OWNED'}</i>
+            </span>
+            <p>{previewOpData.desc}</p>
+            <div className="detail-rows">
+              <span><small>SIGNATURE [1] ✦</small>
+                <b>{WEAPONS.find(w=>w.signatureFor===previewOp)?.name??'—'}</b></span>
+              <span><small>LOOK</small>
+                <b>{previewOpData.skin.headgear} · {previewOpData.skin.back}</b></span>
+              <span><small>YOUR LOADOUT</small>
+                <b>{WEAPONS.find(w=>w.id===save.loadout.secondaryId)?.name} [2] · Nightmare Sword [3]
+                  {' · '}{grenadeModById(save.grenadeMod).name} [G]</b></span>
+            </div>
+            <button className="play-btn detail-cta"
+              disabled={previewOp===save.equippedSkin||
+                (avatarById(previewOp).availability==='unlockable'&&
+                 !save.owned.includes(previewOp)&&
+                 save.coins<avatarById(previewOp).coins)}
+              onClick={()=>buyOrEquipAvatar(previewOp)}>
+              {previewOp===save.equippedSkin?'✓ EQUIPPED'
+                :save.owned.includes(previewOp)?'EQUIP AVATAR'
+                :avatarById(previewOp).availability==='unlockable'
+                  ?(save.coins>=avatarById(previewOp).coins
+                    ?`BUY ● ${avatarById(previewOp).coins} + EQUIP`
+                    :`NEED ● ${avatarById(previewOp).coins} — earn coins`)
+                  :'CLAIM FREE + EQUIP'}</button>
+            <small className="detail-hint">Drag the model to rotate it fully —
+              tilt, zoom, double-click to reset. Tap any card below to
+              preview it here; nothing equips until you tap EQUIP.</small>
+          </aside>
         </div>
         {AVATAR_SECTIONS.map(sec=>(<div key={sec.id}>
         <h3>{sec.label} — {sec.avatars.length}</h3>
         <p className="sub">{sec.blurb}</p>
-        <div className="grid" onMouseLeave={()=>setPreviewOp(save.equippedSkin)}>
+        <div className="grid">
           {sec.avatars.map(o=>(
-          <button key={o.id} className={o.rarity==='legendary'?'card legendary':'card'} style={{borderColor:o.accent}}
+          <div key={o.id} role="button" tabIndex={0} aria-pressed={previewOp===o.id}
+            className={`${o.rarity==='legendary'?'card legendary':'card'} selectable${previewOp===o.id?' sel':''}${save.equippedSkin===o.id?' equipped':''}`}
+            style={{borderColor:o.accent}}
             onMouseEnter={()=>setPreviewOp(o.id)} onFocus={()=>setPreviewOp(o.id)}
-            onClick={()=>buyOrEquipAvatar(o.id)}>
+            onClick={()=>setPreviewOp(o.id)}
+            onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setPreviewOp(o.id)}}}>
             <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
             <b>{o.name}</b><small>{o.rarity.toUpperCase()}
               {o.availability==='limited'?' · ⏳ LIMITED TIME':o.availability==='core'?' · CORE FREE':` · ● ${o.coins}`} · {save.equippedSkin===o.id?'EQUIPPED':save.owned.includes(o.id)?'OWNED':o.availability==='unlockable'?(save.coins>=o.coins?'TAP TO BUY + EQUIP':'LOCKED — earn coins'):'CLAIM FREE'}</small>
-            <small>{o.desc}</small></button>))}
+            <small>{o.desc}</small>
+            {save.equippedSkin===o.id
+              ?<span className="card-badge">✓ EQUIPPED</span>
+              :<button onClick={e=>{e.stopPropagation();buyOrEquipAvatar(o.id)}}>
+                {save.owned.includes(o.id)?'EQUIP'
+                  :o.availability==='unlockable'
+                    ?(save.coins>=o.coins?`BUY ● ${o.coins} + EQUIP`:`NEED ● ${o.coins}`)
+                    :'CLAIM + EQUIP FREE'}</button>}
+            </div>))}
         </div></div>))}
         <h3>SKINS — {previewOpData.name.split('—')[0]!.trim().toUpperCase()}</h3>
         <p className="sub">Optional purchasable skins for this avatar (free for now).
@@ -656,10 +769,12 @@ export function App(){
           coins={save.coins}
           signatureChoices={save.signatureUpgrades[save.equippedSkin]??[null,null,null]}
           onSignatureMod={signatureMod}
+          grenadeMod={save.grenadeMod} onGrenadeMod={equipGrenadeMod}
+          grenadeOwned={save.grenades.owned} grenadeFound={save.grenades.found}
           onChange={l=>setSave(s=>({...s,loadout:l}))}/>
         <h3>ABILITIES [X]</h3>
         <div className="grid">{ABILITIES.map(a=>(
-          <button key={a.id} className="card" style={{borderColor:a.accent}}
+          <button key={a.id} className={`card selectable${save.equippedAbility===a.id?' sel equipped':''}`} style={{borderColor:a.accent}}
             onClick={()=>{claim(a.id);setSave(s=>({...s,equippedAbility:a.id}))}}>
             <b>{a.icon} {a.name}</b><small>{a.rarity.toUpperCase()} · {(a.cooldownMs/1000)}s cooldown
               {save.equippedAbility===a.id?' · EQUIPPED':''}</small>
@@ -668,20 +783,112 @@ export function App(){
       {tab==='store'&&(<section><h2>STORE — FREE</h2>
         <p className="sub">Everything free · planned prices struck through · no card, no payment, ever.
           Hover any avatar or weapon look to preview it live on the turntable.</p>
-        <div className="preview-chip" style={{borderColor:previewLookData?.accent??previewOpData.accent}}>
-          {previewLookData
-            ?<>{previewLook===save.equippedWeaponLook?'EQUIPPED LOOK':'PREVIEWING LOOK'} · {previewLookData.name}
-              <small>{previewLookData.desc}</small></>
-             :<>AVATAR · {previewOpData.name}<small>Hover a weapon look to preview it beside your operator</small></>}
-        </div>
-        <div className="preview-stage">
-        {storeCat==='banners'
-          ?<AssetPreview category="banner" id={previewBanner} height={200} accent={STORE.banners.find(b=>b.id===previewBanner)?.accent??'#ff2d95'}/>
-          :previewLookData
-          ?<AssetPreview category="weaponLook" id={previewLookData.id} height={200} accent={previewLookData.accent}/>
-          :<AssetPreview category="operator" id={previewOp} height={200} accent={previewOpData.accent}/>}
-          <span className="preview-hint">⟳ drag to orbit · animated preview</span>
-        </div>
+        {(()=>{const selWeapon=previewWeapon?weaponById(previewWeapon):null;
+          const selBanner=STORE.banners.find(b=>b.id===previewBanner);
+          const grenade=grenadeModById(save.grenadeMod);
+          const accent=storeCat==='grenades'?grenade.accent
+            :storeCat==='banners'?(selBanner?.accent??'#ff2d95')
+            :selWeapon&&storeCat==='weapons'?selWeapon.design.glow
+            :previewLookData&&storeCat==='weapons'?previewLookData.accent
+            :previewOpData.accent;
+          return(<div className="detail-stage" style={{borderColor:accent}}>
+          <div className="detail-viewer">
+            {storeCat==='grenades'
+              ?<div className="grenade-stage"><GrenadeArt mod={grenade} size={300}/>
+                  <span className="viewer-hint">equipped grenade mod — pick another below</span></div>
+              :storeCat==='banners'
+              ?<AssetPreview category="banner" id={previewBanner} height={420} accent={accent}/>
+              :selWeapon&&storeCat==='weapons'
+              ?<AssetPreview category="weapon" id={selWeapon.id} height={420} accent={accent}/>
+              :previewLookData&&storeCat==='weapons'
+              ?<AssetPreview category="weaponLook" id={previewLookData.id} height={420} accent={accent}/>
+              :<AssetPreview category="operator" id={previewOp} height={420} accent={accent}/>}
+          </div>
+          <aside className="detail-panel" aria-live="polite">
+          {storeCat==='grenades'?(<>
+            <small className="detail-kicker">✓ EQUIPPED GRENADE MOD [G]</small>
+            <b className="detail-title">{grenade.icon} {grenade.name}</b>
+            <span className="chip-row">{grenade.params.map(p2=>(
+              <i key={p2.k}>{p2.k} {p2.v}</i>))}</span>
+            <p>{grenade.desc}</p>
+            <p><b>Best for:</b> {grenade.bestFor}</p>
+            <small className="detail-hint">Buy or find new types below —
+              equipping puts it straight in your loadout. Throw with G /
+              D-pad ▼ / touch GRENADE · carry max 2.</small>
+          </>):storeCat==='banners'&&selBanner?(<>
+            <small className="detail-kicker">
+              {save.equippedBanner===selBanner.id?'✓ EQUIPPED BANNER':'PREVIEWING BANNER'}</small>
+            <b className="detail-title">{selBanner.icon} {selBanner.name}</b>
+            <p>{selBanner.desc}</p>
+            <p><s>{selBanner.usd}</s> <b className="free">FREE</b></p>
+            <button className="play-btn detail-cta"
+              disabled={save.equippedBanner===selBanner.id}
+              onClick={()=>setSave(prev=>({...prev,equippedBanner:selBanner.id,
+                owned:[...new Set([...prev.owned,selBanner.id])]}))}>
+              {save.equippedBanner===selBanner.id?'✓ EQUIPPED':'CLAIM + EQUIP FREE'}</button>
+          </>):selWeapon&&storeCat==='weapons'?(<>
+            <small className="detail-kicker">
+              {save.loadout.primaryId===selWeapon.id?'✓ YOUR SIGNATURE [1]'
+                :save.loadout.secondaryId===selWeapon.id?'✓ EQUIPPED SECOND WEAPON [2]'
+                :selWeapon.signatureFor?'SIGNATURE WEAPON — comes with its avatar'
+                :'PREVIEWING WEAPON'}</small>
+            <b className="detail-title">{selWeapon.name}</b>
+            <span className="chip-row">
+              <i>{selWeapon.rangeClass.toUpperCase()}</i>
+              <i>{selWeapon.dmg}{selWeapon.pellets>1?`×${selWeapon.pellets}`:''} dmg</i>
+              <i>MAG {selWeapon.mag}</i><i>{selWeapon.auto?'AUTO':'SEMI'}</i>
+              <i>{selWeapon.effectiveRangeM}m</i></span>
+            <p>{selWeapon.role}</p>
+            {selWeapon.weakness&&<p className="weapon-weak">Tradeoff: {selWeapon.weakness}</p>}
+            {[['Damage',Math.min(100,selWeapon.dmg*selWeapon.pellets)],
+              ['Fire rate',Math.min(100,13000/selWeapon.rateMs)],
+              ['Magazine',Math.min(100,selWeapon.mag*2.6)],
+              ['Control',Math.max(5,100-selWeapon.spread*900)]].map(([k,v])=>(
+              <div key={k as string} className="stat-row"><span>{k}</span>
+                <i><b style={{width:`${v}%`,background:selWeapon.design.glow}}/></i></div>))}
+            {!selWeapon.signatureFor&&selWeapon.kind!=='melee'&&(
+              <button className="play-btn detail-cta"
+                disabled={save.loadout.secondaryId===selWeapon.id}
+                onClick={()=>setSave(prev=>({...prev,
+                  loadout:normalizeLoadout({...prev.loadout,secondaryId:selWeapon.id},
+                    prev.equippedSkin)}))}>
+                {save.loadout.secondaryId===selWeapon.id?'✓ EQUIPPED [2]':'EQUIP AS SECOND WEAPON [2]'}</button>)}
+            <small className="detail-hint">Drag to rotate fully · scroll to
+              zoom · double-click resets. Signature enhancements live in
+              LOADOUT.</small>
+          </>):previewLookData&&storeCat==='weapons'?(<>
+            <small className="detail-kicker">
+              {previewLook===save.equippedWeaponLook?'✓ EQUIPPED LOOK':'PREVIEWING LOOK'}</small>
+            <b className="detail-title">{previewLookData.icon} {previewLookData.name}</b>
+            <span className="chip-row"><i>{previewLookData.rarity.toUpperCase()}</i>
+              <i>for {weaponById(previewLookData.weaponId).name}</i></span>
+            <p>{previewLookData.desc}</p>
+            <p><s>{previewLookData.usd}</s> <b className="free">FREE</b> · cosmetic only</p>
+            <button className="play-btn detail-cta"
+              disabled={previewLook===save.equippedWeaponLook}
+              onClick={()=>equipLook(previewLookData.id)}>
+              {previewLook===save.equippedWeaponLook?'✓ EQUIPPED'
+                :save.owned.includes(previewLookData.id)?'EQUIP LOOK':'CLAIM + EQUIP FREE'}</button>
+          </>):(<>
+            <small className="detail-kicker">
+              {previewOp===save.equippedSkin?'✓ EQUIPPED AVATAR':'PREVIEWING AVATAR'}
+              {avatarById(previewOp).availability==='limited'?' · ⏳ LIMITED TIME':''}</small>
+            <b className="detail-title">{previewOpData.name}</b>
+            <span className="chip-row"><i>{previewOpData.rarity.toUpperCase()}</i>
+              <i>signature: {WEAPONS.find(w=>w.signatureFor===previewOp)?.name??'—'}</i></span>
+            <p>{previewOpData.desc}</p>
+            <button className="play-btn detail-cta"
+              disabled={previewOp===save.equippedSkin}
+              onClick={()=>buyOrEquipAvatar(previewOp)}>
+              {previewOp===save.equippedSkin?'✓ EQUIPPED'
+                :save.owned.includes(previewOp)?'EQUIP AVATAR'
+                :avatarById(previewOp).availability==='unlockable'
+                  ?`BUY ● ${avatarById(previewOp).coins} + EQUIP`:'CLAIM + EQUIP FREE'}</button>
+            <small className="detail-hint">Tap any card below to preview it
+              here in full 3D — drag to rotate, scroll to zoom.</small>
+          </>)}
+          </aside>
+        </div>)})()}
         {(()=>{const f=featuredLimitedAvatar();return(
         <aside className="limited-feature" style={{borderColor:f.accent}}
           aria-label={`Limited time character: ${f.name}`}>
@@ -707,15 +914,15 @@ export function App(){
         </aside>)})()}
         <button className="tile big" onClick={claimEverything}>
           <b>🎁 CLAIM EVERYTHING + DREAM PASS</b><small><s>{STORE.dreamPass.usd}</s> FREE</small></button>
-        <nav className="store-cats">{(['avatars','skins','weapons','pass','banners','bundles'] as const).map(c=>(
+        <nav className="store-cats">{(['avatars','skins','weapons','grenades','pass','banners','bundles'] as const).map(c=>(
           <button key={c} className={storeCat===c?'scat on':'scat'} onClick={()=>setStoreCat(c)}>{c.toUpperCase()}</button>))}</nav>
         {storeCat==='avatars'&&(<>
         {AVATAR_SECTIONS.map(sec=>(<div key={sec.id}>
         <h3>{sec.label} — {sec.avatars.length}</h3>
         <p className="sub">{sec.blurb}</p>
-        <div className="grid" onMouseLeave={()=>setPreviewOp(save.equippedSkin)}>
+        <div className="grid">
           {sec.avatars.map(o=>(
-          <div key={o.id} className={o.rarity==='legendary'?'card legendary':'card'} style={{borderColor:o.accent}}
+          <div key={o.id} className={`${o.rarity==='legendary'?'card legendary':'card'} selectable${previewOp===o.id?' sel':''}${save.equippedSkin===o.id?' equipped':''}`} style={{borderColor:o.accent}}
             onMouseEnter={()=>setPreviewOp(o.id)} onClick={()=>setPreviewOp(o.id)}>
             <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
             <b>{o.name}</b>
@@ -748,16 +955,20 @@ export function App(){
         </div>
 </>)}
         {storeCat==='weapons'&&(<><h3>WEAPON LOOKS</h3>
-        <div className="grid" onMouseLeave={()=>setPreviewLook(save.equippedWeaponLook)}>
+        <div className="grid">
           {WEAPON_LOOKS.map(l=>(
-          <div key={l.id} className="card" style={{borderColor:l.accent}}
-            onMouseEnter={()=>setPreviewLook(l.id)} onClick={()=>setPreviewLook(l.id)}>
+          <div key={l.id} className={`card selectable${previewLook===l.id&&!previewWeapon?' sel':''}${save.equippedWeaponLook===l.id?' equipped':''}`}
+            style={{borderColor:l.accent}}
+            onMouseEnter={()=>{setPreviewLook(l.id);setPreviewWeapon(null)}}
+            onClick={()=>{setPreviewLook(l.id);setPreviewWeapon(null)}}>
             <CardThumb category="weaponLook" id={l.id} accent={l.accent} label={l.name}/>
             <b>{l.icon} {l.name}</b>
             <small><s>{l.usd}</s> <b className="free">FREE</b> · {l.rarity}</small>
             <small>{l.desc}</small>
-            <button onClick={()=>equipLook(l.id)}>
-              {save.equippedWeaponLook===l.id?'EQUIPPED':save.owned.includes(l.id)?'EQUIP LOOK':'CLAIM + EQUIP FREE'}</button></div>))}
+            {save.equippedWeaponLook===l.id
+              ?<span className="card-badge">✓ EQUIPPED</span>
+              :<button onClick={()=>equipLook(l.id)}>
+                {save.owned.includes(l.id)?'EQUIP LOOK':'CLAIM + EQUIP FREE'}</button>}</div>))}
           <div className="card" style={{borderColor:'#8b7bb8'}}>
             <b>STOCK FINISH</b><small>Operator-accent glow, no look equipped</small>
             <button onClick={()=>equipLook(null)}>
@@ -765,7 +976,12 @@ export function App(){
         </div>
         <h3>WEAPON INSPECT — STATS (pinned to sim content)</h3>
         <div className="grid">{WEAPONS.map(w=>(
-          <div key={w.id} className="card" style={{borderColor:w.design.glow}}>
+          <div key={w.id} role="button" tabIndex={0} aria-pressed={previewWeapon===w.id}
+            className={`card selectable${previewWeapon===w.id?' sel':''}${save.loadout.primaryId===w.id||save.loadout.secondaryId===w.id?' equipped':''}`}
+            style={{borderColor:w.design.glow}}
+            onMouseEnter={()=>setPreviewWeapon(w.id)}
+            onClick={()=>setPreviewWeapon(w.id)}
+            onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setPreviewWeapon(w.id)}}}>
             <CardThumb category="weapon" id={w.id} accent={w.design.glow} label={w.name}/>
             <b>{w.name}</b>
             <small>DMG {w.dmg}{w.pellets>1?`×${w.pellets}`:''} · MAG {w.mag} · {w.auto?'AUTO':'SEMI'}</small>
@@ -773,8 +989,45 @@ export function App(){
               ['Magazine',Math.min(100,w.mag*2.6)],['Control',Math.max(5,100-w.spread*900)]].map(([k,v])=>(
               <div key={k as string} className="stat-row"><span>{k}</span>
                 <i><b style={{width:`${v}%`,background:w.design.glow}}/></i></div>))}
+            {save.loadout.primaryId===w.id
+              ?<span className="card-badge">✓ SIGNATURE [1]</span>
+              :save.loadout.secondaryId===w.id
+              ?<span className="card-badge">✓ EQUIPPED [2]</span>
+              :w.signatureFor?<small>signature — equip its avatar to use it</small>
+              :w.kind==='melee'?<span className="card-badge">✓ MELEE [3]</span>
+              :<button onClick={e=>{e.stopPropagation();
+                  setSave(prev=>({...prev,loadout:normalizeLoadout(
+                    {...prev.loadout,secondaryId:w.id},prev.equippedSkin)}))}}>
+                  EQUIP AS SECOND [2]</button>}
           </div>))}</div>
+        <h3>ENHANCEMENTS — MAKE YOUR KIT YOURS</h3>
+        <div className="grid">
+          <div className="card" style={{borderColor:'#ff2d95'}}>
+            <b>✦ SIGNATURE ENHANCEMENTS</b>
+            <small>3 tiers per avatar signature — damage, magazine, handling.
+              Tiers unlock in order with coins; switch owned mods free.
+              Your equipped build shows its exact stat change in LOADOUT.</small>
+            <span className="chip-row"><i>T1 ● 400</i><i>T2 ● 900</i><i>T3 ● 1800</i></span>
+            <button onClick={()=>selectTab('loadout')}>OPEN IN LOADOUT →</button>
+          </div>
+          <div className="card" style={{borderColor:grenadeModById(save.grenadeMod).accent}}>
+            <b>{grenadeModById(save.grenadeMod).icon} GRENADE MODS [G]</b>
+            <small>Encore triple-boom, Ricochet bounce, Event Horizon gravity,
+              Brainfreeze, Ember Bloom + more — buy or find. Currently: {grenadeModById(save.grenadeMod).name}.</small>
+            <span className="chip-row"><i>×3 blasts</i><i>bounce</i><i>pull</i><i>freeze</i></span>
+            <button onClick={()=>setStoreCat('grenades')}>BROWSE GRENADE MODS →</button>
+          </div>
+        </div>
 </>)}
+        {storeCat==='grenades'&&(<><h3>GRENADE MODS [G] — PICK YOUR BOOM</h3>
+        <p className="sub">One type equipped at a time; it changes what your
+          grenade does — split, bounce, pull, freeze, burn, hunt. Buy with
+          in-game coins or find the cache in its chapter (first find
+          unlocks it permanently). Carry max 2; pads refill you.</p>
+        <GrenadeModPicker selectedId={save.grenadeMod}
+          onSelect={equipGrenadeMod} ownedIds={save.grenades.owned}
+          foundIds={save.grenades.found} coins={save.coins}/>
+        </>)}
         {storeCat==='pass'&&(<><h3>DREAM PASS — FREE TIERS</h3>
         <div className="grid">{dreamPassTiers(save.totalKills,completed,save.bestWave,save.passTiersClaimed).tiers.map(t=>(
           <div key={t.tier} className="card" style={{borderColor:'#ffc440'}}>
@@ -786,7 +1039,7 @@ export function App(){
           </div>))}</div>
 </>)}
         {storeCat==='banners'&&(<><h3>BANNERS — EQUIP</h3>
-        <div className="grid" onMouseLeave={()=>setPreviewBanner(save.equippedBanner)}>{STORE.banners.map(i=>(
+        <div className="grid">{STORE.banners.map(i=>(
           <div key={i.id} className="card" style={{borderColor:i.accent}}
             onMouseEnter={()=>setPreviewBanner(i.id)} onClick={()=>setPreviewBanner(i.id)}>
             <CardThumb category="banner" id={i.id} accent={i.accent} label={i.name}/>
@@ -1034,7 +1287,8 @@ export function App(){
         <div className="weapon-name">{hud.weaponName}
           {equippedLook&&equippedLook.weaponId===WEAPONS[hud.weaponIndex]?.id
             ?` · ${equippedLook.name.split('—')[1]?.trim()??''}`:''}</div>
-        <div className="ammo">{hud.reloading?'RELOADING…':<>{hud.ammo}<small> / {hud.mag}</small></>}</div>
+        <div className="ammo">{hud.reloading?'RELOADING…':<>{hud.ammo}<small> / {hud.mag} · {hud.reserveAmmo===null?'∞':hud.reserveAmmo} reserve</small></>}</div>
+        <div className="grenade-hud" title={hud.grenadeName}>💣 {hud.grenadeName} ×{hud.grenades}/{hud.grenadeMax} <small>[G]</small></div>
       </div>
       {hud.br&&!completion&&(<>
         <div className="kill-feed">{hud.br.killFeed.map((k,i)=>
