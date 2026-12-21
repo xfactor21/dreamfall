@@ -165,7 +165,7 @@ const ENEMY_PALETTES: Record<string, Palette & {cloth: string}> = {
   'phantom-trickster': {body:'#14101f',trim:'#ffc440',glow:'#ff2d95',cloth:'#241640'},
   'mad-hatter-brute':  {body:'#3a2a5e',trim:'#ffc440',glow:'#ff2d95',cloth:'#241640'},
   'queen-of-hearts-eye':{body:'#5e1226',trim:'#ffc440',glow:'#ff3355',cloth:'#4a0d20'},
-  'red-queen':         {body:'#8a0f2e',trim:'#ffc440',glow:'#ff3355',cloth:'#2a0a18'},
+  'red-queen':         {body:'#8a0f2e',trim:'#ffc440',glow:'#ff2d95',cloth:'#14060f'},
   'alice-mirror':      {body:'#3a6ea8',trim:'#c8d2ff',glow:'#22d3ee',cloth:'#f5f0ff'},
   'dreamworld-wraith': {body:'#3b2a6e',trim:'#a855f7',glow:'#22d3ee',cloth:'#241640'},
   'thread-wraith':     {body:'#4a2c7a',trim:'#ff78dc',glow:'#22d3ee',cloth:'#2c1650'},

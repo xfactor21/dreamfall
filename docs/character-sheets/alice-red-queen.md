@@ -1,5 +1,5 @@
 # DREAMFALL — Alice + The Red Queen
-### Character sheet · Ch.4 Wonderland finale · build 0.15 · planet.X
+### Character sheet · Ch.4 Wonderland finale · build 0.15.3 · planet.X
 
 > **"Off with their heads"** — huge, furious, guards Alice personally.
 > Counterplay, in one line: *use the cage bars as cover; wind the key between her volleys.*
@@ -9,6 +9,22 @@
 ![Alice in the cage](alice-cage.png)
 ![Red Queen and the cage](red-queen-cage.png)
 ![Cheshire HQ — the Queen's summoned add from Round 2](cheshire-hq.png)
+
+---
+
+## 0.15.3 redesign — Queen B × enemy family
+
+Chris picked **concept B**: thorn-vine crown with glowing hearts, half
+her porcelain face buried in red roses (one red eye visible), long
+black waves, giant rose epaulettes, layered crimson/black petal gown
+wrapped in spiralling thorn vines, elongated thorn right arm holding
+**giant tailor scissors** (replaces the scepter-axe; boss clips/brain
+unchanged). Enemy-family matching: glossy black + crimson, **neon-pink
+glow** hem/waist rings and scissor edges (Teapot/Trickster/Knight),
+gold heart trim, cyan dew-drop accents (Cheshire), heart motifs.
+Clips: Idle/Walk/Attack/Hit/Death aliases + boss axe_chop (scissors),
+scepter_volley, summon_off_with_heads, cage_tap. GLB 3.35 m, boss-scaled
+in arena. Screenshots: `docs/screenshots-0.15.3/`.
 
 ---
 

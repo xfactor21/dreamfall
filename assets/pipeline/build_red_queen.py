@@ -89,6 +89,13 @@ CRACK    =mat('crack_dark',(0.05,0.03,0.04),.8)
 TEETH    =mat('teeth_white',(0.96,0.92,0.82),.22,coat=0.5)
 MOUTH_D  =mat('mouth_dark',(0.16,0.008,0.018),.45)
 BLUSH    =mat('blush_pink',(0.72,0.20,0.26),.5,sheen=(1,0.45,0.5))
+# 0.15.3 Queen B x enemy-family: neon pink glow (teapot/trickster/knight),
+# cyan accent (cheshire), glossy black, brighter crimson petals.
+NEON     =mat('neon_pink',(0.55,0.02,0.22),.25,emit=(1.0,0.10,0.55),emit_str=1.6)
+CYAN_G   =mat('cyan_glow',(0.02,0.35,0.45),.25,emit=(0.10,0.80,1.0),emit_str=1.2)
+PETAL    =mat('petal_crimson',(0.14,0.002,0.010),.42,sheen=(0.75,0.06,0.10),sheen_w=0.5,tex='noise',tex_scale=11.0,bump=0.10,var=0.30)
+PETAL_D  =mat('petal_black',(0.020,0.004,0.016),.48,sheen=(0.45,0.03,0.14),sheen_w=0.45,tex='noise',tex_scale=11.0,bump=0.10,var=0.28)
+THORN_D  =mat('thorn_black',(0.008,0.010,0.008),.55,tex='noise',tex_scale=14.0,bump=0.12,var=0.2)
 
 # ---------- HELPERS (same pattern as build_card_knight.py) ----------
 parts=[]
@@ -255,6 +262,16 @@ lathe('gown_skirt',[(0.98,0.02),(0.94,0.14),(0.78,0.45),(0.60,0.85),(0.42,1.22),
 # train: flattened sweep behind
 ellipsoid('gown_train',(0,0.62,0.10),(0.58,0.72,0.13),BLACK_V,'skirt',amp=0.01)
 ellipsoid('train_lining',(0,0.78,0.045),(0.46,0.55,0.05),CRIM_D,'skirt',amp=0.008)
+# Queen B layered petal skirt: 4 tiers of overlapping pointed petals,
+# alternating crimson/black, neon-pink hem ring (enemy-family glow).
+for tier,(tz,tr,tn,pl) in enumerate([(0.18,0.94,16,0.62),(0.55,0.76,14,0.55),(0.92,0.58,12,0.48),(1.26,0.40,10,0.40)]):
+    for i in range(tn):
+        a=i/tn*2*math.pi+tier*0.22
+        x,y=math.sin(a)*tr,-math.cos(a)*tr*0.80+0.06
+        petal(f'gown_petal_{tier}_{i}',(x,y,tz+pl*0.42),(0.185,0.075,pl*0.52),
+              PETAL if (i+tier)%2==0 else PETAL_D,'skirt',rot=(0.30*math.cos(a),-0.30*math.sin(a),a))
+torus('neon_hem_ring',(0,0.08,0.10),0.99,0.014,NEON,'skirt',scale=(1,0.80,1))
+torus('neon_waist_ring',(0,0,1.60),0.245,0.010,NEON,'torso',scale=(1,0.76,1))
 # crimson side drapes: 3 layered pointed falls per side, gold-edged (v2)
 for s in (-1,1):
     for k in range(3):
@@ -268,7 +285,7 @@ for s in (-1,1):
 prism_xz('front_panel',[(-0.34,0.20),(0,-0.02),(0.34,0.20),(0.145,1.60),(-0.145,1.60)],0.04,BLACK,'skirt',
          loc=(0,-0.665,0.06),rot=(-0.27,0,0))
 # ivory inner strip, pointed (Queen A card-panel read)
-prism_xz('front_ivory',[(-0.13,0.24),(0,0.06),(0.13,0.24),(0.062,1.52),(-0.062,1.52)],0.045,CRIM_D,'skirt',
+prism_xz('front_ivory',[(-0.13,0.24),(0,0.06),(0.13,0.24),(0.062,1.52),(-0.062,1.52)],0.045,PETAL_D,'skirt',
          loc=(0,-0.685,0.06),rot=(-0.27,0,0))
 
 # --- Corset torso: crimson lathe, wasp waist, bust
@@ -386,19 +403,30 @@ chain('crack_main',[(0.082,-0.112,2.705),(0.104,-0.096,2.660),(0.098,-0.100,2.62
       0.003,0.0022,CRACK,'head')
 chain('crack_br1',[(0.104,-0.096,2.660),(0.122,-0.082,2.642)],0.0024,0.0016,CRACK,'head')
 
+# Queen B signature: half her face buried in red roses (her right, x<0),
+# one porcelain half + red eye left visible.
+for i,(rx,ry,rz,rs) in enumerate([(-0.085,-0.105,2.80,1.15),(-0.115,-0.085,2.68,1.0),
+        (-0.070,-0.115,2.58,0.9),(-0.125,-0.060,2.90,0.85),(-0.045,-0.120,2.70,0.8),
+        (-0.100,-0.095,2.48,0.75)]):
+    rose(f'face_rose{i}',(rx,ry,rz),rs,ROSE_R if i%2==0 else ROSE_B,'head')
+chain('face_vine',[(-0.13,-0.07,2.94),(-0.15,-0.09,2.70),(-0.12,-0.08,2.46)],0.014,0.010,THORN_D,'head')
+for i in range(5):
+    cone(f'face_thorn{i}',(-0.15,-0.10,2.88-i*0.10),0.010,0.06,THORN_D,'head',rot=(-0.9,0,0.7))
+heart('face_heart_charm',(0.155,-0.06,2.62),0.07,HEART_GLOW,'head',thick=0.02)
+
 # --- Huge black swept hair (v2: tapered strand clumps over a dark under-mass,
 #     flame peaks + side wings swept back, front sweep framing the face)
 ellipsoid('hair_mass',(0,0.13,2.96),(0.250,0.200,0.280),HAIR,'hair',rot=(0.35,0,0),amp=0.010)
 ellipsoid('hair_under',(0,0.22,2.62),(0.230,0.140,0.340),HAIR,'hair',amp=0.008)
 for s in (-1,1):
-    for i in range(3):  # flame peaks sweeping up/back
+    for i in range(3):  # Queen B: long black waves falling past shoulders
         chain(f'hair_peak_{s}{i}',[(s*(0.035+i*0.046),-0.02+i*0.032,2.94+i*0.02),
-              (s*(0.155+i*0.056),0.10+i*0.036,3.22-i*0.016),
-              (s*(0.255+i*0.038),0.24+i*0.030,3.36-i*0.070)],0.082,0.020,HAIR,'hair')
-    for i in range(2):  # side wings
+              (s*(0.20+i*0.05),0.02+i*0.03,2.62-i*0.05),
+              (s*(0.24+i*0.045),0.06+i*0.03,2.28-i*0.09)],0.075,0.022,HAIR,'hair')
+    for i in range(2):  # side falls framing the rose mask / pale cheek
         chain(f'hair_wing_{s}{i}',[(s*0.155,0.02+i*0.042,2.86-i*0.03),
-              (s*0.335,0.12+i*0.042,2.93-i*0.05),
-              (s*0.425,0.24+i*0.030,2.80-i*0.092)],0.074,0.019,HAIR,'hair')
+              (s*0.27,0.0+i*0.04,2.55-i*0.06),
+              (s*0.30,0.05+i*0.03,2.22-i*0.10)],0.068,0.020,HAIR,'hair')
     for i in range(3):  # face-framing locks
         chain(f'hair_lock_{s}{i}',[(s*(0.168+i*0.026),-0.030+i*0.032,2.84),
               (s*(0.208+i*0.030),-0.048+i*0.032,2.60),
@@ -410,33 +438,41 @@ for i in range(7):  # back fall clumps
 
 # --- High white collar points (cutscene) with crimson inner points
 for s in (-1,1):
-    prism_xz(f'collar_point_{s}',[(s*0.02,-0.12),(s*0.42,0.30),(s*0.24,-0.04)],0.035,WHITE,'collar',
+    prism_xz(f'collar_point_{s}',[(s*0.02,-0.12),(s*0.42,0.30),(s*0.24,-0.04)],0.035,PETAL_D,'collar',
              loc=(0,0.10,2.28),rot=(0.22,0,0))
     prism_xz(f'collar_inner_{s}',[(s*0.03,-0.02),(s*0.28,0.26),(s*0.13,0.02)],0.04,CRIMSON,'collar',
              loc=(0,0.07,2.28),rot=(0.22,0,0))
-prism_xz('collar_back',[(-0.30,0),(0.30,0),(0.20,0.55),(-0.20,0.55)],0.035,WHITE,'collar',
+prism_xz('collar_back',[(-0.30,0),(0.30,0),(0.20,0.55),(-0.20,0.55)],0.035,PETAL_D,'collar',
          loc=(0,0.17,2.26),rot=(0.30,0,0))
 for s in (-1,1):  # gold trim along collar point edges
     chain(f'collar_trim_{s}',[(s*0.04,0.03,2.18),(s*0.24,0.02,2.38),(s*0.42,0.02,2.56)],0.010,0.007,GOLD,'collar')
     chain(f'collar_trim2_{s}',[(s*0.24,0.06,2.24),(s*0.34,0.04,2.42),(s*0.42,0.02,2.56)],0.008,0.006,GOLD,'collar')
 torus('collar_necklace',(0,-0.02,2.33),0.105,0.009,GOLD,'collar',rot=(0.35,0,0),scale=(1,0.8,1))
 heart('throat_heart',(0,-0.135,2.30),0.11,HEART_GLOW,'collar',thick=0.03)
+for s in (-1,1):  # Queen B giant rose epaulettes
+    rose(f'shoulder_rose_{s}',(s*0.30,-0.06,2.30),1.25,ROSE_R,'collar')
+    rose(f'shoulder_rose2_{s}',(s*0.20,-0.13,2.14),0.85,ROSE_B,'collar')
 
-# --- Crown: red heart-outline frame + gold inner frame + candle spikes + charms
-heart_outline('crown_heart',(0,0.02,3.38),0.74,0.017,HEART_R,'crown',tilt=0.06)
-heart_outline('crown_gold',(0,0.005,3.38),0.62,0.007,GOLD,'crown',tilt=0.06)
-heart('crown_gem',(0,-0.02,3.10),0.13,HEART_GLOW,'crown',thick=0.04)
-cone('crown_center_spike',(0,0.06,3.82),0.016,0.42,SILVER,'crown')
-for i,sx in enumerate((-0.36,-0.22,0.22,0.36)):
-    zbase=3.30+ (0.10 if abs(sx)<0.3 else -0.02)
-    cone(f'candle_spike_{i}',(sx*1.12,0.05,zbase+0.16),0.011,0.44,SILVER,'crown')
-    heart(f'spike_drop_{i}',(sx*1.12,0.03,zbase-0.06),0.055,HEART_GLOW,'crown',thick=0.018)
-for s in (-1,1):  # hanging heart charms on chains (Queen A)
-    for i in range(5):
-        torus(f'charm_link_{s}_{i}',(s*0.40,-0.02,3.28-i*0.055),0.020,0.006,GOLD,'crown',
+# --- Crown (Queen B): black thorn-vine crown, glowing hearts, dangling charms,
+# gold heart finial (family gold), cyan dew drops (cheshire accent)
+for k,(cr,cz,tilt) in enumerate([(0.30,3.06,0.10),(0.26,3.14,-0.14),(0.20,3.22,0.22)]):
+    torus(f'thorn_crown{k}',(0,0.02,cz),cr,0.016,THORN_D,'crown',rot=(tilt,0.12*k,0),scale=(1,0.82,1))
+for i in range(18):
+    a=i/18*2*math.pi
+    x,y=math.sin(a)*0.29,-math.cos(a)*0.24+0.02
+    cone(f'crown_thorn{i}',(x,y,3.16+0.05*math.sin(a*3)),0.013,0.13,THORN_D,'crown',
+         rot=(math.cos(a)*0.55,math.sin(a)*0.55,0))
+for i,(hx,hz,hs) in enumerate([(0,3.28,0.15),(-0.24,3.16,0.10),(0.24,3.16,0.10)]):
+    heart(f'crown_heart{i}',(hx,-0.10,hz),hs,HEART_GLOW,'crown',thick=0.035)
+    pass # no rings: thorn crown reads cleaner
+for s in (-1,1):
+    for i in range(4):
+        torus(f'charm_link_{s}_{i}',(s*0.31,-0.04,3.02-i*0.055),0.018,0.005,GOLD,'crown',
               rot=(0,math.radians(90) if i%2 else 0,0))
-    heart(f'charm_heart_{s}',(s*0.40,-0.02,2.94),0.10,HEART_R,'crown',thick=0.025)
-rose('crown_rose',(-0.30,-0.06,3.16),0.55,ROSE_B,'crown')
+    heart(f'charm_heart_{s}',(s*0.31,-0.04,2.76),0.09,HEART_GLOW,'crown',thick=0.022)
+    ellipsoid(f'cyan_dew_{s}',(s*0.20,-0.14,3.02),(0.018,0.018,0.026),CYAN_G,'crown')
+rose('crown_rose',(-0.26,-0.10,3.02),0.7,ROSE_R,'crown')
+rose('crown_rose2',(0.27,-0.08,3.06),0.55,ROSE_B,'crown')
 
 # --- Long thin arms, striped sleeves, white cuff points, claw hands
 # R = her right (x<0) holds axe; L = her left (x>0) raises to cage chain
@@ -465,43 +501,51 @@ for side,(sx,sh,el,wr) in ARM.items():
     tube(f'thumb_{side}',(wr[0]-sx*0.04,wr[1]-0.05,wr[2]-0.10),(wr[0]-sx*0.09,wr[1]-0.09,wr[2]-0.24),
          0.013,0.008,PORCELAIN,f'hand.{side}')
 
-# --- Heart scepter-axe (Queen A) in right hand: shaft, heart blade low, gem top
-AX=-0.60; AY=-0.20
-tube('axe_shaft',(AX,AY,0.42),(AX,AY,2.18),0.027,0.022,BLACK,'axe')
-for i,z in enumerate((0.62,1.30,1.72,2.02)):
-    torus(f'axe_band{i}',(AX,AY,z),0.034,0.012,GOLD if i%2==0 else CRIMSON,'axe')
-cone('axe_butt',(AX,AY,0.34),0.036,0.16,GOLD,'axe',rot=(math.pi,0,0))
-heart('axe_top_heart',(AX,AY,2.30),0.20,HEART_GLOW,'axe',thick=0.045)
-torus('axe_top_ring',(AX,AY,2.30),0.115,0.014,GOLD,'axe',rot=(math.radians(90),0,0))
-cone('axe_top_spike',(AX,AY,2.50),0.018,0.16,SILVER,'axe')
-# crescent blade (v2): convex outer edge, concave inner edge, silver rim,
-# crimson inlay, puffy heart gem, rivets, fuller groove, thorn-wrapped shaft
-blade=[(-0.06,1.06),(-0.34,1.02),(-0.52,0.84),(-0.58,0.58),(-0.52,0.32),(-0.36,0.12),(-0.10,0.04),
-       (-0.24,0.22),(-0.34,0.42),(-0.36,0.60),(-0.32,0.80),(-0.20,0.96)]
-prism_xz('axe_blade_edge',[(x*1.07,0.55+(z-0.55)*1.05) for x,z in blade],0.028,SILVER,'axe',loc=(AX,AY+0.014,0))
-prism_xz('axe_blade',blade,0.044,STEEL_D,'axe',loc=(AX,AY,0))
-prism_xz('axe_blade_red',[(x*0.80,0.55+(z-0.55)*0.87) for x,z in blade],0.052,CRIM_D,'axe',loc=(AX,AY,0))
-heart_puff('axe_blade_heart',(AX-0.295,AY-0.038,0.58),0.20,HEART_R,'axe')
-chain('axe_fuller',[(AX-0.40,AY-0.030,0.90),(AX-0.48,AY-0.030,0.58),(AX-0.40,AY-0.030,0.26)],
-      0.009,0.009,SILVER,'axe')
-for i,(rx,rz) in enumerate([(-0.22,0.92),(-0.30,0.72),(-0.30,0.46),(-0.24,0.26)]):
-    ellipsoid(f'axe_rivet{i}',(AX+rx,AY-0.032,rz),(0.016,0.010,0.016),GOLD,'axe')
-for i in range(8):  # thorn vine helix up the shaft
-    a0=i*0.9; z0=0.48+i*0.075
-    tube(f'axe_vine{i}',(AX+math.cos(a0)*0.032,AY+math.sin(a0)*0.032,z0),
-         (AX+math.cos(a0+0.9)*0.032,AY+math.sin(a0+0.9)*0.032,z0+0.075),0.007,0.006,THORN,'axe',amp=0)
-rose('axe_rose',(AX-0.04,AY-0.055,1.10),0.55,ROSE_B,'axe')
-for i in range(4):
-    cone(f'axe_thorn{i}',(AX+0.05,AY,0.78+i*0.16),0.016,0.12,GOLD,'axe',rot=(0,-1.2,0))
+# --- Giant tailor scissors (Queen B) in elongated thorn right arm.
+# Bone stays 'axe' so boss clips/brain keep working; blades silver (family
+# metal), black thorn handles, gold pivot heart, neon edge glow.
+AX=-0.84; AY=-0.26
+for i in range(7):  # thorn vine wrapping the whole right arm
+    t=i/6; px=-0.30-0.30*t; pz=2.22-0.82*t
+    torus(f'arm_vine{i}',(px,-0.02-0.13*t,pz),0.062-0.026*t,0.013,THORN_D,'forearm.R' if t>0.5 else 'upper_arm.R',rot=(0.5,-0.5,0))
+    cone(f'arm_thorn{i}',(px-0.07,-0.08-0.10*t,pz),0.012,0.09,THORN_D,'forearm.R' if t>0.5 else 'upper_arm.R',rot=(0,1.15,0))
+for i in range(5):  # left petal sleeve falls
+    prism_xz(f'sleeve_petal{i}',[(-0.07,0),(0,-0.34),(0.07,0)],0.024,PETAL if i%2 else PETAL_D,
+             'forearm.L',loc=(0.55+0.03*i,-0.10,1.78-0.05*i),rot=(0.15,0,0.25))
+# scissor handles (two black loops) at hand height, blades down-forward
+torus('scissor_loop_a',(AX-0.085,AY,1.52),0.105,0.020,THORN_D,'axe',rot=(0,0.35,0.25),scale=(1,1,1.35))
+torus('scissor_loop_b',(AX+0.085,AY,1.52),0.105,0.020,THORN_D,'axe',rot=(0,-0.35,-0.25),scale=(1,1,1.35))
+tube('scissor_shank_a',(AX-0.07,AY,1.44),(AX+0.02,AY,1.16),0.024,0.020,STEEL_D,'axe')
+tube('scissor_shank_b',(AX+0.07,AY,1.44),(AX-0.02,AY,1.16),0.024,0.020,STEEL_D,'axe')
+heart('scissor_pivot',(AX,AY-0.035,1.14),0.13,HEART_GLOW,'axe',thick=0.04)
+torus('scissor_pivot_ring',(AX,AY-0.03,1.14),0.075,0.012,GOLD,'axe',rot=(math.radians(90),0,0))
+for sgn,nm in ((-1,'a'),(1,'b')):  # long crossed silver blades, neon edge
+    prism_xz(f'scissor_blade_{nm}',[(sgn*0.015,1.16),(sgn*0.10,1.10),(sgn*0.16,0.30),(sgn*0.10,0.06),(sgn*0.02,0.42)],
+             0.026,SILVER,'axe',loc=(AX,AY,0))
+    chain(f'scissor_edge_{nm}',[(AX+sgn*0.10,AY-0.018,1.08),(AX+sgn*0.155,AY-0.018,0.32),(AX+sgn*0.10,AY-0.018,0.08)],
+          0.008,0.005,NEON,'axe')
+rose('scissor_rose',(AX-0.10,AY-0.05,1.34),0.6,ROSE_R,'axe')
 
 # ============================================================
 # PHASE 2 — SCULPT DETAIL: hearts down panel, corset lacing,
 # cracks, thorn roses at hem, gold trim, cage + FX props
 # ============================================================
 # descending puffy red hearts on ivory panel (cutscene signature), gold-rimmed
-for i,(z,size,xoff) in enumerate([(1.34,0.17,0),(1.06,0.21,0.01),(0.79,0.16,-0.05),(0.46,0.27,0)]):
+for i,(z,size,xoff) in enumerate([(1.34,0.85,0),(1.06,1.05,0.03),(0.79,0.9,-0.06),(0.46,1.25,0)]):
     y=-0.735+z*0.27
-    heart_puff(f'panel_heart{i}',(xoff,y,z),size,HEART_R,'skirt',rot=(-0.27,0,0))
+    rose(f'panel_rose{i}',(xoff,y,z),size,ROSE_R if i%2==0 else ROSE_B,'skirt')
+heart('panel_heart_glow',(0,-0.62,0.98),0.12,HEART_GLOW,'skirt',thick=0.03)
+# Queen B thorn vines spiralling the gown + corset, thorns out
+for i in range(26):
+    t=i/25; a=t*math.pi*4.2+0.6; r=0.92-0.62*t; z=0.16+1.38*t
+    x,y=math.sin(a)*r,-math.cos(a)*r*0.80+0.05
+    ellipsoid(f'gown_vine{i}',(x,y,z),(0.030,0.030,0.055),THORN_D,'skirt')
+    if i%2==0:
+        cone(f'gown_thorn{i}',(x+math.sin(a)*0.07,y-math.cos(a)*0.06,z),0.013,0.10,THORN_D,'skirt',
+             rot=(-math.cos(a)*1.1,math.sin(a)*1.1,0))
+for i in range(10):
+    t=i/9; a=t*math.pi*3.0; x=math.sin(a)*0.21; y=-math.cos(a)*0.16
+    ellipsoid(f'corset_vine{i}',(x,y,1.56+0.62*t),(0.020,0.020,0.038),THORN_D,'torso')
 # gold trim tubes along panel edges + hem + waist
 for s in (-1,1):
     tube(f'panel_trim_{s}',(s*0.35,-0.68,0.08),(s*0.145,-0.27,1.62),0.016,0.013,GOLD,'skirt')
@@ -907,6 +951,13 @@ for _act in bpy.data.actions:
         if any(f'"{_b}"' in _fc.data_path for _b in ('head','crown','hair','torso')):
             for _kp in _fc.keyframe_points:
                 _kp.interpolation='LINEAR'
+
+# Standard clip aliases (enemy-family contract) alongside boss clips.
+for _src,_dst in [('idle_sway','Idle'),('glide','Walk'),('axe_chop','Attack'),
+                  ('hurt','Hit'),('death_collapse','Death'),
+                  ('scepter_volley','Attack_Volley'),('summon_off_with_heads','Attack_Summon')]:
+    if _src in bpy.data.actions and _dst not in bpy.data.actions:
+        _a=bpy.data.actions[_src].copy(); _a.name=_dst
 
 # ============================================================
 # JOIN BY (bone, material) + DECIMATE (v2: 466 meshes -> ~1 per bone/material)

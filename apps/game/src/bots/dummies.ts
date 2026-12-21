@@ -227,9 +227,11 @@ const RIG_CLIP_PREFS:Record<string,Partial<Record<RigClipRole,string[]>>>={
     attack:['Attack','grin_bite'],hurt:['Hit'],death:['Death','teleport_vanish']},
   'neon-royal-teapot':{idle:['Idle'],move:['Walk'],
     attack:['Attack'],hurt:['Hit'],death:['Death']},
-  'red-queen':{idle:['idle_sway'],move:['glide'],
-    attack:['axe_chop','scepter_volley','summon_off_with_heads','cage_tap'],
-    hurt:['hurt'],death:['death_collapse']},
+  // 0.15.3 Queen B redesign: standard aliases + boss clips (scissors
+  // chop = axe_chop bone/clip name kept for the brain).
+  'red-queen':{idle:['Idle','idle_sway'],move:['Walk','glide'],
+    attack:['Attack','axe_chop','Attack_Volley','scepter_volley','Attack_Summon','summon_off_with_heads','cage_tap'],
+    hurt:['Hit','hurt'],death:['Death','death_collapse']},
   'alice-mirror':{idle:['cage_idle_somber'],move:['walk_somber'],
     attack:['mirror_raise','eye_flare','reach_bars'],
     hurt:['hurt'],death:['rescue_drop']},
