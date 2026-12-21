@@ -367,6 +367,7 @@ export class InputManager{
     b.melee=k.has('KeyF'); b.ability=k.has('KeyX'); b.reload=k.has('KeyR');
     for(const code of k)if(!this.prevKeys.has(code)){
       if(code==='KeyR')pressed.add('reload');
+      if(code==='KeyF')pressed.add('melee');
       if(code==='KeyX')pressed.add('ability');
       if(code==='Space')pressed.add('jump');
     }

@@ -12,10 +12,10 @@ export const QUALITY_TIERS=['low','medium','high','ultra'] as const;
 export function cappedPixelRatio(cap?:number){
   const coarse=typeof matchMedia==='function'&&
     matchMedia('(pointer: coarse)').matches;
-  return Math.min(devicePixelRatio||1,cap??(coarse?1.75:2));
+  return Math.min(devicePixelRatio||1,cap??(coarse?1:2));
 }
 
-let maxAnisotropyCap=8;
+let maxAnisotropyCap=4;
 /** Highest anisotropy the GPU reports (clamped to 8 — beyond that the cost
  *  buys nothing on 256px procedural textures). Valid after createRenderer. */
 export function maxAnisotropy(){return maxAnisotropyCap}
@@ -45,12 +45,13 @@ export function applyAnisotropy(root:THREE.Object3D){
 }
 
 export function createRenderer(canvas:HTMLCanvasElement){
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,
-    powerPreference:'high-performance',stencil:false});
-  maxAnisotropyCap=Math.min(8,renderer.capabilities.getMaxAnisotropy()||1);
+  const coarse=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:!coarse,
+    powerPreference:coarse?'default':'high-performance',stencil:false});
+  maxAnisotropyCap=Math.min(coarse?2:8,renderer.capabilities.getMaxAnisotropy()||1);
   renderer.setPixelRatio(cappedPixelRatio());
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type=coarse?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.32;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -87,7 +88,7 @@ export type QualityTier=typeof QUALITY_TIERS[number];
  *  Ultra is 4096 only on fine-pointer (desktop) GPUs — 4096² depth on a
  *  phone is bandwidth the frame does not have. */
 export const SHADOW_TIERS:Record<QualityTier,number>={
-  low:1024,medium:1024,high:2048,ultra:4096,
+  low:512,medium:1024,high:2048,ultra:4096,
 };
 export function shadowMapSizeFor(tier:QualityTier,coarsePointer:boolean){
   const size=SHADOW_TIERS[tier];

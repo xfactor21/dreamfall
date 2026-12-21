@@ -42,7 +42,7 @@ export function AssetPreview({
     const host = hostRef.current;
     if (!host) return;
     const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
     host.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 60);
@@ -119,8 +119,8 @@ export function AssetPreview({
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
     let raf = 0, last = performance.now(), t = 0;
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
+    let frameCount=0; const tick = (now: number) => {
+      raf = requestAnimationFrame(tick); if(document.hidden||(++frameCount%2))return;
       const dt = Math.min((now - last) / 1000, 0.05); last = now; t += dt;
       if (!dragging) {
         turntable.rotation.y += vel; vel *= 0.94;

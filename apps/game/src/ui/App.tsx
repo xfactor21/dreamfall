@@ -218,7 +218,7 @@ export function App(){
     ?(CAMPAIGN.find(c=>c.id===chapterId)?.arena??'clock')
     :kind==='mp'?(mp.session?.worldId??mpWorld)
     :kind==='br'&&localArena?localArena:save.arena;
-  const sessionKey=`${kind}:${sessionWorld}:${chapterId}:${save.difficulty}:${runId}`;
+  const sessionKey=`${kind}:${sessionWorld}:${chapterId}:${runId}`;
   useEffect(()=>{
     if(!canvasRef.current)return;
     const s=saveRef.current,st=stateRef.current;
@@ -1171,7 +1171,7 @@ export function App(){
               a.href=URL.createObjectURL(b);a.download='dreamfall-bug-report.json';a.click()}}>
               BUG REPORT</button>
           </div>
-          <p className="sub">Known issues: bots only (no multiplayer yet), procedural art,
+          <p className="sub">Known issues: private-room multiplayer + bots, procedural art,
             synth audio, phone perf varies — quality scaler adapts resolution/shadows/bloom.
             Build {BUILD_VERSION}.</p>
           <label className="ctl-row check"><span>Invert Y (look)</span>

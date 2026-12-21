@@ -28,7 +28,7 @@ import {platformPoseAt,platformCarryDelta,standingOnPlatform,
 import {input,WEAPON_NEXT,WEAPON_PREV,type AimMode} from '../input/InputManager';
 import {objectiveProgress,yawToward,formatClock} from './campaign';
 import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
-  arenaWave,qualityScaler,weaveCost,MATTER_MAX} from './beta2';
+  arenaWave,qualityScaler,initialQualityTier,weaveCost,MATTER_MAX} from './beta2';
 import {audio} from '../audio/engine';
 import {QueenHazards,QUEEN_CAGE_POS} from './queenHazards';
 import {PlayerAvatar,attachStockToPreview} from '../characters/playerAvatar';
@@ -1274,12 +1274,12 @@ export class Game{
       emitHud();
     };
 
-    let frameAvg=16,qualityTier:'low'|'medium'|'high'|'ultra'='high',qualityMs=0;
+    let frameAvg=16,qualityTier=initialQualityTier(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,navigator.hardwareConcurrency||8,(navigator as {deviceMemory?:number}).deviceMemory||8),qualityMs=0;post.setTier(qualityTier);
     const loop=(now:number)=>{
       this.raf=requestAnimationFrame(loop);
       const frameMs=Math.min(100,now-this.last); this.last=now;
       frameAvg=frameAvg*0.95+frameMs*0.05; qualityMs+=frameMs;
-      if(qualityMs>2500&&this.mode==='play'){
+      if(qualityMs>750&&this.mode==='play'){
         qualityMs=0;
         const q=qualityScaler(frameAvg,qualityTier);
         if(q.tier!==qualityTier){qualityTier=q.tier;

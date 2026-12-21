@@ -10,8 +10,8 @@ import {
 } from './beta2';
 
 describe('BUILD_VERSION (C1/C5)',()=>{
-  it('is the 0.16.2 release stamp with a player-facing label',()=>{
-    expect(BUILD_VERSION).toBe('0.16.2');
+  it('is the 0.16.3 release stamp with a player-facing label',()=>{
+    expect(BUILD_VERSION).toBe('0.16.3');
     expect(BUILD_LABEL).toBe(`DREAMFALL ${BUILD_VERSION}`);
   });
 });
@@ -243,13 +243,13 @@ describe('qualityScaler (C5)',()=>{
   });
   it('settings per tier: pixel ratio + shadows',()=>{
     expect(qualityScaler(16,'low'))
-      .toMatchObject({pixelRatio:1,shadows:false,shadowMapSize:0});
+      .toMatchObject({pixelRatio:0.75,shadows:false,shadowMapSize:0});
     expect(qualityScaler(16,'medium'))
-      .toMatchObject({pixelRatio:1.25,shadows:true,shadowMapSize:1024});
+      .toMatchObject({pixelRatio:1,shadows:true,shadowMapSize:1024});
     expect(qualityScaler(16,'high'))
-      .toMatchObject({pixelRatio:1.5,shadows:true,shadowMapSize:2048});
+      .toMatchObject({pixelRatio:1.25,shadows:true,shadowMapSize:2048});
     expect(qualityScaler(16,'ultra'))
-      .toMatchObject({pixelRatio:1.75,shadows:true,shadowMapSize:2048});
+      .toMatchObject({pixelRatio:1.5,shadows:true,shadowMapSize:2048});
   });
   it('junk frame times hold the current tier',()=>{
     expect(qualityScaler(NaN,'high').tier).toBe('high');

@@ -14,7 +14,7 @@ import {ABILITIES,CAMPAIGN,OPERATORS,TUNING,chapterById} from '@dreamfall/conten
 
 /** Player-facing build stamp for the menu footer + bug reports (C5).
  *  Bump the beta counter per shipped beta; the hash is a deploy concern. */
-export const BUILD_VERSION='0.16.2';
+export const BUILD_VERSION='0.16.3';
 export const BUILD_LABEL=`DREAMFALL ${BUILD_VERSION}`;
 
 /** Finite, non-negative number or 0 — live stats can be NaN before first tick. */
@@ -274,13 +274,20 @@ export const updateBestWave=(currentBest:number,waveCleared:number):number=>
 // ---------------------------------------------------------------------------
 export type QualityTier='low'|'medium'|'high'|'ultra';
 export const QUALITY_TIER_ORDER:QualityTier[]=['low','medium','high','ultra'];
-export const QUALITY_FRAME_MS={upgradeBelow:12,downgradeAbove:24,severeAbove:40} as const;
+export const QUALITY_FRAME_MS={upgradeBelow:11,downgradeAbove:20,severeAbove:34} as const;
+/** Starting tier: touch/tablet starts LOW and earns its way up — starting
+ *  at high with bloom+GTAO made Roblox-class tablets crawl for seconds. */
+export function initialQualityTier(coarse:boolean,cores=8,memoryGB=8):QualityTier{
+  if(coarse&&(cores<=4||memoryGB<=3))return 'low';
+  if(coarse)return 'medium';
+  return cores<=4?'medium':'high';
+}
 const QUALITY_SETTINGS:Record<QualityTier,
   {pixelRatio:number;shadows:boolean;shadowMapSize:number}>={
-  low:{pixelRatio:1,shadows:false,shadowMapSize:0},
-  medium:{pixelRatio:1.25,shadows:true,shadowMapSize:1024},
-  high:{pixelRatio:1.5,shadows:true,shadowMapSize:2048},
-  ultra:{pixelRatio:1.75,shadows:true,shadowMapSize:2048},
+  low:{pixelRatio:0.75,shadows:false,shadowMapSize:0},
+  medium:{pixelRatio:1,shadows:true,shadowMapSize:1024},
+  high:{pixelRatio:1.25,shadows:true,shadowMapSize:2048},
+  ultra:{pixelRatio:1.5,shadows:true,shadowMapSize:2048},
 };
 export interface QualityDecision{
   tier:QualityTier; pixelRatio:number; shadows:boolean; shadowMapSize:number;

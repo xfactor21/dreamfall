@@ -49,8 +49,8 @@ export function mergeSave(raw:unknown):Save{
   const s=structuredClone(DEFAULT_SAVE);
   if(!raw||typeof raw!=='object')return s;
   const r=raw as Partial<Save>;
-  if(typeof r.coins==='number'&&Number.isFinite(r.coins))s.coins=r.coins;
-  if(typeof r.shards==='number'&&Number.isFinite(r.shards))s.shards=r.shards;
+  if(typeof r.coins==='number'&&Number.isFinite(r.coins))s.coins=Math.max(0,Math.floor(r.coins));
+  if(typeof r.shards==='number'&&Number.isFinite(r.shards))s.shards=Math.max(0,Math.floor(r.shards));
   if(Array.isArray(r.owned))s.owned=[...new Set(r.owned.filter(x=>typeof x==='string'))];
   // Migration: 'ego' was a second xFactor roster slot; now it is the
   // EGO — Original skin of the xFactor avatar.
@@ -83,15 +83,15 @@ export function mergeSave(raw:unknown):Save{
       (x):x is string=>typeof x==='string'))];
   if(r.arena&&WORLDS.some(w=>w.id===r.arena))s.arena=r.arena;
   if(typeof r.pass==='boolean')s.pass=r.pass;
-  if(typeof r.totalKills==='number'&&Number.isFinite(r.totalKills))s.totalKills=r.totalKills;
-  if(typeof r.bestWave==='number'&&Number.isFinite(r.bestWave))s.bestWave=r.bestWave;
+  if(typeof r.totalKills==='number'&&Number.isFinite(r.totalKills))s.totalKills=Math.max(0,Math.floor(r.totalKills));
+  if(typeof r.bestWave==='number'&&Number.isFinite(r.bestWave))s.bestWave=Math.max(0,Math.floor(r.bestWave));
   const c=r.campaign;
   if(c&&typeof c==='object'){
     if(typeof c.unlocked==='number')s.campaign.unlocked=Math.max(1,Math.min(6,c.unlocked));
     if(Array.isArray(c.completed))
       s.campaign.completed=[...new Set(c.completed.filter(
         (x):x is number=>typeof x==='number'&&x>=1&&x<=6))].sort((a,b)=>a-b);
-    if(c.stars&&typeof c.stars==='object')s.campaign.stars={...c.stars};
+    if(c.stars&&typeof c.stars==='object')for(const [k,v] of Object.entries(c.stars))if(typeof v==='number'&&Number.isFinite(v))s.campaign.stars[k]=Math.max(0,Math.min(3,Math.floor(v)));
     // Completing a chapter always implies the next is unlocked, even if an
     // old save recorded completion without the unlock bump.
     for(const done of s.campaign.completed)
@@ -126,7 +126,7 @@ export const playerLevel=(s:Save)=>
 /** C5: save export/import + corruption fallback (mergeSave validates). */
 export const exportSave=(s:Save)=>JSON.stringify({game:'DREAMFALL',version:2,exportedAt:new Date().toISOString(),save:s},null,2);
 export function importSave(text:string):Save|null{
-  try{const raw=JSON.parse(text);return mergeSave(raw?.save??raw)}catch{return null}
+  try{const raw=JSON.parse(text);if(raw?.game&&raw.game!=='DREAMFALL')return null;const inner=raw?.save??raw;if(!inner||typeof inner!=='object'||!('coins' in inner||'campaign' in inner||'owned' in inner))return null;return mergeSave(inner)}catch{return null}
 }
 export function bugReport(s:Save,ctx:{world:string;chapter?:number;build:string}){
   return JSON.stringify({game:'DREAMFALL',build:ctx.build,at:new Date().toISOString(),
