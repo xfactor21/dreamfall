@@ -5,7 +5,7 @@
  *  - JSON/BIN chunk types, lengths, 4-byte alignment, JSON parses
  *  - buffer/bufferView/accessor bounds, POSITION min/max present
  *  - mesh/material/node references in range, scene root present
- *  - manifest completeness: 12 operators, 4 weapons, 8 looks,
+ *  - manifest completeness: 13 operators, 9 weapons, 13 looks,
  *    9 enemies (3 per level), 6 props; every manifest path exists
  *  - real parse through three.js GLTFLoader (the runtime loader)
  * Exit code 1 on any failure. Usage: node tools/validate-assets.mjs
@@ -20,7 +20,7 @@ const manifest = JSON.parse(readFileSync(join(MODELS, 'manifest.json'), 'utf8'))
 const failures = [];
 const check = (ok, msg) => { if (!ok) failures.push(msg); };
 
-const expect = {operators: 13, weapons: 4, weaponLooks: 8, enemies: 9, props: 6};
+const expect = {operators: 13, weapons: 9, weaponLooks: 13, enemies: 9, props: 6}; // 0.15: counts match 0.11+ roster (validator was stale)
 for (const [k, n] of Object.entries(expect))
   check(Object.keys(manifest[k]).length === n,
     `manifest.${k}: expected ${n}, got ${Object.keys(manifest[k]).length}`);
@@ -33,6 +33,7 @@ const entries = [];
 for (const cat of Object.keys(expect))
   for (const [id, e] of Object.entries(manifest[cat])) entries.push([`${cat}/${id}`, e.path]);
 
+globalThis.self ??= globalThis; // three GLTFLoader texture path expects browser `self` in Node
 let GLTFLoader = null;
 try {
   ({GLTFLoader} = await import(
@@ -127,4 +128,4 @@ if (failures.length) {
 }
 console.log(`✓ ${entries.length} GLBs valid (magic/version/chunks/accessors` +
   `${GLTFLoader ? ' + three GLTFLoader parse' : ''}); manifest complete ` +
-  `(12 operators, 4 weapons, 8 looks, 9 enemies 3/level, 6 props)`);
+  `(13 operators, 9 weapons, 13 looks, 9 enemies 3/level, 6 props)`);

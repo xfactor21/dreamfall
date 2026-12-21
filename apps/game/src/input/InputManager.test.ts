@@ -87,3 +87,47 @@ describe('external controller full mapping (0.13)',()=>{
     expect(WEAPON_PREV).not.toBe(WEAPON_NEXT);
   });
 });
+
+import {InputManager} from './InputManager';
+import {TouchTracker} from './touchControls';
+describe('touch frame through poll() (0.15 mobile regression)',()=>{
+  const rig=()=>{
+    const im=new InputManager();
+    im.setGameplayActive(true);
+    const t=new TouchTracker();
+    return{im,t};
+  };
+  it('touchpad left + back reaches the sim frame',()=>{
+    const{im,t}=rig();
+    t.down('move',1,100,600);t.movePointer(1,50,650); // left + back
+    im.touch.moveX=t.vector.moveX;im.touch.moveY=t.vector.moveY;
+    const{frame}=im.poll(1);
+    expect(frame.moveX).toBeLessThan(-0.5);
+    expect(frame.moveY).toBeLessThan(-0.5);
+  });
+  it('swipe-elsewhere look turns the camera (right = lookX negative)',()=>{
+    const{im,t}=rig();
+    t.down('look',2,300,300);
+    const r=t.movePointer(2,340,290)!;
+    im.touch.lookX+=r.lookDX??0;im.touch.lookY+=r.lookDY??0;
+    const{frame}=im.poll(2);
+    expect(frame.lookX).toBeLessThan(0); // sim yaw grows toward left
+    expect(frame.lookY).toBeLessThan(0); // swipe up looks up
+  });
+  it('FIRE + AIM buttons land in the frame while moving',()=>{
+    const{im}=rig();
+    im.touch.moveY=1;
+    im.touch.buttons.add('fire');im.touch.buttons.add('ads');
+    const{frame}=im.poll(3);
+    expect(frame.moveY).toBe(1);
+    expect(frame.buttons.fire).toBe(true);
+    expect(frame.buttons.ads).toBe(true);
+  });
+  it('overlay open still neutralises touch (pause is pause)',()=>{
+    const{im}=rig();
+    im.touch.moveY=1;im.touch.buttons.add('fire');
+    im.setOverlayOpen(true);
+    const{frame}=im.poll(4);
+    expect(frame.moveY).toBe(0);expect(frame.buttons.fire).toBe(false);
+  });
+});

@@ -6,13 +6,14 @@ import {OPERATORS,WORLDS,WEAPONS,ABILITIES,CAMPAIGN} from '@dreamfall/content';
 describe('v5 content preserved',()=>{
   it('counts',()=>{expect(OPERATORS).toHaveLength(13);expect(WORLDS).toHaveLength(6);
     expect(WEAPONS).toHaveLength(9);expect(ABILITIES).toHaveLength(6);expect(CAMPAIGN).toHaveLength(6)});
-  it('weapon stats pinned to v5',()=>{expect(WEAPONS[0]).toMatchObject({name:'PULSE RIFLE',dmg:16,mag:30});
+  // Pulse dmg 16->15 in 0.15 recalibration (docs/WEAPONS-0.15.md).
+  it('weapon stats pinned',()=>{expect(WEAPONS[0]).toMatchObject({name:'PULSE RIFLE',dmg:15,mag:30});
     expect(WEAPONS[3]).toMatchObject({name:'MONOLITH LANCE',dmg:95,pierce:true})});
 });
 describe('sim',()=>{
   it('resonance window ±95ms pays 1.5x at 120bpm',()=>{
     expect(resonanceAt(0).onBeat).toBe(true); expect(resonanceAt(250).onBeat).toBe(false);
-    expect(weaponDamage(0,0)).toBeCloseTo(24)});
+    expect(weaponDamage(0,0)).toBeCloseTo(22.5)});
   it('deterministic step',()=>{const a=createMatch(),b=createMatch();
     const i=emptyInput(); i.moveY=1;
     for(let t=0;t<30;t++){stepMatch(a,new Map([['local',i]]));stepMatch(b,new Map([['local',i]]))}

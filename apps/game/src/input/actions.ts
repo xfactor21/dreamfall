@@ -1,12 +1,13 @@
 /** Unified action map: gameplay/UI read actions, never raw keys (plan §5).
  *  Phase 1 bindings — movement feel set:
  *  keyboard/mouse: WASD move · mouse look · LMB fire · RMB ADS · Shift sprint
- *    · Alt dash · Ctrl/C slide · Space jump · 1–9 weapons · R reload · X ability
+ *    · Alt dash · Ctrl/C slide · Space jump · 1/2/3 loadout · R reload · X ability
  *  gamepad: sticks move/look · RT fire · LT ADS · A jump · B slide · LB dash
  *    · RB next weapon · View prev weapon · L3 sprint · R3 melee · X reload · Y ability
  *    · D-pad ▲ wall ▶ ramp ▼ grenade ◀ melee · Start pause
  *    (menus keep A=select / B=back / LB·RB tabs — same buttons, context read)
- *  touch: floating stick · drag look · clustered buttons (VirtualGamepad) */
+ *  touch: lower-left touchpad swipe+hold move · swipe-elsewhere look ·
+ *    clustered buttons (VirtualGamepad) */
 export type Action='fire'|'ads'|'jump'|'sprint'|'dash'|'slide'|'grenade'|'melee'|'ability'|'dreamweaveWall'|'dreamweaveRamp'|'reload'|'select'|'back'|'tabNext'|'tabPrev'|'pause'|'weaponNext'|'weaponPrev';
 export type DeviceKind='keyboard'|'gamepad'|'touch';
 export const KEY_BINDINGS:Record<string,Action>={Enter:'select',Escape:'back',Tab:'tabNext',ShiftLeft:'sprint',ShiftRight:'sprint',AltLeft:'dash',ControlLeft:'slide',KeyC:'slide',Space:'jump',KeyQ:'dreamweaveWall',KeyE:'dreamweaveRamp',KeyG:'grenade',KeyF:'melee',KeyX:'ability',KeyR:'reload',KeyP:'pause'};
@@ -20,6 +21,6 @@ export const PROMPTS:Record<DeviceKind,{select:string;back:string;tabs:string;na
   touch:{select:'Tap Select',back:'Tap ✕ Back',tabs:'Tap Tabs',nav:'Swipe / Tap'}};
 /** In-match HUD prompts, re-labelled live when the active device switches. */
 export const GAME_PROMPTS:Record<DeviceKind,string[]> ={
-  keyboard:['WASD Move','Mouse Aim','Shift Sprint','Alt Dash','Ctrl Slide','Space Jump','LMB Fire · RMB ADS','1–9 Weapons','R Reload','X Ability','Q/E Weave','Esc/P Pause'],
+  keyboard:['WASD Move','Mouse Aim','Shift Sprint','Alt Dash','Ctrl Slide','Space Jump','LMB Fire · RMB ADS','1/2/3 Loadout','R Reload','X Ability','Q/E Weave','Esc/P Pause'],
   gamepad:['Stick Move','L3 Sprint','LB Dash','B Slide','A Jump','RT Fire · LT ADS','RB/View Weapon','X Reload','Y Ability','D-pad Weave/Grenade/Melee','R3 Melee','Start Pause'],
-  touch:['Stick Move','Drag Look','RT Fire','LT ADS','LB Dash','A Jump','RB Weapon','❚❚ Pause']};
+  touch:['Touchpad Move','Swipe Look','FIRE','AIM','JUMP','❚❚ Pause']};

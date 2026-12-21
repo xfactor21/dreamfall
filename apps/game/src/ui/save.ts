@@ -1,4 +1,6 @@
 import {OPERATORS,WORLDS,WEAPON_LOOKS,STORE,ABILITIES} from '@dreamfall/content';
+import {normalizeLoadout,DEFAULT_LOADOUT,type Loadout}
+  from '../weapons/loadout';
 
 /** Player save (localStorage `dreamfall-demo-v2`, v5-compatible key).
  *  Arena unlocks are NOT stored separately: they derive from
@@ -12,6 +14,10 @@ export interface Save{
   equippedSkin:string; equippedAbility:string;
   /** Store weapon look id (WEAPON_LOOKS) or null = stock finish. */
   equippedWeaponLook:string|null;
+  /** 0.15 loadout: 1 primary + 1 secondary (+ melee always carried). */
+  loadout:Loadout;
+  /** Tutorial prompt ids already seen — each shows once ever. */
+  seenPrompts:string[];
   arena:string; pass:boolean; totalKills:number; bestWave:number;
   equippedBanner:string; passTiersClaimed:number[];
   difficulty:'rookie'|'standard'|'nightmare';
@@ -23,6 +29,7 @@ export const DEFAULT_SAVE:Save={
   coins:1500,shards:300,owned:['xfactor-stock','rookie'],
   equippedSkin:'xfactor-stock', // xFactor stock = default operator/skin
   equippedAbility:'ab-nova',equippedWeaponLook:null,
+  loadout:{...DEFAULT_LOADOUT},seenPrompts:[],
   arena:'clock',pass:false,totalKills:0,bestWave:0,
   equippedBanner:'bn-x',passTiersClaimed:[],difficulty:'standard',
   audioVolume:0.8,muted:false,reducedFlash:false,reducedMotion:false,
@@ -43,6 +50,10 @@ export function mergeSave(raw:unknown):Save{
   if(r.equippedWeaponLook===null)s.equippedWeaponLook=null;
   else if(r.equippedWeaponLook&&WEAPON_LOOKS.some(l=>l.id===r.equippedWeaponLook))
     s.equippedWeaponLook=r.equippedWeaponLook;
+  s.loadout=normalizeLoadout(r.loadout);
+  if(Array.isArray(r.seenPrompts))
+    s.seenPrompts=[...new Set(r.seenPrompts.filter(
+      (x):x is string=>typeof x==='string'))];
   if(r.arena&&WORLDS.some(w=>w.id===r.arena))s.arena=r.arena;
   if(typeof r.pass==='boolean')s.pass=r.pass;
   if(typeof r.totalKills==='number'&&Number.isFinite(r.totalKills))s.totalKills=r.totalKills;

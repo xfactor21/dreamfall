@@ -98,15 +98,17 @@ export const ENEMY_TYPES:EnemyType[]=[
    preferredRange:14,assetId:'card-knight-sentry',
    tell:'Suit-rank shield wall, disciplined volleys in formation.',
    counterplay:'Resonance kills break the formation; flank the shield line.'},
-  {id:'cheshire-drone',name:'Cheshire Drone',levelId:'ch4-wonderland',
+  // id stays 'cheshire-drone' for placement/save compat; the mesh is
+  // Chris's HQ Cheshire everywhere (0.15: stock/HQ A/B split removed).
+  {id:'cheshire-drone',name:'Cheshire',levelId:'ch4-wonderland',
    role:'rusher',operatorId:'host',motion:'fly',hoverHeight:0.45,health:80,scale:0.9,patrol:6,
    speedMul:1.6,fireIntervalMul:0.6,damageMul:0.6,aggroMul:1.2,
-   preferredRange:5.5,assetId:'cheshire-drone',
-   tell:'A grin appears before the drone does — it blinks sideways.',
+   preferredRange:5.5,assetId:'cheshire-hq',
+   tell:'A grin appears before the cat does — it blinks sideways.',
    counterplay:'Lead the grin, scattergun close, or drop a mushroom cap on it.'},
-  // Comparison spawn (Dec 16): one Neon Royal Teapot beside the first
-  // Card Knights so the authored model reads against them in situ.
-  // Simple rifleman behaviour reusing the standard bot FSM.
+  // Neon Royal Teapot: Wonderland's second enemy after the Card Knights
+  // (see WONDERLAND_SPAWN_ORDER); bigger tiers toward the castle via
+  // teapotPlacement(). Rifleman behaviour on the standard bot FSM.
   {id:'neon-royal-teapot',name:'Neon Royal Teapot',levelId:'ch4-wonderland',
    role:'rifleman',operatorId:'host',motion:'hover',hoverHeight:0.25,
    health:160,scale:1,patrol:3,
@@ -126,7 +128,7 @@ export const ENEMY_TYPES:EnemyType[]=[
   {id:'red-queen',name:'The Red Queen',levelId:'ch4-wonderland',
    role:'brute',operatorId:'royal',motion:'hover',hoverHeight:0.3,health:520,scale:1.5,patrol:2,
    speedMul:0.6,fireIntervalMul:1.2,damageMul:2.3,aggroMul:1.1,
-   preferredRange:11,assetId:'queen-of-hearts-eye',
+   preferredRange:11,assetId:'red-queen',
    tell:'"Off with their heads" — huge, furious, guards Alice personally.',
    counterplay:'Use the cage bars as cover; wind the key between her volleys.'},
   // --- Ch.5 Dreamweaver Atelier (The Loom of Echoes) ----------------------
@@ -196,20 +198,58 @@ export interface EnemyPlacement{
   label?:string;
 }
 
-/** Cheshire A/B split (Dec 16): half the Wonderland Cheshire spawns wear
- *  the existing cheshire-drone model, half the new cheshire-hq model —
- *  same type/stats/area, only the mesh + label differ so the two models
- *  can be compared side by side in play. Index = spawn order within the
- *  chapter (placements below alternate; Queen summons continue it). */
-export const CHESHIRE_VARIANTS=[
-  {assetId:'cheshire-drone',label:'CHESHIRE · STOCK'},
-  {assetId:'cheshire-hq',label:'CHESHIRE · HQ'},
-] as const;
-export const cheshireVariant=(index:number)=>
-  CHESHIRE_VARIANTS[((index%2)+2)%2]!;
-export const cheshirePlacement=(x:number,z:number,y=0,wave=0,index=0):
+/** Cheshire (0.15): Chris's HQ GLB is THE Cheshire — every spawn, Queen
+ *  summons included, no stock/HQ split and no floating label. The
+ *  cheshire-drone.glb asset file is also a byte copy of the HQ model,
+ *  so legacy assetId references (operator shells, BR cycle) render HQ
+ *  too. cheshireVariant stays as a compat shim for Game.ts summons;
+ *  its index argument is ignored now. */
+export const CHESHIRE_ASSET_ID='cheshire-hq';
+export const cheshireVariant=(_index=0)=>({assetId:CHESHIRE_ASSET_ID});
+export const cheshirePlacement=(x:number,z:number,y=0,wave=0,_index=0):
   EnemyPlacement=>({typeId:'cheshire-drone',x,z,y,wave,
-    ...cheshireVariant(index)});
+    assetId:CHESHIRE_ASSET_ID});
+
+/** Teapot size tiers (0.15): the teapot is Wonderland's second enemy —
+ *  introduced at tier 1 right after the first Card Knights, then bigger
+ *  pours toward the castle. Tier scales mesh/hitbox AND health so a
+ *  tier-3 reads as a mini-brute, not a balloon. */
+export const TEAPOT_TIERS=[
+  {tier:1,scale:1,health:160},
+  {tier:2,scale:1.35,health:260},
+  {tier:3,scale:1.7,health:400},
+] as const;
+export const teapotPlacement=(x:number,z:number,wave=0,tier=1,y=0):
+  EnemyPlacement=>{
+  const t=TEAPOT_TIERS[Math.min(TEAPOT_TIERS.length,
+    Math.max(1,tier))-1]!;
+  return{typeId:'neon-royal-teapot',x,z,y,wave,
+    scale:t.scale,health:t.health};
+};
+
+/** Wonderland encounter order (0.15, Chris direction): Card Knights
+ *  FIRST, teapot SECOND (growing tiers), Cheshire floating mixed in
+ *  anytime, then the Hatter set-piece and the Queen. This is the
+ *  composition contract levels.ts placements should follow per section;
+ *  coordinates stay with levels.ts. */
+export const WONDERLAND_SPAWN_ORDER=[
+  {section:'hall-of-doors',order:['card-knight','neon-royal-teapot',
+    'cheshire-drone'],teapotTier:1,
+   note:'Knights flank, tier-1 teapot dead ahead on the route, one '+
+    'Cheshire floating behind them — all south of the door ring.'},
+  {section:'mushroom-forest',order:['cheshire-drone','card-knight',
+    'neon-royal-teapot'],teapotTier:2,
+   note:'Cheshire canopy ambush first here (their forest), knight on '+
+    'the path, tier-2 teapot guarding the far stairs.'},
+  {section:'mad-tea-party',order:['mad-hatter','card-knight',
+    'neon-royal-teapot','cheshire-drone'],teapotTier:2,
+   note:'Hatter set-piece; tier-2 teapot joins a later defend wave; '+
+    'Cheshire trickle mixed in.'},
+  {section:'red-queen-castle',order:['card-knight','neon-royal-teapot',
+    'cheshire-drone','red-queen'],teapotTier:3,
+   note:'Courtyard knights, tier-3 teapot as courtyard mini-brute, '+
+    'Cheshire floaters, Queen finale (summons knights + Cheshire).'},
+] as const;
 
 /** Placement → Dummies spawn spec. Throws on unknown typeId: level data
  *  typos must fail in tests, never silently spawn a default bot. */

@@ -12,6 +12,7 @@ import {loadSave,persistSave,playerLevel,exportSave,importSave,bugReport,type Sa
 import {dreamPassTiers,BUILD_VERSION} from '../gameplay/beta2';
 import {audio} from '../audio/engine';
 import {VirtualGamepad} from './VirtualGamepad';
+import {LoadoutSelect} from './LoadoutSelect';
 import {AssetPreview} from './AssetPreview';
 import {CardThumb} from './CardThumb';
 import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
@@ -137,6 +138,9 @@ export function App(){
   const [mpCode,setMpCode]=useState(
     ()=>(PARAMS.get('mp')??'').toUpperCase());
   const [mpWorld,setMpWorld]=useState('clock');
+  // Local-lobby drop-in (no room server reachable): BR bot match in
+  // the arena picked in the lobby, instead of the saved arena.
+  const [localArena,setLocalArena]=useState<string|null>(null);
   const mp=mpRef.current;
   useEffect(()=>{
     mp.onStatus=()=>setMpTick(t=>t+1);
@@ -207,7 +211,8 @@ export function App(){
   // look swaps go through live preview methods — no world rebuild.
   const sessionWorld=kind==='campaign'
     ?(CAMPAIGN.find(c=>c.id===chapterId)?.arena??'clock')
-    :kind==='mp'?(mp.session?.worldId??mpWorld):save.arena;
+    :kind==='mp'?(mp.session?.worldId??mpWorld)
+    :kind==='br'&&localArena?localArena:save.arena;
   const sessionKey=`${kind}:${sessionWorld}:${chapterId}:${save.difficulty}:${runId}`;
   useEffect(()=>{
     if(!canvasRef.current)return;
@@ -215,6 +220,9 @@ export function App(){
     const game=new Game(canvasRef.current,{
       worldId:sessionWorld,operatorId:s.equippedSkin,
       weaponLookId:s.equippedWeaponLook,kind:st.kind,
+      loadout:s.loadout,seenPrompts:s.seenPrompts,
+      onPromptSeen:id=>setSave(prev=>prev.seenPrompts.includes(id)?prev
+        :{...prev,seenPrompts:[...prev.seenPrompts,id]}),
       chapterId,abilityId:s.equippedAbility,difficulty:s.difficulty,
       reducedFlash:s.reducedFlash,reducedMotion:s.reducedMotion,
       onHud:setHud,onCampaignComplete:r=>completeRef.current(r),
@@ -246,7 +254,8 @@ export function App(){
   },[previewLook,playing,sessionKey]);
 
   // PLAY / Resume run inside the click gesture so pointer lock can engage.
-  const start=(k:SessionKind,chapter=chapterId)=>{
+  const start=(k:SessionKind,chapter=chapterId,arenaOverride?:string)=>{
+    setLocalArena(arenaOverride??null);
     audio.start();audio.setVolume(saveRef.current.audioVolume);
     audio.setMuted(saveRef.current.muted);audio.setIntensity(k==='campaign'?0.7:0.9);
     setChapterId(chapter);
@@ -398,8 +407,9 @@ export function App(){
           onClick={()=>selectTab(t.id)}>{t.label}</button>))}
       </nav>
       <button className="online-btn" onClick={openOnline} aria-haspopup="dialog">
-        🌐 ONLINE{mp.status==='connected'&&mp.session
-          ?` · ${mp.session.code}`
+        🌐 ONLINE{mp.session&&(mp.status==='connected'||mp.status==='local')
+          ?` · ${mp.session.code}${mp.status==='local'?' (local)':''}`
+          :mp.status==='connecting'&&mp.session?` · ${mp.session.code}…`
           :mp.status==='connecting'?' · …':''}</button>
       <button className="mtab controls-btn" onClick={()=>setShowControls(true)}>
         🎮 CONTROLS</button>
@@ -447,7 +457,12 @@ export function App(){
         </div>
         <button className="play-btn" onClick={quickPlay}>
           {arenaUnlocked?'PLAY':'PLAY CHAPTER 1'}</button>
+        <LoadoutSelect loadout={save.loadout}
+          onChange={l=>setSave(s=>({...s,loadout:l}))}/>
         <div className="loadout">LOADOUT · {op.name}
+          {' · '}{WEAPONS.find(w=>w.id===save.loadout.primaryId)?.name} [1]
+          {' · '}{WEAPONS.find(w=>w.id===save.loadout.secondaryId)?.name} [2]
+          {' · '}NIGHTMARE SWORD [3]
           {equippedLook?` · ${equippedLook.name}`:' · Stock weapon'}
           {' · '}{ABILITIES.find(a=>a.id===save.equippedAbility)?.name} [X]</div>
         <p className="sub">{ALL_MAPS_UNLOCKED_FREE
@@ -457,9 +472,11 @@ export function App(){
           :'First dream first: run Gearheart Run — a linear A→B mission through its own Clockwork map, ending holding the tower door — and the Clock arena unlocks for Battle Royale. Progress saves on this device.'}</p>
         <button className="tile online-tile" onClick={openOnline}
           aria-haspopup="dialog">
-          <b>🌐 ONLINE — PRIVATE ROOM{mp.status==='connected'&&mp.session
-            ?` · ROOM ${mp.session.code} READY`:' (WEBSITE + PC)'}</b>
-          <small>{mp.status==='connected'&&mp.session
+          <b>🌐 ONLINE — PRIVATE ROOM{mp.session&&(mp.status==='connected'||mp.status==='local')
+            ?` · ROOM ${mp.session.code} ${mp.status==='local'?'LOCAL':'READY'}`:' (WEBSITE + PC)'}</b>
+          <small>{mp.session&&mp.status==='local'
+            ?'Code generated on this device — no room server reachable yet, drop in vs bots or retry'
+            :mp.status==='connected'&&mp.session
             ?'Tap to open the lobby and drop in — bots fill empty slots'
             :'Create a room, share the 6-letter code, friend joins from the website or the PC exe · bots fill empty slots'}</small>
         </button>
@@ -643,21 +660,43 @@ export function App(){
                 onChange={e=>setMpServer(e.target.value)}
                 placeholder="Server: http://localhost:8932"/>
             </div>
-            {mp.status==='connected'&&mp.session?(<>
+            {mp.session&&(mp.status==='connected'||mp.status==='local'
+              ||mp.status==='connecting')?(<>
               <div>ROOM CODE <span className="mp-code">{mp.session.code}</span>
-                {mp.session.host?' · you host':''} · {mp.pingMs}ms</div>
+                {mp.session.host?' · you host':''}
+                {mp.status==='connected'?` · ${mp.pingMs}ms`
+                  :mp.status==='local'?' · LOCAL ONLY':' · connecting…'}</div>
               <div className="mp-players">{mp.players.map(pl=>(
                 <span key={pl.id}
                   className={`${pl.bot?'bot':''} ${pl.id===mp.session!.playerId?'me':''}`}>
                   {pl.bot?'🤖 ':''}{pl.name}{pl.connected?'':' (away)'}
                   {' · '}{pl.kills}K</span>))}</div>
+              {mp.status==='connecting'&&<p className="sub">Your code is
+                ready above — now reaching the room server so a friend can
+                join with it…</p>}
+              {mp.status==='local'&&<p className="sub">⚠ {mp.lastError}.
+                Your code <b>{mp.session.code}</b> was generated on this
+                device and bots fill the lobby, but a friend can't join
+                until a room server is reachable at that address (the
+                public website is static hosting — the room server is a
+                separate app that still needs deploying, or run it on a
+                PC on your Wi-Fi and paste its address above). Drop in
+                vs bots now, or fix the address and retry.</p>}
               <div className="mp-row">
-                <button onClick={()=>start('mp')}>▶ DROP IN — ROOM {mp.session.code}</button>
+                {mp.status==='connected'
+                  ?<button onClick={()=>start('mp')}>▶ DROP IN — ROOM {mp.session.code}</button>
+                  :<button disabled={mp.status==='connecting'}
+                    onClick={()=>start('br',chapterId,mp.session!.worldId)}>
+                    ▶ DROP IN vs BOTS — {mp.session.code} (LOCAL)</button>}
+                {mp.status==='local'&&<button className="ghost"
+                  onClick={()=>{mp.retry();setMpTick(t=>t+1)}}>
+                  ↻ RETRY SERVER</button>}
                 <button className="ghost"
                   onClick={()=>{mp.leave();setMpTick(t=>t+1)}}>Leave room</button>
               </div>
-              <p className="sub">Share: this server address + code {mp.session.code}.
-                Friend opens the game (web or exe), pastes both, hits JOIN.</p>
+              {mp.status==='connected'&&<p className="sub">Share: this
+                server address + code {mp.session.code}. Friend opens the
+                game (web or exe), pastes both, hits JOIN.</p>}
             </>):(<>
               <div className="mp-row">
                 <button disabled={mp.status==='connecting'}
@@ -672,9 +711,14 @@ export function App(){
               {mp.status==='connecting'&&<p className="sub">Connecting…</p>}
               {mp.status==='reconnecting'&&<p className="sub">⚠ Connection lost —
                 reconnecting automatically (your slot + score are held 90s).</p>}
-              {mp.status==='error'&&<p className="sub">⚠ {mp.lastError} — is the room
-                server running at that address? Host: run the server, share its
-                address + code. Same Wi-Fi: use the host PC's LAN address.</p>}
+              {mp.status==='error'&&<><p className="sub">⚠ {mp.lastError} —
+                joining needs the room server running at that address (the
+                public website alone can't host rooms yet). Same Wi-Fi:
+                use the host PC's LAN address. Or CREATE ROOM to get a
+                code + local bot lobby right away.</p>
+              <div className="mp-row"><button className="ghost"
+                onClick={()=>{mp.retry();setMpTick(t=>t+1)}}>
+                ↻ RETRY</button></div></>}
             </>)}
           </div>
         </div>
@@ -719,7 +763,7 @@ export function App(){
       </div>):(<div className="hud">
         <span className={hud.onBeat?'beat on':'beat'}>● 120 BPM</span>
         <span>🎯 {hud.kills}</span>
-        {!completion&&<button className="pause-btn" aria-label="Pause (Esc or P)"
+        {!completion&&<button className="pause-btn" aria-label={device==='keyboard'?'Pause (Esc or P)':'Pause'}
           onClick={()=>setPaused(true)}>❚❚ <span>PAUSE</span></button>}
       </div>)}
       {hud.campaign&&!completion&&(<>
@@ -780,7 +824,11 @@ export function App(){
       </div>)}
       {hud.envPrompt&&!paused&&!completion&&(
         <div className={`env-prompt${hud.inCover?' cover':''}${hud.inRiver?' river':''}`}>
-          {hud.envPrompt}</div>)}
+          {hud.envPrompt}
+          {hud.envPromptKind==='tutorial'&&(
+            <button className="env-prompt-x" aria-label="Dismiss tip"
+              onClick={()=>gameRef.current?.dismissPrompt()}>✕</button>)}
+        </div>)}
       <div className="crosshair" style={{'--spread':`${6+Math.min(16,hud.speed*1.6)}px`} as React.CSSProperties}>
         <i className="ch t"/><i className="ch b"/><i className="ch l"/><i className="ch r"/><i className="ch dot"/>
       </div>
@@ -792,16 +840,17 @@ export function App(){
       <div className="hud-bl">
         <div className="bar shield"><span style={{width:`${hud.shield}%`}}/><b>SHIELD {hud.shield}</b></div>
         <div className="bar health"><span style={{width:`${hud.health}%`}}/><b>HP {hud.health}</b></div>
-        <div className="bar matter"><span style={{width:`${hud.matter}%`}}/><b>MATTER {hud.matter} · Q/E WEAVE</b></div>
+        <div className="bar matter"><span style={{width:`${hud.matter}%`}}/><b>MATTER {hud.matter}{device==='keyboard'?' · Q/E WEAVE':device==='touch'?' · WALL/RAMP':' · D-PAD WEAVE'}</b></div>
         <div className="move-state">
-          <span className={hud.abilityReady?'ready':''}>[X] {hud.abilityName} {hud.abilityReady?'● READY':'○…'}</span>
+          <span className={hud.abilityReady?'ready':''}>{device==='keyboard'?'[X] ':device==='touch'?'✦ ':'Y '}{hud.abilityName} {hud.abilityReady?'● READY':'○…'}</span>
           <span className={hud.dashReady?'ready':''}>DASH {hud.dashReady?'●':'○'}</span>
           <span>{hud.sliding?'SLIDING':hud.sprinting?'SPRINT':`${hud.speed.toFixed(1)} m/s`}</span>
         </div>
       </div>
       <div className="hud-br">
-        <div className="weapon-slots">{WEAPONS.map((w,i)=>(
-          <span key={w.id} className={i===hud.weaponIndex?'slot on':'slot'}>{i+1}</span>))}</div>
+        <div className="weapon-slots">{hud.loadoutIndices.map((wi,slot)=>(
+          <span key={slot} title={WEAPONS[wi]?.name}
+            className={wi===hud.weaponIndex?'slot on':'slot'}>{slot+1}</span>))}</div>
         <div className="weapon-name">{hud.weaponName}
           {equippedLook&&equippedLook.weaponId===WEAPONS[hud.weaponIndex]?.id
             ?` · ${equippedLook.name.split('—')[1]?.trim()??''}`:''}</div>

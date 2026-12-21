@@ -85,3 +85,33 @@ resource was created.
 - Verified: room unit tests (8) + `node tools/mp-smoke.mjs` two-client
   WebSocket smoke (create/join/bot-fill/state sync/shot/rejoin/bad-code/
   static serving) — PASS Dec 14.
+
+## 0.15 Phase B — code generation fix (Dec 20 playtest)
+
+Chris: "multiplayer not working, generating a code just not working
+at all." Root cause: production is static Vercel hosting with no room
+server behind it, CREATE ROOM tried `wss://<the static site>`, failed,
+and the client retry-looped "reconnecting" forever without ever
+showing a code. Now:
+
+- CREATE ROOM generates the 6-letter code **client-side, immediately**
+  and shows it while the server connection is attempted. A server
+  welcome replaces it with the server's code.
+- If no room server answers (refused or 6s timeout), the lobby lands
+  in an honest **LOCAL ONLY** state: code + bot-filled roster on this
+  device, DROP IN vs BOTS in the chosen arena, RETRY SERVER button.
+  A friend still cannot join that code — that needs the server app
+  deployed to a persistent Node host (option 1 above), a LAN host, or
+  a tunnel. Nothing in the UI claims otherwise.
+- JOIN to an unreachable server fails plainly with RETRY (no fake
+  lobby, no infinite reconnect). Reconnect-with-backoff only runs
+  after a real server welcome (the 90s slot hold).
+- Verified headlessly: `apps/game/src/net/mp.test.ts` (code gen,
+  local fallback, timeout, welcome replacement, join error, rejoin)
+  + `node tools/mp-smoke.mjs` two-client real-server flow PASS.
+
+**Infra still owed for internet play:** deploy `apps/server` to an
+always-on Node host (Render/Railway/Fly-style, honours `PORT`), then
+paste its `https://…` address as the server address in the lobby (or
+bake it as the production default once it exists). Vercel alone
+cannot host it.

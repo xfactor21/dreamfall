@@ -222,3 +222,21 @@ describe('BR monument use (0.9 Phase 2)',()=>{
     expect(Math.hypot(m.zone.center.x,m.zone.center.z)).toBeLessThan(6);
   });
 });
+
+describe('0.15 BR bot collision (swept, no wall tunnelling)',()=>{
+  it('bots never end a step inside a solid, lag frames included',async()=>{
+    const {solid,circleBlocked}=await import('../worlds/physics');
+    const solids=[
+      solid(0,0,30,1,0,6.4,'wall'),solid(0,20,1,24,0,6.4,'wall'),
+      solid(-14,-12,12,1,0,6.4,'wall'),solid(16,-16,1,20,0,6.4,'wall'),
+      solid(0,-30,24,1,0,6.4,'wall')];
+    const m=new BrMatch({seed:7,solids});
+    for(let t=0;t<120&&!m.finished;t+=0.1){
+      m.step(0.1,{pos:{x:0,y:0,z:-38},alive:true});
+      for(const b of m.bots)if(b.alive)
+        expect(circleBlocked(b.pos,0.44,b.pos.y,solids),
+          `${b.id} inside solid at ${b.pos.x.toFixed(1)},${b.pos.z.toFixed(1)}`)
+          .toBe(false);
+    }
+  });
+});

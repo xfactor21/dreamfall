@@ -2812,8 +2812,11 @@ function main() {
     if (!existsSync(authored) && !existsSync(authoredB64)) return null;
     const rel = `${category}/${id}.glb`;
     mkdirSync(join(MODELS, category), {recursive: true});
-    const buf = existsSync(authored) ? readFileSync(authored)
-      : Buffer.from(readFileSync(authoredB64, 'utf8'), 'base64');
+    // .b64 is canonical when present: binary .glb can't ride connector
+    // snapshot pushes, so a stale committed .glb must not shadow a newer .b64.
+    const buf = existsSync(authoredB64)
+      ? Buffer.from(readFileSync(authoredB64, 'utf8'), 'base64')
+      : readFileSync(authored);
     writeFileSync(join(MODELS, rel), buf);
     const jsonLen = buf.readUInt32LE(12);
     const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString());

@@ -11,6 +11,9 @@ import type {MpClient} from '../net/mp';
 import type {MpPlayerState} from '@dreamfall/protocol';
 import {WeaponView,createWeaponPreview,setWeaponPreview,updateWeaponPreview}
   from '../weapons/viewmodel';
+import {normalizeLoadout,loadoutIndices,isInLoadout,resolveWeaponRequest,
+  type Loadout} from '../weapons/loadout';
+import {PromptGate,type PromptCandidate} from './prompts';
 import {Dummies,type DummySpawn,type DummiesOptions} from '../bots/dummies';
 import {BrBots} from '../bots/br';
 import {linearLevelByChapter} from '../worlds/linear/levels';
@@ -55,8 +58,14 @@ export interface HudState{
   campaign:CampaignHud|null;
   wave:number; abilityReady:boolean; abilityName:string; matter:number;
   goalLabel:string;
-  /** Environmental action prompt (cover / river / destructible). */
-  envPrompt:string; inCover:boolean; inRiver:boolean;
+  /** Environmental prompt: live status (in cover/river) or a once-ever
+   *  context-triggered tutorial (see gameplay/prompts.ts). */
+  envPrompt:string; envPromptId:string;
+  envPromptKind:'status'|'tutorial'|'';
+  inCover:boolean; inRiver:boolean;
+  /** Carried weapons only (0.15 loadout): [primary,secondary,melee]
+   *  roster indices. HUD renders exactly these three slots. */
+  loadoutIndices:[number,number,number];
   mp:{code:string;players:MpPlayerState[];feed:string[];pingMs:number;
     status:string}|null;
   br:BrHud|null;
@@ -88,6 +97,12 @@ export interface BrResult{placement:number;kills:number;coins:number}
 export interface CampaignResult{chapter:number;timeSec:number;kills:number;deaths:number}
 export interface GameOptions{
   worldId:string; operatorId:string; weaponLookId?:string|null;
+  /** 0.15 loadout: 1 primary + 1 secondary (+ melee always). */
+  loadout?:Loadout;
+  /** Tutorial prompt ids already seen (persisted in save) + callback
+   *  fired once when a new one finishes/dismisses, to persist it. */
+  seenPrompts?:readonly string[];
+  onPromptSeen?:(id:string)=>void;
   kind:SessionKind; chapterId?:number; abilityId?:string;
   difficulty?:'rookie'|'standard'|'nightmare';
   reducedFlash?:boolean; reducedMotion?:boolean;
@@ -131,6 +146,8 @@ export class Game{
   /** Skip the active cinematic (HUD button / Enter / Space / tap). */
   skipCinematic:()=>void=()=>{};
   setWeaponLook:(lookId:string|null)=>void=()=>{};
+  /** Dismiss the showing tutorial prompt (HUD ✕); seen forever. */
+  dismissPrompt:()=>void=()=>{};
   previewOperator:(operatorId:string)=>void=()=>{};
   previewWeaponLook:(lookId:string)=>void=()=>{};
 
@@ -194,8 +211,12 @@ export class Game{
     weaponPreview.visible=false;
     scene.add(weaponPreview);
 
-    const startWeaponIndex=equippedLookId
-      ?weaponIndexById(weaponLookById(equippedLookId)?.weaponId??WEAPONS[0]!.id):0;
+    // 0.15 loadout: you spawn holding your PRIMARY. An equipped store
+    // look skins its weapon when that weapon is in hand; it no longer
+    // decides what you spawn with (that was the 9-gun carry).
+    const loadout=normalizeLoadout(opts.loadout);
+    const carried=loadoutIndices(loadout);
+    const startWeaponIndex=carried[0];
     const weaponView=new WeaponView(startWeaponIndex,op.accent,
       equippedLookId??undefined);
     camera.add(weaponView.group);
@@ -412,7 +433,9 @@ export class Game{
       lockFailed:false,hitSeq:0,hitKill:false,
       hitResonance:false,hitHeadshot:false,hurtSeq:0,hurtAngle:0,
       campaign:null,wave:1,abilityReady:true,abilityName:ability.name,
-      matter:100,goalLabel:'',envPrompt:'',inCover:false,inRiver:false,
+      matter:100,goalLabel:'',envPrompt:'',envPromptId:'',
+      envPromptKind:'',loadoutIndices:carried,
+      inCover:false,inRiver:false,
       mp:null,br:null,boss:null,cinematic:null};
     const campaignHud=():CampaignHud|null=>{
       if(!isCampaign)return null;
@@ -521,7 +544,10 @@ export class Game{
       setWeaponPreview(weaponPreview,lookId??WEAPONS[weaponIndex]!.id);
       weaponView.setLook(lookId??undefined);
       const look=lookId?weaponLookById(lookId):undefined;
-      if(look)weaponIndex=weaponIndexById(look.weaponId);
+      // Look equip previews the mesh; it only changes the held weapon
+      // if that weapon is actually carried in this loadout.
+      if(look&&isInLoadout(loadout,weaponIndexById(look.weaponId)))
+        weaponIndex=weaponIndexById(look.weaponId);
       player.weaponIndex=weaponIndex; reloadMs=-1;
       emitHud();
     };
@@ -722,6 +748,14 @@ export class Game{
     raycaster.far=160;
     // Environmental state (A4): cover / river covert / destructibles.
     let envInCover=false,envInRiver=false,envPrompt='';
+    let envPromptId='',envPromptKind:''|'status'|'tutorial'='';
+    // Once-ever context tutorials + live status prompts (prompts.ts).
+    const promptGate=new PromptGate(opts.seenPrompts??[]);
+    this.dismissPrompt=()=>{
+      const id=promptGate.dismiss();
+      if(id){opts.onPromptSeen?.(id);envPrompt='';envPromptId='';
+        envPromptKind='';emitHud()}
+    };
     let envCovert=false,envSubmerged=false,wasInWater=false;
     let lastKnownPos=new THREE.Vector3(0,1.6,34);
     const envDamageMul=()=>envSubmerged?0.15
@@ -955,7 +989,8 @@ export class Game{
       reloadMs=w.reloadMs;
     };
     const switchWeapon=(idx:number)=>{
-      if(idx===weaponIndex||idx<0||idx>=WEAPONS.length)return;
+      // Loadout constraint: uncarried guns cannot be equipped, period.
+      if(idx===weaponIndex||!isInLoadout(loadout,idx))return;
       weaponIndex=idx; reloadMs=-1; burstQueue=[]; beamOnTargetMs=0;
       fireCooldownMs=Math.max(fireCooldownMs,220);
       weaponView.setWeapon(idx); player.weaponIndex=idx;
@@ -1305,7 +1340,12 @@ export class Game{
         }
         lastButtons={fire:frame.buttons.fire,ads:frame.buttons.ads};
         lookX+=frame.lookX; lookY+=frame.lookY;
-        if(weapon>=0)switchWeapon(weapon===WEAPON_NEXT?(weaponIndex+1)%WEAPONS.length:weapon===WEAPON_PREV?(weaponIndex-1+WEAPONS.length)%WEAPONS.length:weapon);
+        if(weapon>=0){
+          const target=resolveWeaponRequest(loadout,weaponIndex,weapon,
+            WEAPON_NEXT,WEAPON_PREV);
+          if(target!==null)switchWeapon(target);
+        }
+        if(pressed.has('melee'))switchWeapon(carried[2]);
         if(pressed.has('reload'))startReload();
         if(pressed.has('ability')&&!this.overlay)useAbility();
         if(pressed.has('dreamweaveWall')&&!this.overlay)spawnWeave('wall');
@@ -1460,25 +1500,56 @@ export class Game{
         const nearStem=built.destructibles?.some(d=>!d.fallen
           &&Math.hypot(d.x-player.pos.x,d.z-player.pos.z)<17);
         const activeIds=volFx?.activeIds??[];
-        envPrompt=volFx&&volFx.gravityAccel>0
-          ?'🌀 GRAVITY PULSE — ride it up, steer to the shard'
-          :volFx?.gravityIdle
-          ?'🌀 GRAVITY COLUMN IDLE — wait for the pulse'
-          :activeIds.some(id=>id.includes('seam'))
-          ?'◆ SEAM BEAM — leave the centre lane'
-          :activeIds.some(id=>id.includes('thread-saw'))
-          ?'◆ THREAD-SAW CURTAIN — use the centre gap'
-          :activeIds.some(id=>id.includes('geyser'))
-          ?'🍄 SPORE GEYSER — ride the lift'
-          :activeIds.some(id=>id.includes('tea'))
-          ?'☕ TEA MOAT — covert, slower wading'
-          :envSubmerged?'🌊 SUBMERGED — covert, integrity draining · surface to breathe'
-          :envCovert?'🌊 IN THE CODE LAKE — covert · slide/Ctrl to submerge fully'
-          :envInCover?'🛡 IN COVER — enemy fire −70% · peek to shoot'
-          :envInRiver?'🌊 IN THE RIVER — covert, enemy fire −45% · slower wading'
-          :cover?'🛡 HIDE — tuck behind cover and stay low'
-          :nearStem?'🎯 SHOOT THE GLOWING STEM — drop the pillar on them'
-          :'';
+        // Tutorial relevance needs a live enemy close enough for the
+        // advice to matter — a mushroom stem with nobody under it, or
+        // cover with nobody shooting, teaches nothing (0.14 complaint:
+        // prompts scrolling at irrelevant times). Status prompts are
+        // live state and show while true. Gate: tutorials once ever.
+        const enemyNear=enemyPositions().some(pos=>
+          Math.hypot(pos.x-player.pos.x,pos.z-player.pos.z)<30);
+        const candidates:PromptCandidate[]=[
+          {id:'gravity-pulse',kind:'status',
+            text:'🌀 GRAVITY PULSE — ride it up, steer to the shard',
+            relevant:!!volFx&&volFx.gravityAccel>0},
+          {id:'gravity-idle',kind:'status',
+            text:'🌀 GRAVITY COLUMN IDLE — wait for the pulse',
+            relevant:!!volFx?.gravityIdle},
+          {id:'seam-beam',kind:'status',
+            text:'◆ SEAM BEAM — leave the centre lane',
+            relevant:activeIds.some(id=>id.includes('seam'))},
+          {id:'thread-saw',kind:'status',
+            text:'◆ THREAD-SAW CURTAIN — use the centre gap',
+            relevant:activeIds.some(id=>id.includes('thread-saw'))},
+          {id:'spore-geyser',kind:'status',
+            text:'🍄 SPORE GEYSER — ride the lift',
+            relevant:activeIds.some(id=>id.includes('geyser'))},
+          {id:'tea-moat',kind:'status',
+            text:'☕ TEA MOAT — covert, slower wading',
+            relevant:activeIds.some(id=>id.includes('tea'))},
+          {id:'submerged',kind:'status',
+            text:'🌊 SUBMERGED — covert, integrity draining · surface to breathe',
+            relevant:envSubmerged},
+          {id:'code-lake',kind:'status',
+            text:'🌊 IN THE CODE LAKE — covert · slide/Ctrl to submerge fully',
+            relevant:envCovert},
+          {id:'in-cover',kind:'status',
+            text:'🛡 IN COVER — enemy fire −70% · peek to shoot',
+            relevant:envInCover},
+          {id:'in-river',kind:'status',
+            text:'🌊 IN THE RIVER — covert, enemy fire −45% · slower wading',
+            relevant:envInRiver},
+          {id:'tut-cover',kind:'tutorial',
+            text:'🛡 HIDE — tuck behind cover and stay low',
+            relevant:!!cover&&!envInCover&&enemyNear},
+          {id:'tut-stem',kind:'tutorial',
+            text:'🎯 SHOOT THE GLOWING STEM — drop the pillar on them',
+            relevant:!!nearStem&&enemyNear},
+        ];
+        const active=promptGate.update(candidates,match.timeMs,
+          id=>opts.onPromptSeen?.(id));
+        envPrompt=active?.text??'';
+        envPromptId=active?.id??'';
+        envPromptKind=active?.kind??'';
       }
       if(br&&!awaitingClick){
         const shots=br.update(dt,elapsed,playerEye,camera,player.pos.y);
@@ -1824,7 +1895,8 @@ export class Game{
             :br?`BR · ${br.match.aliveCount} ALIVE · RING ${Math.round(br.match.zone.radius)}m`
             :`PRACTICE WAVE ${wave} · ${dummies.aliveCount} LEFT`,
           needsClick:hud.aimMode==='click'&&input.device==='keyboard'&&!this.overlay&&!cine.active,
-          envPrompt,inCover:envInCover,inRiver:envInRiver,
+          envPrompt,envPromptId,envPromptKind,loadoutIndices:carried,
+          inCover:envInCover,inRiver:envInRiver,
           mp:mp?{code:mp.session?.code??'',players:mp.players,
             feed:[...mpFeed],pingMs:mp.pingMs,status:mp.status}:null,
         });

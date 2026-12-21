@@ -58,6 +58,42 @@ export function resolveCircle(pos:Vec2,radius:number,feetY:number,
   return blocked;
 }
 
+/** True when a circle at pos (feet at feetY) overlaps any blocking box.
+ *  Spawn/teleport/waypoint validation: reject the point instead of
+ *  depenetrating it to whichever face happens to be shallowest (which
+ *  can pop a bot through a divider wall to the wrong side). */
+export function circleBlocked(pos:Vec2,radius:number,feetY:number,
+  boxes:readonly SolidBox[],stepUp=STEP_UP):boolean{
+  for(const b of boxes){
+    if(b.top<=feetY+stepUp||b.bottom>=feetY+HEAD)continue;
+    const cx=Math.max(b.minX,Math.min(b.maxX,pos.x));
+    const cz=Math.max(b.minZ,Math.min(b.maxZ,pos.z));
+    const dx=pos.x-cx,dz=pos.z-cz;
+    if(dx*dx+dz*dz<radius*radius)return true;
+  }
+  return false;
+}
+
+/** Swept circle movement: subdivide the delta so no substep exceeds
+ *  8 cm, resolving after each. A single endpoint resolve tunnels
+ *  through thin solids (0.18 m rails, 0.5 m energy gates) whenever a
+ *  lag frame (dt up to 0.1 s) moves a fast bot ~1 m, and a centre
+ *  landing inside a wall exits by the shallowest face — often the
+ *  far side. Substeps keep the circle on the side it came from and
+ *  preserve wall sliding. Mutates pos; returns true if blocked. */
+export function moveCircle(pos:Vec2,dx:number,dz:number,radius:number,
+  feetY:number,boxes:readonly SolidBox[],stepUp=STEP_UP):boolean{
+  const dist=Math.hypot(dx,dz);
+  if(dist<1e-9)return resolveCircle(pos,radius,feetY,boxes,stepUp);
+  const steps=Math.max(1,Math.ceil(dist/0.08));
+  let blocked=false;
+  for(let i=0;i<steps;i++){
+    pos.x+=dx/steps;pos.z+=dz/steps;
+    if(resolveCircle(pos,radius,feetY,boxes,stepUp))blocked=true;
+  }
+  return blocked;
+}
+
 /** Highest walkable surface at (x,z) reachable from feetY (step-up), or
  *  the terrain height. Falling callers pass max(prevY,newY) as feetY so a
  *  fast fall still lands on a platform instead of tunnelling through. */

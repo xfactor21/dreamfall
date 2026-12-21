@@ -142,3 +142,70 @@ describe('Dummies integration behaviour',()=>{
     d.dispose();
   });
 });
+
+describe('0.15 enemy collision (no through-wall movement, any motion)',()=>{
+  // Divider wall across x -10..10 at z=0, player north of it.
+  const wall={minX:-30,maxX:30,minZ:-0.45,maxZ:0.45,bottom:0,top:6.4,
+    kind:'wall' as const};
+  const ground=(x:number,z:number)=>0;
+  for(const motion of['ground','hover','fly'] as const){
+    it(`${motion} bot never crosses a wall, even on lag frames`,()=>{
+      const d=new Dummies(
+        [{x:0,z:6,y:0,patrol:3,motion,hoverHeight:0.5,
+          speedMul:1.7,preferredRange:4}],
+        {respawn:false,difficulty:'nightmare',
+         solids:()=>[wall],ground,
+         losBlocked:()=>true});
+      const target=new THREE.Vector3(0,1.6,-14);
+      // dt=0.1 lag frames at nightmare retreat-class speed
+      for(let t=0;t<20;t+=0.1){
+        d.update(0.1,t,target,cam);
+        const pos=d.positions()[0]!;
+        expect(pos.z,motion).toBeGreaterThanOrEqual(0.899); // never inside/past
+      }
+      d.dispose();
+    });
+  }
+  it('bot steers around a wall end to reach the player side',()=>{
+    const seg={minX:-6,maxX:6,minZ:-0.45,maxZ:0.45,bottom:0,top:6.4,
+      kind:'wall' as const};
+    const d=new Dummies(
+      [{x:0,z:7,y:0,patrol:3,motion:'ground',preferredRange:4}],
+      {respawn:false,difficulty:'standard',
+       solids:()=>[seg],ground,losBlocked:()=>false});
+    const target=new THREE.Vector3(0,1.6,-12);
+    let crossed=false;
+    for(let t=0;t<30;t+=1/30){
+      d.update(1/30,t,target,cam);
+      if(d.positions()[0]!.z<-2)crossed=true;
+    }
+    expect(crossed).toBe(true);
+    d.dispose();
+  });
+  it('spawn inside cover is depenetrated, never embedded',()=>{
+    const cover={minX:-2,maxX:2,minZ:-0.6,maxZ:0.6,bottom:0,top:1.5,
+      kind:'cover' as const};
+    const d=new Dummies([{x:0,z:0,y:0,patrol:3}],
+      {respawn:false,solids:()=>[cover],ground});
+    const pos=d.positions()[0]!;
+    expect(Math.abs(pos.z)).toBeGreaterThanOrEqual(0.6+0.45-0.01);
+    d.dispose();
+  });
+  it('boss teleport never lands inside a solid',()=>{
+    const ring=[
+      {minX:-14,maxX:14,minZ:9.5,maxZ:10.5,bottom:0,top:7,kind:'wall' as const},
+      {minX:-14,maxX:14,minZ:-10.5,maxZ:-9.5,bottom:0,top:7,kind:'wall' as const},
+      {minX:9.5,maxX:10.5,minZ:-14,maxZ:14,bottom:0,top:7,kind:'wall' as const},
+      {minX:-10.5,maxX:-9.5,minZ:-14,maxZ:14,bottom:0,top:7,kind:'wall' as const}];
+    const d=new Dummies([{x:0,z:-16,y:0,patrol:3,boss:true}],
+      {respawn:false,solids:()=>ring,ground});
+    for(let k=0;k<24;k++){
+      d.teleportBoss(new THREE.Vector3(0,0,0));
+      const pos=d.bossPosition()!;
+      for(const b of ring)
+        expect(pos.x<b.minX-0.4||pos.x>b.maxX+0.4
+          ||pos.z<b.minZ-0.4||pos.z>b.maxZ+0.4).toBe(true);
+    }
+    d.dispose();
+  });
+});

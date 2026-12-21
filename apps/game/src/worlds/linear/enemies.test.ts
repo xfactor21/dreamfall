@@ -1,0 +1,64 @@
+import {describe,it,expect} from 'vitest';
+import {enemyTypeById,placementToSpawn,cheshirePlacement,
+  cheshireVariant,CHESHIRE_ASSET_ID,teapotPlacement,TEAPOT_TIERS,
+  WONDERLAND_SPAWN_ORDER} from './enemies';
+import {CH4_WONDERLAND} from './levels';
+
+/** 0.15 Phase D: HQ Cheshire everywhere, teapot second + growing,
+ *  Queen on her own authored asset. */
+describe('wonderland spawns (0.15)',()=>{
+  it('every Cheshire spawn is the HQ model, unlabeled',()=>{
+    const placements=CH4_WONDERLAND.sections
+      .flatMap(s=>s.placements).filter(p=>p.typeId==='cheshire-drone');
+    expect(placements.length).toBeGreaterThanOrEqual(8);
+    for(const p of placements){
+      expect(p.assetId).toBe(CHESHIRE_ASSET_ID);
+      expect(p.label).toBeUndefined();
+      const sp=placementToSpawn(p);
+      expect(sp.enemyId).toBe('cheshire-hq');
+      expect(sp.label).toBeUndefined();
+      expect(sp.motion).toBe('fly'); // floating, mixed in anytime
+    }
+    // Queen summons (Game.ts) go through cheshireVariant: HQ too.
+    for(let i=0;i<6;i++)
+      expect(cheshireVariant(i).assetId).toBe('cheshire-hq');
+    expect(enemyTypeById('cheshire-drone')!.assetId).toBe('cheshire-hq');
+    expect(cheshirePlacement(1,2).assetId).toBe('cheshire-hq');
+  });
+  it('teapot tiers grow in scale and health toward the castle',()=>{
+    const spawns=TEAPOT_TIERS.map(t=>
+      placementToSpawn(teapotPlacement(0,0,0,t.tier)));
+    for(const sp of spawns){
+      expect(sp.enemyId).toBe('neon-royal-teapot');
+      expect(sp.motion).toBe('hover');
+    }
+    expect(spawns[0]!.scale).toBe(1);
+    expect(spawns[1]!.scale).toBeGreaterThan(spawns[0]!.scale!);
+    expect(spawns[2]!.scale).toBeGreaterThan(spawns[1]!.scale!);
+    expect(spawns[2]!.health).toBeGreaterThan(spawns[0]!.health!);
+    // Out-of-range tiers clamp instead of crashing level data.
+    expect(teapotPlacement(0,0,0,99).scale).toBe(TEAPOT_TIERS[2].scale);
+  });
+  it('spawn order: knights first, teapot second, Cheshire anytime',()=>{
+    const first=WONDERLAND_SPAWN_ORDER[0]!;
+    expect(first.section).toBe('hall-of-doors');
+    expect(first.order[0]).toBe('card-knight');
+    expect(first.order[1]).toBe('neon-royal-teapot');
+    expect(first.order).toContain('cheshire-drone');
+    const tiers=WONDERLAND_SPAWN_ORDER.map(s=>s.teapotTier);
+    expect(Math.max(...tiers)).toBe(3);
+    expect(tiers[tiers.length-1]).toBe(3); // biggest at the castle
+    for(const s of WONDERLAND_SPAWN_ORDER)
+      expect(s.order).toContain('cheshire-drone');
+  });
+  it('teapot actually placed in the opening section, after knights',()=>{
+    const first=CH4_WONDERLAND.sections[0]!;
+    const kinds=first.placements.map(p=>p.typeId);
+    expect(kinds).toContain('neon-royal-teapot');
+    expect(kinds.indexOf('card-knight'))
+      .toBeLessThan(kinds.indexOf('neon-royal-teapot'));
+  });
+  it('Red Queen wears her authored asset, not the eye',()=>{
+    expect(enemyTypeById('red-queen')!.assetId).toBe('red-queen');
+  });
+});

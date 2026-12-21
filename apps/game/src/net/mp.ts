@@ -3,12 +3,68 @@ import type {MpClientMessage,MpPlayerState,MpServerMessage}
 
 /** Private-room multiplayer client (web + Electron exe, same protocol).
  *  Auto-reconnects with the server-issued token (slot held 90s), queues
- *  the create/join intent, and surfaces snapshots/events to Game/App. */
+ *  the create/join intent, and surfaces snapshots/events to Game/App.
+ *
+ *  0.15 Phase B — "generating a code just not working at all":
+ *  production (dreamfall.vercel.app) is a static Vercel deploy with NO
+ *  room server behind it (Vercel cannot hold a long-lived WebSocket),
+ *  so CREATE ROOM connected to wss://<the static site>, failed, and
+ *  the old onclose handler looped "reconnecting" forever — no code was
+ *  ever shown. Fixes:
+ *   1. CREATE generates the 6-letter code CLIENT-SIDE, immediately.
+ *      The lobby shows it while the server connection is attempted;
+ *      a server welcome replaces it with the server's code.
+ *   2. A connection that never reached welcome does NOT retry-loop:
+ *      create falls back to a LOCAL lobby (code + bot fill, honest
+ *      "friends can't join until a room server is reachable" state,
+ *      drop in vs bots), join fails with a plain error + retry.
+ *   3. Connect timeout, so a hanging socket can't spin forever.
+ *  Reconnect-with-backoff still applies once a real server session
+ *  exists (welcome received), which is what the 90s slot hold is for. */
 export interface MpSession{
   code:string;playerId:string;token:string;worldId:string;
   host:boolean;target:number;serverUrl:string;
+  /** True when this lobby exists only on this device (no room server
+   *  reachable): the code is real and shown, but nobody can join it
+   *  until the server app is deployed/reachable. Never claim otherwise. */
+  local?:boolean;
 }
-export type MpStatus='idle'|'connecting'|'connected'|'reconnecting'|'error';
+/** 'local' = code generated + bot-filled lobby on this device only. */
+export type MpStatus='idle'|'connecting'|'connected'|'local'|
+  'reconnecting'|'error';
+export const MP_CONNECT_TIMEOUT_MS=6000;
+const CODE_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+/** Same alphabet/length as the server's makeRoomCode (room.ts), so a
+ *  locally generated code is indistinguishable in shape from a
+ *  server one. Ambiguous glyphs (I/L/O/0/1) excluded. */
+export const makeLocalRoomCode=(rand:()=>number=Math.random):string=>
+  Array.from({length:6},
+    ()=>CODE_CHARS[Math.floor(rand()*CODE_CHARS.length)]).join('');
+const LOCAL_BOT_NAMES=['xVoidQueen','GearGremlin','BeatDrop99',
+  'NullPointer','SporeLord','ClockBlocked','DreamDasher'];
+const LOCAL_BOT_SKINS=['void','clock','burrow','mono','keytar',
+  'nightmare','rookie'];
+/** Local lobby roster: you + bots filling to target (mirrors the
+ *  server's fillBots so the lobby reads the same offline). */
+export function localLobbyPlayers(name:string,operatorId:string,
+    target=8):MpPlayerState[]{
+  const mk=(id:string,n:string,op:string,bot:boolean,i:number):
+      MpPlayerState=>{
+    const a=(i/Math.max(1,target))*Math.PI*2;
+    const x=Math.cos(a)*26,z=Math.sin(a)*26;
+    return{id,name:n,operatorId:op,bot,connected:true,x,y:0,z,
+      yaw:Math.atan2(-x,-z),pitch:0,health:100,shield:100,alive:true,
+      weaponIndex:i%4,firing:false,kills:0,deaths:0};
+  };
+  const players=[mk('local-you',name.slice(0,24)||'Dreamer',
+    operatorId,false,0)];
+  for(let i=1;i<Math.max(2,Math.min(12,target));i++)
+    players.push(mk(`local-bot-${i}`,
+      LOCAL_BOT_NAMES[(i-1)%LOCAL_BOT_NAMES.length]!,
+      LOCAL_BOT_SKINS[(i-1)%LOCAL_BOT_SKINS.length]!,true,i));
+  return players;
+}
+
 export class MpClient{
   status:MpStatus='idle';
   session:MpSession|null=null;
@@ -24,23 +80,57 @@ export class MpClient{
   private reconnectMs=800;
   private closedByUser=false;
   private pingTimer=0;
+  private connectTimer=0;
+  /** True only after a server welcome — the gate for retry-looping. */
+  private welcomed=false;
+  /** Bumped per open() so a stale socket can't clobber a retry. */
+  private generation=0;
 
   private setStatus(s:MpStatus){this.status=s;this.onStatus?.(s,this.session)}
   connect(serverUrl:string,intent:MpClientMessage){
     this.serverUrl=normalizeWsUrl(serverUrl);
-    this.intent=intent;this.closedByUser=false;
+    this.intent=intent;this.closedByUser=false;this.welcomed=false;
+    this.lastError='';
+    if(intent.type==='create'){
+      // Code first, network second: the player always gets a code.
+      const keep=this.session?.local&&this.session.worldId===intent.worldId
+        ?this.session.code:makeLocalRoomCode();
+      this.session={code:keep,playerId:'local-you',token:'',
+        worldId:intent.worldId,host:true,target:intent.target,
+        serverUrl:this.serverUrl,local:true};
+      this.players=localLobbyPlayers(intent.name,intent.operatorId,
+        intent.target);
+    }else{
+      this.session=null;this.players=[];
+    }
     this.open();
   }
+  /** Re-attempt the last create/join (same local code kept on create;
+   *  a reachable server may still assign its own code on welcome). */
+  retry(){
+    if(!this.intent||this.status==='connecting')return;
+    this.connect(this.serverUrl,this.intent);
+  }
   private open(){
-    this.setStatus(this.session?'reconnecting':'connecting');
+    const gen=++this.generation;
+    this.setStatus(this.welcomed?'reconnecting':'connecting');
     let ws:WebSocket;
     try{ws=new WebSocket(this.serverUrl)}
-    catch{this.lastError=`Bad server address: ${this.serverUrl}`;
-      this.setStatus('error');return}
+    catch{this.failBeforeWelcome(
+      `Bad server address: ${this.serverUrl}`);return}
     this.ws=ws;
+    clearTimeout(this.connectTimer);
+    if(!this.welcomed)this.connectTimer=setTimeout(()=>{
+      if(gen!==this.generation||this.welcomed)return;
+      try{ws.close()}catch{/* already closed */}
+      this.failBeforeWelcome(
+        `No room server answered at ${this.serverUrl} `+
+        `(timed out after ${MP_CONNECT_TIMEOUT_MS/1000}s)`);
+    },MP_CONNECT_TIMEOUT_MS) as unknown as number;
     ws.onopen=()=>{
+      if(gen!==this.generation)return;
       this.reconnectMs=800;
-      if(this.session){
+      if(this.welcomed&&this.session){
         this.sendRaw({type:'rejoin',code:this.session.code,
           playerId:this.session.playerId,token:this.session.token});
       }else if(this.intent)this.sendRaw(this.intent);
@@ -49,9 +139,12 @@ export class MpClient{
         this.sendRaw({type:'ping',t:performance.now()}),4000) as unknown as number;
     };
     ws.onmessage=(e)=>{
+      if(gen!==this.generation)return;
       let msg:MpServerMessage;
       try{msg=JSON.parse(String(e.data)) as MpServerMessage}catch{return}
       if(msg.type==='welcome'){
+        clearTimeout(this.connectTimer);
+        this.welcomed=true;
         this.session={code:msg.code,playerId:msg.playerId,token:msg.token,
           worldId:msg.worldId,host:msg.host,target:msg.target,
           serverUrl:this.serverUrl};
@@ -68,18 +161,46 @@ export class MpClient{
         this.pingMs=Math.round(performance.now()-msg.t);
       }else if(msg.type==='error'){
         this.lastError=msg.message;
-        if(!this.session)this.setStatus('error');
-        this.onStatus?.(this.status,this.session);
+        if(!this.welcomed){
+          // e.g. join with a bad code: a real answer, not a drop.
+          // Stop here — retry-looping would never fix the code.
+          clearTimeout(this.connectTimer);
+          this.session=this.intent?.type==='create'?this.session:null;
+          if(this.intent?.type!=='create')this.players=[];
+          this.setStatus(this.intent?.type==='create'?'local':'error');
+          try{ws.close()}catch{/* already closed */}
+        }else this.onStatus?.(this.status,this.session);
       }
     };
     ws.onclose=()=>{
+      if(gen!==this.generation)return;
       clearInterval(this.pingTimer);
+      clearTimeout(this.connectTimer);
       if(this.closedByUser){this.setStatus('idle');return}
-      this.setStatus('reconnecting');
-      setTimeout(()=>{if(!this.closedByUser)this.open()},this.reconnectMs);
-      this.reconnectMs=Math.min(6000,this.reconnectMs*1.7);
+      if(this.welcomed){
+        // Real session dropped: slot+score held 90s server-side.
+        this.setStatus('reconnecting');
+        setTimeout(()=>{if(!this.closedByUser)this.open()},this.reconnectMs);
+        this.reconnectMs=Math.min(6000,this.reconnectMs*1.7);
+      }else if(this.status==='connecting'){
+        this.failBeforeWelcome(
+          `Could not reach a room server at ${this.serverUrl}`);
+      }
     };
     ws.onerror=()=>{try{ws.close()}catch{/* already closed */}};
+  }
+  /** The server never answered. Create keeps its locally generated
+   *  code + bot lobby ('local'); join has nothing to fall back to. */
+  private failBeforeWelcome(message:string){
+    clearTimeout(this.connectTimer);
+    this.lastError=message;
+    if(this.intent?.type==='create'&&this.session){
+      this.session={...this.session,local:true};
+      this.setStatus('local');
+    }else{
+      this.session=null;this.players=[];
+      this.setStatus('error');
+    }
   }
   private sendRaw(msg:MpClientMessage){
     if(this.ws?.readyState===WebSocket.OPEN)
@@ -91,14 +212,19 @@ export class MpClient{
     this.sendRaw({type:'shot',from,dir,weaponIndex,damage});
   }
   leave(){
-    this.closedByUser=true;
+    this.closedByUser=true;this.welcomed=false;this.generation++;
+    clearTimeout(this.connectTimer);
     this.sendRaw({type:'leave'});
-    this.session=null;this.players=[];
+    this.session=null;this.players=[];this.intent=null;
     try{localStorage.removeItem('dreamfall-mp-session')}catch{/* ok */}
     try{this.ws?.close()}catch{/* ok */}
     this.setStatus('idle');
   }
-  get connected(){return this.status==='connected'&&!!this.session}
+  get connected(){return this.status==='connected'&&!!this.session
+    &&!this.session.local}
+  /** A lobby (server or local) the player can drop in from. */
+  get hasLobby(){return!!this.session
+    &&(this.status==='connected'||this.status==='local')}
 }
 /** Accept http(s)://, ws(s)://, or bare host:port; default same-origin. */
 export function normalizeWsUrl(input:string):string{

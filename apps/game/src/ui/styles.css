@@ -113,13 +113,13 @@ button{font:inherit}.free{color:#78ffaa}.sub{color:#d8b4fe}
 .rearrange-bar button.done{background:#ff2d95;border-color:#ff2d95}
 
 /* ---- Premium Xbox-style virtual controller ---- */
-.vgamepad{position:fixed;inset:0;z-index:4;pointer-events:none;
+.vgamepad{position:fixed;inset:0;z-index:4;pointer-events:none;touch-action:none;
   --vg-scale:1;--vg-opacity:.92}
 .vgamepad.rearrange{background:
   repeating-linear-gradient(0deg,rgba(34,211,238,.07) 0 1px,transparent 1px 64px),
   repeating-linear-gradient(90deg,rgba(34,211,238,.07) 0 1px,transparent 1px 64px),
   rgba(7,3,15,.35)}
-.vg-look{position:absolute;inset:0;pointer-events:auto;touch-action:none}
+.vg-look{position:absolute;inset:0;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .vg-unit{position:absolute;z-index:2;transform:translate(-50%,-50%);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;
@@ -460,7 +460,7 @@ button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
   text-shadow:0 1px 8px #000}
 
 /* beta8 touchpad + simplified cluster */
-.vg-touchpad{position:absolute;left:0;bottom:0;width:42%;height:58%;z-index:1;touch-action:none;background:radial-gradient(circle at 35% 70%,rgba(34,211,238,.10),transparent 65%)}
+.vg-touchpad{position:absolute;left:0;bottom:0;width:42%;height:58%;z-index:1;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:radial-gradient(circle at 35% 70%,rgba(34,211,238,.10),transparent 65%)}
 .vg-pad-hint{position:absolute;left:18px;bottom:18px;color:rgba(255,255,255,.55);font-weight:900;letter-spacing:2px;font-size:12px;pointer-events:none}
 .vg-pad-origin,.vg-pad-nub{position:fixed;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:3}
 .vg-pad-origin{width:110px;height:110px;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.06)}
@@ -515,3 +515,17 @@ button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
 .boss-bar.staggered{border-color:#fff;box-shadow:0 0 32px rgba(255,255,255,.45),0 2px 10px #000}
 .boss-bar.staggered .boss-round{color:#fff}
 @media(max-width:640px){.boss-bar{top:86px;padding:6px 10px 5px}.boss-bar-head b{font-size:12px;letter-spacing:2px}.boss-hearts{font-size:14px}}
+
+/* 0.15 loadout select (ui/LoadoutSelect.tsx) */
+.loadout-select{margin:16px 0;padding:14px;border:1px solid #4c1d95;border-radius:14px;background:rgba(20,8,40,.55)}
+.loadout-select h3{margin:0 0 4px;letter-spacing:1px}
+.loadout-row{margin-top:12px}
+.loadout-row-head{display:flex;justify-content:space-between;align-items:baseline;color:#f0abfc;letter-spacing:1px}
+.loadout-row-head small{color:#a78bfa}
+.loadout-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:6px}
+.loadout-opt{text-align:left;background:rgba(10,4,24,.8);color:#ede9fe;border:1px solid #6d28d9;border-radius:10px;padding:9px 11px;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.loadout-opt small{color:#c4b5fd;line-height:1.35}
+.loadout-opt.sel{outline:2px solid #ff2d95;background:rgba(80,10,60,.55)}
+.loadout-opt:disabled{opacity:.38;cursor:not-allowed}
+.loadout-opt.melee{cursor:default}
+.env-prompt-x{pointer-events:auto;margin-left:10px;background:transparent;border:1px solid currentColor;color:inherit;border-radius:999px;width:22px;height:22px;line-height:1;cursor:pointer;font-weight:900}

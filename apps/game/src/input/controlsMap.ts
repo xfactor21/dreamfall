@@ -16,7 +16,7 @@ export const CONTROLS_MAP:ControlRow[]=[
   {action:'Slide',keyboard:'Ctrl or C (at speed)',gamepad:'B',touch:'B · SLIDE'},
   {action:'Reload',keyboard:'R',gamepad:'X',touch:'X · RELOAD'},
   {action:'Ability',keyboard:'X',gamepad:'Y',touch:'Y · ABILITY'},
-  {action:'Next / prev weapon',keyboard:'1–9 direct',gamepad:'RB / View',touch:'RB · WEAPON'},
+  {action:'Next / prev weapon',keyboard:'1/2/3 direct',gamepad:'RB / View',touch:'RB · WEAPON'},
   {action:'Melee (alt)',keyboard:'F',gamepad:'R3 or D-pad ◀',touch:'D-pad ◀ melee'},
   {action:'Skip cinematic',keyboard:'Enter / Space / F',gamepad:'A / B / Menu',touch:'Tap SKIP'},
   {action:'Dreamweave wall',keyboard:'Q',gamepad:'D-pad ▲',touch:'D-pad ▲ wall'},

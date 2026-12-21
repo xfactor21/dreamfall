@@ -1,6 +1,7 @@
 import type {CampaignLevel} from '@dreamfall/content';
 import {enemyTypeById,enemyTypesForLevel,placementToSpawn,
-  cheshirePlacement,type EnemyPlacement} from './enemies';
+  cheshirePlacement,teapotPlacement,type EnemyPlacement} from './enemies';
+import {gateZBetween} from './topology';
 
 /** Linear COD-style campaign levels (Mega Upgrade A2/A3): TRUE A→B routes,
  *  ~135 m south→north on their own maps (worlds/linear/map.ts) — winding
@@ -92,7 +93,7 @@ export const CH1_GEARHEART_RUN:LinearLevel={
      label:'Clear the Gear Yard',hint:'Rushers close fast and fold fast. Hide behind the gear crates — still and low takes far less fire. Shoot a gear pillar stem and it falls on them.',
      waypoint:{x:-6,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'Yard portcullis winds open once the yard is clear.',
-     placements:[p('gear-rusher',-12,32),p('gear-rusher',0,30),p('brass-lancer',-6,24)],
+     placements:[p('gear-rusher',-13,38),p('gear-rusher',1,38),p('brass-lancer',-6,34.5)],
      beats:{enter:[beat('leXy','South gate, dreamer. Point A. Somewhere north is a key that winds every locked door in the Dream.'),
                    beat('EGO','Gearheart Key. The Red Queen has been locking dreamers in. We start by stealing her spare.')],
             complete:[beat('leXy','Yard clear. South door of the tower ahead — in we go, dreamer.')]}},
@@ -119,8 +120,8 @@ export const CH1_GEARHEART_RUN:LinearLevel={
      placements:[
        p('brass-lancer',-7,16),p('gear-rusher',7,14),p('brass-lancer',0,9),
        p('brass-lancer',-8,-2,4.2,1),p('brass-lancer',8,-16,4.2,1),
-       p('gear-rusher',0,-11,4.2,1),
-       p('gear-rusher',-6,-22,8.4,2),p('gear-rusher',6,-24,8.4,2),
+       p('gear-rusher',0,-15,4.2,1),
+       p('gear-rusher',-6,-22,8.4,2),p('gear-rusher',2,-24,8.4,2),
        {typeId:'brass-lancer',x:0,z:-25,y:8.4,wave:2,health:190},
      ],
      beats:{enter:[beat('leXy','There it is, dreamer. The Gearheart Clocktower — and we are going up through its ribs.'),
@@ -139,9 +140,9 @@ export const CH1_GEARHEART_RUN:LinearLevel={
      label:'Hold the Clocktower door',hint:'Stay in the door ring — the timer only runs while you hold it. Use the crates as cover between waves.',
      waypoint:{x:0,z:-64,y:0.8,radius:7},checkpoint:{x:0,z:-52,y:0},
      gate:'The door winds open over 45 seconds of held ground. Point B is through it.',
-     placements:[p('brass-lancer',-10,-58),p('gear-rusher',10,-58),
-       p('gear-rusher',-12,-66,0,1),p('gear-rusher',12,-66,0,1),p('brass-lancer',0,-54,0,1),
-       {typeId:'tower-warden',x:0,z:-56,y:0,wave:2,health:240},p('gear-rusher',-8,-56,0,2)],
+     placements:[p('brass-lancer',-10,-63),p('gear-rusher',10,-63),
+       p('gear-rusher',-12,-66,0,1),p('gear-rusher',12,-66,0,1),p('brass-lancer',0,-58,0,1),
+       {typeId:'tower-warden',x:0,z:-60,y:0,wave:2,health:240},p('gear-rusher',-4,-57,0,2)],
      beats:{enter:[beat('EGO','Forty-five seconds. Hold the ring, watch both flanks.'),
                    beat('leXy','I will keep time. You keep standing. Deal?')],
             complete:[beat('leXy','Door open, key ours. Point B. One lock down, dreamer — Alice is still behind hers.')]}},
@@ -172,7 +173,7 @@ export const CH2_CODEFALL_RUN:LinearLevel={
      label:'Push up the Glyph Causeway',hint:'Stalkers strafe wide — lead your shots. The sniper owns the long lane; monoliths are real cover now.',
      waypoint:{x:7,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'Causeway firewall drops when the lane is clear.',
-     placements:[p('glyph-stalker',1,32),p('glyph-stalker',13,30),p('code-sniper',7,24)],
+     placements:[p('glyph-stalker',1,37),p('glyph-stalker',13,37),p('code-sniper',7,33.5)],
      beats:{enter:[beat('EGO','The Void runs at 120 BPM. So do I. So, apparently, do you.'),
                    beat('leXy','And somewhere in this static is a girl humming off-key. That is Alice, dreamer. Follow her.')],
             complete:[beat('leXy','Causeway clear. The basin ahead is glowing — that is the lake, dreamer.')]}},
@@ -192,18 +193,18 @@ export const CH2_CODEFALL_RUN:LinearLevel={
        {id:'waterfall-climb',title:'The Matrix Waterfall',kind:'reach',
         label:'Climb the waterfall platforms to the summit',
         hint:'Floating data-shards stair up the falls. Pink de-rez shards flicker, then vanish for a beat-cycle — cross on the rhythm. Snipers reposition on the ledges; the lake catches falls.',
-        waypoint:{x:0,z:-14,y:11,radius:5},checkpoint:{x:0,z:0,y:-0.9}},
+        waypoint:{x:0,z:-14,y:11,radius:5},checkpoint:{x:0,z:0,y:0}},
        {id:'summit-pylon',title:'The Summit Pylon',kind:'charge',durationSec:15,
         label:'Hold the summit pylon — part the falls',
         hint:'Stand in the pylon ring for 15 seconds. Stalkers climb to push you out; stepping out pauses the charge, never resets it.',
-        waypoint:{x:0,z:-14,y:11,radius:5.5},checkpoint:{x:0,z:-14,y:11}},
+        waypoint:{x:0,z:-14,y:11,radius:5.5},checkpoint:{x:0,z:-12.5,y:11}},
      ],
      placements:[
        p('glyph-stalker',-8,10),p('glyph-stalker',8,6),p('code-sniper',13,18),
-       p('code-sniper',-10,-16,6,1),p('code-sniper',10,-20,8,1),
-       p('glyph-stalker',0,-6,2,1),
-       p('glyph-stalker',-8,-24,0,2),p('glyph-stalker',8,-24,0,2),
-       p('code-sniper',0,-28,4,2),
+       p('code-sniper',-8,-5,1.2,1),p('code-sniper',4.8,-6.5,3.8,1),
+       p('glyph-stalker',2,-7,6.2,1),
+       p('glyph-stalker',-5,-16,11,2),p('glyph-stalker',5,-16,11,2),
+       p('code-sniper',0,-11,11,2),
      ],
      beats:{enter:[beat('leXy','Hear that? A lake made of falling code, and a waterfall you climb like a ladder. Alice is humming in the static below.'),
                    beat('EGO','Cross covert, gather her shards, climb the falls on the beat, hold the pylon. The lake catches you — integrity drain is the price.')] ,
@@ -220,9 +221,9 @@ export const CH2_CODEFALL_RUN:LinearLevel={
      label:'Overload the Codefall Spire',hint:'Stand in the ring to charge. Stepping out pauses it — stalkers will try to push you out.',
      waypoint:{x:0,z:-64,y:0.8,radius:5.5},checkpoint:{x:0,z:-52,y:0},
      gate:'The spire door (Point B) opens at full overload.',
-     placements:[p('glyph-stalker',-10,-60),p('glyph-stalker',10,-60),
+     placements:[p('glyph-stalker',-10,-63),p('glyph-stalker',10,-63),
        p('glyph-stalker',-8,-68,0,1),p('glyph-stalker',8,-68,0,1),
-       p('code-sniper',14,-56,0,2)],
+       p('code-sniper',12,-62,0,2)],
      beats:{enter:[beat('EGO','Twenty-five seconds in the ring. I will watch the approaches.'),
                    beat('leXy','Stand your ground and hum with it. She is almost through.')],
             complete:[beat('leXy','Alice, clear as a bell: "Rabbit hole. Mushroom forest. Hurry." Point B, dreamer.')]}},
@@ -253,7 +254,7 @@ export const CH3_ROOTWAY:LinearLevel={
      label:'Clear the Fern Hollow',hint:'Spore Runners zigzag — scattergun country. The giant mushrooms are destructible: shoot a stem, drop the cap.',
      waypoint:{x:-7,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'Root curtain parts when the hollow is clear.',
-     placements:[p('spore-runner',-13,32),p('spore-runner',-1,30),p('root-ambusher',-7,24)],
+     placements:[p('spore-runner',-14,38),p('spore-runner',0,38),p('root-ambusher',-7,33)],
      beats:{enter:[beat('leXy','Alice ran this trail, dreamer. Small footprints, big trouble behind them.'),
                    beat('EGO','Runners first. One close blast ends the zigzag.')],
             complete:[beat('leXy','Hollow clear. See that tree? It is not a tree, it is a building with leaves. In we go.')]}},
@@ -271,7 +272,7 @@ export const CH3_ROOTWAY:LinearLevel={
        {id:'canopy-crossing',title:'The Canopy Crossing',kind:'reach',
         label:'Spiral up — cross the canopy branch bridges',
         hint:'Root-ramp treads spiral up the trunk wall; green spore geysers are the fast lane. Branch bridges are narrow and Runners harass the crossing — leaf cover can be shot away, so can theirs.',
-        waypoint:{x:0,z:-18,y:8,radius:5.5},checkpoint:{x:0,z:14,y:0}},
+        waypoint:{x:0,z:-18,y:8,radius:5.5},checkpoint:{x:0,z:17,y:0}},
        {id:'heart-spore',title:'The Heart-Spore',kind:'defend',
         durationSec:40,
         label:'Defend the Elder\'s heart-spore',
@@ -279,11 +280,11 @@ export const CH3_ROOTWAY:LinearLevel={
         waypoint:{x:0,z:-18,y:8,radius:6},checkpoint:{x:0,z:-13,y:8}},
      ],
      placements:[
-       p('root-ambusher',-7,8),p('root-ambusher',7,2),p('spore-runner',0,-4),
-       p('spore-runner',-6,-10,8,1),p('spore-runner',6,-14,8,1),
+       p('root-ambusher',-6,6),p('root-ambusher',7,2),p('spore-runner',0,-4),
+       p('spore-runner',-1,-11,8,1),p('spore-runner',-3,-16,8,1),
        p('root-ambusher',-8,3,7.2,1),
-       p('spore-runner',-7,-22,8,2),p('root-ambusher',7,-20,8,2),
-       {typeId:'mother-guardian',x:0,z:-20,y:8,wave:2,health:260},
+       p('spore-runner',-4,-20,8,2),p('root-ambusher',4,-20,8,2),
+       {typeId:'mother-guardian',x:0,z:-16.5,y:8,wave:2,health:260},
      ],
      beats:{enter:[beat('leXy','The Hollow Elder. Alice hid in its heart once — the spores still remember her humming.'),
                    beat('EGO','Trunk, spiral, canopy, heart. Wake it and it will point us at the Rabbit Hole.')],
@@ -293,7 +294,7 @@ export const CH3_ROOTWAY:LinearLevel={
      waypoint:{x:7,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-26,y:0},
      gate:'Awakened roots pull the final curtain aside.',
      placements:[p('root-ambusher',1,-44,3.4),p('spore-runner',13,-36),
-       p('spore-runner',1,-34),p('root-ambusher',13,-44,3.4)],
+       p('spore-runner',3,-32),p('root-ambusher',13,-44,3.4)],
      beats:{enter:[beat('leXy','The roots remember music. Play them three notes on the beat.')],
             complete:[beat('leXy','They are awake — and pointing north. Something huge guards the Mother.')]}},
     {id:'mother-guardian',title:'The Mother Guardian',kind:'clear',parTimeSec:60,
@@ -301,7 +302,7 @@ export const CH3_ROOTWAY:LinearLevel={
      waypoint:{x:0,z:-64,y:0.8,radius:7},checkpoint:{x:0,z:-52,y:0},
      gate:'Point B — the Mother wakes when her Guardian yields.',
      placements:[{typeId:'mother-guardian',x:0,z:-68,y:0,health:420},
-       p('spore-runner',-10,-60),p('spore-runner',10,-60),p('root-ambusher',-14,-66)],
+       p('spore-runner',-10,-63),p('spore-runner',10,-63),p('root-ambusher',-13,-62)],
      beats:{enter:[beat('leXy','She is not angry, dreamer. She is protective. There is a difference, and it is mostly size.')],
             complete:[beat('leXy','The Mother wakes, spores spiral down — there. The Rabbit Hole. Alice, we are coming.')]}},
   ],
@@ -334,7 +335,7 @@ export const CH4_WONDERLAND:LinearLevel={
      // the whole section, so placements north of it (the old z32..26)
      // vanished before the player ever reached them — Chris never saw
      // the teapot. Teapot dead ahead on the route, knights flanking.
-     placements:[p('card-knight',0,39),p('card-knight',12,39),
+     placements:[p('card-knight',0,39),p('card-knight',12,36),
        {...p('neon-royal-teapot',6,41),label:'NEON ROYAL TEAPOT'},
        cheshirePlacement(6,38,0,0,0)],
      beats:{enter:[beat('leXy','Down the rabbit hole, dreamer. Mind the doors — half of them are lying.'),
@@ -346,7 +347,9 @@ export const CH4_WONDERLAND:LinearLevel={
      gate:'The forest path opens when the grins are gone.',
      placements:[cheshirePlacement(-12,8,2.6,0,1),
        cheshirePlacement(0,8,2.6,0,2),
-       p('card-knight',-6,2),cheshirePlacement(-12,18,0,0,3)],
+       // tier-2 teapot guarding the far stairs (WONDERLAND_SPAWN_ORDER)
+       {...teapotPlacement(-6,9,0,2,2.6),label:'NEON ROYAL TEAPOT'},
+       p('card-knight',9,12),cheshirePlacement(-9,20,0,0,3)],
      beats:{enter:[beat('EGO','Cheshire drones blink sideways. Lead them, or drop a mushroom on the grin.')],
             complete:[beat('leXy','Forest clear. Is that… a tea party? Of course it is. Defend the table, dreamer.')]}},
     {id:'mad-tea-party',title:'Mad Tea Party',kind:'defend',
@@ -355,9 +358,10 @@ export const CH4_WONDERLAND:LinearLevel={
      waypoint:{x:7,z:-14,y:0,radius:7},checkpoint:{x:0,z:0,y:0},
      gate:'The Hatter\'s riddle opens the castle road.',
      placements:[{...p('mad-hatter',7,-16),label:'MAD HATTER'},
-       p('card-knight',0,-20),cheshirePlacement(14,-18,0,0,4),
-       p('card-knight',0,-8,0,1),cheshirePlacement(14,-10,0,1,5),
-       p('card-knight',7,-24,0,2)],
+       p('card-knight',-2,-16),cheshirePlacement(13,-16,0,0,4),
+       p('card-knight',0,-8,0,1),cheshirePlacement(11,-11,0,1,5),
+       {...teapotPlacement(4,-12.5,1,2),label:'NEON ROYAL TEAPOT'},
+       p('card-knight',7,-17.5,0,2)],
      beats:{enter:[beat('leXy','Forty seconds, dreamer. The Hatter hides the castle road in a riddle — keep his table standing.')],
             complete:[beat('EGO','Riddle solved: "the Queen plays at home." The castle, north. Storm it.')]}},
     {id:'red-queen-castle',title:'The Red Queen\'s Castle',kind:'monument',
@@ -379,16 +383,18 @@ export const CH4_WONDERLAND:LinearLevel={
        {id:'great-hall',title:'The Great Hall',kind:'charge',
         durationSec:20,
         label:'Inside the castle — free Alice, hold the cage ring',
-        hint:'Wind the Gearheart Key in the ring. The Red Queen summons card ranks at 66% and 33% health — use the cage bars as cover between volleys.',
+        hint:'Wind the Gearheart Key in the ring. The Red Queen summons card ranks at 66% and 33% health — her hanging cage drops a notch per round — keep moving between volleys.',
         waypoint:{x:0,z:-64,y:0.8,radius:5.5},checkpoint:{x:0,z:-54,y:0}},
      ],
      placements:[
-       p('card-knight',-6,-40,5),p('card-knight',6,-40,5),
+       p('card-knight',-6,-38.8,5),p('card-knight',6,-38.8,5),
        cheshirePlacement(0,-34,0,0,6),
        p('card-knight',-4,-50,0,1),p('card-knight',4,-50,0,1),
-       p('card-knight',0,-53,0,1),cheshirePlacement(-8,-46,0,1,7),
+       p('card-knight',0,-53,0,1),cheshirePlacement(-8,-43,0,1,7),
+       // tier-3 teapot: courtyard mini-brute in the centre hedge lane
+       {...teapotPlacement(0,-46,1,3),label:'NEON ROYAL TEAPOT'},
        {typeId:'red-queen',x:0,z:-70,y:0,wave:2,health:520,boss:true},
-       p('card-knight',-8,-60,0,2),p('card-knight',8,-60,0,2),
+       p('card-knight',-6,-62,0,2),p('card-knight',6,-62,0,2),
      ],
      beats:{enter:[beat('leXy','There it is, dreamer. Her castle, her moat, her temper. Alice is in the great hall.'),
                    beat('EGO','Winch, courtyard, cage. She will not watch quietly — phases, dreamer. Watch her crown.')],
@@ -421,8 +427,8 @@ export const CH5_LOOM:LinearLevel={
      label:'Clear the Atelier Gardens',hint:'Thread Wraiths strafe in sine waves; Echo Archers wake from statues with a long telegraph. Dreamweave (Q wall / E ramp) is cover anywhere here.',
      waypoint:{x:6,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'The garden gate threads open when the statues sleep again.',
-     placements:[p('thread-wraith',0,32),p('thread-wraith',12,30),
-       p('echo-archer',6,24)],
+     placements:[p('thread-wraith',0,32),p('thread-wraith',12,37),
+       p('echo-archer',6,33)],
      beats:{enter:[beat('leXy','Alice is free, dreamer, but her thread is cut. No thread, no way home. The Loom can re-spin it.'),
                    beat('EGO','Anyone can shoot. Dreamers build. This whole chapter is building under fire.')],
             complete:[beat('leXy','Gardens clear. Mind the chasm ahead — there is no bridge. There is you.')]}},
@@ -451,11 +457,11 @@ export const CH5_LOOM:LinearLevel={
         waypoint:{x:0,z:-19,y:5,radius:7},checkpoint:{x:0,z:-19,y:5}},
      ],
      placements:[
-       p('thread-wraith',-8,12),p('thread-wraith',8,8),
-       p('echo-archer',0,2),
-       p('thread-wraith',-9,-8,5,1),p('echo-archer',10,-14,5,1),
-       p('thread-wraith',0,-20,5,2),p('echo-archer',-6,-22,5,2),
-       {typeId:'spool-golem',x:6,z:-22,y:5,wave:2,health:300},
+       p('thread-wraith',-8,12),p('thread-wraith',4,10),
+       p('echo-archer',-4,4),
+       p('thread-wraith',-6,3,5,1),p('echo-archer',6,-16,5,1),
+       p('thread-wraith',0,-20,5,2),p('echo-archer',-3,-21,5,2),
+       {typeId:'spool-golem',x:3,z:-21,y:5,wave:2,health:300},
      ],
      beats:{enter:[beat('leXy','A loom the size of a cathedral, dreamer. Alice\'s thread is the gold one. I can see it fraying.'),
                    beat('EGO','Anchors, shuttle, statues. Build the crossing, ride the warp, break the echoes.')],
@@ -464,7 +470,7 @@ export const CH5_LOOM:LinearLevel={
      label:'Clear the Echo Gallery',hint:'Stairs to the gallery deck. Archers own the long lane; the Spool Golem rolls the short one.',
      waypoint:{x:-6,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-28,y:0},
      gate:'The gallery threads part over the Golem\'s spool.',
-     placements:[p('spool-golem',-6,-44,3.4),p('thread-wraith',-12,-34),
+     placements:[p('spool-golem',-6,-44,3.4),p('thread-wraith',-10,-32),
        p('echo-archer',0,-34)],
      beats:{enter:[beat('leXy','Past dreamers, frozen mid-pose. Do not end up as decor, dreamer.')],
             complete:[beat('EGO','Gallery clear. Loom-heart north. Hold it while her thread re-spins.')]}},
@@ -474,8 +480,8 @@ export const CH5_LOOM:LinearLevel={
      hint:'Hold the heart ring for 35 seconds. Wraiths cut, Archers snipe, the Golem rolls — weave walls to break their lanes.',
      waypoint:{x:0,z:-64,y:0.8,radius:7},checkpoint:{x:0,z:-52,y:0},
      gate:'Point B — Alice\'s thread re-spun, whole and gold.',
-     placements:[p('thread-wraith',-10,-60),p('thread-wraith',10,-60),
-       p('echo-archer',0,-56,0,1),p('thread-wraith',-8,-68,0,1),
+     placements:[p('thread-wraith',-10,-63),p('thread-wraith',10,-63),
+       p('echo-archer',0,-58,0,1),p('thread-wraith',-8,-68,0,1),
        {typeId:'spool-golem',x:0,z:-70,y:0,wave:2,health:340}],
      beats:{enter:[beat('leXy','Thirty-five seconds, dreamer. I will sing her thread back together. You keep the scissors off us.')],
             complete:[beat('leXy','Whole. Gold. Hers. Now the last lock: the Black Door itself. Alice\'s thread is the key that unties.')]}},
@@ -509,8 +515,8 @@ export const CH6_BLACK_DOOR:LinearLevel={
      hint:'Shard Bats dive fast and fold fast. Acolytes telegraph seam-red — break line of sight, then punish.',
      waypoint:{x:6,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'The shard field parts when the approach is clear.',
-     placements:[p('shard-bat',0,32),p('shard-bat',12,30),
-       p('monolith-acolyte',6,24)],
+     placements:[p('shard-bat',0,32),p('shard-bat',12,37),
+       p('monolith-acolyte',6,33)],
      beats:{enter:[beat('EGO','That is not a nightmare, dreamer. That is the door they all come through.'),
                    beat('leXy','Alice\'s thread is gold in my hand. It does not turn in this lock. It unties it.')],
             complete:[beat('leXy','Approach clear. The Door is… looking at us. Climb its face, dreamer.')]}},
@@ -536,11 +542,11 @@ export const CH6_BLACK_DOOR:LinearLevel={
         waypoint:{x:0,z:-16,y:10.4,radius:8},checkpoint:{x:0,z:-13,y:10.4}},
      ],
      placements:[
-       p('shard-bat',-8,4,4),p('shard-bat',8,-2,6),
-       p('monolith-acolyte',0,-18,10.4),
-       p('shard-bat',-10,-16,10.4,1),p('shard-bat',10,-16,10.4,1),
-       p('monolith-acolyte',-8,-17,10.4,2),
-       p('monolith-acolyte',8,-17,10.4,2),
+       p('shard-bat',-8,9,2.6),p('shard-bat',8,2,5.4),
+       p('monolith-acolyte',0,-11,10.4),
+       p('shard-bat',-7,-12,10.4,1),p('shard-bat',7,-12,10.4,1),
+       p('monolith-acolyte',-5,-17,10.4,2),
+       p('monolith-acolyte',5,-17,10.4,2),
        {typeId:'husk-brute',x:0,z:-17,y:10.4,wave:2,health:320},
      ],
      beats:{enter:[beat('leXy','Forty metres of black door, dreamer, and the seam is leaking red. It knows her thread.'),
@@ -563,7 +569,7 @@ export const CH6_BLACK_DOOR:LinearLevel={
      placements:[
        {typeId:'husk-brute',x:0,z:-68,y:0,health:950,boss:true,
         scale:1.9,assetId:'monolith-warden'},
-       p('monolith-acolyte',-10,-60),p('monolith-acolyte',10,-60),
+       p('monolith-acolyte',-10,-63),p('monolith-acolyte',10,-63),
      ],
      beats:{enter:[beat('leXy','Big, slow, furious — and wearing the lock like a crown. Untie it, dreamer.'),
                    beat('EGO','Break the shield, ride the beat, dodge the nova. This is the one they will sing about.')],
@@ -607,7 +613,8 @@ export function validateLinearLevel(level:LinearLevel):string[]{
   if(elevations.size<3||Math.max(...elevations)<2.5)
     issues.push(`${level.id}: needs stairs/elevation variety (max waypoint y ${Math.max(...elevations)})`);
   const usedTypes=new Set<string>();
-  for(const s of level.sections){
+  for(let si=0;si<level.sections.length;si++){
+    const s=level.sections[si]!;
     if(!inBounds(s.waypoint.x,s.waypoint.z))
       issues.push(`${level.id}/${s.id}: waypoint outside map`);
     if(!inBounds(s.checkpoint.x,s.checkpoint.z))
@@ -657,6 +664,17 @@ export function validateLinearLevel(level:LinearLevel):string[]{
         issues.push(`${level.id}/${s.id}: enemy ${pl.typeId} belongs to ${t.levelId}`);
       if(!inBounds(pl.x,pl.z))
         issues.push(`${level.id}/${s.id}: spawn ${pl.typeId} outside map`);
+      // 0.15 spawn audit: never north of this section's closed divider
+      // gate (unreachable until the section it gates completes), and
+      // 'reach' sections despawn on ring entry, so their placements
+      // must be met south of the ring, not past it.
+      const next=level.sections[si+1];
+      if(next&&pl.z<=gateZBetween(s,next)+0.5)
+        issues.push(`${level.id}/${s.id}: spawn ${pl.typeId} at z${pl.z} `
+          +`behind divider gate z${gateZBetween(s,next)}`);
+      if(s.kind==='reach'&&pl.z<s.waypoint.z-s.waypoint.radius)
+        issues.push(`${level.id}/${s.id}: spawn ${pl.typeId} past the `
+          +`reach ring (despawns before it is met)`);
     }
     if(s.beats.enter.length===0)
       issues.push(`${level.id}/${s.id}: missing enter story beat`);

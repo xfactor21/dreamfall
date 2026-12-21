@@ -3,7 +3,8 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {HatterBrain,type HatterClip,type HatterEvent} from './hatter';
 import {RedQueenBrain,type QueenEvent} from './redQueen';
-import {resolveCircle,segmentBlocked,type SolidBox} from '../worlds/physics';
+import {resolveCircle,moveCircle,circleBlocked,segmentBlocked,
+  type SolidBox} from '../worlds/physics';
 import {proceduralEnemy,enemyVisualSpec,
   type EnemyMotion,type EnemyVisualSpec} from '../assets/fallback';
 import {ASSET_MANIFEST} from '../assets/manifest';
@@ -16,10 +17,15 @@ import {collectEnemyParts,animateEnemyParts,resetEnemyParts,
  *  y is always its spawn.y (visual hover/bob is a subgroup offset, so
  *  physics/tests see the ground plane), XZ is leashed around the
  *  spawn so bots stay on their platform/arena patch.
- *  Honest limits: NO navmesh / obstacle avoidance — "cover" is a lateral
- *  reposition + duck (hitbox shrinks), real cover still comes from Game
- *  raycasting return fire against world colliders. Bots don't path around
- *  walls and will slide along the leash circle if their target is beyond it. */
+ *  Movement collision (0.15): every motion type (ground/hover/fly)
+ *  moves via physics.moveCircle — substepped swept resolution against
+ *  the shared solids at feet+hover height, so flyers cross low cover
+ *  but never walls/gates, and lag frames cannot tunnel thin solids.
+ *  A probe-ahead steer turns bots along walls toward their goal
+ *  instead of face-planting them; patrol/cover waypoints and boss
+ *  teleports are validated against solids before use. Still no
+ *  navmesh: a bot whose target is sealed behind geometry will work
+ *  the wall line, not solve a maze. */
 export interface DummyShot{from:THREE.Vector3;to:THREE.Vector3;damage:number;
   /** Who the shot was aimed at; decoy shots always carry damage 0. */
   target?:'player'|'decoy'}
@@ -331,6 +337,10 @@ export class Dummies{
       group.add(visual);
       const startY=this.groundFn?this.groundFn(spawn.x,spawn.z,spawn.y):spawn.y;
       group.position.set(spawn.x,startY,spawn.z);
+      // Spawn depenetration: authored/summoned spawns that land inside
+      // cover/props start clear of the solid, never embedded in it.
+      if(this.solidsFn)resolveCircle(group.position,0.45*scale,
+        startY+spec.hover,this.solidsFn());
       group.scale.setScalar(scale);
       const hit=new THREE.Mesh(
         new THREE.CapsuleGeometry(spec.hitRadius,spec.hitLength,4,12),
@@ -369,7 +379,7 @@ export class Dummies{
       shadow.renderOrder=1;group.add(shadow);
       const hp=spawn.health??(boss?BOSS_HEALTH:MAX_HEALTH);
       const dummy:Dummy={group,visual,enemyId,shadow,
-        prevX:spawn.x,prevZ:spawn.z,gaitPhase:i*1.7,
+        prevX:group.position.x,prevZ:group.position.z,gaitPhase:i*1.7,
         spec,anim:collectEnemyParts(visual),hitMs:0,fireMs:0,
         glb:false,baseY:startY,hit,bar,barBg,spawn,boss,scale,health:hp,
         maxHealth:hp,phase:i*1.7,flashMs:0,dead:false,deadMs:0,
@@ -465,10 +475,21 @@ export class Dummies{
     });
   }
   private patrolPoint(d:Dummy):THREE.Vector3{
-    const a=seeded(d.waypointSeq++)*Math.PI*2;
-    const r=Math.max(1.5,d.spawn.patrol)*(0.45+seeded(d.waypointSeq++)*0.55);
-    return new THREE.Vector3(d.spawn.x+Math.cos(a)*r,d.spawn.y,
-      d.spawn.z+Math.sin(a)*r);
+    // Validate candidates: a patrol point inside a wall or off the
+    // spawn deck sends the bot face-first into geometry / off its
+    // platform. Reject blocked or unsupported points, fall back to
+    // the spawn point itself.
+    for(let tries=0;tries<8;tries++){
+      const a=seeded(d.waypointSeq++)*Math.PI*2;
+      const r=Math.max(1.5,d.spawn.patrol)*(0.45+seeded(d.waypointSeq++)*0.55);
+      const x=d.spawn.x+Math.cos(a)*r,z=d.spawn.z+Math.sin(a)*r;
+      if(this.solidsFn&&circleBlocked({x,z},0.45*d.scale,
+        d.spawn.y+d.spec.hover,this.solidsFn()))continue;
+      if(this.groundFn&&Math.abs(
+        this.groundFn(x,z,d.spawn.y)-d.spawn.y)>1.2)continue;
+      return new THREE.Vector3(x,d.spawn.y,z);
+    }
+    return new THREE.Vector3(d.spawn.x,d.spawn.y,d.spawn.z);
   }
   // ---- integration API -------------------------------------------------
   setSlowFactor(f:number){this.slowFactor=clamp(f,0.05,1.5)}
@@ -564,9 +585,28 @@ export class Dummies{
     if(b)b.health=Math.min(b.maxHealth,b.health+amount)}
   /** Queen shuffle-teleport: flank reposition at mid-range from player. */
   teleportBoss(player:THREE.Vector3){const b=this.list.find(d=>d.boss&&!d.dead);
-    if(!b)return;const a=Math.random()*Math.PI*2;
-    b.group.position.set(player.x+Math.cos(a)*11,b.group.position.y,
-      player.z+Math.sin(a)*11);b.prevX=b.group.position.x;b.prevZ=b.group.position.z}
+    if(!b)return;
+    // Validated flank reposition: the old blind ring teleport could
+    // land the Queen inside a wall/hedge/cage solid. Try ring
+    // candidates, keep the first clear + supported one; if none is
+    // clear she stays put rather than embedding in geometry.
+    const a0=Math.random()*Math.PI*2;
+    for(const radius of[11,9,13,7]){
+      for(let k=0;k<16;k++){
+        const a=a0+k/16*Math.PI*2;
+        const x=player.x+Math.cos(a)*radius;
+        const z=player.z+Math.sin(a)*radius;
+        const y=this.groundFn?this.groundFn(x,z,b.group.position.y)
+          :b.group.position.y;
+        if(Math.abs(y-b.group.position.y)>2.6)continue;
+        if(this.solidsFn&&circleBlocked({x,z},0.45*b.scale,
+          y+b.spec.hover,this.solidsFn()))continue;
+        b.group.position.set(x,y,z);
+        b.prevX=x;b.prevZ=z;b.baseY=y;
+        return;
+      }
+    }
+  }
   /** 0..1 nova charge of the (first) living boss; 0 when no living boss. */
   get novaCharge():number{
     const b=this.list.find(d=>d.boss&&!d.dead);
@@ -701,6 +741,8 @@ export class Dummies{
         if(d.deadMs<=0){ // respawn fresh at spawn point
           d.dead=false; d.health=d.maxHealth; d.group.rotation.x=0;
           d.group.position.set(d.spawn.x,d.baseY,d.spawn.z);
+          if(this.solidsFn)resolveCircle(d.group.position,0.45*d.scale,
+            d.baseY+d.spec.hover,this.solidsFn());
           d.visual.position.y=0; d.visual.rotation.set(0,0,0);
           d.group.scale.set(d.scale,d.scale,d.scale); d.crouch=0;
           for(const rec of d.mats){rec.m.emissive.copy(rec.e);
@@ -738,9 +780,19 @@ export class Dummies{
         if(next==='engage')d.shootMs=Math.max(d.shootMs,tune.reactionMs);
         if(next==='strafe'&&seeded(d.waypointSeq++)>0.5)d.strafeDir=d.strafeDir===1?-1:1;
         if(next==='cover'){ // lateral cover point, biased away from target
-          const side=d.strafeDir;
-          d.waypoint.set(pos.x-uz*side*4.5-ux*2.5,d.spawn.y,
-            pos.z+ux*side*4.5-uz*2.5);
+          // Validate both flanks; a cover point inside a wall/deck
+          // edge is worse than holding position.
+          let placed=false;
+          for(const side of[d.strafeDir,-d.strafeDir] as const){
+            const cx=pos.x-uz*side*4.5-ux*2.5;
+            const cz=pos.z+ux*side*4.5-uz*2.5;
+            if(this.solidsFn&&circleBlocked({x:cx,z:cz},0.45*d.scale,
+              pos.y+d.spec.hover,this.solidsFn()))continue;
+            if(this.groundFn&&Math.abs(
+              this.groundFn(cx,cz,pos.y)-pos.y)>1.6)continue;
+            d.waypoint.set(cx,d.spawn.y,cz);placed=true;break;
+          }
+          if(!placed)d.waypoint.set(pos.x,d.spawn.y,pos.z);
         }
       }
       // --- movement (ground plane, leashed around spawn) ---
@@ -777,14 +829,32 @@ export class Dummies{
           break}
         case 'dead': break;
       }
-      pos.x+=mx*moveSpeed*sdt; pos.z+=mz*moveSpeed*sdt;
+      // Wall steer: probe ahead; if the direct line is blocked, turn
+      // along the wall (strafe side first) so bots path around cover
+      // and divider ends instead of grinding face-first into them.
+      if(this.solidsFn&&moveSpeed>0&&(mx||mz)){
+        const solids=this.solidsFn();
+        const feet=pos.y+d.spec.hover,radius=0.45*d.scale;
+        const probe=(vx:number,vz:number)=>circleBlocked(
+          {x:pos.x+vx*1.15,z:pos.z+vz*1.15},radius,feet,solids);
+        if(probe(mx,mz)){
+          for(const side of[d.strafeDir,-d.strafeDir] as const){
+            const cos=Math.cos(side*1.15),sin=Math.sin(side*1.15);
+            const rx=mx*cos-mz*sin,rz=mx*sin+mz*cos;
+            if(!probe(rx,rz)){mx=rx;mz=rz;break}
+          }
+        }
+      }
       const leash=Math.max(d.spawn.patrol+14,26);
-      const lx=pos.x-d.spawn.x, lz=pos.z-d.spawn.z, ld=Math.hypot(lx,lz);
-      if(ld>leash){pos.x=d.spawn.x+lx/ld*leash;pos.z=d.spawn.z+lz/ld*leash}
-      // A4: collide with the same solids as the player; ride terrain/decks.
-      // Flyers pass over cover/walls (hoverers still collide).
-      if(this.solidsFn&&d.spec.motion!=='fly')
-        resolveCircle(pos,0.45*d.scale,pos.y,this.solidsFn());
+      let destX=pos.x+mx*moveSpeed*sdt, destZ=pos.z+mz*moveSpeed*sdt;
+      const lx=destX-d.spawn.x, lz=destZ-d.spawn.z, ld=Math.hypot(lx,lz);
+      if(ld>leash){destX=d.spawn.x+lx/ld*leash;destZ=d.spawn.z+lz/ld*leash}
+      // Swept collision for EVERY motion type at feet+hover height:
+      // flyers (hover ~0.5 m) cross low cover, never walls/gates;
+      // substeps stop lag-frame tunnelling through thin solids.
+      if(this.solidsFn)moveCircle(pos,destX-pos.x,destZ-pos.z,
+        0.45*d.scale,pos.y+d.spec.hover,this.solidsFn());
+      else{pos.x=destX;pos.z=destZ}
       if(this.groundFn){
         const g=this.groundFn(pos.x,pos.z,pos.y);
         const dy=g-pos.y;
@@ -956,8 +1026,8 @@ export class Dummies{
       }
     }
     if(this.solidsFn)for(const d of alive)
-      if(d.spec.motion!=='fly')
-        resolveCircle(d.group.position,0.45*d.scale,d.group.position.y,this.solidsFn());
+      resolveCircle(d.group.position,0.45*d.scale,
+        d.group.position.y+d.spec.hover,this.solidsFn());
     return shots;
   }
 }

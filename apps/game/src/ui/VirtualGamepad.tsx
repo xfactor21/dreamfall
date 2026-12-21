@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {input} from '../input/InputManager';
 import type {Action} from '../input/actions';
 import {HOLD_TO_DRAG_MS,clamp,type ControlSettings,type PadButtonId,type PadPos} from '../input/controls';
+import {TouchTracker} from '../input/touchControls';
 /** Mobile-first touch controls (beta8, Fortnite-informed + Chris variant):
  *  large lower-left TOUCHPAD: touch anywhere in zone, swipe+hold direction
  *  = move (up=forward, down=back, left/right strafe; far=sprint).
@@ -31,14 +32,13 @@ export function VirtualGamepad({visible,rearrange,settings,onLayoutChange}:{
  const [pad,setPad]=useState<{x:number;y:number;dx:number;dy:number}|null>(null);
  const [preview,setPreview]=useState<Record<PadButtonId,PadPos>|null>(null);
  const [holdUi,setHoldUi]=useState<{id:PadButtonId;progress:number;dragging:boolean}|null>(null);
- const hold=useRef<any>(null); const movePtr=useRef<any>(null);
- const lookPtr=useRef<any>(null); const counts=useRef(new Map<Action,number>());
+ const hold=useRef<any>(null); const tracker=useRef(new TouchTracker()); const counts=useRef(new Map<Action,number>());
  const sprint=useRef(false); const layout=preview??settings.layout;
  const press=(a:Action)=>{counts.current.set(a,(counts.current.get(a)??0)+1);input.touch.buttons.add(a)};
  const release=(a:Action)=>{const n=(counts.current.get(a)??1)-1;
   if(n<=0){counts.current.delete(a);input.touch.buttons.delete(a)}else counts.current.set(a,n)};
  const clear=()=>{input.touch.buttons.clear();input.touch.moveX=0;input.touch.moveY=0;
-  counts.current.clear();sprint.current=false;movePtr.current=null;lookPtr.current=null;
+  counts.current.clear();sprint.current=false;tracker.current.clear();
   setPressed(new Set());setPad(null)};
  useEffect(()=>{if(!visible||rearrange)clear()},[visible,rearrange]);
  if(!visible)return null;
@@ -55,36 +55,42 @@ export function VirtualGamepad({visible,rearrange,settings,onLayoutChange}:{
   setPreview({...settings.layout,[h.id]:{x:clamp(e.clientX/innerWidth,.04,.96),y:clamp(e.clientY/innerHeight,.05,.95)}})};
  const endHold=(e:React.PointerEvent)=>{const h=hold.current;if(!h||e.pointerId!==h.pointerId)return;
   if(h.dragging&&preview)onLayoutChange(preview);cancelHold()};
- // touchpad move: vector from touch origin, radius 70px = full speed
- const padMove=(e:React.PointerEvent)=>{const m=movePtr.current;if(!m||e.pointerId!==m.id)return;
-  let dx=(e.clientX-m.x)/70,dy=(e.clientY-m.y)/70;const mag=Math.hypot(dx,dy);
-  if(mag>1){dx/=mag;dy/=mag} const dead=.12,mm=Math.min(1,mag);
-  const sc=mm<dead?0:(mm-dead)/(1-dead),ux=mm>.001?dx/mm:0,uy=mm>.001?dy/mm:0;
-  input.touch.moveX=ux*sc;input.touch.moveY=-uy*sc;
-  if(mm>.92&&!sprint.current){sprint.current=true;press('sprint')}
-  else if(mm<=.92&&sprint.current){sprint.current=false;release('sprint')}
-  setPad({x:m.x,y:m.y,dx:dx*44,dy:dy*44})};
- const padEnd=()=>{movePtr.current=null;input.touch.moveX=0;input.touch.moveY=0;
-  if(sprint.current){sprint.current=false;release('sprint')}setPad(null)};
+ // Touch zones (logic unit-tested in input/touchControls.ts): the
+ // lower-left touchpad owns its pointer, swipe-elsewhere owns the
+ // look pointer, buttons own theirs — all thumbs at once. The held
+ // vector persists while the thumb is still (swipe-and-hold).
+ const applyVector=()=>{const v=tracker.current.vector;
+  input.touch.moveX=v.moveX;input.touch.moveY=v.moveY;
+  if(v.sprint&&!sprint.current){sprint.current=true;press('sprint')}
+  else if(!v.sprint&&sprint.current){sprint.current=false;release('sprint')}
+  const o=tracker.current.moveOrigin;
+  setPad(o?{x:o.x,y:o.y,dx:v.nubX,dy:v.nubY}:null)};
+ const zoneDown=(zone:'move'|'look')=>(e:React.PointerEvent)=>{
+  if(e.pointerType!=='touch'){input.noteMouse();return}
+  e.preventDefault();input.noteTouch();
+  if(tracker.current.down(zone,e.pointerId,e.clientX,e.clientY)){
+   try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)}catch{}
+   if(zone==='move')applyVector()}};
+ const zoneMove=(e:React.PointerEvent)=>{
+  if(e.pointerType!=='touch')return;
+  const r=tracker.current.movePointer(e.pointerId,e.clientX,e.clientY);
+  if(!r)return;
+  if(r.zone==='move')applyVector();
+  else{input.touch.lookX+=(r.lookDX??0);input.touch.lookY+=(r.lookDY??0)}};
+ const zoneUp=(e:React.PointerEvent)=>{
+  if(tracker.current.up(e.pointerId)==='move')applyVector()};
  return(<div className={`vgamepad${rearrange?' rearrange':''}`}
   aria-label="Touch controls: lower-left touchpad moves, swipe elsewhere looks"
   style={{'--vg-scale':settings.buttonScale,'--vg-opacity':rearrange?1:settings.buttonOpacity} as React.CSSProperties}>
   {!rearrange&&<div className="vg-look" aria-hidden="true"
-   onPointerDown={e=>{if(e.pointerType!=='touch'){input.noteMouse();return}
-    lookPtr.current={id:e.pointerId,x:e.clientX,y:e.clientY};
-    try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)}catch{}}}
-   onPointerMove={e=>{const l=lookPtr.current;if(e.pointerType!=='touch'||!l||l.id!==e.pointerId)return;
-    input.touch.lookX+=clamp(e.clientX-l.x,-120,120);
-    input.touch.lookY+=clamp(e.clientY-l.y,-120,120);
-    lookPtr.current={id:e.pointerId,x:e.clientX,y:e.clientY}}}
-   onPointerUp={e=>{if(lookPtr.current?.id===e.pointerId)lookPtr.current=null}}
-   onPointerCancel={e=>{if(lookPtr.current?.id===e.pointerId)lookPtr.current=null}}/>}
+   onPointerDown={zoneDown('look')} onPointerMove={zoneMove}
+   onPointerUp={zoneUp} onPointerCancel={zoneUp}
+   onLostPointerCapture={zoneUp}/>}
   {!rearrange&&<div className="vg-touchpad" aria-label="Move touchpad: swipe and hold"
-   onPointerDown={e=>{if(e.pointerType!=='touch'){input.noteMouse();return}
-    e.preventDefault();movePtr.current={id:e.pointerId,x:e.clientX,y:e.clientY};
-    try{(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)}catch{}
-    setPad({x:e.clientX,y:e.clientY,dx:0,dy:0})}}
-   onPointerMove={padMove} onPointerUp={padEnd} onPointerCancel={padEnd}>
+   onPointerDown={zoneDown('move')} onPointerMove={zoneMove}
+   onPointerUp={zoneUp} onPointerCancel={zoneUp}
+   onLostPointerCapture={zoneUp}
+   onContextMenu={e=>e.preventDefault()}>
    <span className="vg-pad-hint">MOVE<br/><small>swipe + hold</small></span>
    {pad&&<><span className="vg-pad-origin" style={{left:pad.x,top:pad.y}}/>
     <span className="vg-pad-nub" style={{left:pad.x+pad.dx,top:pad.y+pad.dy}}/></>}
@@ -99,6 +105,7 @@ export function VirtualGamepad({visible,rearrange,settings,onLayoutChange}:{
     onPointerMove={e=>{if(rearrange)moveHold(e)}}
     onPointerUp={e=>{if(rearrange){endHold(e);return}release(u.action);setOn(u.id,false)}}
     onPointerCancel={e=>{if(rearrange){cancelHold();return}release(u.action);setOn(u.id,false)}}
+    onLostPointerCapture={()=>{if(!rearrange){release(u.action);setOn(u.id,false)}}}
     onContextMenu={e=>e.preventDefault()}>
     <b>{u.glyph}</b><small>{u.label}</small>
     {rearrange&&<span className="vg-tag">{holding&&!holdUi.dragging?`HOLD ${Math.ceil((1-holdUi.progress)*3)}…`:holding?'DRAG':u.label}</span>}

@@ -5,3 +5,4 @@
 export * from './enemies';
 export * from './levels';
 export * from './director';
+export * from './topology';

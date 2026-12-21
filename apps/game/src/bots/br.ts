@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {OPERATORS,WEAPONS,operatorById} from '@dreamfall/content';
 import {operatorMesh,animateOperator,operatorFire,operatorHit} from '../characters/operatorMesh';
-import {resolveCircle,segmentBlocked,groundHeightAt,
-  type SolidBox} from '../worlds/physics';
+import {resolveCircle,moveCircle,circleBlocked,segmentBlocked,
+  groundHeightAt,type SolidBox} from '../worlds/physics';
 import {findPath,nearestNode,nodeById,volumeEffects,
   type Volume,type WaypointGraph} from '../worlds/monument';
 import {BOT_DIFFICULTY,nextBotState,
@@ -175,7 +175,9 @@ export class BrMatch{
         lastAttackerId:null,waypoint:{x:0,z:0},path:[],pathIdx:0,
         lastNodeKind:''};
       bot.waypoint=this.zoneWaypoint(bot);
-      if(this.solids.length)resolveCircle(bot.pos,0.45,0,this.solids);
+      bot.pos.y=this.terrainFn(bot.pos.x,bot.pos.z);
+      if(this.solids.length)
+        resolveCircle(bot.pos,0.45,bot.pos.y,this.solids);
       this.internals.push(bot); this.bots.push(bot);
     }
   }
@@ -224,10 +226,17 @@ export class BrMatch{
       }
     }
     bot.path=[];bot.pathIdx=0;
-    const a=this.rng()*Math.PI*2;
-    const r=this.zone.radius*0.55*this.rng();
-    return{x:this.zone.center.x+Math.cos(a)*r,
-      z:this.zone.center.z+Math.sin(a)*r};
+    // Off-graph fallback point must not sit inside a solid, or the
+    // bot grinds against that wall for the whole rotation.
+    for(let tries=0;tries<8;tries++){
+      const a=this.rng()*Math.PI*2;
+      const r=this.zone.radius*0.55*this.rng();
+      const pt={x:this.zone.center.x+Math.cos(a)*r,
+        z:this.zone.center.z+Math.sin(a)*r};
+      if(!this.solids.length||!circleBlocked(pt,0.45,
+        this.terrainFn(pt.x,pt.z),this.solids))return pt;
+    }
+    return{x:this.zone.center.x,z:this.zone.center.z};
   }
   private applyDamage(bot:BotInternal,amount:number,
     killer:{id:string;name:string;weaponId:string}):boolean{
@@ -465,7 +474,14 @@ export class BrMatch{
           else if(realDist<want-4){mx=-t.ux;mz=-t.uz;speed*=0.7}
         }
       }
-      bot.pos.x+=mx*speed*dt; bot.pos.z+=mz*speed*dt;
+      // No wall-steer here: BR rotation is waypoint-graph pathing and
+      // a tangential combat steer measurably broke monument use
+      // (bots orbited the tower instead of entering/riding). Combat
+      // movement slides along solids via the swept move below.
+      // Swept substep movement: a lag frame must not tunnel a bot
+      // through a thin wall/gate (endpoint resolve popped it out the
+      // far side). Knockback below joins the same swept delta.
+      let moveDx=mx*speed*dt,moveDz=mz*speed*dt;
       if(pathNodeY!==null){
         // vertical travel along the graph edge (lift / climb / descent)
         const dy=pathNodeY-bot.pos.y;
@@ -486,15 +502,19 @@ export class BrMatch{
             {id:'zone',name:'The Monument',weaponId:'zone'});
           if(!bot.alive)continue;
         }
-        bot.pos.x+=fx.knockback.x*dt*2.2;
-        bot.pos.z+=fx.knockback.z*dt*2.2;
+        moveDx+=fx.knockback.x*dt*2.2;
+        moveDz+=fx.knockback.z*dt*2.2;
         if(fx.liftVel>0)bot.pos.y+=fx.liftVel*dt*0.55;
         if(fx.gravityAccel>0)bot.pos.y+=2.6*dt; // gravity pulse ride
       }
-      if(this.solids.length)
-        resolveCircle(bot.pos,0.45,bot.pos.y,this.solids);
+      if(this.solids.length)moveCircle(bot.pos,moveDx,moveDz,0.45,
+        bot.pos.y,this.solids);
+      else{bot.pos.x+=moveDx;bot.pos.z+=moveDz}
       const r=Math.hypot(bot.pos.x,bot.pos.z),maxR=this.arenaRadius-1;
-      if(r>maxR){bot.pos.x*=maxR/r;bot.pos.z*=maxR/r}
+      if(r>maxR){bot.pos.x*=maxR/r;bot.pos.z*=maxR/r;
+        // arena clamp can shove a bot back into a perimeter solid
+        if(this.solids.length)
+          resolveCircle(bot.pos,0.45,bot.pos.y,this.solids)}
 
       // Fire: telegraphed cadence from the difficulty table; hit chance
       // falls with distance and difficulty spread. Bot-vs-bot resolves

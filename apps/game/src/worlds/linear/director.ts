@@ -64,6 +64,20 @@ export class LinearDirector{
   private triggered=false;
   private spawnedWaves=new Set<number>();
   private phaseIdx=0;
+  /** Enemies already alive when the current monument phase began
+   *  (leftovers from earlier phases — Game accumulates spawns inside a
+   *  monument instead of despawning per phase). A 'clear' phase is
+   *  done once alive drops back to this baseline: requiring alive==0
+   *  soft-locked Ch.4 courtyard / Ch.6 threshold whenever a rampart
+   *  knight or climb bat survived the previous phase somewhere the
+   *  player could no longer reach. Killing any baseline-equivalent
+   *  count (leftovers included) completes the phase. */
+  private phaseAliveBaseline=0;
+  /** Seconds in the current monument phase. Clear/defend-early
+   *  completion requires >1.5 s here so the update that advances INTO
+   *  a phase can never also complete it before Game has spawned the
+   *  phase wave (alive still reads the pre-spawn count that frame). */
+  private phaseElapsedSec=0;
 
   constructor(level:LinearLevel){this.level=level}
 
@@ -100,7 +114,7 @@ export class LinearDirector{
   private enterEvents():DirectorEvent[]{
     const s=this.section;
     this.sectionElapsed=0; this.holdSec=0; this.triggered=false;
-    this.phaseIdx=0;
+    this.phaseIdx=0; this.phaseAliveBaseline=0; this.phaseElapsedSec=0;
     this.spawnedWaves=new Set();
     const armed=!!s.trigger;
     if(!armed)this.spawnedWaves.add(0);
@@ -159,14 +173,19 @@ export class LinearDirector{
         const waves=new Set((obj.placements??this.section.placements)
           .map(p=>p.wave??0));
         return [...waves].every(w=>this.spawnedWaves.has(w))
-          &&input.alive<=0&&this.sectionElapsed>1;
+          &&input.alive<=this.phaseAliveBaseline
+          &&(this.phaseIdx===0||this.phaseElapsedSec>1.5);
       }
       case 'charge':
         return this.holdSec>=(obj.durationSec??0);
       case 'clear':
       default:
-        return input.alive<=0&&this.spawnedWaves.has(
-          this.section.kind==='monument'?this.phaseIdx:0);
+        return input.alive<=(this.section.kind==='monument'
+            ?this.phaseAliveBaseline:0)
+          &&(this.section.kind!=='monument'||this.phaseIdx===0
+            ||this.phaseElapsedSec>1.5)
+          &&this.spawnedWaves.has(
+            this.section.kind==='monument'?this.phaseIdx:0);
     }
   }
   private sectionDone(input:DirectorInput,distToWaypoint:number):boolean{
@@ -180,8 +199,11 @@ export class LinearDirector{
     switch(s.kind){
       case 'resonant':
         return input.resonantKills>=(s.need??1)||input.alive<=0;
-      case 'reach':
-        return distToWaypoint<=s.waypoint.radius;
+      case 'reach':{
+        if(distToWaypoint>s.waypoint.radius)return false;
+        const py=input.playerPos.y;
+        return py===undefined||Math.abs(py-s.waypoint.y)<=2.4;
+      }
       case 'collect':
         return input.shardsCollected>=(s.need??1);
       case 'defend':{
@@ -206,6 +228,7 @@ export class LinearDirector{
     const s=this.section;
     const dt=Math.max(0,input.dtSec);
     this.sectionElapsed+=dt; this.totalElapsed+=dt;
+    this.phaseElapsedSec+=dt;
     const dist=Math.hypot(s.waypoint.x-input.playerPos.x,
       s.waypoint.z-input.playerPos.z);
 
@@ -240,13 +263,17 @@ export class LinearDirector{
     const holdDist=Math.hypot(holdObj.waypoint.x-input.playerPos.x,
       holdObj.waypoint.z-input.playerPos.z);
     if((holdObj.kind==='defend'||holdObj.kind==='charge')
-      &&holdDist<=holdObj.waypoint.radius)
+      &&holdDist<=holdObj.waypoint.radius
+      &&(input.playerPos.y===undefined
+        ||Math.abs(input.playerPos.y-holdObj.waypoint.y)<=2.4))
       this.holdSec+=dt;
 
     // Monument phase advance: composite gate, ordered sub-objectives.
     if(s.kind==='monument'&&this.monumentPhase
         &&this.phaseIdx<(s.phases?.length??1)-1
         &&this.objectiveDone(this.monumentPhase,input)){
+      this.phaseAliveBaseline=input.alive;
+      this.phaseElapsedSec=0;
       this.phaseIdx++;
       this.holdSec=0;
       const phase=this.monumentPhase!;

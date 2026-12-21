@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
-import {solid,resolveCircle,groundHeightAt,segmentBlocked,coverNear,
+import {solid,resolveCircle,moveCircle,circleBlocked,groundHeightAt,
+  segmentBlocked,coverNear,
   terrainHeight,inRiver,RIVER_Z,makeDestructible,damageDestructible,
   fallDamageAt} from './physics';
 
@@ -23,6 +24,30 @@ describe('physics core (A4: nobody walks through walls)',()=>{
     const deck=solid(0,0,17,13,2.05,2.6,'platform');
     expect(resolveCircle({x:0,z:0},0.42,0,[deck])).toBe(false); // under deck
     expect(resolveCircle({x:8,z:0},0.42,2.6,[deck])).toBe(false); // on deck
+  });
+  it('moveCircle: lag-frame delta cannot tunnel a thin gate/wall',()=>{
+    const gate=solid(0,0,7.2,0.5,0,5.2,'gate');
+    const pos={x:0,z:1.2};
+    // 1 m in one frame (dt 0.1 at retreat speed): endpoint resolve
+    // used to land the centre inside/past the gate and pop out north
+    expect(moveCircle(pos,0,-1,0.45,0,[gate])).toBe(true);
+    expect(pos.z).toBeGreaterThan(0.25+0.45-0.001); // stayed south
+    const pos2={x:0,z:0.8};
+    moveCircle(pos2,0,-2.4,0.45,0,[gate]); // huge delta, still blocked
+    expect(pos2.z).toBeGreaterThan(0.7-0.001);
+    // sliding along the wall is preserved under substeps
+    const pos3={x:-2,z:0.75};
+    moveCircle(pos3,3,-0.5,0.45,0,[gate]);
+    expect(pos3.x).toBeGreaterThan(0.9);
+    expect(pos3.z).toBeGreaterThanOrEqual(0.7-0.001);
+  });
+  it('circleBlocked: spawn validation predicate',()=>{
+    expect(circleBlocked({x:0,z:0},0.45,0,[wall])).toBe(true);
+    expect(circleBlocked({x:0,z:2},0.45,0,[wall])).toBe(false);
+    // flyer at hover height still blocked by a tall wall, not by cover
+    const cover=solid(0,0,5,1.1,0,1.1,'cover');
+    expect(circleBlocked({x:0,z:0},0.45,0.55,[wall])).toBe(true);
+    expect(circleBlocked({x:0,z:0},0.45,0.55,[cover])).toBe(false);
   });
   it('groundHeightAt: terrain, stairs and decks',()=>{
     const stairs=[0.37,0.74,1.11,1.48].map((top,i)=>

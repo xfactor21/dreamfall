@@ -3,6 +3,7 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import type {World} from '@dreamfall/content';
 import type {BuiltWorld} from '../buildWorld';
 import type {LinearLevel} from './levels';
+import {gateZBetween} from './topology';
 import {terrainHeight,RIVER_Z,RIVER_HALF,WATER_Y,solid,makeDestructible,
   makePickup,chainReaction,
   damageDestructible as damageState,type SolidBox,
@@ -29,7 +30,7 @@ import {assets,normalizeToHeight} from '../../assets/loader';
  *  (shoot the stem, cap falls), cover everywhere, sky dome/planet/stars,
  *  ambient particles, dense themed props. Ch.1 Clock brass/gears, Ch.2
  *  Void code/monoliths, Ch.3 Burrow mushrooms/roots, Ch.4 Wonderland
- *  checkerboard/cards/teacups/Alice's cage — each matching its BR arena
+ *  checkerboard/cards/teacups/throne — each matching its BR arena
  *  theme (BR itself stays the arena structure).
  *  Physics: every blocking mesh registers a SolidBox; terrainHeight()
  *  both displaces the ground mesh and grounds player/bots.
@@ -656,12 +657,22 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       bellSwing=Math.max(0,bellSwing-dt*0.55);
       bellPivot.rotation.x=Math.sin(t*3.4)*0.22*bellSwing;
     });
-    // north-gate thirds: three bars over the exit, retract per strike
+    // north-gate thirds: three bars over the exit, retract per strike.
+    // The bars carry a real solid (removed at 3 strikes) — visual-only
+    // bars let the player walk out of the bell chamber before ringing.
     for(let i=0;i<3;i++){
       const bar=box(3.8,0.55,0.35,glow(GOLD,1.3),0,9.1+i*0.75,-26.4,
         {solid:false,collide:false});
       gateBars.push(bar);
     }
+    const bellGateSolid=solid(0,-26.4,3.8,0.5,8.4,11,'gate');
+    solids.push(bellGateSolid);
+    monumentAnims.push(()=>{
+      if(bellStrikesVisual>=3){
+        const si=solids.indexOf(bellGateSolid);
+        if(si>=0)solids.splice(si,1);
+      }
+    });
     // steam + dust in the shafts (soft particles)
     const steam=softParticles({color:'#ffd98a',count:170,
       area:{x:9,zMin:-24,zMax:24,height:10,yBase:0.4},size:0.2,
@@ -702,7 +713,11 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const cliffMat=std({map:codeTex(3),...codePbr(3),roughness:0.3,
       metalness:0.55,emissive:VIOLET,emissiveIntensity:0.12,
       envMapIntensity:1.1});
-    box(36,17,2,cliffMat,0,7.6,-9.2);
+    // Cliff split with a centre gap: a solid 36 m cliff (top 16.1)
+    // walled the summit deck (y11, z-18.5..-9.5) off from the climb
+    // platforms south of it — the waterfall phase could not be
+    // completed. The falls curtains part over this gap.
+    for(const sx of[-10.5,10.5])box(15,17,2,cliffMat,sx,7.6,-9.2);
     for(const sx of[-15.5,15.5]){ // server monoliths flanking the falls
       const mono=box(3.4,15,3.4,cliffMat,sx,7.5,-7);
       pulsers.push({m:mono.material as THREE.MeshStandardMaterial,
@@ -933,19 +948,33 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       const bar=cyl(0.09,0.09,5,glow(GOLD,1.1),-1.6+i*0.8,2.5,-40,8,false);
       castleGateBars.push(bar);
     }
+    // Gate bars carry a solid until the drawbridge phase completes —
+    // visual-only bars let the player stroll into the courtyard (and
+    // past the winch objective) before lowering the bridge.
+    const castleGateSolid=solid(0,-40,4.4,0.6,0,5,'gate');
+    solids.push(castleGateSolid);
     monumentAnims.push((dt)=>{
       for(const bar of castleGateBars){
         const target=monumentPhaseVisual>=1?7.6:2.5;
         bar.position.y+=(target-bar.position.y)*Math.min(1,dt*1.4);
       }
+      if(monumentPhaseVisual>=1){
+        const si=solids.indexOf(castleGateSolid);
+        if(si>=0)solids.splice(si,1);
+      }
     });
     for(const sx of[-13,13]){
       box(1.2,7,32,castleM,sx,3.5,-56);
       box(1.6,0.5,32,roofM,sx,7.2,-56,{solid:false,collide:false});
-      box(2.6,0.4,32,castleM,sx,4.8,-56,{solid:'platform'}); // rampart
+      // rampart protrudes inward of the wall face (walkable strip
+      // clear of the wall solid, turret-stair flank route)
+      box(3.4,0.4,32,castleM,sx+(sx<0?0.4:-0.4),4.8,-56,
+        {solid:'platform'});
     }
     box(27,7,1.2,castleM,0,3.5,-72);
-    box(26,0.4,2.6,castleM,0,4.8,-40,{solid:'platform'}); // south rampart
+    // south rampart: platform protrudes south of the wall face so the
+    // rampart knights stand on it clear of the wall solid itself
+    box(26,0.4,3.6,castleM,0,4.8,-39.7,{solid:'platform'});
     for(const sx of[-13,13])for(const zz of[-40,-70]){
       cyl(2.6,3,10.5,castleM,sx,5.25,zz,18,'prop');
       const cone=new THREE.Mesh(new THREE.ConeGeometry(3.6,4,18),roofM);
@@ -1158,9 +1187,16 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       envMapIntensity:1.25});
     const seamM=glow('#ff2d5f',2.0);
     // the Door: two halves + seam of red light (parts after the seals)
+    const doorSolids:SolidBox[]=[];
     for(const sx of[-5.6,5.6]){
       const half=box(10.4,26,2.2,obsidian,sx,13,-26);
       doorHalves.push(half);
+      // box() registered the half's solid last; keep a ref so the
+      // solid parts WITH the visual below. Without this the seam
+      // gap stayed an invisible 0.8 m slot the player capsule
+      // (0.84 m) could not pass — progression past the Door was
+      // impossible even after the seals broke.
+      doorSolids.push(solids[solids.length-1]!);
       box(10.8,0.6,2.6,seamM,sx,26.2,-26,{solid:false,collide:false});
       box(0.5,24,0.4,seamM,sx+(sx<0?5:-5),13,-24.8,
         {solid:false,collide:false});
@@ -1173,6 +1209,8 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       doorHalves.forEach((half,i)=>{
         const target=(i===0?-5.6:5.6)+(i===0?-part:part);
         half.position.x+=(target-half.position.x)*Math.min(1,dt*0.9);
+        const ds=doorSolids[i]!;
+        ds.minX=half.position.x-5.2;ds.maxX=half.position.x+5.2;
       });
       if(doorSeam){
         const w=1+part*1.4+Math.sin(t*2.6)*0.16;
@@ -1471,7 +1509,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     // divider gate to the next section (offset gap = S-curve)
     const next=level.sections[i+1];
     if(next){
-      const gateZ=(wp.z+next.checkpoint.z)/2;
+      const gateZ=gateZBetween(s,next);
       const gapX=routeXAt(gateZ);
       const gapHalf=3.6;
       const leftW=(gapX-gapHalf)-(-21),rightW=21-(gapX+gapHalf);
@@ -1760,7 +1798,6 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   box(18,0.8,13,matWall,0,0.4,f.z+2,{solid:'platform'});
   box(18.4,0.2,13.4,matPink,0,0.85,f.z+2,{solid:false,collide:false});
   stairs(0,0.8,f.z+8.5,5.4);
-  let alice:THREE.Group|null=null;
   if(theme==='clock'){
     box(8,15,8,matWall,0,7.5,f.z-7);
     box(9.2,1.1,9.2,matBrass,0,15.4,f.z-7,{solid:false});
@@ -1833,87 +1870,23 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     hole.position.set(5.5,2.6,f.z+1);scene.add(hole);spinners.push(hole);
   }else if(theme==='wonderland'){
     // Castle walls/turrets/moat come from buildCastleMonument (0.9 final
-    // 40%); finale is only great-hall cage/Alice/throne/hoops, no duplicate
+    // 40%); finale is only great-hall throne/hoops/cover — Alice's cage
+    // lives in gameplay/queenHazards, no duplicate
     // mini-castle.
-    const cage=new THREE.Group();cage.position.set(0,0.8,f.z+1);scene.add(cage);
-    const goldMat=std({color:GOLD,roughness:0.25,metalness:0.95,
-      emissive:GOLD,emissiveIntensity:0.3,envMapIntensity:1.35});
-    for(let k=0;k<14;k++){
-      const a=k/14*Math.PI*2;
-      const bar=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,4.4,8),goldMat);
-      bar.position.set(Math.cos(a)*2.3,2.2,Math.sin(a)*2.3);
-      bar.castShadow=true;cage.add(bar);
-      solids.push(solid(Math.cos(a)*2.3,f.z+1+Math.sin(a)*2.3,0.3,0.3,0.8,5.2,'prop'));
+    // NO cage/Alice here (0.15): gameplay/queenHazards owns THE cage —
+    // hanging at (0,-72.6) behind the Queen, dropping a notch per round,
+    // with the redesigned alice-mirror GLB inside. This finale used to
+    // build a second ground cage with a procedural blocky Alice at the
+    // ring centre, so Chris saw two Alices. Two card covers flank the
+    // ring instead, replacing the old cage-bar cover vs Queen volleys.
+    for(const sx of[-3.6,3.6]){
+      const cover=box(2.4,1.5,0.35,std({map:cardTex(sx<0?'♥':'♦',RED),
+        roughness:0.55,emissive:RED,emissiveIntensity:0.12}),
+        sx,1.55,f.z+1.5,{solid:'cover'});
+      cover.rotation.z=sx<0?0.04:-0.04;
     }
-    for(const ry of[0.25,2.2,4.35]){
-      const ringMesh=new THREE.Mesh(new THREE.TorusGeometry(2.3,0.09,8,36),goldMat);
-      ringMesh.rotation.x=Math.PI/2;ringMesh.position.y=ry;cage.add(ringMesh);
-    }
-    const domeTop=new THREE.Mesh(new THREE.SphereGeometry(2.3,20,10,0,Math.PI*2,0,Math.PI/2),
-      std({color:GOLD,transparent:true,opacity:0.28,roughness:0.3,metalness:0.7,
-        side:THREE.DoubleSide}));
-    domeTop.position.y=4.35;cage.add(domeTop);
-    const finial=new THREE.Mesh(new THREE.OctahedronGeometry(0.42),glow(RED,2));
-    finial.position.y=6.9;cage.add(finial);spinners.push(finial);
-    const lock=new THREE.Mesh(new THREE.OctahedronGeometry(0.34),glow(RED,1.9));
-    lock.scale.y=1.35;lock.position.set(0,2.1,2.38);cage.add(lock);
-    spinners.push(lock);
-    // Alice hero pass: layered dress/apron, face, hair strands, bow, arms.
-    alice=new THREE.Group();
-    const dress=new THREE.Mesh(new THREE.LatheGeometry(
-      [[0.68,0],[0.6,0.28],[0.4,0.78],[0.27,1.12],[0.2,1.38]]
-        .map(([r=0,h=0])=>new THREE.Vector2(r,h)),30),
-      std({color:'#3a7bd5',roughness:0.62,emissive:'#1c3a6e',
-        emissiveIntensity:0.35,envMapIntensity:0.75}));
-    dress.castShadow=true;alice.add(dress);
-    const skirt=new THREE.Mesh(new THREE.LatheGeometry(
-      [[0.7,0],[0.58,0.34],[0.4,0.72]]
-        .map(([r=0,h=0])=>new THREE.Vector2(r,h)),30),
-      std({color:'#ffffff',roughness:0.55,transparent:true,opacity:0.9,
-        emissive:'#cfe4ff',emissiveIntensity:0.16}));
-    skirt.position.y=0.24;alice.add(skirt);
-    const apron=new THREE.Mesh(new RoundedBoxGeometry(0.5,0.82,0.08,3,0.04),
-      std({color:'#ffffff',roughness:0.72,envMapIntensity:0.6}));
-    apron.position.set(0,0.88,0.41);apron.rotation.x=0.16;alice.add(apron);
-    const apronBow=new THREE.Mesh(new THREE.TorusGeometry(0.16,0.045,8,20),
-      glow('#3a7bd5',0.8));
-    apronBow.position.set(0,1.28,-0.34);alice.add(apronBow);
-    const skinM=std({color:'#ffd9b8',roughness:0.58,envMapIntensity:0.65});
-    const head=new THREE.Mesh(new THREE.SphereGeometry(0.31,28,20),skinM);
-    head.position.y=1.64;head.castShadow=true;alice.add(head);
-    for(const ex of[-0.11,0.11]){
-      const eye=new THREE.Mesh(new THREE.SphereGeometry(0.045,12,10),
-        std({color:'#1c1030',roughness:0.22,envMapIntensity:1}));
-      eye.position.set(ex,1.68,0.29);alice.add(eye);
-      const blush=new THREE.Mesh(new THREE.SphereGeometry(0.07,12,10),
-        glow('#ff9fd2',0.55));
-      blush.scale.set(1,0.55,0.35);blush.position.set(ex*1.85,1.56,0.27);
-      alice.add(blush);
-    }
-    const hairM=std({color:'#f5d76e',roughness:0.62,emissive:'#8a6a1c',
-      emissiveIntensity:0.3,envMapIntensity:0.8});
-    const hair=new THREE.Mesh(new THREE.SphereGeometry(0.35,28,18,0,Math.PI*2,0,Math.PI*0.62),hairM);
-    hair.position.y=1.72;hair.castShadow=true;alice.add(hair);
-    for(let i=0;i<7;i++){
-      const a=-1.05+i*0.35;
-      const strand=new THREE.Mesh(new THREE.CapsuleGeometry(0.085,0.78,5,12),hairM);
-      strand.position.set(Math.sin(a)*0.34,1.28,-Math.cos(a)*0.25);
-      strand.rotation.z=Math.sin(a)*0.2;strand.rotation.x=0.08;
-      alice.add(strand);
-    }
-    for(const sx of[-1,1]){
-      const loop=new THREE.Mesh(new THREE.SphereGeometry(0.5,18,14),glow('#3a7bd5',0.95));
-      loop.scale.set(0.32,0.16,0.1);loop.position.set(sx*0.17,2.02,0);
-      loop.rotation.z=sx*0.5;alice.add(loop);
-      const arm=new THREE.Mesh(new THREE.CapsuleGeometry(0.085,0.58,6,16),skinM);
-      arm.position.set(sx*0.48,sx>0?1.45:1.05,0.04);
-      arm.rotation.z=sx>0?-2.35:0.68;alice.add(arm);
-      const hand=new THREE.Mesh(new THREE.SphereGeometry(0.105,16,12),skinM);
-      hand.position.set(sx>0?0.83:-0.68,sx>0?1.8:0.78,0.04);alice.add(hand);
-    }
-    alice.position.set(0,0.1,0);cage.add(alice);
     const aliceGlow=new THREE.PointLight('#8ecbff',22,13,1.8);
-    aliceGlow.position.set(0,3.4,f.z+1);scene.add(aliceGlow);
+    aliceGlow.position.set(0,4.6,f.z-4.6);scene.add(aliceGlow);
     box(7,9,1.6,std({map:cardTex('♥',RED),roughness:0.55,
       emissive:RED,emissiveIntensity:0.16,envMapIntensity:0.8}),0,4.5,f.z-6);
     box(2.4,0.8,1.8,std({color:'#8a1a3a',roughness:0.55,envMapIntensity:0.8}),
@@ -2027,10 +2000,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     return{result,x:state.x,z:state.z,kind:state.kind,chained};
   };
   // 0.10 perf: batch static meshes (exclude animated/objective/gates/
-  // destructible pivots/alice/platforms); colliders hidden-originals.
+  // destructible pivots/platforms); colliders hidden-originals.
   const batchExclude:THREE.Object3D[]=[...spinners,...beacons,...gateBars,
     ...gates.map(g=>g.mesh),...objectiveMeshes.map(o=>o.mesh),
-    ...fallAnims.map(f=>f.pivot),...(alice?[alice]:[]),
+    ...fallAnims.map(f=>f.pivot),
     ...(platformRig?[platformRig.group]:[])];
   dedupeMaterials(scene,batchExclude);
   const batchReport=batchStaticMeshes(scene,{exclude:batchExclude,
@@ -2049,8 +2022,6 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       p.m.emissiveIntensity=0.85+Math.sin(t*2.2+p.phase)*0.45;
     waterRig?.update(t);monumentWater?.update(t);
     ribbonMat.opacity=0.38+Math.sin(t*3.2)*0.16;
-    if(alice){alice.position.y=0.1+Math.abs(Math.sin(t*2.8))*0.14;
-      alice.rotation.y=Math.sin(t*0.9)*0.5}
     for(const fa of fallAnims){
       if(!fa.state.fallen||fa.t>=1)continue;
       fa.t=Math.min(1,fa.t+dt/0.95);

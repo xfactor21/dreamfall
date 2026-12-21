@@ -90,25 +90,13 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
       enemyId:'monolith-warden',health:950});
     expect(()=>placementToSpawn({typeId:'nope',x:0,z:0})).toThrow();
   });
-  it('Ch4 Cheshire A/B split: half stock, half HQ, same stats/areas',()=>{
+  it('Ch4 Cheshire: HQ model everywhere, no split, no labels (0.15)',()=>{
     const placements=CH4_WONDERLAND.sections
       .flatMap(s=>s.placements).filter(p=>p.typeId==='cheshire-drone');
     expect(placements).toHaveLength(8);
-    const stock=placements.filter(p=>p.assetId==='cheshire-drone');
-    const hq=placements.filter(p=>p.assetId==='cheshire-hq');
-    expect(stock).toHaveLength(4);
-    expect(hq).toHaveLength(4);
-    expect(stock.every(p=>p.label==='CHESHIRE · STOCK')).toBe(true);
-    expect(hq.every(p=>p.label==='CHESHIRE · HQ')).toBe(true);
-    // Same archetype tuning either way — mesh/label only.
-    const tuning=(p:typeof placements[number])=>{
-      const sp=placementToSpawn(p);
-      return [sp.health,sp.speedMul,sp.fireIntervalMul,sp.damageMul,
-        sp.aggroMul,sp.preferredRange,sp.scale,sp.motion,sp.label];
-    };
-    expect(tuning(stock[0]!)).toEqual(
-      [...tuning(hq[0]!).slice(0,8),'CHESHIRE · STOCK']);
-    expect(cheshireVariant(8).assetId).toBe('cheshire-drone');
+    expect(placements.every(p=>p.assetId==='cheshire-hq')).toBe(true);
+    expect(placements.every(p=>p.label===undefined)).toBe(true);
+    expect(cheshireVariant(8).assetId).toBe('cheshire-hq');
     expect(cheshireVariant(9).assetId).toBe('cheshire-hq');
   });
   it('Ch4 teapot spawns near the start beside the Card Knights',()=>{
@@ -282,7 +270,7 @@ describe('LinearDirector',()=>{
     let wp=d.monumentPhase!.waypoint;
     d.update(input({dtSec:15,playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
     expect(d.monumentPhase?.id).toBe('courtyard');
-    d.update(input({alive:0}));
+    d.update(input({alive:0,dtSec:2}));
     expect(d.monumentPhase?.id).toBe('great-hall');
     wp=d.monumentPhase!.waypoint;
     const events=d.update(input({dtSec:25,
@@ -301,7 +289,7 @@ describe('LinearDirector',()=>{
     expect(d.update(input({objectiveHits:2,alive:3}))).toEqual([]);
     d.update(input({objectiveHits:3,alive:3}));
     expect(d.monumentPhase?.id).toBe('threshold');
-    d.update(input({alive:0}));
+    d.update(input({alive:0,dtSec:2}));
     expect(d.section.id).toBe('broken-ring');
     d.update(input({alive:0}));
     expect(d.section.id).toBe('monolith-warden');
@@ -363,7 +351,7 @@ describe('monument composite gates (0.9 Phase 2)',()=>{
     expect(d.monumentPhase?.id).toBe('waterfall-climb');
     d.update(input({playerPos:{x:0,z:-14,y:11},alive:3}));
     expect(d.monumentPhase?.id).toBe('summit-pylon');
-    expect(d.checkpoint).toEqual({x:0,z:-14,y:11});
+    expect(d.checkpoint).toEqual({x:0,z:-12.5,y:11});
     d.update(input({dtSec:10,playerPos:{x:0,z:20,y:0},alive:3}));
     expect(d.holdProgressSec).toBe(0); // outside ring: paused
     d.update(input({dtSec:16,playerPos:{x:0,z:-14,y:11},alive:3}));
@@ -393,5 +381,408 @@ describe('waves reclassified as Practice',()=>{
       .toEqual(['campaign-linear','battle-royale']);
     expect(arenaWave(1).totalEnemies).toBe(5);
     expect(arenaWave(5).rewardCoins).toBeGreaterThan(arenaWave(4).rewardCoins);
+  });
+});
+
+// ===========================================================================
+// 0.15 Phase A audit (Chris 0.14 playtest: enemies through walls, spawns
+// glitching through walls in every level, zone progression impossible).
+// Headless logic sim over the REAL built maps: every spawn walkable +
+// supported + south of its section gate, every section/zone transition
+// traversable on foot (step/jump/fall + moving platforms + lift/gravity
+// volumes), and every chapter completable start-to-finish through the
+// director. This is the regression net for those three P0s.
+// ===========================================================================
+import {beforeAll} from 'vitest';
+import {worldById} from '@dreamfall/content';
+import {buildLinearMap} from './map';
+import {gateZBetween} from './topology';
+import {circleBlocked,groundHeightAt,segmentBlocked,
+  type SolidBox} from '../physics';
+import type {BuiltWorld} from '../buildWorld';
+import type {LinearLevel} from './levels';
+
+function stubCanvas(){
+  const gradient={addColorStop(){}};
+  const ctx=new Proxy({} as Record<string,unknown>,{
+    get:(t,p)=>{ if(p in t)return t[p as string];
+      if(p==='createLinearGradient'||p==='createRadialGradient')
+        return ()=>gradient;
+      if(p==='getImageData')return (_x:number,_y:number,w:number,h:number)=>
+        ({data:new Uint8ClampedArray(Math.max(4,w*h*4)),width:w,height:h});
+      if(p==='createImageData')return (w:number,h:number)=>
+        ({data:new Uint8ClampedArray(Math.max(4,w*h*4)),width:w,height:h});
+      if(p==='measureText')return ()=>({width:10});
+      return ()=>undefined; },
+    set:(t,p,v)=>{t[p as string]=v;return true}});
+  const make=()=>({width:0,height:0,getContext:()=>ctx,style:{}});
+  (globalThis as {document?:unknown}).document={
+    createElement:(tag:string)=>tag==='canvas'?make():{}};
+}
+beforeAll(stubCanvas);
+
+interface AuditNode{x:number;z:number;h:number;ix:number;iz:number;idx:number}
+const GRID=0.5,X0=-20,X1=20,Z0=-74,Z1=60;
+const NX=Math.round((X1-X0)/GRID)+1,NZ=Math.round((Z1-Z0)/GRID)+1;
+
+/** Walkable-surface graph for one built map. Surfaces = terrain +
+ *  platform tops + moving-platform endpoints. Edges = walk/step/fall
+ *  to neighbours, sprint-jump between platform surfaces, platform
+ *  rides, and lift/gravity/bounce volume launches. Gate/door solids
+ *  are read live from built.solids at BFS time, so setObjective /
+ *  setMonumentPhase state decides what is open. */
+class AuditGraph{
+  nodes:AuditNode[]=[];
+  private byCell=new Map<string,number[]>();
+  private jumpEdges=new Map<number,number[]>();
+  private rideEdges=new Map<number,number[]>();
+  private volumeEdges=new Map<number,number[]>();
+  constructor(private built:BuiltWorld){
+    const solids=built.solids!,terrain=built.terrain!;
+    const addNode=(x:number,z:number,h:number)=>{
+      const ix=Math.round((x-X0)/GRID),iz=Math.round((z-Z0)/GRID);
+      const key=`${ix},${iz}`;
+      const list=this.byCell.get(key)??[];
+      if(list.some(i=>Math.abs(this.nodes[i]!.h-h)<0.12))return;
+      list.push(this.nodes.length);
+      this.byCell.set(key,list);
+      this.nodes.push({x,z,h,ix,iz,idx:this.nodes.length});
+    };
+    for(let ix=0;ix<NX;ix++)for(let iz=0;iz<NZ;iz++){
+      const x=X0+ix*GRID,z=Z0+iz*GRID;
+      addNode(x,z,terrain(x,z));
+    }
+    const addRect=(minX:number,maxX:number,minZ:number,maxZ:number,h:number)=>{
+      for(let ix=0;ix<NX;ix++)for(let iz=0;iz<NZ;iz++){
+        const x=X0+ix*GRID,z=Z0+iz*GRID;
+        if(x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ)addNode(x,z,h);
+      }
+    };
+    // Moving-platform solids are pose snapshots: their tops are not
+    // surfaces (endpoint rects below are), and a mid-pose top would
+    // shadow the real deck node in its boarding rect.
+    const mpIds=new Set((built.movingPlatforms??[]).map(m=>m.id));
+    for(const b of solids)
+      if(b.kind==='platform'&&!(b.id&&mpIds.has(b.id)))
+        addRect(b.minX,b.maxX,b.minZ,b.maxZ,b.top);
+    for(const mp of built.movingPlatforms??[]){
+      addRect(mp.from.x-mp.w/2,mp.from.x+mp.w/2,
+        mp.from.z-mp.d/2,mp.from.z+mp.d/2,mp.from.y);
+      addRect(mp.to.x-mp.w/2,mp.to.x+mp.w/2,
+        mp.to.z-mp.d/2,mp.to.z+mp.d/2,mp.to.y);
+    }
+    const near=(x:number,z:number,r:number)=>{
+      const out:AuditNode[]=[];
+      const c=Math.ceil(r/GRID);
+      const cx=Math.round((x-X0)/GRID),cz=Math.round((z-Z0)/GRID);
+      for(let ix=cx-c;ix<=cx+c;ix++)for(let iz=cz-c;iz<=cz+c;iz++)
+        for(const i of this.byCell.get(`${ix},${iz}`)??[]){
+          const n=this.nodes[i]!;
+          if(Math.hypot(n.x-x,n.z-z)<=r)out.push(n);
+        }
+      return out;
+    };
+    // platform rides: any node on the from-rect <-> any on the to-rect
+    for(const mp of built.movingPlatforms??[]){
+      const fromN=this.nodes.filter(n=>
+        Math.abs(n.x-mp.from.x)<=mp.w/2&&Math.abs(n.z-mp.from.z)<=mp.d/2
+        &&Math.abs(n.h-mp.from.y)<0.35);
+      const toN=this.nodes.filter(n=>
+        Math.abs(n.x-mp.to.x)<=mp.w/2&&Math.abs(n.z-mp.to.z)<=mp.d/2
+        &&Math.abs(n.h-mp.to.y)<0.35);
+      for(const a of fromN)for(const b of toN){
+        this.link(this.rideEdges,a.idx,b.idx);
+        this.link(this.rideEdges,b.idx,a.idx);
+      }
+    }
+    // Sprint-jump between raised surfaces (climb shards/decks). Only
+    // platform-edge nodes launch/land jumps — interior deck nodes
+    // already walk — which keeps this O(edges), not O(deck area^2).
+    const isEdge=(n:AuditNode)=>{
+      for(const [dx,dz] of[[1,0],[-1,0],[0,1],[0,-1]] as const){
+        const cell=this.byCell.get(`${n.ix+dx},${n.iz+dz}`)??[];
+        if(!cell.some(i=>Math.abs(this.nodes[i]!.h-n.h)<0.35))return true;
+      }
+      return false;
+    };
+    const raised=this.nodes.filter(n=>
+      n.h>terrain(n.x,n.z)+0.5&&isEdge(n));
+    for(const a of raised){
+      for(const b of near(a.x,a.z,6.5)){
+        if(b===a||b.h<=terrain(b.x,b.z)+0.5||!isEdge(b))continue;
+        const dh=b.h-a.h;
+        if(dh>1.6||dh<-4.5)continue;
+        if(segmentBlocked({x:a.x,y:a.h+0.6,z:a.z},
+          {x:b.x,y:b.h+0.6,z:b.z},solids))continue;
+        this.link(this.jumpEdges,a.idx,b.idx);
+      }
+    }
+    // lift / gravity / bounce launches
+    const volumes=(built.volumes??[])
+      .filter(v=>v.kind==='lift'||v.kind==='gravity');
+    for(const v of volumes){
+      const cx=(v.minX+v.maxX)/2,cz=(v.minZ+v.maxZ)/2;
+      for(const a of near(cx,cz,8)){
+        const dx=Math.max(v.minX-a.x,0,a.x-v.maxX);
+        const dz=Math.max(v.minZ-a.z,0,a.z-v.maxZ);
+        if(Math.hypot(dx,dz)>6)continue;
+        if(a.h<v.bottom-1.6||a.h>v.top)continue;
+        for(const b of near(a.x,a.z,8)){
+          if(b.h<=a.h+0.5||b.h>v.top+1.8)continue;
+          this.link(this.volumeEdges,a.idx,b.idx);
+        }
+      }
+    }
+  }
+  private link(map:Map<number,number[]>,a:number,b:number){
+    const list=map.get(a)??[];list.push(b);map.set(a,list);
+  }
+  private walkable(n:AuditNode,solids:readonly SolidBox[]){
+    return !circleBlocked(n,0.42,n.h,solids);
+  }
+  private startNode(x:number,z:number,y:number,solids:readonly SolidBox[]){
+    let best=-1,bestD=1e9;
+    const cx=Math.round((x-X0)/GRID),cz=Math.round((z-Z0)/GRID);
+    const cand:AuditNode[]=[];
+    for(let ix=cx-5;ix<=cx+5;ix++)for(let iz=cz-5;iz<=cz+5;iz++)
+      for(const i of this.byCell.get(`${ix},${iz}`)??[])
+        cand.push(this.nodes[i]!);
+    for(const n of cand){
+      const d=Math.hypot(n.x-x,n.z-z);
+      if(d>2.2||Math.abs(n.h-y)>1.8)continue;
+      if(!this.walkable(n,solids))continue;
+      const score=d+Math.abs(n.h-y);
+      if(score<bestD){bestD=score;best=n.idx}
+    }
+    return best;
+  }
+  /** BFS from a point under the map's CURRENT gate/door state. */
+  reachable(x:number,z:number,y:number):AuditNode[]{
+    const solids=this.built.solids!;
+    // spatial bucket so walkability is not O(nodes x solids)
+    const buckets=new Map<string,SolidBox[]>();
+    // Moving-platform solids sit at one pose snapshot and would block
+    // their own boarding rect; ride edges model them instead.
+    const mpIds=new Set((this.built.movingPlatforms??[]).map(m=>m.id));
+    for(const b of solids){
+      if(b.id&&mpIds.has(b.id))continue;
+      const x0=Math.floor((b.minX-0.5)/4),x1=Math.floor((b.maxX+0.5)/4);
+      const z0=Math.floor((b.minZ-0.5)/4),z1=Math.floor((b.maxZ+0.5)/4);
+      for(let bx=x0;bx<=x1;bx++)for(let bz=z0;bz<=z1;bz++){
+        const key=`${bx},${bz}`;
+        const list=buckets.get(key)??[];list.push(b);buckets.set(key,list);
+      }
+    }
+    const localSolids=(n:AuditNode)=>buckets.get(
+      `${Math.floor(n.x/4)},${Math.floor(n.z/4)}`)??[];
+    const start=this.startNode(x,z,y,solids);
+    if(start<0)return[];
+    const seen=new Set<number>([start]);
+    const queue=[start];let qHead=0;
+    const walkCache=new Map<number,boolean>();
+    const walk=(i:number)=>{
+      let w=walkCache.get(i);
+      if(w===undefined){const n=this.nodes[i]!;
+        w=!circleBlocked(n,0.42,n.h,localSolids(n));
+        walkCache.set(i,w)}
+      return w;
+    };
+    while(qHead<queue.length){
+      const i=queue[qHead++]!,n=this.nodes[i]!;
+      const push=(j:number)=>{
+        if(!seen.has(j)&&walk(j)){seen.add(j);queue.push(j)}
+      };
+      for(const [dx,dz] of[[1,0],[-1,0],[0,1],[0,-1]] as const){
+        const cell=this.byCell.get(`${n.ix+dx},${n.iz+dz}`)??[];
+        const cands=cell.map(j=>this.nodes[j]!)
+          .filter(m=>m.h<=n.h+1.6).sort((a,b)=>b.h-a.h);
+        for(const m of cands){
+          if(walk(m.idx)){push(m.idx);break}
+        }
+      }
+      for(const j of this.jumpEdges.get(i)??[])push(j);
+      for(const j of this.rideEdges.get(i)??[])push(j);
+      for(const j of this.volumeEdges.get(i)??[])push(j);
+    }
+    return[...seen].map(i=>this.nodes[i]!);
+  }
+}
+const reachedNear=(nodes:AuditNode[],x:number,z:number,y:number,
+  r=2.6,dy=2.6)=>nodes.some(n=>
+  Math.hypot(n.x-x,n.z-z)<=r&&Math.abs(n.h-y)<=dy);
+const reachedRing=(nodes:AuditNode[],
+  wp:{x:number;z:number;y:number;radius:number})=>
+  nodes.some(n=>Math.hypot(n.x-wp.x,n.z-wp.z)<=wp.radius
+    &&Math.abs(n.h-wp.y)<=2.4);
+
+describe('0.15 spawn/progression audit (built maps, headless sim)',()=>{
+  for(const level of LINEAR_LEVELS){
+    it(`${level.id}: spawns walkable/supported, zones traversable`,
+      {timeout:90000},()=>{
+      const built=buildLinearMap(worldById(level.worldId),level);
+      const solids=built.solids!,terrain=built.terrain!;
+      const failures:string[]=[];
+      // --- spawn audit (all gates open: geometry overlap/support) ---
+      built.setObjective(99);
+      built.setMonumentPhase?.(2);
+      if(level.chapter===1)for(let k=0;k<3;k++)
+        built.objectiveHit?.('bell',true);
+      for(let k=0;k<4;k++)built.update(1,20+k);
+      level.sections.forEach((s,si)=>{
+        const next=level.sections[si+1];
+        for(const pl of s.placements){
+          const sp=placementToSpawn(pl);
+          const y=pl.y??0;
+          const startY=groundHeightAt(pl.x,pl.z,y,solids,terrain);
+          if(circleBlocked(pl,0.45*(sp.scale??1),startY+(sp.hoverHeight??0),
+              solids))
+            failures.push(`${s.id} ${pl.typeId} (${pl.x},${pl.z}) `
+              +`spawn inside solid`);
+          if(startY<y-0.6)
+            failures.push(`${s.id} ${pl.typeId} (${pl.x},${pl.z},y${y}) `
+              +`unsupported: ground ${startY.toFixed(2)}`);
+          if(next&&pl.z<=gateZBetween(s,next)+0.5)
+            failures.push(`${s.id} ${pl.typeId} behind divider gate`);
+          if(s.kind==='reach'&&pl.z<s.waypoint.z-s.waypoint.radius)
+            failures.push(`${s.id} ${pl.typeId} past reach ring`);
+        }
+        // checkpoints must be standable respawn points
+        const cps=[s.checkpoint,...(s.phases??[]).map(ph=>ph.checkpoint)];
+        for(const cp of cps){
+          const g=groundHeightAt(cp.x,cp.z,cp.y,solids,terrain);
+          if(circleBlocked(cp,0.42,g,solids))
+            failures.push(`${s.id} checkpoint (${cp.x},${cp.z}) in solid`);
+          if(Math.abs(g-cp.y)>1.8)
+            failures.push(`${s.id} checkpoint (${cp.x},${cp.z},y${cp.y}) `
+              +`ground ${g.toFixed(2)}`);
+        }
+      });
+      // --- traversability: per section (its gate closed) + transitions ---
+      const graph=new AuditGraph(built);
+      level.sections.forEach((s,si)=>{
+        built.setObjective(si);
+        built.setMonumentPhase?.(2);
+        for(let k=0;k<4;k++)built.update(1,30+k);
+        const from=si===0?level.start.spawn:s.checkpoint;
+        const nodes=graph.reachable(from.x,from.z,from.y);
+        if(!nodes.length)
+          failures.push(`${s.id}: checkpoint itself unreachable/blocked`);
+        if(!reachedRing(nodes,s.waypoint))
+          failures.push(`${s.id}: objective ring unreachable`);
+        for(const ph of s.phases??[]){
+          if(!reachedRing(nodes,ph.waypoint))
+            failures.push(`${s.id}/${ph.id}: phase ring unreachable`);
+          if(!reachedNear(nodes,ph.checkpoint.x,ph.checkpoint.z,
+              ph.checkpoint.y,1.2,1.8))
+            failures.push(`${s.id}/${ph.id}: phase checkpoint unreachable`);
+        }
+        for(const pl of s.placements){
+          if(reachedNear(nodes,pl.x,pl.z,pl.y??0))continue;
+          // Ledge/rampart spawns in non-clear objectives need only be
+          // visible + shootable from the section/phase checkpoint
+          // (rampart knights volley the winch; killing them is not
+          // the gate). Clear/resonant spawns must be reachable.
+          const phase=s.phases?.[pl.wave??0];
+          const kind=phase?.kind??s.kind;
+          const cp=phase?.checkpoint??s.checkpoint;
+          const losClear=kind!=='clear'&&kind!=='resonant'
+            &&!segmentBlocked({x:cp.x,y:cp.y+1.6,z:cp.z},
+              {x:pl.x,y:(pl.y??0)+1.2,z:pl.z},solids);
+          if(!losClear)
+            failures.push(`${s.id} ${pl.typeId} (${pl.x},${pl.z},`
+              +`y${pl.y??0}) not reachable-adjacent or visible`);
+        }
+        for(const pk of s.pickups??[])
+          if(!reachedNear(nodes,pk.x,pk.z,pk.y,2.1,2.6))
+            failures.push(`${s.id} pickup (${pk.x},${pk.z}) unreachable`);
+        const next=level.sections[si+1];
+        if(next){
+          built.setObjective(si+1);
+          for(let k=0;k<4;k++)built.update(1,40+k);
+          const trans=graph.reachable(s.checkpoint.x,s.checkpoint.z,
+            s.checkpoint.y);
+          if(!reachedNear(trans,next.checkpoint.x,next.checkpoint.z,
+              next.checkpoint.y,1.2,1.8))
+            failures.push(`${s.id} -> ${next.id}: zone transition `
+              +`to next checkpoint not traversable`);
+        }
+      });
+      built.setObjective(99);
+      for(let k=0;k<4;k++)built.update(1,50+k);
+      const full=graph.reachable(level.start.spawn.x,
+        level.start.spawn.z,level.start.spawn.y);
+      if(!reachedRing(full,level.finish))
+        failures.push(`${level.id}: start -> finish not traversable`);
+      expect(failures).toEqual([]);
+    });
+  }
+
+  it('every chapter completable start-to-finish (director sim, '
+    +'leftovers included)',()=>{
+    for(const level of LINEAR_LEVELS){
+      const d=new LinearDirector(level);
+      let events=d.start();
+      let guard=0;
+      // Simulate Game: alive = spawned-but-not-killed; the sim kills
+      // each wave after it spawns, but deliberately leaves 1 leftover
+      // alive through monument phases (the Ch.4/Ch.6 soft-lock).
+      let alive=0;
+      const apply=(evs:typeof events)=>{
+        for(const ev of evs){
+          if(ev.type==='section-enter')alive=ev.placements.length;
+          if(ev.type==='monument-phase'||ev.type==='reinforcements'
+            ||ev.type==='triggered')alive+=ev.placements.length;
+        }
+      };
+      apply(events);
+      const visited:string[]=[];
+      while(!d.finished&&guard++<400){
+        const s=d.section,phase=d.monumentPhase;
+        const wp=phase?.waypoint??s.waypoint;
+        const kind=phase?.kind??s.kind;
+        visited.push(phase?`${s.id}/${phase.id}`:s.id);
+        // kill everything except a single monument leftover
+        const keep=s.kind==='monument'&&phase&&d.monumentPhaseIndex>0?1:0;
+        alive=Math.min(alive,Math.max(keep,
+          kind==='clear'||kind==='resonant'?keep:alive));
+        if(kind==='clear'||kind==='resonant')alive=keep;
+        events=d.update({dtSec:Math.max(2,(phase?.durationSec
+            ??s.durationSec??0)+1),
+          playerPos:{x:wp.x,z:wp.z,y:wp.y},alive,totalSpawned:99,
+          resonantKills:99,shardsCollected:99,objectiveHits:99});
+        apply(events);
+        // trickle waves for defend/charge arrive over time; the big
+        // dt above already flushed them, next loop kills/completes
+      }
+      expect(d.finished,level.id).toBe(true);
+      expect(guard,level.id).toBeLessThan(400);
+      for(const s of level.sections)
+        expect(visited.some(v=>v.startsWith(s.id)),s.id).toBe(true);
+    }
+  });
+
+  it('monument clear phase completes despite unreachable leftovers; '
+    +'never in the advance frame',()=>{
+    const d=new LinearDirector(linearLevelByChapter(4)!);
+    d.start();
+    // hall of doors (reach) -> mushroom forest (clear) -> tea (defend)
+    let wp=d.section.waypoint;
+    d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:4}));
+    d.update(input({alive:0}));
+    wp=d.section.waypoint;
+    d.update(input({dtSec:45,playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
+    expect(d.section.id).toBe('red-queen-castle');
+    // drawbridge charge with 2 rampart knights left alive
+    wp=d.monumentPhase!.waypoint;
+    const ev=d.update(input({dtSec:15,
+      playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:2}));
+    expect(ev.map(e=>e.type)).toContain('monument-phase');
+    expect(d.monumentPhase?.id).toBe('courtyard');
+    // same-frame / pre-spawn alive reading must not complete courtyard
+    d.update(input({alive:2,dtSec:0.1}));
+    expect(d.monumentPhase?.id).toBe('courtyard');
+    // courtyard wave killed, 2 leftovers remain: phase completes
+    d.update(input({alive:2,dtSec:2}));
+    expect(d.monumentPhase?.id).toBe('great-hall');
   });
 });

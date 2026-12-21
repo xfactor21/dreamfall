@@ -47,8 +47,12 @@ describe('weapon roster (0.11 Pass 7)',()=>{
     const baz=weaponById('comet-bazooka');
     expect(baz.projectile!.speedMps).toBeLessThan(35); // dodgeable
     expect(baz.projectile!.selfDmgMul).toBeGreaterThan(0.5);
-    expect(baz.mag).toBeLessThanOrEqual(2);
-    expect(baz.reloadMs).toBeGreaterThanOrEqual(2500);
+    // 0.15 loadout era (docs/WEAPONS-0.15.md): mag 3 / 2.3 s reload —
+    // with only 2 guns carried, mag 2 made a primary bazooka a dead
+    // pick vs brutes (8.0 s TTK). Still the smallest mag + slowest
+    // reload of any gun, and 115 dmg never one-rockets a standard.
+    expect(baz.mag).toBeLessThanOrEqual(3);
+    expect(baz.reloadMs).toBeGreaterThanOrEqual(2000);
     const sword=weaponById('nightmare-sword');
     expect(sword.melee!.rangeM).toBeLessThan(3);
     expect(sword.reloadMs).toBe(0);

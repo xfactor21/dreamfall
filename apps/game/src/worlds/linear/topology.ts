@@ -22,6 +22,19 @@ export function districtTopology(mirror=1):LevelTopology{
   e('s5','loop5','branch'),e('loop5','B','rejoin'),e('s5','B','spine')];
  return{nodes,edges};
 }
+/** Divider-gate z between a section and the next (map.ts builds the
+ *  S-curve wall + energy gate there; it opens when the section
+ *  completes). Single source of truth: level validation and the spawn
+ *  audit use the same line the map builds, so a placement can never
+ *  again sit north of its own section's closed gate — the 0.14 bug
+ *  where every chapter's first clear section fielded an enemy behind
+ *  the divider and could not be completed. North is -z: a section's
+ *  placements must satisfy z > gateZBetween(section,next). */
+export function gateZBetween(
+  section:{waypoint:{z:number}},
+  next:{checkpoint:{z:number}}):number{
+  return (section.waypoint.z+next.checkpoint.z)/2;
+}
 export function topologyIsLinear(t:LevelTopology):boolean{
  const spine=t.nodes.filter(n=>n.kind==='spine'||n.kind==='finale');
  return spine.every((n,i)=>i===0||n.z<(spine[i-1]?.z??Infinity));
