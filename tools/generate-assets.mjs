@@ -24,7 +24,8 @@
  * Supplemental (manifest.banners / .terrain / .extras, same swap rules):
  *   assets/models/props/banners/<bannerId>.glb      (6 store banners)
  *   assets/models/props/terrain/<terrainId>.glb     (6 terrain/asset props)
- *   operators/card-knight-limited.glb, enemies/{cheshire-drone,
+ *   operators/card-knight-limited.glb, operators/card-knight-spades.glb
+ *     (0.18 skin model, extras.skinOperators), enemies/{cheshire-drone,
  *     cheshire-hq,neon-royal-teapot,mad-hatter-brute,queen-of-hearts-eye,
  *     card-knight-sentry,red-queen,alice-mirror,
  *     dreamworld-wraith}.glb                        (Wonderland/shared)
@@ -2786,7 +2787,7 @@ function main() {
       'counts.grandTotal includes supplemental.',
     operators: {}, weapons: {}, weaponLooks: {}, enemies: {}, props: {},
     banners: {}, terrain: {},
-    extras: {limitedOperators: {}, wonderlandEnemies: {}},
+    extras: {limitedOperators: {}, wonderlandEnemies: {}, skinOperators: {}},
     assets: {},
   };
   const written = [];
@@ -2900,6 +2901,19 @@ function main() {
   manifest.extras.limitedOperators[limited.id] = emit('operators', limited.id,
     buildOperator(limited), {name: limited.name, kind: 'royal',
       origin: 'feet', forward: '+Z'}, `operator:${limited.id}`);
+  // 0.18 skin models: authored GLBs worn by an avatar skin, resolved
+  // at runtime via manifest TABLES.skin (assets/manifest.ts).
+  const spades = {...royal, id: 'card-knight-spades',
+    name: 'Card Knight — Shadow Spade', c1: '#3a1a66', c2: '#07070c',
+    accent: '#b45cff',
+    skin: {...royal.skin, trim: '#b45cff', pattern: 'spade-shadow'}};
+  manifest.extras.skinOperators[spades.id] =
+    emitAuthored('operators', spades.id,
+      {name: spades.name, kind: 'royal', origin: 'feet', forward: '+Z'},
+      `skin:${spades.id}`) ??
+    emit('operators', spades.id, buildOperator(spades),
+      {name: spades.name, kind: 'royal', origin: 'feet', forward: '+Z'},
+      `skin:${spades.id}`);
   for (const enemy of WONDERLAND_ENEMIES) {
     const meta = {name: enemy.name, level: enemy.level, role: enemy.role,
       motion: enemy.motion, origin: 'feet', forward: '+Z'};
@@ -2920,7 +2934,8 @@ function main() {
     banners: Object.keys(manifest.banners).length,
     terrain: Object.keys(manifest.terrain).length,
     extras: Object.keys(manifest.extras.limitedOperators).length +
-      Object.keys(manifest.extras.wonderlandEnemies).length,
+      Object.keys(manifest.extras.wonderlandEnemies).length +
+      Object.keys(manifest.extras.skinOperators).length,
     total: canonical, grandTotal: written.length};
   writeFileSync(join(MODELS, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 

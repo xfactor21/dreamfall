@@ -26,6 +26,11 @@ describe('xFactor stock avatar',()=>{
     expect(roles).toMatchObject({idle:'Idle',run:'Run',jump:'Jump',
       hit:'Hurt',gun:'ShardFan_Ranged',aim:'Idle'});
   });
+  it('maps spade knight clips (Idle/Walk/Attack/Hit/Death)',()=>{
+    const roles=mapStockClips(['Idle','Walk','Attack','Hit','Death']);
+    expect(roles).toMatchObject({idle:'Idle',walk:'Walk',run:'Walk',
+      hit:'Hit',death:'Death',gun:'Attack',aim:'Idle'});
+  });
   it('xFactor stock is the default operator/skin for a fresh save',()=>{
     expect(DEFAULT_SAVE.equippedSkin).toBe('xfactor-stock');
     expect(DEFAULT_SAVE.owned).toContain('xfactor-stock');

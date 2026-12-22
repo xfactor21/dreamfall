@@ -227,14 +227,21 @@ const RIG_CLIP_PREFS:Record<string,Partial<Record<RigClipRole,string[]>>>={
     attack:['Attack','grin_bite'],hurt:['Hit'],death:['Death','teleport_vanish']},
   'neon-royal-teapot':{idle:['Idle'],move:['Walk'],
     attack:['Attack'],hurt:['Hit'],death:['Death']},
-  // 0.15.3 Queen B redesign: standard aliases + boss clips (scissors
-  // chop = axe_chop bone/clip name kept for the brain).
-  'red-queen':{idle:['Idle','idle_sway'],move:['Walk','glide'],
-    attack:['Attack','axe_chop','Attack_Volley','scepter_volley','Attack_Summon','summon_off_with_heads','cage_tap'],
+  // 0.18 Red Queen B kit: 24 clips (Idle/Glide/Intro/Slam/HeartVolley/
+  // Summon/CageTap/CageYank/ThornCast/RoseNova/Shuffle/PaintChannel/
+  // Combo/Dash/Guillotine/MirrorSummon/TransitionLaugh/Stagger/Hit/
+  // Death/State_R1-3). Old brain names stay as fallbacks.
+  'red-queen':{idle:['Idle','idle_sway'],move:['Glide','Walk','glide'],
+    attack:['Slam','HeartVolley','Summon','CageTap','ThornCast','RoseNova',
+      'Combo','Dash','Guillotine','MirrorSummon','CageYank','axe_chop',
+      'scepter_volley','summon_off_with_heads','cage_tap'],
     hurt:['Hit','hurt'],death:['Death','death_collapse']},
-  'alice-mirror':{idle:['cage_idle_somber'],move:['walk_somber'],
-    attack:['mirror_raise','eye_flare','reach_bars'],
-    hurt:['hurt'],death:['rescue_drop']},
+  // 0.18 dark mirror Alice: same 12 clips as Alice B.
+  'alice-mirror':{idle:['Idle','Caged_Idle','cage_idle_somber'],
+    move:['Run','walk_somber'],
+    attack:['MirrorStep_Attack','ShardFan_Ranged','KeyTurn_Melee',
+      'SplitHeart_Power','mirror_raise','eye_flare','reach_bars'],
+    hurt:['Hurt','hurt'],death:['Hurt','rescue_drop']},
 };
 const RIG_ROLE_PATTERNS:Record<RigClipRole,RegExp>={
   death:/death|fold|collapse|die|vanish/i,
@@ -262,23 +269,29 @@ export function mapRigClips(enemyId:string,clipNames:string[]):
 /** Queen brain clips not yet authored in the GLB -> closest authored
  *  clip(s), in preference order. Authored names pass through. */
 export const QUEEN_CLIP_FALLBACK:Record<string,string[]>={
-  round_transition_laugh:['summon_off_with_heads','idle_sway'],
-  stagger_heart_exposed:['hurt','idle_sway'],
-  thorn_cast:['cage_tap','scepter_volley'],
-  rose_nova:['summon_off_with_heads','scepter_volley'],
-  shuffle_teleport:['glide','idle_sway'],
-  paint_channel:['summon_off_with_heads','idle_sway'],
-  axe_combo:['axe_chop'],
-  execution_dash:['axe_chop','glide'],
-  guillotine_cast:['scepter_volley'],
-  mirror_summon:['summon_off_with_heads'],
-  cage_yank:['cage_tap'],
+  // Brain clip -> 0.18 kit clip first, legacy authored names after.
+  idle_sway:['Idle'],glide:['Glide','Walk'],
+  axe_chop:['Slam'],scepter_volley:['HeartVolley'],
+  summon_off_with_heads:['Summon'],cage_tap:['CageTap'],
+  hurt:['Hit'],death_collapse:['Death'],
+  round_transition_laugh:['TransitionLaugh','summon_off_with_heads','Idle'],
+  stagger_heart_exposed:['Stagger','SlamStuck','Hit','hurt'],
+  thorn_cast:['ThornCast','cage_tap','scepter_volley'],
+  rose_nova:['RoseNova','summon_off_with_heads','scepter_volley'],
+  shuffle_teleport:['Shuffle','Glide','glide'],
+  paint_channel:['PaintChannel','summon_off_with_heads','Idle'],
+  axe_combo:['Combo','Slam','axe_chop'],
+  execution_dash:['Dash','Slam','axe_chop'],
+  guillotine_cast:['Guillotine','HeartVolley','scepter_volley'],
+  mirror_summon:['MirrorSummon','Summon','summon_off_with_heads'],
+  cage_yank:['CageYank','CageTap','cage_tap'],
 };
 export function resolveQueenClip(clip:string,available:string[]):string|null{
   if(available.includes(clip))return clip;
   for(const alt of QUEEN_CLIP_FALLBACK[clip]??[])
     if(available.includes(alt))return alt;
-  return available.includes('idle_sway')?'idle_sway':available[0]??null;
+  return available.includes('Idle')?'Idle'
+    :available.includes('idle_sway')?'idle_sway':available[0]??null;
 }
 
 /** Shared GLB masters per enemy id (canonical + Wonderland extras — the
@@ -442,11 +455,15 @@ export class Dummies{
           dummy.rig={mixer,actions,
             roles:mapRigClips(enemyId,animations.map(c=>c.name)),
             current:'',holdSec:0,attackSeq:0,hurtCdSec:0};
-          // Cheshire arrives grin-first; the rest start on idle/move.
+          // Cheshire arrives grin-first; the Queen rises (Intro);
+          // the rest start on idle/move.
           if((enemyId==='cheshire-drone'||enemyId==='cheshire-hq')
               &&actions.has('fade_in_grin'))
             this.playRigClip(dummy,'fade_in_grin',false);
+          else if(enemyId==='red-queen'&&actions.has('Intro'))
+            this.playRigClip(dummy,'Intro',false,3);
           else this.playRigRole(dummy,'idle');
+          if(enemyId==='red-queen')this.applyQueenDamageState(dummy);
         }else if(enemyId==='mad-hatter-brute'&&animations.length){
           // Authored Blender rig: play its clips, never re-skin it.
           dummy.anim=[];
@@ -615,6 +632,7 @@ export class Dummies{
     r.hurtCdSec=Math.max(0,r.hurtCdSec-sdt);
     if(d.queen){
       const brain=d.queen.brain;
+      this.applyQueenDamageState(d);
       const clip=resolveQueenClip(brain.clip,[...r.actions.keys()]);
       if(clip){
         const locomotion=brain.state==='active'&&
@@ -636,6 +654,18 @@ export class Dummies{
         clamp(0.7+groundSpeed*0.22,0.7,1.6));
     }
     r.mixer.update(sdt);
+  }
+  /** Queen kit damage states: dmg_r2_* crack slivers show from round
+   *  2, dmg_r3_* from round 3 (State_R2/R3 pose equivalent, driven
+   *  directly so it never fights the brain clip on the mixer). */
+  private applyQueenDamageState(d:Dummy){
+    const round=d.queen?.brain.round??1;
+    if(d.visual.userData.queenDmgRound===round)return;
+    d.visual.userData.queenDmgRound=round;
+    d.visual.traverse(o=>{
+      if(/^dmg_r2/.test(o.name))o.visible=round>=2;
+      else if(/^dmg_r3/.test(o.name))o.visible=round>=3;
+    });
   }
   private playHatterClip(d:Dummy,name:HatterClip){
     const h=d.hatter; if(!h||h.current===name)return;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {WEAPONS,BETA_LEVEL_1,CAMPAIGN,operatorById,weaponLookById,
   weaponIndexById,worldById,weaponDamageMulAtRange,meleeProfileForAvatar,
-  applySignatureUpgrades} from '@dreamfall/content';
+  applySignatureUpgrades,applySkinAttackModifier} from '@dreamfall/content';
 import {MOVE,createMatch,resonanceAt,stepPlayer} from '@dreamfall/sim';
 import {createRenderer} from '../engine/renderer';
 import {createPost} from '../engine/post';
@@ -114,6 +114,8 @@ export interface BrResult{placement:number;kills:number;coins:number}
 export interface CampaignResult{chapter:number;timeSec:number;kills:number;deaths:number}
 export interface GameOptions{
   worldId:string; operatorId:string; weaponLookId?:string|null;
+  /** Equipped avatar skin id (0.18): model + attack variant. */
+  skinId?:string;
   /** 0.15 loadout: 1 primary + 1 secondary (+ melee always). */
   loadout?:Loadout;
   /** 0.16.2 chosen signature mods [tier1,tier2,tier3] for this avatar. */
@@ -168,14 +170,14 @@ export class Game{
   /** Menu backdrop framing: orbit (PLAY) vs hero/weapon preview close-up. */
   setPreviewFocus(focus:'orbit'|'operator'|'weapon'){this.previewFocus=focus}
   // Assigned in constructor (closure state): live equip swaps, no rebuild.
-  setOperator:(operatorId:string)=>void=()=>{};
+  setOperator:(operatorId:string,skinId?:string)=>void=()=>{};
   pullGoggles:(down:boolean)=>void=()=>{};
   /** Skip the active cinematic (HUD button / Enter / Space / tap). */
   skipCinematic:()=>void=()=>{};
   setWeaponLook:(lookId:string|null)=>void=()=>{};
   /** Dismiss the showing tutorial prompt (HUD ✕); seen forever. */
   dismissPrompt:()=>void=()=>{};
-  previewOperator:(operatorId:string)=>void=()=>{};
+  previewOperator:(operatorId:string,skinId?:string)=>void=()=>{};
   previewWeaponLook:(lookId:string)=>void=()=>{};
 
   constructor(private canvas:HTMLCanvasElement,opts:GameOptions){
@@ -228,7 +230,7 @@ export class Game{
 
     // --- menu preview: operator turntable + weapon-look preview ---
     const heroY=linear?terrainFn(4,47):world.id==='clock'?0.8:0;
-    const hero=createOperatorPreview(op.id);
+    const hero=createOperatorPreview(op.id,opts.skinId);
     hero.position.set(linear?4:11,heroY+1.2,linear?47:22);
     scene.add(hero);
     let equippedLookId=opts.weaponLookId??null;
@@ -245,7 +247,8 @@ export class Game{
     // 0.16.2: player's signature carries their chosen upgrade mods;
     // every other weapon (incl. bots' signatures) stays stock.
     const effWeapons=WEAPONS.map(w=>w.id===loadout.primaryId
-      ?applySignatureUpgrades(w,opts.signatureUpgrades??[]):w);
+      ?applySkinAttackModifier(
+        applySignatureUpgrades(w,opts.signatureUpgrades??[]),opts.skinId):w);
     const carried=loadoutIndices(loadout);
     const startWeaponIndex=carried[0];
     const weaponView=new WeaponView(startWeaponIndex,op.accent,
@@ -256,7 +259,7 @@ export class Game{
     // xFactor stock body: menu hero GLB swap + in-game third-person
     // avatar (visible during cinematics; FPS keeps the viewmodel).
     let cancelStockPreview=attachStockToPreview(hero);
-    const playerAvatar=new PlayerAvatar(op.id);
+    const playerAvatar=new PlayerAvatar(op.id,opts.skinId);
     this.pullGoggles=(down:boolean)=>playerAvatar.pullGoggles(down);
     playerAvatar.group.visible=false;
     scene.add(playerAvatar.group);
@@ -580,14 +583,14 @@ export class Game{
 
     if(director)applyDirector(director.start());
     // Live equip swaps (menu hover preview + equip, store, operators).
-    this.previewOperator=(id:string)=>{
-      cancelStockPreview();setOperatorSkin(hero,id);
+    this.previewOperator=(id:string,skinId?:string)=>{
+      cancelStockPreview();setOperatorSkin(hero,id,skinId);
       cancelStockPreview=attachStockToPreview(hero)};
-    this.setOperator=(id:string)=>{
+    this.setOperator=(id:string,skinId?:string)=>{
       op=operatorById(id);
-      cancelStockPreview();setOperatorSkin(hero,id);
+      cancelStockPreview();setOperatorSkin(hero,id,skinId);
       cancelStockPreview=attachStockToPreview(hero);
-      playerAvatar.setOperator(id);
+      playerAvatar.setOperator(id,skinId);
       weaponView.setAccent(op.accent);
     };
     this.skipCinematic=()=>{if(cine.active){cine.skip();emitHud()}};
@@ -838,7 +841,7 @@ export class Game{
         return}
       if(w.kind!=='melee')ammo[weaponIndex]!--;
       if(!burstRound)fireCooldownMs=w.kind==='melee'
-        ?w.rateMs*meleeProfileForAvatar(opts.operatorId).rateMul:w.rateMs;
+        ?w.rateMs*meleeProfileForAvatar(opts.operatorId,opts.skinId).rateMul:w.rateMs;
       if(w.burst&&!burstRound)for(let i=1;i<w.burst.count;i++)
         burstQueue.push({atMs:match.timeMs+i*w.burst.intervalMs});
       const resonance=resonanceAt(match.timeMs,ability.kind==='beat-blast');
@@ -877,7 +880,7 @@ export class Game{
             m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
           if(!mesh)continue;
           anyHit=true;
-          const dealt=w.dmg*meleeProfileForAvatar(opts.operatorId).dmgMul*resonance.multiplier;
+          const dealt=w.dmg*meleeProfileForAvatar(opts.operatorId,opts.skinId).dmgMul*resonance.multiplier;
           if(damageEnemy(mesh,dealt,false)){anyKill=true;campaignKills++}
           player.health=Math.min(100,player.health+dealt*w.melee.lifestealMul);
           audio.meleeHit(pos);spawnBurst(pos.clone().add(new THREE.Vector3(0,1.2,0)),'#ff2d95',10,4);
@@ -1876,6 +1879,9 @@ export class Game{
           ?`${cine.line()!.speaker}:${cine.line()!.line}`:'';
         if(lineKey!==lastCineLine||!cine.active){
           lastCineLine=lineKey;emitHud();
+          if(cine.current?.kind==='castle-dialogue'&&
+            cine.line()?.line.includes('A guest'))
+            audio.queenVoice('intro',{force:true});
         }
         post.render(scene,camera);
         return;
@@ -2335,6 +2341,8 @@ export class Game{
           queenPos:dummies.bossPosition()};
         if(ev.type==='attack'&&ev.attack){
           queenArena?.attack(ev.attack,ev.round,queenCtx);
+          if(ev.attack.id==='summon_ranks')audio.queenVoice('heads');
+          else if(Math.random()<0.16)audio.queenTaunt();
           if(ev.attack.id==='shuffle_teleport')
             dummies.teleportBoss(new THREE.Vector3(player.pos.x,player.pos.y,player.pos.z));
         }else if(ev.type==='cage-notch'){
@@ -2345,7 +2353,8 @@ export class Game{
           queenBossState='transition';
           built.setBossPhase?.(ev.round);
           toast=`♥ ROUND ${ev.round-1} DOWN — CAGE DROPS A NOTCH. SHE LAUGHS. ROUND ${ev.round}`;
-          toastSeq++;audio.bossStinger(ev.round);emitHud();
+          toastSeq++;audio.bossStinger(ev.round);
+          audio.queenVoice(ev.round===2?'round2':'round3');emitHud();
         }else if(ev.type==='round-start'){
           queenBossState='active';
           toast=`♥ ROUND ${ev.round} — NEW ATTACKS INCOMING`;
@@ -2354,7 +2363,7 @@ export class Game{
           queenBossState='staggered';
           queenArena?.staggerFx(queenCtx.queenPos);
           toast='♥ HEART EXPOSED — HIT HER NOW!';
-          toastSeq++;audio.bossNova();emitHud();
+          toastSeq++;audio.bossNova();audio.queenVoice('stagger');emitHud();
           // brain returns to active after staggerMs; bar label follows
           setTimeout(()=>{if(queenBossState==='staggered'&&!this.overlay){
             queenBossState='active';emitHud()}},2600);
@@ -2367,7 +2376,8 @@ export class Game{
         }else if(ev.type==='death'){
           queenArena?.clearHazards();
           toast='♥ THE RED QUEEN FALLS';
-          toastSeq++;audio.bossStinger(3);emitHud();
+          toastSeq++;audio.bossStinger(3);
+          audio.queenVoice('defeat',{force:true});emitHud();
         }else if(ev.type==='summon'&&ev.adds){
           const adds=placementsToSpawns([
             ...Array.from({length:ev.adds.cardKnights},(_,i)=>(
@@ -2379,7 +2389,7 @@ export class Game{
           if(adds.length){sectionSpawned+=adds.length;
             dummies.addSpawns(adds)}
           toast='♥ "OFF WITH THEIR HEADS!" — HER RANKS ANSWER';
-          toastSeq++;audio.bossNova();emitHud();
+          toastSeq++;audio.bossNova();audio.queenVoice('heads');emitHud();
         }else if(ev.type==='cage-open'){
           queenArena?.cageOpen();
           toast='♥ THE CAGE OPENS — ALICE IS FREE';

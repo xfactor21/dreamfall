@@ -68,9 +68,11 @@ export function mergeSave(raw:unknown):Save{
   else if(r.equippedSkin&&AVATARS.some(o=>o.id===r.equippedSkin))
     s.equippedSkin=r.equippedSkin;
   if(r.equippedAvatarSkin&&typeof r.equippedAvatarSkin==='object')
-    for(const [av,sk] of Object.entries(r.equippedAvatarSkin))
-      if(AVATAR_SKINS.some(x=>x.id===sk&&x.avatarId===av))
-        s.equippedAvatarSkin[av]=sk;
+    for(const [av,sk] of Object.entries(r.equippedAvatarSkin)){
+      const def=AVATAR_SKINS.find(x=>x.id===sk&&x.avatarId===av);
+      // Priced skins stay equipped only when owned (0.18 gating).
+      if(def&&(def.coins===0||s.owned.includes(sk)))
+        s.equippedAvatarSkin[av]=sk;}
   if(s.owned.includes('ego')&&!s.owned.includes('ego-original'))
     s.owned.push('ego-original');
   if(typeof r.equippedAbility==='string')s.equippedAbility=r.equippedAbility;

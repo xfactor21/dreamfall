@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {operatorById,goggleXColor,avatarHeightScale,type Operator} from '@dreamfall/content';
+import {operatorById,skinById,goggleXColor,avatarHeightScale,type Operator} from '@dreamfall/content';
 import {buildOperatorRig,RigPartBuilder,getOperatorAnimator,
   type OperatorBoneName,type RigPartHandle} from './rig';
 export {getOperatorAnimator,operatorClips,OPERATOR_BONE_NAMES} from './rig';
@@ -23,12 +23,21 @@ export type {OperatorAnimator,OperatorAnimInput,OperatorRig,
  *    setOperatorSkin(preview, hoveredId)   // swap mesh in place, keeps transform
  *    updateOperatorPreview(preview, dt, t) // turntable + pose/idle each frame
  *  In-game/bots keep using operatorMesh(op) + animateOperator(group,{...}). */
-export interface OperatorMeshOptions{weapon?:boolean;shadow?:boolean}
+export interface OperatorMeshOptions{weapon?:boolean;shadow?:boolean;
+  /** Equipped avatar skin id (0.18): palette + design override for
+   *  the procedural fallback (dark Alice / spades knight). Ignored
+   *  when the skin belongs to a different avatar. */
+  skinId?:string}
 
 type Add=(bone:OperatorBoneName,geo:THREE.BufferGeometry,m:THREE.Material,
   x:number,y:number,z:number,rx?:number,ry?:number,rz?:number)=>RigPartHandle;
 
-export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Group{
+export function operatorMesh(baseOp:Operator,opts:OperatorMeshOptions={}):THREE.Group{
+  const skin=opts.skinId?skinById(opts.skinId):undefined;
+  const op:Operator=skin&&skin.avatarId===baseOp.id
+    ?{...baseOp,accent:skin.accent,skin:skin.design,
+      ...(skin.palette?{c1:skin.palette.c1,c2:skin.palette.c2}:{})}
+    :baseOp;
   const g=new THREE.Group();
   g.name=`operator:${op.id}`;
   const kind=op.skin?.kind??'rookie';
@@ -447,7 +456,7 @@ export function operatorMesh(op:Operator,opts:OperatorMeshOptions={}):THREE.Grou
   add('head',new THREE.SphereGeometry(0.05,10,10),accent,0.37*W,2.32,-0.08);
   parts.finalize(g);
   g.scale.setScalar(avatarHeightScale(op.id)); // xFactor 1.06 taller, Gremlin 0.82 petite
-  g.userData={operatorId:op.id,skinKind:kind,accent:op.accent,
+  g.userData={operatorId:op.id,skinId:skin?.avatarId===baseOp.id?skin.id:undefined,skinKind:kind,accent:op.accent,
     previewPose:op.skin?.previewPose??'hero',accentMat:accent,rarity,rig};
   return g;
 }
@@ -524,22 +533,23 @@ export function disposeObject(root:THREE.Object3D){
 /** Swap the skin on an existing group in place (menu/store hover+equip):
  *  transform/parent preserved, old meshes disposed. Works on a bare
  *  operatorMesh group or a createOperatorPreview group. */
-export function setOperatorSkin(group:THREE.Group,operatorId:string):THREE.Group{
+export function setOperatorSkin(group:THREE.Group,operatorId:string,
+    skinId?:string):THREE.Group{
   const op=operatorById(operatorId);
   const preview=group.userData.preview as THREE.Group|undefined;
   if(preview){
-    const fresh=operatorMesh(op);
+    const fresh=operatorMesh(op,{skinId});
     const old=preview.children[0] as THREE.Group|undefined;
     if(old)disposeObject(old);
     preview.clear(); preview.add(fresh);
-    group.userData.operatorId=op.id;
+    group.userData.operatorId=op.id;group.userData.skinId=skinId;
     group.userData.stockGlb=false;group.userData.stockMixer=undefined;
     const ring=group.userData.ring as THREE.Mesh|undefined;
-    if(ring)(ring.material as THREE.MeshStandardMaterial).emissive.set(op.accent);
+    if(ring)(ring.material as THREE.MeshStandardMaterial).emissive.set(skinId?skinById(skinId)?.accent??op.accent:op.accent);
     return group;
   }
   const pos=group.position.clone(),rot=group.rotation.clone(),scale=group.scale.clone();
-  const fresh=operatorMesh(op);
+  const fresh=operatorMesh(op,{skinId});
   disposeObject(group); group.clear();
   for(const child of[...fresh.children])group.add(child);
   group.position.copy(pos); group.rotation.copy(rot); group.scale.copy(scale);
@@ -552,10 +562,11 @@ export function setOperatorSkin(group:THREE.Group,operatorId:string):THREE.Group
  *  call updateOperatorPreview(preview,dt,t) per frame (slow spin + pose/idle
  *  skeletal animation; pauses are the caller's choice). Caller owns
  *  scene/camera/renderer. */
-export function createOperatorPreview(operatorId:string):THREE.Group{
+export function createOperatorPreview(operatorId:string,
+    skinId?:string):THREE.Group{
   const op=operatorById(operatorId);
   const root=new THREE.Group(); root.name=`operator-preview:${op.id}`;
-  const inner=new THREE.Group(); inner.add(operatorMesh(op)); root.add(inner);
+  const inner=new THREE.Group(); inner.add(operatorMesh(op,{skinId})); root.add(inner);
   const disc=new THREE.Mesh(new THREE.CylinderGeometry(0.85,1,0.12,36),
     new THREE.MeshStandardMaterial({color:'#1d0f3d',roughness:0.45,metalness:0.6}));
   disc.position.y=-0.06; disc.receiveShadow=true; root.add(disc);
@@ -564,7 +575,7 @@ export function createOperatorPreview(operatorId:string):THREE.Group{
   ring.rotation.x=Math.PI/2; ring.position.y=0.02; root.add(ring);
   const light=new THREE.PointLight(op.accent,7,6,1.8);
   light.position.set(1.4,2.2,1.8); root.add(light);
-  root.userData={preview:inner,ring,operatorId:op.id,spin:0.6};
+  root.userData={preview:inner,ring,operatorId:op.id,skinId,spin:0.6};
   return root;
 }
 export function updateOperatorPreview(root:THREE.Group,dt:number,t:number){

@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {OPERATORS,WORLDS,WEAPONS,WEAPON_LOOKS,CAMPAIGN,BETA_LEVEL_1,
   ALL_MAPS_UNLOCKED_FREE,ARENA_UNLOCKS,isArenaUnlocked,unlockedArenas,
   isArenaUnlockedByProgress,isChapterUnlocked,isChapterUnlockedByProgress,
-  nextChapter,completeChapter,looksForWeapon,MENU_TABS,AVATARS,BASE_AVATARS,LIMITED_AVATARS,CORE_AVATARS,UNLOCKABLE_AVATARS,AVATAR_SECTIONS,AVATAR_SKINS,skinsForAvatar,featuredLimitedAvatar,SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,normalizeSignatureChoices,signatureWeaponForAvatar,weaponById} from './index';
+  nextChapter,completeChapter,looksForWeapon,MENU_TABS,AVATARS,BASE_AVATARS,LIMITED_AVATARS,CORE_AVATARS,UNLOCKABLE_AVATARS,AVATAR_SECTIONS,AVATAR_SKINS,skinsForAvatar,featuredLimitedAvatar,SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,normalizeSignatureChoices,signatureWeaponForAvatar,weaponById,skinById,skinModelRef,applySkinAttackModifier,meleeProfileForAvatar} from './index';
 
 describe('beta content data',()=>{
   it('every operator has a designed, distinct skin kind',()=>{
@@ -101,6 +101,27 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
     expect(featuredLimitedAvatar(new Date(86400000)).id)
       .not.toBe(featuredLimitedAvatar(new Date(0)).id);
     expect(new Set([0,1,2].map(d=>featuredLimitedAvatar(new Date(d*86400000)).id)).size).toBe(3);
+  });
+  it('0.18 skins: dark mirror Alice + spade knight attack variant',()=>{
+    const dark=skinById('alice-mirror-skin')!;
+    expect(dark.name).toContain('Dark Mirror');
+    expect(skinModelRef(dark.id)).toEqual({category:'skin',id:'alice-mirror'});
+    const spade=skinById('card-knight-spades')!;
+    expect(spade.avatarId).toBe('royal');
+    expect(skinModelRef(spade.id)).toEqual({category:'skin',id:'card-knight-spades'});
+    const lance=signatureWeaponForAvatar('royal');
+    const variant=applySkinAttackModifier(lance,spade.id);
+    expect(variant.name).toBe('Spade Blade Lance');
+    expect(variant.dmg).toBeLessThan(lance.dmg);       // ranged weaker
+    expect(variant.rateMs).toBeGreaterThan(lance.rateMs); // ranged slower
+    const heartMelee=meleeProfileForAvatar('royal');
+    const spadeMelee=meleeProfileForAvatar('royal',spade.id);
+    expect(spadeMelee.dmgMul).toBeGreaterThan(heartMelee.dmgMul);
+    expect(spadeMelee.rateMul).toBeGreaterThan(heartMelee.rateMul);
+    // Non-signature / no-attack skins pass through untouched.
+    expect(applySkinAttackModifier(weaponById('pulse-rifle'),spade.id).name)
+      .toBe(weaponById('pulse-rifle').name);
+    expect(applySkinAttackModifier(lance,dark.id)).toBe(lance);
   });
   it('every skin belongs to a real avatar; every avatar has skins',()=>{
     for(const sk of AVATAR_SKINS)

@@ -9,7 +9,7 @@ import {ASSET_MANIFEST} from './manifest.generated';
  *  Asset ids are `category:id`, e.g. `operator:ego`, `weapon:pulse-rifle`,
  *  `weaponLook:w-neonx`, `enemy:cog-sentry`, `prop:jump-pad`. */
 export {ASSET_MANIFEST};
-export type AssetCategory = 'operator' | 'weapon' | 'weaponLook' | 'enemy' | 'prop' | 'banner' | 'terrain';
+export type AssetCategory = 'operator' | 'weapon' | 'weaponLook' | 'enemy' | 'prop' | 'banner' | 'terrain' | 'skin';
 export interface AssetEntry {
   name: string;
   /** Path relative to assets/models/ (source tree). */
@@ -22,6 +22,8 @@ export interface AssetEntry {
 }
 export interface AssetRef {category: AssetCategory; id: string}
 
+const EXTRAS = ASSET_MANIFEST.extras as unknown as Record<string,
+  Record<string, AssetEntry>>;
 const TABLES: Record<AssetCategory, Record<string, AssetEntry>> = {
   operator: ASSET_MANIFEST.operators,
   weapon: ASSET_MANIFEST.weapons,
@@ -30,6 +32,20 @@ const TABLES: Record<AssetCategory, Record<string, AssetEntry>> = {
   prop: ASSET_MANIFEST.props,
   banner: ASSET_MANIFEST.banners,
   terrain: ASSET_MANIFEST.terrain,
+  // 0.18 skin models live in manifest extras (not canonical counts):
+  // spades knight under extras.skinOperators, dark Alice reuses the
+  // Wonderland alice-mirror enemy GLB as a playable skin body.
+  skin: {...(EXTRAS.skinOperators ?? {}),
+    ...(EXTRAS.wonderlandEnemies?.['alice-mirror']
+      ? {'alice-mirror': EXTRAS.wonderlandEnemies['alice-mirror']} : {})},
+};
+/** Resolve any manifest extras entry (limitedOperators /
+ *  wonderlandEnemies / skinOperators) by id — extras are supplemental
+ *  GLBs outside the canonical tables but still fetchable. */
+export const extraAssetEntry = (id: string): AssetEntry | undefined => {
+  for (const table of Object.values(EXTRAS))
+    if (table[id]) return table[id];
+  return undefined;
 };
 
 export const assetEntry = (category: AssetCategory, id: string): AssetEntry | undefined =>

@@ -49,6 +49,8 @@ export interface AssetLoader {
   load(ref: AssetRef, opts?: {fallback?: boolean}): Promise<LoadedAsset>;
   loadById(assetId: string, opts?: {fallback?: boolean}): Promise<LoadedAsset>;
   loadOperator(id: string): Promise<LoadedAsset>;
+  /** Skin model override (0.18): 'card-knight-spades' | 'alice-mirror'. */
+  loadSkin(id: string): Promise<LoadedAsset>;
   /** lookId (store look) wins over the base weapon model when given. */
   loadWeapon(weaponId: string, lookId?: string): Promise<LoadedAsset>;
   loadEnemy(id: string): Promise<LoadedAsset>;
@@ -118,6 +120,7 @@ export function createAssetLoader(options: AssetLoaderOptions = {}): AssetLoader
         : load({category: 'prop', id: assetId}, opts); // unknown -> fallback path
     },
     loadOperator: byCategory('operator'),
+    loadSkin: byCategory('skin'),
     loadWeapon: (weaponId, lookId) => lookId
       ? load({category: 'weaponLook', id: lookId})
       : load({category: 'weapon', id: weaponId}),

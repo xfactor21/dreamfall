@@ -190,10 +190,21 @@ export const avatarById=(id:string)=>AVATARS.find(a=>a.id===id)??AVATARS[0]!;
  *  rotates daily through LIMITED_AVATARS so one is ALWAYS showing. */
 export const featuredLimitedAvatar=(now=new Date())=>
   LIMITED_AVATARS[Math.floor(now.getTime()/86400000)%LIMITED_AVATARS.length]!;
+export interface SkinAttackModifier{label:string;
+  /** Signature weapon rename + stat multipliers (0.18 spades). */
+  signatureName?:string;signatureDmgMul?:number;signatureRateMul?:number;
+  /** Melee [3] multipliers on top of meleeProfileForAvatar. */
+  meleeDmgMul?:number;meleeRateMul?:number}
 export interface AvatarSkin{id:string;avatarId:string;name:string;
   rarity:string;desc:string;coins:number;accent:string;
-  /** Optional drastic-appearance model override (future skins). */
-  model?:string;design:SkinDesign}
+  /** Drastic-appearance model override as an asset ref
+   *  ('skin:alice-mirror'); resolved by assets/manifest TABLES.skin. */
+  model?:string;
+  /** Procedural-fallback palette when the GLB is unavailable. */
+  palette?:{c1:string;c2:string;accent:string};
+  /** Honest attack variant (never strictly stronger: see desc). */
+  attack?:SkinAttackModifier;
+  design:SkinDesign}
 const egoOp=OPERATORS.find(o=>o.id==='ego')!;
 export const AVATAR_SKINS:AvatarSkin[]=[
   ...AVATARS.map(a=>({id:`${a.id}-default`,avatarId:a.id,
@@ -203,10 +214,19 @@ export const AVATAR_SKINS:AvatarSkin[]=[
   {id:'ego-original',avatarId:'xfactor-stock',name:'EGO — Original',
     rarity:'legendary',desc:'Pink/black beanie, ✕ eyes. The dreamer who started it — a skin of xFactor, not a second xFactor.',
     coins:0,accent:egoOp.accent,design:egoOp.skin},
-  {id:'alice-mirror-skin',avatarId:'alice-b',name:'Mirror Alice',
-    rarity:'legendary',desc:'Shadow palette, one glowing cyan eye, fixed smile. Same girl, wrong reflection.',
-    coins:0,accent:'#4fe3ff',model:'assets/models/enemies/alice-mirror.glb',
+  {id:'alice-mirror-skin',avatarId:'alice-b',name:'Alice B — Dark Mirror',
+    rarity:'legendary',desc:'The dark mirror Alice: shadow palette, one glowing cyan eye, fixed smile. Same girl, wrong reflection — full authored model + kit clips.',
+    coins:0,accent:'#4fe3ff',model:'skin:alice-mirror',
+    palette:{c1:'#1b2438',c2:'#07070c',accent:'#4fe3ff'},
     design:{...avatarById('alice-b').skin,trim:'#4fe3ff',pattern:'mirror-shadow'}},
+  {id:'card-knight-spades',avatarId:'royal',name:'Card Knight — Shadow Spade',
+    rarity:'legendary',desc:'Violet-black spade knight with a crystal blade. Signature becomes the Spade Blade Lance (weaker, slower ranged) and melee [3] hits much harder but swings slower than the Crimson Heart knight.',
+    coins:0,accent:'#b45cff',model:'skin:card-knight-spades',
+    palette:{c1:'#3a1a66',c2:'#07070c',accent:'#b45cff'},
+    attack:{label:'Blade Slash — heavy melee, weaker lance',
+      signatureName:'Spade Blade Lance',signatureDmgMul:0.82,
+      signatureRateMul:1.18,meleeDmgMul:1.3,meleeRateMul:1.35},
+    design:{...avatarById('royal').skin,trim:'#b45cff',pattern:'spade-shadow',chest:'spade'}},
   {id:'card-knight-gilded',avatarId:'royal',name:'Card Knight — Gilded',
     rarity:'legendary',desc:'Gold-trim court plate for the Crimson Heart knight.',
     coins:0,accent:'#ffc440',
@@ -215,6 +235,26 @@ export const AVATAR_SKINS:AvatarSkin[]=[
 export const skinsForAvatar=(avatarId:string)=>
   AVATAR_SKINS.filter(s=>s.avatarId===avatarId);
 export const skinById=(id:string)=>AVATAR_SKINS.find(s=>s.id===id);
+/** Skin model asset ref ('skin:<id>') or undefined for palette-only. */
+export const skinModelRef=(skinId:string|undefined|null)=>{
+  const m=skinId?skinById(skinId)?.model:undefined;
+  if(!m)return undefined;
+  const i=m.indexOf(':');
+  return i>0?{category:m.slice(0,i),id:m.slice(i+1)}:undefined;
+};
+/** Apply a skin's attack variant to its avatar signature weapon.
+ *  Non-signature weapons and skins without `attack` pass through. */
+export function applySkinAttackModifier(w:Weapon,
+    skinId:string|undefined|null):Weapon{
+  const a=skinId?skinById(skinId)?.attack:undefined;
+  if(!a||!w.signatureFor)return w;
+  return{...w,name:a.signatureName??w.name,
+    dmg:Math.round(w.dmg*(a.signatureDmgMul??1)*10)/10,
+    rateMs:Math.round(w.rateMs*(a.signatureRateMul??1)),
+    ...(w.projectile?{projectile:{...w.projectile,
+      splashDmg:Math.round(w.projectile.splashDmg*
+        (a.signatureDmgMul??1)*10)/10}}:{})};
+}
 /** Human-type avatars: regular face/eyes in menu, pull-down goggles/
  *  visor (X lenses) at gameplay start. xFactor mask is full-time;
  *  Alice/Card Knight/knight/monolith keep their own face rules. */
@@ -473,10 +513,17 @@ export const goggleXColor=(id:string)=>GOGGLE_X_COLOR[id]??'#ff2d95';
 export interface MeleeProfile{dmgMul:number;rateMul:number;label:string;
   swordOrForce:boolean}
 const FORCE_MELEE=new Set(['clock','royal','mono','nightmare','alice-b','void','wanderer']);
-export const meleeProfileForAvatar=(id:string):MeleeProfile=>
-  FORCE_MELEE.has(id)
+export const meleeProfileForAvatar=(id:string,
+    skinId?:string|null):MeleeProfile=>{
+  const base:MeleeProfile=FORCE_MELEE.has(id)
     ?{dmgMul:1.35,rateMul:0.72,label:'Sword/force melee — faster + stronger',swordOrForce:true}
     :{dmgMul:1,rateMul:1,label:'Standard melee',swordOrForce:false};
+  const a=skinId?skinById(skinId)?.attack:undefined;
+  if(!a)return base;
+  return{...base,dmgMul:base.dmgMul*(a.meleeDmgMul??1),
+    rateMul:base.rateMul*(a.meleeRateMul??1),
+    label:a.label};
+};
 
 /** SIGNATURE WEAPON UPGRADES (0.16.2, Chris): simple, bounded, and
  *  personal — 3 tiers, pick 1 of 2 mods per tier, bought in order

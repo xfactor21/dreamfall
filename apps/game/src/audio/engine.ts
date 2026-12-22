@@ -198,14 +198,60 @@ export type Surface='metal'|'stone'|'moss'|'wood'|'code'|'glass';
  *  track is actually playing the synth beat loop is silenced (no
  *  clash); if the file fails to load/decode, synth music resumes as
  *  fallback. */
-export type MusicMode='menu'|'game'|'off';
+export type MusicMode='menu'|'game'|'br'|'off';
 export const MUSIC_TRACKS:Record<Exclude<MusicMode,'off'>,
   {src:string;gain:number}> = {
   menu:{src:'music/menu-theme.mp3',gain:0.9},
   game:{src:'music/gameplay.mp3',gain:0.42},
+  // BR playlist entry point; applyMusicMode rotates BR_PLAYLIST.
+  br:{src:'music/br-1.mp3',gain:0.5},
 };
+/** Battle Royale playlist (0.18, Chris tracks): rotation is random
+ *  with no immediate repeat, advancing on track end. */
+export const BR_PLAYLIST=['music/br-1.mp3','music/br-2.mp3',
+  'music/br-3.mp3'] as const;
+export function nextBrTrackIndex(current:number,
+    rng:()=>number=Math.random):number{
+  if(BR_PLAYLIST.length<2)return 0;
+  let next=Math.floor(rng()*BR_PLAYLIST.length)%BR_PLAYLIST.length;
+  if(next===current)next=(next+1)%BR_PLAYLIST.length;
+  return next;
+}
 export function musicTrackFor(mode:MusicMode){
   return mode==='off'?null:MUSIC_TRACKS[mode];
+}
+
+/** Red Queen voice (0.18): regal-contralto TTS, pitch/formant-shifted
+ *  + hall echo, in public/voice/queen/. Lines from the Queen bible. */
+export type QueenVoiceId='intro'|'heads'|'round2'|'round3'|'stagger'|
+  'defeat'|'taunt-1'|'taunt-2'|'taunt-3';
+export const QUEEN_VOICE_LINES:Record<QueenVoiceId,
+  {src:string;text:string;approxSec:number;cooldownMs:number}> = {
+  intro:{src:'voice/queen/intro.mp3',approxSec:4.2,cooldownMs:30000,
+    text:'A guest. How… unpainted. Paint them red. All of them. Starting with you.'},
+  heads:{src:'voice/queen/heads.mp3',approxSec:1.2,cooldownMs:9000,
+    text:'OFF WITH THEIR HEADS!'},
+  round2:{src:'voice/queen/round2.mp3',approxSec:2.4,cooldownMs:30000,
+    text:'You scratched the roses. PAINT THEM BACK!'},
+  round3:{src:'voice/queen/round3.mp3',approxSec:3,cooldownMs:30000,
+    text:'Enough! Off with HER head — and yours for watching!'},
+  stagger:{src:'voice/queen/stagger.mp3',approxSec:3.1,cooldownMs:12000,
+    text:'Ha! Ha ha ha! Oh… you dare. How delicious.'},
+  defeat:{src:'voice/queen/defeat.mp3',approxSec:3.1,cooldownMs:60000,
+    text:'No! My roses… my crown… paint them… red…'},
+  'taunt-1':{src:'voice/queen/taunt-1.mp3',approxSec:2.2,cooldownMs:20000,
+    text:'Kneel, little dreamer. The court is watching.'},
+  'taunt-2':{src:'voice/queen/taunt-2.mp3',approxSec:2.1,cooldownMs:20000,
+    text:'Run, run! The thorns are faster than you.'},
+  'taunt-3':{src:'voice/queen/taunt-3.mp3',approxSec:2.2,cooldownMs:20000,
+    text:'Is that all? My knights hit harder than you.'},
+};
+export const QUEEN_TAUNTS:QueenVoiceId[]=['taunt-1','taunt-2','taunt-3'];
+export function nextQueenTaunt(current:number,
+    rng:()=>number=Math.random):number{
+  let next=Math.floor(rng()*QUEEN_TAUNTS.length)%QUEEN_TAUNTS.length;
+  if(next===current)next=(next+1)%QUEEN_TAUNTS.length;
+  return next;
 }
 
 export class AudioEngine{
@@ -235,7 +281,14 @@ export class AudioEngine{
   private musicEl:HTMLAudioElement|null=null;
   private musicGain:GainNode|null=null;
   private musicPlaying=false;   // track confirmed playing (synth off)
-  private musicFailed=new Set<MusicMode>();
+  private musicFailed=new Set<string>(); // failed track srcs
+  private brTrackIndex=Math.floor(Math.random()*BR_PLAYLIST.length);
+  private voiceEl:HTMLAudioElement|null=null;
+  private voiceGain:GainNode|null=null;
+  private voiceLastAt=new Map<QueenVoiceId,number>();
+  private voiceBusyUntil=0;
+  private tauntIndex=-1;
+  get brTrack(){return BR_PLAYLIST[this.brTrackIndex]}
 
   get volume(){return this._volume}
   get muted(){return this._muted}
@@ -298,7 +351,7 @@ export class AudioEngine{
   }
   /** Suspend the loop (context kept for a fast restart via start()). */
   stop(){
-    this.musicEl?.pause(); this.musicPlaying=false;
+    this.musicEl?.pause(); this.voiceEl?.pause(); this.musicPlaying=false;
     if(this.timer){clearInterval(this.timer);this.timer=null}
     if(this.ctx&&this.ctx.state==='running')void this.ctx.suspend();
   }
@@ -313,14 +366,16 @@ export class AudioEngine{
     this._musicMode=mode; this.applyMusicMode();
   }
   private applyMusicMode(){
-    const track=musicTrackFor(this._musicMode);
+    const baseTrack=musicTrackFor(this._musicMode);
+    const track=baseTrack&&this._musicMode==='br'
+      ?{...baseTrack,src:BR_PLAYLIST[this.brTrackIndex]!}:baseTrack;
     if(!this.ctx||!this.musicBus||typeof Audio==='undefined')return;
-    if(!track||this.musicFailed.has(this._musicMode)){
+    if(!track||this.musicFailed.has(track.src)){
       this.musicEl?.pause(); this.musicPlaying=false; return;
     }
     try{
       if(!this.musicEl){
-        this.musicEl=new Audio(); this.musicEl.loop=true;
+        this.musicEl=new Audio();
         this.musicEl.preload='auto'; this.musicEl.crossOrigin='anonymous';
         const src=this.ctx.createMediaElementSource(this.musicEl);
         this.musicGain=this.ctx.createGain(); this.musicGain.gain.value=0;
@@ -335,8 +390,23 @@ export class AudioEngine{
               void this.musicEl.play().catch(()=>{});
           });
         this.musicEl.addEventListener('error',()=>{
-          this.musicFailed.add(this._musicMode);
-          this.musicPlaying=false; // synth fallback resumes
+          // Mark this src failed; BR skips to the next track, other
+          // modes fall back to the synth loop.
+          const src=this._musicMode==='br'
+            ?BR_PLAYLIST[this.brTrackIndex]!:musicTrackFor(this._musicMode)?.src;
+          if(src)this.musicFailed.add(src);
+          this.musicPlaying=false;
+          if(this._musicMode==='br'&&
+            BR_PLAYLIST.some(s=>!this.musicFailed.has(s))){
+            this.brTrackIndex=nextBrTrackIndex(this.brTrackIndex);
+            this.applyMusicMode();
+          }
+        });
+        this.musicEl.addEventListener('ended',()=>{
+          if(this._musicMode!=='br')return;
+          this.brTrackIndex=nextBrTrackIndex(this.brTrackIndex);
+          this.musicPlaying=false;
+          this.applyMusicMode(); // rotation, no immediate repeat
         });
       }
       const base=(typeof import.meta!=='undefined'&&
@@ -344,6 +414,7 @@ export class AudioEngine{
       const url=new URL(track.src,new URL(base,
         typeof location!=='undefined'?location.href:'http://localhost/'))
         .href;
+      this.musicEl.loop=this._musicMode!=='br';
       if(this.musicEl.src!==url){this.musicEl.src=url;this.musicPlaying=false}
       const t=this.ctx.currentTime;
       this.musicGain?.gain.cancelScheduledValues(t);
@@ -417,6 +488,43 @@ export class AudioEngine{
     g.linearRampToValueAtTime(depth,t+0.03);
     g.setValueAtTime(depth,t+holdSec);
     g.setTargetAtTime(1,t+holdSec,recoverSec/3);
+  }
+  /** Play a Red Queen voice line (ducking music under her). Per-line
+   *  cooldown + one line at a time; safe pre-start / in Node (false).
+   *  force bypasses cooldowns (cinematic intro / defeat). */
+  queenVoice(id:QueenVoiceId,opts:{force?:boolean}={}):boolean{
+    const line=QUEEN_VOICE_LINES[id];
+    if(!line||!this.ctx||!this.sfxBus||typeof Audio==='undefined')
+      return false;
+    const now=typeof performance!=='undefined'?performance.now():Date.now();
+    if(!opts.force&&(now<this.voiceBusyUntil||
+      now-(this.voiceLastAt.get(id)??-Infinity)<line.cooldownMs))
+      return false;
+    try{
+      if(!this.voiceEl){
+        this.voiceEl=new Audio(); this.voiceEl.preload='auto';
+        this.voiceEl.crossOrigin='anonymous';
+        const src=this.ctx.createMediaElementSource(this.voiceEl);
+        this.voiceGain=this.ctx.createGain();
+        this.voiceGain.gain.value=1.15;
+        src.connect(this.voiceGain); this.voiceGain.connect(this.sfxBus);
+      }
+      const base=(typeof import.meta!=='undefined'&&
+        (import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL)||'./';
+      this.voiceEl.src=new URL(line.src,new URL(base,
+        typeof location!=='undefined'?location.href:'http://localhost/'))
+        .href;
+      this.voiceLastAt.set(id,now);
+      this.voiceBusyUntil=now+line.approxSec*1000;
+      this.duck(0.32,line.approxSec*0.8,1.1);
+      void this.voiceEl.play().catch(()=>{this.voiceBusyUntil=0});
+      return true;
+    }catch{return false}
+  }
+  /** Random non-repeating Queen taunt (cooldown-gated). */
+  queenTaunt():boolean{
+    this.tauntIndex=nextQueenTaunt(this.tauntIndex);
+    return this.queenVoice(QUEEN_TAUNTS[this.tauntIndex]!);
   }
   /** Current beat phase of the running loop (phase 0 if not started) —
    *  lets gameplay sync resonance checks to the audible beat. */

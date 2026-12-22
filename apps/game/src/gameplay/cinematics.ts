@@ -159,9 +159,9 @@ export function castleDialogueShot(opts:{
     endPos:eyeOf(player),endLook:lookAhead(player,yaw),
     fovStart:62,fovEnd:78,
     lines:[
-      {speaker:'RED QUEEN',line:'“Who dares knock at MY castle?”'},
+      {speaker:'RED QUEEN',line:'“A guest. How… unpainted.”'},
       {speaker:'ALICE',line:'“Dreamer! The cage — the Gearheart Key fits!”'},
-      {speaker:'RED QUEEN',line:'“Off with their heads. ALL of them.”'},
+      {speaker:'RED QUEEN',line:'“Paint them red. All of them. Starting with you.”'},
       {speaker:'leXy',line:'Winch, courtyard, cage. You heard her, dreamer — move.'},
     ],
   };

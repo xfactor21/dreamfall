@@ -472,26 +472,26 @@
       "forward": "+Z",
       "path": "operators/alice-b.glb",
       "url": "models/operators/alice-b.glb",
-      "bytes": 1296120,
-      "triangles": 18112,
-      "vertices": 10028,
+      "bytes": 7902932,
+      "triangles": 35872,
+      "vertices": 21192,
       "parts": 2,
-      "materials": 19,
+      "materials": 24,
       "bounds": {
         "min": [
-          -0.35538339614868164,
+          -0.4389069378376007,
           0.0020319956820458174,
-          -0.3056297302246094
+          -0.3097427785396576
         ],
         "max": [
-          0.4022153615951538,
-          1.4702001810073853,
-          0.5247910022735596
+          0.5162923336029053,
+          1.4729340076446533,
+          0.5838115215301514
         ],
         "size": [
-          0.7575987577438354,
-          1.4681681853253394,
-          0.830420732498169
+          0.955199271440506,
+          1.4709020119626075,
+          0.893554300069809
         ]
       },
       "authored": true,
@@ -2756,45 +2756,54 @@
         "forward": "+Z",
         "path": "enemies/red-queen.glb",
         "url": "models/enemies/red-queen.glb",
-        "bytes": 5232404,
-        "triangles": 109484,
-        "vertices": 83481,
-        "parts": 76,
-        "materials": 19,
+        "bytes": 2863224,
+        "triangles": 65316,
+        "vertices": 40398,
+        "parts": 12,
+        "materials": 11,
         "bounds": {
           "min": [
-            -1.1012132167816162,
-            -0.0299999937415123,
-            -1.2999995946884155
+            -1.407335638999939,
+            -0.7396897673606873,
+            -1.307478904724121
           ],
           "max": [
-            1.2489999532699585,
-            3.4600002765655518,
-            0.8973432779312134
+            1.407335638999939,
+            2.0999999046325684,
+            1.307478904724121
           ],
           "size": [
-            2.3502131700515747,
-            3.490000270307064,
-            2.197342872619629
+            2.814671277999878,
+            2.8396896719932556,
+            2.614957809448242
           ]
         },
         "authored": true,
         "animations": [
-          "Attack",
-          "Attack_Summon",
-          "Attack_Volley",
-          "axe_chop",
-          "cage_tap",
-          "Death",
-          "death_collapse",
-          "glide",
-          "Hit",
-          "hurt",
           "Idle",
-          "idle_sway",
-          "scepter_volley",
-          "summon_off_with_heads",
-          "Walk"
+          "Glide",
+          "Intro",
+          "Slam",
+          "SlamStuck",
+          "HeartVolley",
+          "Summon",
+          "CageTap",
+          "CageYank",
+          "ThornCast",
+          "RoseNova",
+          "Shuffle",
+          "PaintChannel",
+          "Combo",
+          "Dash",
+          "Guillotine",
+          "MirrorSummon",
+          "TransitionLaugh",
+          "Stagger",
+          "Hit",
+          "Death",
+          "State_R1",
+          "State_R2",
+          "State_R3"
         ]
       },
       "alice-mirror": {
@@ -2806,26 +2815,26 @@
         "forward": "+Z",
         "path": "enemies/alice-mirror.glb",
         "url": "models/enemies/alice-mirror.glb",
-        "bytes": 1296080,
-        "triangles": 18112,
-        "vertices": 10028,
+        "bytes": 7666176,
+        "triangles": 35872,
+        "vertices": 21192,
         "parts": 2,
-        "materials": 19,
+        "materials": 24,
         "bounds": {
           "min": [
-            -0.35538339614868164,
+            -0.4389069378376007,
             0.0020319956820458174,
-            -0.3056297302246094
+            -0.3097427785396576
           ],
           "max": [
-            0.4022153615951538,
-            1.4702001810073853,
-            0.5247910022735596
+            0.5162923336029053,
+            1.4729340076446533,
+            0.5838115215301514
           ],
           "size": [
-            0.7575987577438354,
-            1.4681681853253394,
-            0.830420732498169
+            0.955199271440506,
+            1.4709020119626075,
+            0.893554300069809
           ]
         },
         "authored": true,
@@ -3001,6 +3010,46 @@
           ]
         }
       }
+    },
+    "skinOperators": {
+      "card-knight-spades": {
+        "name": "Card Knight — Shadow Spade",
+        "kind": "royal",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "operators/card-knight-spades.glb",
+        "url": "models/operators/card-knight-spades.glb",
+        "bytes": 1804456,
+        "triangles": 25534,
+        "vertices": 15464,
+        "parts": 8,
+        "materials": 10,
+        "bounds": {
+          "min": [
+            -0.699999988079071,
+            0.07199999690055847,
+            -0.46799999475479126
+          ],
+          "max": [
+            0.7509999871253967,
+            1.8292653560638428,
+            0.7395645380020142
+          ],
+          "size": [
+            1.4509999752044678,
+            1.7572653591632843,
+            1.2075645327568054
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Idle",
+          "Walk",
+          "Attack",
+          "Hit",
+          "Death"
+        ]
+      }
     }
   },
   "assets": {
@@ -3088,6 +3137,7 @@
     "terrain:dream-gate": "props/terrain/dream-gate.glb",
     "terrain:chaos-coin": "props/terrain/chaos-coin.glb",
     "operator:card-knight-limited": "operators/card-knight-limited.glb",
+    "skin:card-knight-spades": "operators/card-knight-spades.glb",
     "enemy:cheshire-drone": "enemies/cheshire-drone.glb",
     "enemy:mad-hatter-brute": "enemies/mad-hatter-brute.glb",
     "enemy:queen-of-hearts-eye": "enemies/queen-of-hearts-eye.glb",
@@ -3107,8 +3157,8 @@
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 11,
+    "extras": 12,
     "total": 69,
-    "grandTotal": 94
+    "grandTotal": 95
   }
 }

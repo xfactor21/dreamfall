@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {operatorById} from '@dreamfall/content';
+import {operatorById,skinModelRef} from '@dreamfall/content';
 import {assets} from '../assets/loader';
 import {operatorMesh,animateOperator,operatorFire,operatorHit,
   setGogglesDown,disposeObject} from './operatorMesh';
@@ -51,11 +51,14 @@ export function mapStockClips(clipNames:string[]):
 // the striped-hoodie/XX-mask design (Chris refs Dec 21) built
 // procedurally in operatorMesh, so only Alice swaps to authored GLB.
 export const AUTHORED_OPERATORS=new Set(['alice-b']);
+/** Authored body height per operator/skin model (metres). */
+export const authoredHeightM=(operatorId:string,skinId?:string)=>
+  skinId==='card-knight-spades'?1.76:operatorId==='alice-b'?1.62:1.8;
 /** Prepare an authored Alice GLB for play/cage: hide the baked birdcage
  *  prop (the engine owns THE cage — showing both made a tiny Alice in a
  *  double cage), scale her BODY (cage+shadow excluded) to heightM, feet
  *  at y=0, centred on XZ. Shadow self stays for Split Heart. */
-export function prepareAliceGlb(glb:THREE.Group,heightM=1.62):THREE.Group{
+export function prepareAuthoredGlb(glb:THREE.Group,heightM=1.62):THREE.Group{
   const hidden:THREE.Object3D[]=[];
   glb.traverse(o=>{
     if(/^cage(__|$)/.test(o.name)){o.visible=false;hidden.push(o);}
@@ -73,6 +76,8 @@ export function prepareAliceGlb(glb:THREE.Group,heightM=1.62):THREE.Group{
   glb.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
   return glb;
 }
+/** Back-compat name (Alice cage/shadow handling lives above). */
+export const prepareAliceGlb=prepareAuthoredGlb;
 
 export interface PlayerAvatarState{
   speed:number; grounded:boolean; vy?:number;
@@ -82,6 +87,7 @@ export interface PlayerAvatarState{
 export class PlayerAvatar{
   group=new THREE.Group();
   operatorId:string;
+  skinId?:string;
   /** 'glb' once the authored stock model swapped in, else procedural. */
   source:'procedural'|'glb'='procedural';
   private inner:THREE.Group;
@@ -95,37 +101,42 @@ export class PlayerAvatar{
   private gogglesT=0; private gogglesTarget=0;
   private disposed=false;
 
-  constructor(operatorId:string){
-    this.operatorId=operatorId;
+  constructor(operatorId:string,skinId?:string){
+    this.operatorId=operatorId;this.skinId=skinId;
     this.group.name='player-avatar';
-    this.inner=operatorMesh(operatorById(operatorId));
+    this.inner=operatorMesh(operatorById(operatorId),{skinId});
     this.group.add(this.inner);
     this.maybeLoadStock();
   }
   /** Gameplay start: human avatars pull goggles down (menu = up). */
   pullGoggles(down=true){this.gogglesTarget=down?1:0}
-  setOperator(operatorId:string){
-    if(operatorId===this.operatorId&&this.source==='glb')return;
-    this.operatorId=operatorId;
+  setOperator(operatorId:string,skinId?:string){
+    if(operatorId===this.operatorId&&skinId===this.skinId
+      &&this.source==='glb')return;
+    this.operatorId=operatorId;this.skinId=skinId;
     this.loadSeq++;
     this.mixer?.stopAllAction();this.mixer=null;
     this.actions.clear();this.roles=null;this.current='';this.holdSec=0;
     disposeObject(this.inner);
     this.group.remove(this.inner);
-    this.inner=operatorMesh(operatorById(operatorId));
+    this.inner=operatorMesh(operatorById(operatorId),{skinId});
     this.group.add(this.inner);
     this.source='procedural';
     this.maybeLoadStock();
   }
-  /** Stock GLB swap: only xfactor-stock has an authored body; a failed
-   *  fetch (file not dropped yet / offline) keeps the procedural rig. */
+  /** Authored GLB swap: skin model wins (dark Alice / spades knight),
+   *  else authored operators (Alice B). A failed fetch keeps the
+   *  procedural palette rig. */
   private maybeLoadStock(){
-    if(!AUTHORED_OPERATORS.has(this.operatorId))return;
+    const ref=skinModelRef(this.skinId);
+    if(!ref&&!AUTHORED_OPERATORS.has(this.operatorId))return;
     const seq=++this.loadSeq;
-    void assets.loadOperator(this.operatorId).then(loaded=>{
+    const load=ref?assets.loadSkin(ref.id)
+      :assets.loadOperator(this.operatorId);
+    void load.then(loaded=>{
       if(this.disposed||seq!==this.loadSeq||loaded.source!=='glb')return;
       const glb=loaded.group;
-      if(this.operatorId==='alice-b')prepareAliceGlb(glb,1.62);
+      prepareAuthoredGlb(glb,authoredHeightM(this.operatorId,this.skinId));
       // Feet-origin convention; nudge small ground offsets to y=0.
       const box=new THREE.Box3().setFromObject(glb);
       if(Number.isFinite(box.min.y)&&Math.abs(box.min.y)<0.35)
@@ -230,13 +241,18 @@ export class PlayerAvatar{
  *  on fetch failure). Returns a cancel fn for hover churn. */
 export function attachStockToPreview(preview:THREE.Group):()=>void{
   let cancelled=false;
-  if(!AUTHORED_OPERATORS.has(preview.userData.operatorId))return()=>{};
-  void assets.loadOperator(preview.userData.operatorId).then(loaded=>{
+  const operatorId=preview.userData.operatorId as string;
+  const skinId=preview.userData.skinId as string|undefined;
+  const ref=skinModelRef(skinId);
+  if(!ref&&!AUTHORED_OPERATORS.has(operatorId))return()=>{};
+  const load=ref?assets.loadSkin(ref.id):assets.loadOperator(operatorId);
+  void load.then(loaded=>{
     const inner=preview.userData.preview as THREE.Group|undefined;
     if(cancelled||loaded.source!=='glb'||!inner
-        ||!AUTHORED_OPERATORS.has(preview.userData.operatorId))return;
+        ||preview.userData.operatorId!==operatorId
+        ||preview.userData.skinId!==skinId)return;
     const glb=loaded.group;
-    if(preview.userData.operatorId==='alice-b')prepareAliceGlb(glb,1.62);
+    prepareAuthoredGlb(glb,authoredHeightM(operatorId,skinId));
     const box=new THREE.Box3().setFromObject(glb);
     if(Number.isFinite(box.min.y)&&Math.abs(box.min.y)<0.35)
       glb.position.y-=box.min.y;

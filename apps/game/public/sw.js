@@ -15,7 +15,7 @@
  * an "update ready" prompt and posts SKIP_WAITING on the player's tap. */
 'use strict';
 
-var VERSION = 'dreamfall-v5';
+var VERSION = 'dreamfall-v6';
 var SHELL = VERSION + '-shell';
 var RUNTIME = VERSION + '-runtime';
 var MODELS = VERSION + '-models';
@@ -32,6 +32,18 @@ var CORE = [
   '/brand/splash-poster.jpg',
   '/music/menu-theme.mp3',
   '/music/gameplay.mp3',
+  '/music/br-1.mp3',
+  '/music/br-2.mp3',
+  '/music/br-3.mp3',
+  '/voice/queen/intro.mp3',
+  '/voice/queen/heads.mp3',
+  '/voice/queen/round2.mp3',
+  '/voice/queen/round3.mp3',
+  '/voice/queen/stagger.mp3',
+  '/voice/queen/defeat.mp3',
+  '/voice/queen/taunt-1.mp3',
+  '/voice/queen/taunt-2.mp3',
+  '/voice/queen/taunt-3.mp3',
 ];
 
 function addAll(cache, urls) {
@@ -177,7 +189,8 @@ self.addEventListener('fetch', function (event) {
       url.pathname.indexOf('/icons/') === 0 ||
       url.pathname.indexOf('/screenshots/') === 0 ||
       url.pathname.indexOf('/brand/') === 0 ||
-      url.pathname.indexOf('/music/') === 0) {
+      url.pathname.indexOf('/music/') === 0 ||
+      url.pathname.indexOf('/voice/') === 0) {
     event.respondWith(
       caches.match(request).then(function (cached) {
         return cached || fetch(request).then(function (res) {

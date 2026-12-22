@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {operatorById, weaponById, weaponLookById, worldById} from '@dreamfall/content';
+import {AVATAR_SKINS, operatorById, weaponById, weaponLookById, worldById} from '@dreamfall/content';
 import {operatorMesh} from '../characters/operatorMesh';
 import {assetEntry, type AssetRef} from './manifest';
 
@@ -896,6 +896,9 @@ export function proceduralProp(propId: string): THREE.Group {
   return g;
 }
 
+const AVATAR_SKIN_BY_MODEL: Record<string, {id: string; avatarId: string}> =
+  Object.fromEntries(AVATAR_SKINS.filter((s) => s.model)
+    .map((s) => [s.model!.split(':')[1]!, s]));
 /** Fallback group for any manifest asset (fresh group per call). */
 export function proceduralFallback(ref: AssetRef): THREE.Group {
   switch (ref.category) {
@@ -907,6 +910,12 @@ export function proceduralFallback(ref: AssetRef): THREE.Group {
         : proceduralWeapon('pulse-rifle');
     }
     case 'enemy': return proceduralEnemy(ref.id);
+    case 'skin': {
+      // Palette/design fallback for a skin GLB (dark Alice / spades).
+      const sk = AVATAR_SKIN_BY_MODEL[ref.id];
+      return sk ? operatorMesh(operatorById(sk.avatarId), {skinId: sk.id})
+        : proceduralEnemy(ref.id);
+    }
     case 'prop': return proceduralProp(ref.id);
     case 'banner': {
       const {g,add}=builder(`fallback-banner:${ref.id}`);

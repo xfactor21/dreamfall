@@ -16,7 +16,7 @@ import {prepareAliceGlb} from '../characters/playerAvatar';
  *
  *  Cage: hangs behind the Queen at the great-hall end of Ch.4,
  *  drops one notch per cage-notch event, door swings + Alice steps
- *  out on cage-open. Alice tries models/enemies/alice-mirror.glb
+ *  out on cage-open. Alice tries models/operators/alice-b.glb
  *  and keeps the procedural figure until that GLB lands. */
 
 export interface QueenHazardHost{
@@ -212,8 +212,9 @@ export class QueenHazards{
       this.chainLinks[i]!.position.y=crownY+(topY-crownY)*t;
     }
   }
-  /** Swap in alice-mirror.glb when it exists; procedural stays on
-   *  any failure (file not authored yet — expected 404 for now). */
+  /** Swap in the authored Alice B GLB (0.18 kit); the dark mirror
+   *  variant is the playable skin / Mirror Alice summon, not the
+   *  prisoner. Procedural stays on any failure. */
   private tryLoadAliceGlb(){
     if(typeof document==='undefined')return;
     const base=(import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL??'/';

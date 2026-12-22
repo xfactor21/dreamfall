@@ -4,6 +4,7 @@ import {OPERATORS, WEAPONS, WEAPON_LOOKS} from '@dreamfall/content';
 import {
   ASSET_MANIFEST, SCULTA_PROPS, allAssetRefs, assetEntry, assetIds,
   parseAssetId, resolveAssetUrl, scultaPropIds, scultaPropUrl,
+  extraAssetEntry,
 } from './manifest';
 import {createAssetLoader, normalizeToHeight} from './loader';
 import {proceduralFallback} from './fallback';
@@ -59,7 +60,7 @@ describe('asset manifest', () => {
     expect(stock?.authored).toBe(true);
     expect(stock?.animations).toEqual(expect.arrayContaining(
       ['gun_idle', 'run', 'jump', 'hit', 'death', 'shoot', 'aim']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(11);
+    expect(ASSET_MANIFEST.counts.extras).toBe(12);
     // 0.15.2 Chris models: Crimson Heart Knight, teapot, Trickster
     for (const id of ['card-knight-sentry','phantom-trickster']) {
       expect(extras[id]?.path).toBe(`enemies/${id}.glb`);
@@ -69,6 +70,35 @@ describe('asset manifest', () => {
     }
     expect(extras['phantom-trickster']?.animations).toEqual(
       expect.arrayContaining(['Attack_Scepter','Attack_Cloak','Teleport']));
+  });
+  it('0.18 kits: queen 24 clips, alice 12, skin models resolvable', () => {
+    const extras = ASSET_MANIFEST.extras.wonderlandEnemies as unknown as
+      Record<string, {authored?: boolean; animations?: readonly string[]}>;
+    expect(extras['red-queen']?.authored).toBe(true);
+    expect(extras['red-queen']?.animations).toHaveLength(24);
+    expect(extras['red-queen']?.animations).toEqual(expect.arrayContaining(
+      ['Idle','Glide','Intro','Slam','HeartVolley','Summon','CageTap',
+       'CageYank','ThornCast','RoseNova','Shuffle','PaintChannel','Combo',
+       'Dash','Guillotine','MirrorSummon','TransitionLaugh','Stagger',
+       'Hit','Death','State_R2','State_R3']));
+    const alice = assetEntry('operator','alice-b') as unknown as
+      {authored?: boolean; animations?: readonly string[]};
+    expect(alice.authored).toBe(true);
+    expect(alice.animations).toHaveLength(12);
+    // Skin category resolves extras without touching canonical counts.
+    expect(assetIds('skin').sort()).toEqual(['alice-mirror','card-knight-spades']);
+    expect(assetEntry('skin','card-knight-spades')?.path)
+      .toBe('operators/card-knight-spades.glb');
+    expect(assetEntry('skin','alice-mirror')?.path)
+      .toBe('enemies/alice-mirror.glb');
+    expect(parseAssetId('skin:card-knight-spades'))
+      .toEqual({category:'skin',id:'card-knight-spades'});
+    expect(resolveAssetUrl({category:'skin',id:'alice-mirror'},'/models/'))
+      .toBe('/models/enemies/alice-mirror.glb');
+    expect(extraAssetEntry('red-queen')?.path).toBe('enemies/red-queen.glb');
+    expect(extraAssetEntry('card-knight-limited')?.path)
+      .toBe('operators/card-knight-limited.glb');
+    expect(ASSET_MANIFEST.counts.total).toBe(69);
   });
   it('parses asset ids and resolves urls', () => {
     expect(parseAssetId('operator:ego')).toEqual({category: 'operator', id: 'ego'});

@@ -1,5 +1,6 @@
 import {weaponById,weaponDamagePerTrigger,weaponTtkMs,
   SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,signatureTierOwned,
+  applySkinAttackModifier,
   type Weapon}
   from '@dreamfall/content';
 import {SECONDARY_POOL,MELEE_ID,normalizeLoadout,
@@ -65,10 +66,12 @@ function WeaponRow({label,keyHint,pool,selected,disabledId,onPick}:{
 }
 
 export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
-  coins=0,signatureChoices=[null,null,null],onSignatureMod,
+  skinId,coins=0,signatureChoices=[null,null,null],onSignatureMod,
   grenadeMod=DEFAULT_GRENADE_MOD,onGrenadeMod,grenadeOwned,grenadeFound=[],
   grenadePicker=true}:{
   loadout:Loadout;onChange:(l:Loadout)=>void;avatarId?:string;
+  /** Equipped skin (0.18 attack variant shows real stats). */
+  skinId?:string;
   coins?:number;signatureChoices?:readonly (string|null)[];
   onSignatureMod?:(tier:number,modId:string)=>void;
   grenadeMod?:string;onGrenadeMod?:(id:string)=>void;
@@ -78,7 +81,8 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
   const l=normalizeLoadout(loadout,avatarId);
   const melee=weaponById(MELEE_ID);
   const sigBase=weaponById(l.primaryId);
-  const sig=applySignatureUpgrades(sigBase,signatureChoices);
+  const sig=applySkinAttackModifier(
+    applySignatureUpgrades(sigBase,signatureChoices),skinId);
   const ownedTier=signatureTierOwned(signatureChoices);
   const avatar=avatarById(avatarId);
   const grenade=grenadeModById(grenadeMod);
@@ -159,10 +163,10 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
           style={{borderColor:melee.design.glow}}>
           <b>{melee.name}</b>
           <span className="card-badge">EQUIPPED · [3]</span>
-          <small>MELEE · {Math.round(melee.dmg*meleeProfileForAvatar(avatarId).dmgMul)} dmg
-            {' · '}{(melee.rateMs*meleeProfileForAvatar(avatarId).rateMul/1000).toFixed(2)}s swing
+          <small>MELEE · {Math.round(melee.dmg*meleeProfileForAvatar(avatarId,skinId).dmgMul)} dmg
+            {' · '}{(melee.rateMs*meleeProfileForAvatar(avatarId,skinId).rateMul/1000).toFixed(2)}s swing
             {' · '}{melee.melee?.rangeM}m · lifesteal + lunge</small>
-          <small>{meleeProfileForAvatar(avatarId).label}. Everyone has melee [3].</small>
+          <small>{meleeProfileForAvatar(avatarId,skinId).label}. Everyone has melee [3].</small>
         </div>
       </div>
     </div>

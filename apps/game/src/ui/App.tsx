@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {MENU_TABS,WORLDS,OPERATORS,AVATARS,LIMITED_AVATARS,AVATAR_SKINS,
   AVATAR_SECTIONS,SIGNATURE_UPGRADE_TIERS,signatureTierOwned,
-  featuredLimitedAvatar,skinsForAvatar,skinById,defaultSkinId,
+  featuredLimitedAvatar,skinsForAvatar,skinById,defaultSkinId,skinModelRef,
   ABILITIES,CAMPAIGN,STORE,WEAPONS,
   WEAPON_LOOKS,ARENA_UNLOCKS,ALL_MAPS_UNLOCKED_FREE,isArenaUnlocked,
   isChapterUnlocked,unlockedArenas,completeChapter,
@@ -105,6 +105,10 @@ const DEEP_CAMPAIGN=PARAMS.get('campaign')==='1';
 const DEEP_PRACTICE=PARAMS.get('practice')==='1';
 interface Completion{result:CampaignResult;rewardCoins:number;
   newlyUnlockedArenas:string[];stars:number}
+/** 0.18 music routing: BR/arena/MP = BR playlist, campaign/practice
+ *  = gameplay instrumental, menus = vocal theme. */
+const musicModeForKind=(k:SessionKind)=>
+  k==='br'||k==='arena'||k==='mp'?'br' as const:'game' as const;
 export function App(){
   const [tab,setTab]=useState<MenuTab>(()=>{
     const t=PARAMS.get('tab');
@@ -205,7 +209,8 @@ export function App(){
     const kick=()=>{audio.start();
       audio.setVolume(saveRef.current.audioVolume);
       audio.setMuted(saveRef.current.muted);
-      audio.setMusicMode(stateRef.current.playing?'game':'menu')};
+      audio.setMusicMode(stateRef.current.playing
+        ?musicModeForKind(stateRef.current.kind):'menu')};
     addEventListener('pointerdown',kick); addEventListener('keydown',kick);
     return()=>{removeEventListener('pointerdown',kick);
       removeEventListener('keydown',kick)};
@@ -241,6 +246,7 @@ export function App(){
     const s=saveRef.current,st=stateRef.current;
     const game=new Game(canvasRef.current,{
       worldId:sessionWorld,operatorId:s.equippedSkin,
+      skinId:s.equippedAvatarSkin[s.equippedSkin]??defaultSkinId(s.equippedSkin),
       weaponLookId:s.equippedWeaponLook,kind:st.kind,
       loadout:s.loadout,seenPrompts:s.seenPrompts,
       signatureUpgrades:s.signatureUpgrades[s.equippedSkin]??[null,null,null],
@@ -259,7 +265,8 @@ export function App(){
       mp:st.kind==='mp'?mpRef.current??undefined:undefined});
     gameRef.current=game;
     game.setMode(st.playing?'play':'menu',st.kind);
-    game.previewOperator(st.previewOp);
+    game.previewOperator(st.previewOp,
+      s.equippedAvatarSkin[st.previewOp]??defaultSkinId(st.previewOp));
     if(st.previewLook)game.previewWeaponLook(st.previewLook);
     return()=>{game.dispose();if(gameRef.current===game)gameRef.current=null};
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -274,8 +281,9 @@ export function App(){
     gameRef.current?.setPreviewFocus(
       tab==='loadout'?'operator':tab==='store'?'weapon':'orbit');
   },[tab,playing,sessionKey]);
-  useEffect(()=>{if(!playing)gameRef.current?.previewOperator(previewOp)},
-    [previewOp,playing,sessionKey]);
+  useEffect(()=>{if(!playing)gameRef.current?.previewOperator(previewOp,
+      save.equippedAvatarSkin[previewOp]??defaultSkinId(previewOp))},
+    [previewOp,playing,sessionKey,save.equippedAvatarSkin]);
   useEffect(()=>{
     if(!playing)gameRef.current?.previewWeaponLook(previewLook??WEAPONS[0]!.id);
   },[previewLook,playing,sessionKey]);
@@ -285,7 +293,7 @@ export function App(){
     setLocalArena(arenaOverride??null);
     audio.start();audio.setVolume(saveRef.current.audioVolume);
     audio.setMuted(saveRef.current.muted);audio.setIntensity(k==='campaign'?0.7:0.9);
-    audio.setMusicMode('game');
+    audio.setMusicMode(musicModeForKind(k));
     setChapterId(chapter);
     setWonderlandLoading(k==='campaign'&&chapter===4);
     setCompletion(null);setKind(k);setPaused(false);setRearrange(false);
@@ -439,7 +447,9 @@ export function App(){
   const claim=(id:string)=>setSave(s=>({...s,owned:[...new Set([...s.owned,id])]}));
   const equipSkin=(id:string)=>{ // equip AVATAR (legacy name)
     setSave(s=>({...s,equippedSkin:id,loadout:normalizeLoadout(s.loadout,id),owned:[...new Set([...s.owned,id])]}));
-    setPreviewOp(id);gameRef.current?.setOperator(id);
+    setPreviewOp(id);
+    gameRef.current?.setOperator(id,
+      saveRef.current.equippedAvatarSkin[id]??defaultSkinId(id));
   };
   /** 0.16.2 ownership: Core Free owned; Unlockable bought with coins;
    *  Limited claimed free. Returns true if now owned+equipped. */
@@ -465,10 +475,22 @@ export function App(){
     return{...s,coins:s.coins-cost,
       signatureUpgrades:{...s.signatureUpgrades,[av]:next}};
   });
+  /** Equip a skin through the owned system: free skins claim on
+   *  equip; priced skins buy with coins first (never equip unowned). */
   const equipAvatarSkin=(avatarId:string,skinId:string)=>{
-    setSave(s=>({...s,owned:[...new Set([...s.owned,skinId])],
-      equippedAvatarSkin:{...s.equippedAvatarSkin,[avatarId]:skinId}}));
-    if(avatarId===saveRef.current.equippedSkin)setPreviewOp(avatarId);
+    const sk=skinById(skinId);if(!sk||sk.avatarId!==avatarId)return;
+    const cur=saveRef.current;
+    if(!cur.owned.includes(skinId)&&sk.coins>0&&cur.coins<sk.coins)return;
+    setSave(s=>{
+      const owned=s.owned.includes(skinId);
+      if(!owned&&sk.coins>0&&s.coins<sk.coins)return s;
+      return{...s,coins:owned?s.coins:s.coins-sk.coins,
+        owned:owned?s.owned:[...s.owned,skinId],
+        equippedAvatarSkin:{...s.equippedAvatarSkin,[avatarId]:skinId}};});
+    setPreviewOp(avatarId);
+    gameRef.current?.previewOperator(avatarId,skinId);
+    if(avatarId===cur.equippedSkin)
+      gameRef.current?.setOperator(avatarId,skinId);
   };
   const equippedSkinOf=(avatarId:string)=>
     skinById(save.equippedAvatarSkin[avatarId]??defaultSkinId(avatarId));
@@ -499,7 +521,8 @@ export function App(){
     setTab(t);
     setPreviewOp(save.equippedSkin);
     setPreviewLook(save.equippedWeaponLook);
-    gameRef.current?.previewOperator(save.equippedSkin);
+    gameRef.current?.previewOperator(save.equippedSkin,
+      save.equippedAvatarSkin[save.equippedSkin]??defaultSkinId(save.equippedSkin));
     if(save.equippedWeaponLook)
       gameRef.current?.previewWeaponLook(save.equippedWeaponLook);
   };
@@ -585,6 +608,7 @@ export function App(){
         <button className="play-btn" onClick={quickPlay}>
           {arenaUnlocked?'PLAY':'PLAY CHAPTER 1'}</button>
         <LoadoutSelect loadout={save.loadout} avatarId={save.equippedSkin}
+          skinId={save.equippedAvatarSkin[save.equippedSkin]}
           coins={save.coins}
           signatureChoices={save.signatureUpgrades[save.equippedSkin]??[null,null,null]}
           onSignatureMod={signatureMod}
@@ -697,7 +721,10 @@ export function App(){
         </div>
         <div className="detail-stage" style={{borderColor:previewOpData.accent}}>
           <div className="detail-viewer">
-            <AssetPreview category="operator" id={previewOp} height={440} accent={previewOpData.accent}/>
+            {(()=>{const ref=skinModelRef(equippedSkinOf(previewOp)?.id);
+              return ref
+                ?<AssetPreview category="skin" id={ref.id} height={440} accent={equippedSkinOf(previewOp)?.accent}/>
+                :<AssetPreview category="operator" id={previewOp} height={440} accent={previewOpData.accent}/>})()}
           </div>
           <aside className="detail-panel" aria-live="polite">
             <small className="detail-kicker">
@@ -764,22 +791,29 @@ export function App(){
             </div>))}
         </div></div>))}
         <h3>SKINS — {previewOpData.name.split('—')[0]!.trim().toUpperCase()}</h3>
-        <p className="sub">Optional purchasable skins for this avatar (free for now).
-          Equipping a skin never changes the avatar/kit.</p>
+        <p className="sub">Skins for this avatar — model + palette swap live
+          on the hero. Attack-variant skins say so on the card.</p>
         <div className="grid">
           {skinsForAvatar(previewOp).map(sk=>(
           <div key={sk.id} className={sk.rarity==='legendary'?'card legendary':'card'}
             style={{borderColor:sk.accent}}>
+            {(()=>{const ref=skinModelRef(sk.id);return ref
+              ?<CardThumb category="skin" id={ref.id} accent={sk.accent} label={sk.name}/>
+              :<CardThumb category="operator" id={previewOp} accent={sk.accent} label={sk.name}/>})()}
             <b>{sk.name}</b>
             <small>{sk.rarity.toUpperCase()} · {sk.coins?`● ${sk.coins}`:'FREE'}
               {' · '}{(save.equippedAvatarSkin[previewOp]??defaultSkinId(previewOp))===sk.id
                 ?'EQUIPPED':save.owned.includes(sk.id)||sk.coins===0?'OWNED / FREE':'LOCKED'}</small>
             <small>{sk.desc}</small>
-            <button onClick={()=>equipAvatarSkin(previewOp,sk.id)}>
+            {sk.attack&&<small>⚔ {sk.attack.label}</small>}
+            <button disabled={!save.owned.includes(sk.id)&&sk.coins>save.coins}
+              onClick={()=>equipAvatarSkin(previewOp,sk.id)}>
               {(save.equippedAvatarSkin[previewOp]??defaultSkinId(previewOp))===sk.id
-                ?'EQUIPPED':'CLAIM + EQUIP FREE'}</button></div>))}
+                ?'EQUIPPED':save.owned.includes(sk.id)?'EQUIP SKIN'
+                :sk.coins?`BUY ● ${sk.coins} + EQUIP`:'CLAIM + EQUIP FREE'}</button></div>))}
         </div>
         <LoadoutSelect loadout={save.loadout} avatarId={save.equippedSkin}
+          skinId={save.equippedAvatarSkin[save.equippedSkin]}
           coins={save.coins}
           signatureChoices={save.signatureUpgrades[save.equippedSkin]??[null,null,null]}
           onSignatureMod={signatureMod}
@@ -958,14 +992,19 @@ export function App(){
           <div key={sk.id} className={sk.rarity==='legendary'?'card legendary':'card'}
             style={{borderColor:sk.accent}}
             onMouseEnter={()=>setPreviewOp(sk.avatarId)}>
-            <CardThumb category="operator" id={sk.avatarId} accent={sk.accent} label={sk.name}/>
+            {(()=>{const ref=skinModelRef(sk.id);return ref
+              ?<CardThumb category="skin" id={ref.id} accent={sk.accent} label={sk.name}/>
+              :<CardThumb category="operator" id={sk.avatarId} accent={sk.accent} label={sk.name}/>})()}
             <b>{sk.name}</b>
             <small>skin for {avatarById(sk.avatarId).name} · {sk.rarity.toUpperCase()}
               {' · '}<b className="free">FREE</b></small>
             <small>{sk.desc}</small>
-            <button onClick={()=>equipAvatarSkin(sk.avatarId,sk.id)}>
+            {sk.attack&&<small>⚔ {sk.attack.label}</small>}
+            <button disabled={!save.owned.includes(sk.id)&&sk.coins>save.coins}
+              onClick={()=>equipAvatarSkin(sk.avatarId,sk.id)}>
               {(save.equippedAvatarSkin[sk.avatarId]??defaultSkinId(sk.avatarId))===sk.id
-                ?'EQUIPPED':'CLAIM + EQUIP FREE'}</button></div>))}
+                ?'EQUIPPED':save.owned.includes(sk.id)?'EQUIP SKIN'
+                :sk.coins?`BUY ● ${sk.coins} + EQUIP`:'CLAIM + EQUIP FREE'}</button></div>))}
         </div>
 </>)}
         {storeCat==='weapons'&&(<><h3>WEAPON LOOKS</h3>

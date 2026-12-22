@@ -1,7 +1,8 @@
 import {describe,it,expect} from 'vitest';
 import * as THREE from 'three';
 import {Dummies,nextBotState,BOT_DIFFICULTY,BOSS_SCALE,BOSS_HEALTH,
-  BOSS_NOVA_CHARGE_MS,type BotStateInput} from './dummies';
+  BOSS_NOVA_CHARGE_MS,mapRigClips,resolveQueenClip,
+  type BotStateInput} from './dummies';
 
 const inp=(p:Partial<BotStateInput>):BotStateInput=>(
   {state:'patrol',healthFrac:1,distToTarget:50,stateMs:0,...p});
@@ -207,5 +208,36 @@ describe('0.15 enemy collision (no through-wall movement, any motion)',()=>{
           ||pos.z<b.minZ-0.4||pos.z>b.maxZ+0.4).toBe(true);
     }
     d.dispose();
+  });
+});
+
+describe('0.18 authored clip mapping',()=>{
+  const queenClips=['Idle','Glide','Intro','Slam','SlamStuck','HeartVolley',
+    'Summon','CageTap','CageYank','ThornCast','RoseNova','Shuffle',
+    'PaintChannel','Combo','Dash','Guillotine','MirrorSummon',
+    'TransitionLaugh','Stagger','Hit','Death','State_R1','State_R2','State_R3'];
+  it('queen brain clips resolve to kit clips',()=>{
+    expect(resolveQueenClip('idle_sway',queenClips)).toBe('Idle');
+    expect(resolveQueenClip('glide',queenClips)).toBe('Glide');
+    expect(resolveQueenClip('axe_chop',queenClips)).toBe('Slam');
+    expect(resolveQueenClip('scepter_volley',queenClips)).toBe('HeartVolley');
+    expect(resolveQueenClip('summon_off_with_heads',queenClips)).toBe('Summon');
+    expect(resolveQueenClip('round_transition_laugh',queenClips))
+      .toBe('TransitionLaugh');
+    expect(resolveQueenClip('stagger_heart_exposed',queenClips)).toBe('Stagger');
+    expect(resolveQueenClip('mirror_summon',queenClips)).toBe('MirrorSummon');
+    expect(resolveQueenClip('cage_yank',queenClips)).toBe('CageYank');
+    expect(resolveQueenClip('death_collapse',queenClips)).toBe('Death');
+    const roles=mapRigClips('red-queen',queenClips);
+    expect(roles.idle).toEqual(['Idle']);expect(roles.move[0]).toBe('Glide');
+    expect(roles.hurt).toEqual(['Hit']);expect(roles.death).toEqual(['Death']);
+  });
+  it('dark mirror Alice roles use the 12 kit clips',()=>{
+    const roles=mapRigClips('alice-mirror',['Idle','Run','Jump',
+      'MirrorStep_Attack','ShardFan_Ranged','KeyTurn_Melee',
+      'SplitHeart_Power','Hurt','Victory','Caged_Idle','Warn','Rescue']);
+    expect(roles.idle[0]).toBe('Idle');expect(roles.move[0]).toBe('Run');
+    expect(roles.attack[0]).toBe('MirrorStep_Attack');
+    expect(roles.hurt).toEqual(['Hurt']);
   });
 });

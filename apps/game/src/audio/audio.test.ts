@@ -172,13 +172,36 @@ describe('weapon voices (0.11 Pass 7)',()=>{
   });
 });
 
-import {musicTrackFor,MUSIC_TRACKS} from './engine';
+import {musicTrackFor,MUSIC_TRACKS,BR_PLAYLIST,nextBrTrackIndex,QUEEN_VOICE_LINES,QUEEN_TAUNTS,nextQueenTaunt} from './engine';
 describe('recorded music tracks (0.17.1)',()=>{
   it('menu vocal theme louder than gameplay instrumental',()=>{
     expect(musicTrackFor('menu')!.src).toContain('menu-theme');
     expect(musicTrackFor('game')!.src).toContain('gameplay');
     expect(MUSIC_TRACKS.game.gain).toBeLessThan(MUSIC_TRACKS.menu.gain);
     expect(musicTrackFor('off')).toBeNull();
+  });
+  it('0.18 BR playlist rotates random with no immediate repeat',()=>{
+    expect(BR_PLAYLIST).toEqual(['music/br-1.mp3','music/br-2.mp3','music/br-3.mp3']);
+    expect(musicTrackFor('br')!.src).toContain('br-');
+    for(let cur=0;cur<3;cur++)for(const r of[0,0.34,0.67,0.99])
+      expect(nextBrTrackIndex(cur,()=>r)).not.toBe(cur);
+  });
+  it('0.18 queen voice lines + taunt rotation, safe pre-start',()=>{
+    expect(Object.keys(QUEEN_VOICE_LINES).sort()).toEqual(
+      ['defeat','heads','intro','round2','round3','stagger',
+       'taunt-1','taunt-2','taunt-3']);
+    expect(QUEEN_VOICE_LINES.heads.text).toBe('OFF WITH THEIR HEADS!');
+    for(const l of Object.values(QUEEN_VOICE_LINES)){
+      expect(l.src).toMatch(/^voice\/queen\/.+\.mp3$/);
+      expect(l.cooldownMs).toBeGreaterThan(0);}
+    for(let cur=0;cur<3;cur++)
+      expect(nextQueenTaunt(cur,()=>0)).not.toBe(cur);
+    expect(QUEEN_TAUNTS).toHaveLength(3);
+    const a=new AudioEngine();
+    expect(a.queenVoice('heads')).toBe(false); // no ctx in Node
+    expect(a.queenTaunt()).toBe(false);
+    expect(()=>a.setMusicMode('br')).not.toThrow();
+    expect(a.musicMode).toBe('br');
   });
   it('setMusicMode is safe pre-start / in Node',()=>{
     const a=new AudioEngine();
