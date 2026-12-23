@@ -124,7 +124,7 @@ export const ENEMY_VISUALS: Record<string, EnemyVisualSpec> = {
   // Authored Wonderland rigs: 0.15.2 Chris models — Crimson Heart
   // Knight 1.76 m, Neon Royal Teapot 1.01 m (brute tiers scale it),
   // Phantom Trickster 3.5 m (spawn scale 0.72), Cheshire HQ, Queen.
-  'card-knight-sentry':{motion:'ground',hover:0.07,bobAmp:0.04,hitY:0.95,hitRadius:0.52,hitLength:0.9, barY:2.0,muzzle:[0.45,1.15,0.65]},
+  'card-knight-sentry':{motion:'ground',hover:0.02,bobAmp:0.02,hitY:1.05,hitRadius:0.55,hitLength:1.0, barY:2.15,muzzle:[0.45,1.25,0.65]},
   'phantom-trickster': {motion:'hover', hover:0.1, bobAmp:0.07,hitY:1.76,hitRadius:0.72,hitLength:2.0, barY:3.75,muzzle:[0.85,2.3,0.8]},
   'cheshire-drone':    {motion:'fly',   hover:0.2, bobAmp:0.12,hitY:1.45,hitRadius:0.5, hitLength:0.7, barY:2.85,muzzle:[0,1.55,0.62]},
   // HQ twin: identical visual contract to stock (A/B is mesh-only).
@@ -158,7 +158,7 @@ const ENEMY_PALETTES: Record<string, Palette & {cloth: string}> = {
   'firefly-wisp':      {body:'#245c3a',trim:'#ffc440',glow:'#78ffaa',cloth:'#12301e'},
   'spore-husk':        {body:'#e8dcc0',trim:'#2c8a5e',glow:'#78ffaa',cloth:'#8a6a3f'},
   'thorn-brute':       {body:'#4a3620',trim:'#2c8a5e',glow:'#78ffaa',cloth:'#2e2013'},
-  'card-knight-sentry':{body:'#4a2c5e',trim:'#ffc440',glow:'#ff2d95',cloth:'#5e1226'},
+  'card-knight-sentry':{body:'#3a1a66',trim:'#ffc440',glow:'#b45cff',cloth:'#07070c'},
   'cheshire-drone':    {body:'#5e2a7a',trim:'#ff78dc',glow:'#22d3ee',cloth:'#3b1d5e'},
   'cheshire-hq':       {body:'#3a2a8a',trim:'#22d3ee',glow:'#ff2d95',cloth:'#241a5e'},
   'neon-royal-teapot': {body:'#7a1e4a',trim:'#ffc440',glow:'#ff2d95',cloth:'#4a0d2e'},

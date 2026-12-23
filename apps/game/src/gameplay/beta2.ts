@@ -1,4 +1,4 @@
-import {ABILITIES,CAMPAIGN,OPERATORS,TUNING,chapterById} from '@dreamfall/content';
+import {ABILITIES,CAMPAIGN,OPERATORS,TUNING,chapterById,signaturePowerById} from '@dreamfall/content';
 
 /** Pure logic for the second 5-phase plan (docs/BETA-SECOND-5-PHASE-PLAN.md,
  *  phases C1–C5). No Three/DOM/Date/Math.random: Game.ts/App.tsx feed live
@@ -14,7 +14,7 @@ import {ABILITIES,CAMPAIGN,OPERATORS,TUNING,chapterById} from '@dreamfall/conten
 
 /** Player-facing build stamp for the menu footer + bug reports (C5).
  *  Bump the beta counter per shipped beta; the hash is a deploy concern. */
-export const BUILD_VERSION='0.18.0';
+export const BUILD_VERSION='0.21.0';
 export const BUILD_LABEL=`DREAMFALL ${BUILD_VERSION}`;
 
 /** Finite, non-negative number or 0 — live stats can be NaN before first tick. */
@@ -95,7 +95,7 @@ const CHAPTER_SPAWNS:Record<number,{base:number;health:number;operators:string[]
   2:{base:6,health:110,operators:['void','nightmare','keytar']},
   3:{base:5,health:110,operators:['burrow','nightmare','rookie']},
   4:{base:8,health:120,operators:['clock','nightmare','mono']},
-  5:{base:6,health:130,operators:['void','nightmare','ego']},
+  5:{base:6,health:130,operators:['void','nightmare','mono']},
   6:{base:3,health:140,operators:['mono','nightmare','clock']},
 };
 export const BOSS_HEALTH=1200;
@@ -191,6 +191,12 @@ const EFFECTS:Record<string,Omit<AbilityEffect,'id'|'name'|'cooldownMs'>>={
 /** Effect for an ability id, cooldown read live from content ABILITIES.
  *  Every content ability has an effect row (pinned by test). */
 export function abilityEffect(abilityId:string):AbilityEffect|undefined{
+  const power=signaturePowerById(abilityId);
+  if(power)return{id:power.id,name:power.name,cooldownMs:power.cooldownMs,
+    kind:power.kind,amount:power.amount,durationMs:power.durationMs,
+    shieldAmount:power.shieldAmount,radius:power.radius,freeWall:power.freeWall,
+    ...(power.kind==='beat-blast'?{resonanceWindowMs:TUNING.resonanceAmpWindowMs,
+      resonanceMultiplier:TUNING.resonanceAmpMultiplier}:{})};
   const ability=ABILITIES.find(a=>a.id===abilityId);
   const effect=EFFECTS[abilityId];
   if(!ability||!effect)return undefined;

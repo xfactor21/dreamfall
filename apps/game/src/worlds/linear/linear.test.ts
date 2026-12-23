@@ -93,7 +93,7 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
   it('Ch4 Cheshire: HQ model everywhere, no split, no labels (0.15)',()=>{
     const placements=CH4_WONDERLAND.sections
       .flatMap(s=>s.placements).filter(p=>p.typeId==='cheshire-drone');
-    expect(placements).toHaveLength(11); // 0.17 wave additions (mushroom x2, tea x1)
+    expect(placements).toHaveLength(12); // 0.18.1 hall wave-2 cheshire
     expect(placements.every(p=>p.assetId==='cheshire-hq')).toBe(true);
     expect(placements.every(p=>p.label===undefined)).toBe(true);
     expect(cheshireVariant(8).assetId).toBe('cheshire-hq');
@@ -183,13 +183,15 @@ describe('LinearDirector',()=>{
     expect(d.sectionIndex).toBe(1);
     expect(d.checkpoint).toEqual(CH1_GEARHEART_RUN.sections[1]!.checkpoint);
   });
-  it('reach section completes on arrival, not on kills',()=>{
+  it('hall clear completes on waves down, not on arrival',()=>{
     const d=new LinearDirector(linearLevelByChapter(4)!);
     d.start();
-    expect(d.section.kind).toBe('reach');
-    expect(d.update(input({alive:0}))).toEqual([]); // kills alone: no
+    expect(d.section.kind).toBe('clear');
     const wp=d.section.waypoint;
+    // standing on the door ring with enemies alive: no advance
     d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
+    expect(d.section.id).toBe('hall-of-doors');
+    d.update(input({alive:0,dtSec:45}));
     expect(d.section.id).toBe('mushroom-forest');
   });
   it('resonant section cannot soft-lock (full clear also completes)',()=>{
@@ -535,6 +537,11 @@ class AuditGraph{
         if(a.h<v.bottom-1.6||a.h>v.top)continue;
         for(const b of near(a.x,a.z,8)){
           if(b.h<=a.h+0.5||b.h>v.top+1.8)continue;
+          // Launch arc must clear geometry: unchecked volume edges
+          // linked bounce pads straight through 16m divider walls
+          // (0.18.2 containment audit false-escape).
+          if(segmentBlocked({x:a.x,y:v.top+3.5,z:a.z},
+            {x:b.x,y:b.h+0.6,z:b.z},solids))continue;
           this.link(this.volumeEdges,a.idx,b.idx);
         }
       }
@@ -703,6 +710,10 @@ describe('0.15 spawn/progression audit (built maps, headless sim)',()=>{
             failures.push(`${s.id} pickup (${pk.x},${pk.z}) unreachable`);
         const next=level.sections[si+1];
         if(next){
+          // Completed monument = bell struck (gate open) before exit;
+          // 0.18.2 reset re-closes it on monument re-enter.
+          if(level.chapter===1&&s.kind==='monument')
+            for(let k=0;k<3;k++)built.objectiveHit?.('bell',true);
           built.setObjective(si+1);
           for(let k=0;k<4;k++)built.update(1,40+k);
           const trans=graph.reachable(s.checkpoint.x,s.checkpoint.z,
@@ -713,6 +724,8 @@ describe('0.15 spawn/progression audit (built maps, headless sim)',()=>{
               +`to next checkpoint not traversable`);
         }
       });
+      if(level.chapter===1)
+        for(let k=0;k<3;k++)built.objectiveHit?.('bell',true);
       built.setObjective(99);
       for(let k=0;k<4;k++)built.update(1,50+k);
       const full=graph.reachable(level.start.spawn.x,
@@ -771,9 +784,9 @@ describe('0.15 spawn/progression audit (built maps, headless sim)',()=>{
     +'never in the advance frame',()=>{
     const d=new LinearDirector(linearLevelByChapter(4)!);
     d.start();
-    // hall of doors (reach) -> mushroom forest (clear) -> tea (defend)
+    // hall of doors (clear) -> mushroom forest (clear) -> tea (defend)
     let wp=d.section.waypoint;
-    d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:4}));
+    d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:0,dtSec:45}));
     d.update(input({alive:0,dtSec:45})); // mushroom waves flushed+down
     wp=d.section.waypoint;
     d.update(input({dtSec:45,playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
@@ -810,5 +823,165 @@ describe('0.15.1 Red Queen finale gate (Chris playtest)',()=>{
     const queen=CH4_WONDERLAND.sections[3]!.placements
       .find(p=>p.typeId==='red-queen')!;
     expect(queen.health).toBeGreaterThanOrEqual(900);
+  });
+});
+
+describe('0.18.1 gate-bypass catch-up (Chris playtest Dec 22)',()=>{
+  it('landing in a later section spawns its enemies, never empty',()=>{
+    const d=new LinearDirector(CH4_WONDERLAND);d.start();
+    // player somehow at the castle (z=-40) while director on section 0
+    const ev=d.update(input({playerPos:{x:0,z:-40,y:0},alive:4}));
+    expect(d.section.id).toBe('red-queen-castle');
+    const enter=ev.filter(e=>e.type==='section-enter');
+    expect(enter.length).toBeGreaterThanOrEqual(3);
+    expect(enter.at(-1)!.type==='section-enter'
+      &&enter.at(-1)!.placements.length).toBeGreaterThan(0);
+  });
+  it('every section of every chapter fields enemies',()=>{
+    for(const level of LINEAR_LEVELS)
+      for(const s of level.sections)
+        expect(s.placements.length,`${level.id}/${s.id}`)
+          .toBeGreaterThanOrEqual(4);
+  });
+  it('hall of doors is a 3-wave clear, gate opens on clear',()=>{
+    const hall=CH4_WONDERLAND.sections[0]!;
+    expect(hall.kind).toBe('clear');
+    expect(new Set(hall.placements.map(p=>p.wave??0)))
+      .toEqual(new Set([0,1,2]));
+    expect(hall.placements.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe('0.18.2 multi-pass audit (containment/reset/soft-locks)',()=>{
+  for(const level of LINEAR_LEVELS){
+    it(`${level.id}: closed divider contains every section`,
+      {timeout:90000},()=>{
+      const built=buildLinearMap(worldById(level.worldId),level);
+      const graph=new AuditGraph(built);
+      // Divider/side gate solids must tower over max player gain
+      // (bounce apex ~5.2m, one weave ramp +1.4m, jump ~1.6m).
+      const gateSolids=built.solids!.filter(b=>b.kind==='gate');
+      expect(gateSolids.length).toBeGreaterThan(0);
+      level.sections.forEach((s,si)=>{
+        const next=level.sections[si+1];
+        if(!next)return;
+        built.setObjective(si);
+        built.setMonumentPhase?.(0);
+        built.update(0.1,1);
+        const gz=gateZBetween(s,next);
+        const nodes=graph.reachable(
+          s.checkpoint.x,s.checkpoint.z,s.checkpoint.y);
+        expect(nodes.length,`${s.id} reachable`).toBeGreaterThan(50);
+        const north=nodes.filter(n=>n.z<gz-0.6);
+        expect(north.map(n=>`${n.x},${n.z},${n.h.toFixed(1)}`),
+          `${level.id}/${s.id} escapes past closed gate z${gz}`)
+          .toEqual([]);
+      });
+    });
+  }
+  it('death reset restores seal crystals + mission targets',()=>{
+    const ch6=LINEAR_LEVELS[5]!;
+    const built=buildLinearMap(worldById(ch6.worldId),ch6);
+    built.setObjective(1);built.setMonumentPhase?.(2);
+    built.objectiveHit?.('seal-crystal',true,'seal-0');
+    expect(built.colliders!.some(o=>
+      o.userData.objectiveKey==='seal-0')).toBe(false);
+    built.setObjective(1); // section-enter / death reset
+    expect(built.colliders!.some(o=>
+      o.userData.objectiveKey==='seal-0')).toBe(true);
+    const ch2=LINEAR_LEVELS[1]!;
+    const b2=buildLinearMap(worldById(ch2.worldId),ch2);
+    b2.setObjective(0);
+    b2.objectiveHit?.('mission-target',true,'ch2-glyph-low');
+    expect(b2.colliders!.some(o=>
+      o.userData.objectiveKey==='ch2-glyph-low')).toBe(false);
+    b2.setObjective(0);
+    expect(b2.colliders!.some(o=>
+      o.userData.objectiveKey==='ch2-glyph-low')).toBe(true);
+  });
+  it('bell gate re-closes on monument reset, stays open after exit',()=>{
+    const ch1=LINEAR_LEVELS[0]!;
+    const built=buildLinearMap(worldById(ch1.worldId),ch1);
+    const bellSolid=()=>built.solids!.some(b=>b.kind==='gate'
+      &&Math.abs((b.minZ+b.maxZ)/2+26.4)<0.6&&b.top<=11);
+    built.setObjective(1);built.setMonumentPhase?.(2);
+    for(let k=0;k<3;k++)built.objectiveHit?.('bell',true);
+    built.update(0.1,1);
+    expect(bellSolid()).toBe(false);
+    built.setObjective(1); // death inside monument
+    expect(bellSolid()).toBe(true);
+    for(let k=0;k<3;k++)built.objectiveHit?.('bell',true);
+    built.update(0.1,2);
+    built.setObjective(2); // completed: exit must not re-close
+    expect(bellSolid()).toBe(false);
+  });
+  it('objectiveHit never hides a different target (exact key)',()=>{
+    const ch6=LINEAR_LEVELS[5]!;
+    const built=buildLinearMap(worldById(ch6.worldId),ch6);
+    built.setObjective(1);
+    const before=built.colliders!.filter(o=>
+      o.userData.monumentObjective).length;
+    built.objectiveHit?.('seal-crystal',true,'no-such-key');
+    expect(built.colliders!.filter(o=>
+      o.userData.monumentObjective).length).toBe(before);
+  });
+  it('Alice cage charge does not wind while the Queen lives',()=>{
+    const d=new LinearDirector(CH4_WONDERLAND);d.start();
+    const anyD=d as unknown as {index:number;phaseIdx:number};
+    anyD.index=3;anyD.phaseIdx=2;
+    const base={dtSec:1,playerPos:{x:0,z:-64,y:0.8},alive:1,
+      totalSpawned:9,resonantKills:0,shardsCollected:0,
+      objectiveHits:0};
+    for(let k=0;k<25;k++)d.update({...base,bossAlive:true});
+    expect(d.finished).toBe(false);
+    expect(d.holdProgressSec).toBe(0);
+    for(let k=0;k<21;k++)d.update({...base,bossAlive:false});
+    expect(d.finished).toBe(true);
+  });
+  it('death reset returns to section checkpoint + phase 0',()=>{
+    const d=new LinearDirector(CH4_WONDERLAND);d.start();
+    const anyD=d as unknown as {index:number;phaseIdx:number};
+    anyD.index=3;anyD.phaseIdx=2;
+    const ev=d.resetSection();
+    const enter=ev.find(e=>e.type==='section-enter');
+    expect(enter?.type==='section-enter'&&enter.checkpoint)
+      .toEqual(CH4_WONDERLAND.sections[3]!.checkpoint);
+    expect(d.monumentPhase?.id).toBe('drawbridge');
+  });
+});
+
+describe('0.18.2 trickle-wave clear gating',()=>{
+  it('hall of doors cannot complete before waves 1-2 spawn',()=>{
+    const d=new LinearDirector(CH4_WONDERLAND);d.start();
+    const base={dtSec:1,playerPos:{x:0,z:44,y:0},alive:0,
+      totalSpawned:4,resonantKills:0,shardsCollected:0,
+      objectiveHits:0,bossAlive:false};
+    for(let k=0;k<5;k++)d.update(base);
+    expect(d.section.id).toBe('hall-of-doors');
+    for(let k=0;k<60&&d.section.id==='hall-of-doors';k++)
+      d.update(base);
+    expect(d.section.id).toBe('mushroom-forest');
+  });
+});
+
+describe('0.18.2 internal monument containment (phase 0)',()=>{
+  it('castle gate holds the courtyard; bell gate holds the exit',
+    {timeout:90000},()=>{
+    const ch4=CH4_WONDERLAND;
+    const b4=buildLinearMap(worldById(ch4.worldId),ch4);
+    const g4=new AuditGraph(b4);
+    b4.setObjective(3);b4.setMonumentPhase?.(0);b4.update(0.1,1);
+    const cp4=ch4.sections[3]!.checkpoint;
+    const n4=g4.reachable(cp4.x,cp4.z,cp4.y);
+    // inside the castle walls only (perimeter outside is legal)
+    expect(n4.filter(n=>n.z<-41&&n.z>-71&&Math.abs(n.x)<12.4)
+      .map(n=>`${n.x},${n.z}`)).toEqual([]);
+    const ch1=CH1_GEARHEART_RUN;
+    const b1=buildLinearMap(worldById(ch1.worldId),ch1);
+    const g1=new AuditGraph(b1);
+    b1.setObjective(1);b1.setMonumentPhase?.(0);b1.update(0.1,1);
+    const cp1=ch1.sections[1]!.checkpoint;
+    const n1=g1.reachable(cp1.x,cp1.z,cp1.y);
+    expect(n1.filter(n=>n.z<-27).map(n=>`${n.x},${n.z}`)).toEqual([]);
   });
 });

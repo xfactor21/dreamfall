@@ -1,4 +1,4 @@
-import {OPERATORS,AVATARS,AVATAR_SKINS,defaultSkinId,WORLDS,WEAPON_LOOKS,STORE,ABILITIES,CORE_FREE_AVATAR_IDS,normalizeSignatureChoices} from '@dreamfall/content';
+import {OPERATORS,AVATARS,AVATAR_SKINS,defaultSkinId,WORLDS,WEAPON_LOOKS,STORE,ABILITIES,CORE_FREE_AVATAR_IDS,normalizeSignatureChoices,signaturePowerById} from '@dreamfall/content';
 import {normalizeLoadout,DEFAULT_LOADOUT,type Loadout}
   from '../weapons/loadout';
 import {normalizeGrenadeSave,DEFAULT_GRENADE_SAVE,type GrenadeSave}
@@ -16,6 +16,8 @@ export interface Save{
   coins:number; shards:number; owned:string[];
   /** Equipped AVATAR id (legacy field name; avatars ≠ skins, 0.15.6). */
   equippedSkin:string; equippedAbility:string;
+  /** 0.19 BR signature-power choice (power-<avatarId>); campaign ignores it. */
+  brPowerId:string;
   /** Equipped skin id per avatar id. */
   equippedAvatarSkin:Record<string,string>;
   /** Store weapon look id (WEAPON_LOOKS) or null = stock finish. */
@@ -43,7 +45,7 @@ export const DEFAULT_SAVE:Save={
   coins:1500,shards:300,owned:[...CORE_FREE_AVATAR_IDS],
   equippedSkin:'xfactor-stock', // xFactor = default avatar
   equippedAvatarSkin:{},
-  equippedAbility:'ab-nova',equippedWeaponLook:null,
+  equippedAbility:'ab-nova',brPowerId:'power-xfactor-stock',equippedWeaponLook:null,
   loadout:{...DEFAULT_LOADOUT},signatureUpgrades:{},grenadeMod:DEFAULT_GRENADE_MOD,grenades:structuredClone(DEFAULT_GRENADE_SAVE),seenPrompts:[],
   arena:'clock',pass:false,totalKills:0,bestWave:0,
   equippedBanner:'bn-x',passTiersClaimed:[],difficulty:'standard',
@@ -60,22 +62,28 @@ export function mergeSave(raw:unknown):Save{
   if(typeof r.coins==='number'&&Number.isFinite(r.coins))s.coins=Math.max(0,Math.floor(r.coins));
   if(typeof r.shards==='number'&&Number.isFinite(r.shards))s.shards=Math.max(0,Math.floor(r.shards));
   if(Array.isArray(r.owned))s.owned=[...new Set(r.owned.filter(x=>typeof x==='string'))];
-  // Migration: 'ego' was a second xFactor roster slot; now it is the
-  // EGO — Original skin of the xFactor avatar.
+  // 0.19 roster migration (Chris Xed Card Knight Heart/Gilded/EGO):
+  // removed skin ids land on their avatar's default look — the EGO
+  // skin becomes plain xFactor, and both old Card Knight skins
+  // (spades separate skin + Gilded) become the Shadow Spade base
+  // knight ('royal-default'). Removed ids never stay in `owned`.
+  const REMOVED_SKINS:Record<string,string>={'ego-original':defaultSkinId('xfactor-stock'),
+    'card-knight-spades':defaultSkinId('royal'),
+    'card-knight-gilded':defaultSkinId('royal')};
+  s.owned=s.owned.filter(id=>id!=='ego'&&!(id in REMOVED_SKINS));
   if(r.equippedSkin==='ego'){s.equippedSkin='xfactor-stock';
-    s.equippedAvatarSkin['xfactor-stock']='ego-original';
-    if(!s.owned.includes('ego-original'))s.owned.push('ego-original');}
+    s.equippedAvatarSkin['xfactor-stock']='xfactor-stock-default';}
   else if(r.equippedSkin&&AVATARS.some(o=>o.id===r.equippedSkin))
     s.equippedSkin=r.equippedSkin;
   if(r.equippedAvatarSkin&&typeof r.equippedAvatarSkin==='object')
-    for(const [av,sk] of Object.entries(r.equippedAvatarSkin)){
+    for(const [av,rawSk] of Object.entries(r.equippedAvatarSkin)){
+      const sk=REMOVED_SKINS[rawSk]??rawSk;
       const def=AVATAR_SKINS.find(x=>x.id===sk&&x.avatarId===av);
       // Priced skins stay equipped only when owned (0.18 gating).
       if(def&&(def.coins===0||s.owned.includes(sk)))
         s.equippedAvatarSkin[av]=sk;}
-  if(s.owned.includes('ego')&&!s.owned.includes('ego-original'))
-    s.owned.push('ego-original');
   if(typeof r.equippedAbility==='string')s.equippedAbility=r.equippedAbility;
+  if(typeof r.brPowerId==='string'&&signaturePowerById(r.brPowerId))s.brPowerId=r.brPowerId;
   if(r.equippedWeaponLook===null)s.equippedWeaponLook=null;
   else if(r.equippedWeaponLook&&WEAPON_LOOKS.some(l=>l.id===r.equippedWeaponLook))
     s.equippedWeaponLook=r.equippedWeaponLook;
@@ -98,7 +106,9 @@ export function mergeSave(raw:unknown):Save{
       if(AVATARS.some(a=>a.id===av)){
         const norm=normalizeSignatureChoices(ch);
         if(norm.some(Boolean))s.signatureUpgrades[av]=norm;}
-  // Core Free roster is owned from the start, every save.
+  // Base Free promo top 7 are owned from the start, every save.
+  // (Previously-owned now-unlockable avatars stay owned — migration
+  // never takes a character away; fresh saves start with only the 7.)
   for(const id of CORE_FREE_AVATAR_IDS)
     if(!s.owned.includes(id))s.owned.push(id);
   if(Array.isArray(r.seenPrompts))

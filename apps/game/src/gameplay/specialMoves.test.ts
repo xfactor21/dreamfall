@@ -2,14 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { SPECIAL_MOVES, specialForOperator, createSpecialState,
   castSpecial, specialReady, specialActive } from './specialMoves';
 
-const CORE_FREE = ['gremlin','rookie','wanderer','host','xfactor-stock',
-  'keytar','singer','surfer','burrow'];
+const BASE_FREE = ['gremlin','clock','void','xfactor-stock','wanderer',
+  'mono','keytar']; // promo top 7
 
-describe('core-free special moves', () => {
-  it('every core-free avatar has exactly one unique special', () => {
-    expect(SPECIAL_MOVES).toHaveLength(9);
-    for (const id of CORE_FREE) expect(specialForOperator(id)).toBeDefined();
-    expect(new Set(SPECIAL_MOVES.map(s => s.id)).size).toBe(9);
+describe('special moves (base-free top 7 + unlockables)', () => {
+  it('every base-free avatar has exactly one unique special', () => {
+    for (const id of BASE_FREE) expect(specialForOperator(id),id).toBeDefined();
+    expect(new Set(SPECIAL_MOVES.map(s => s.id)).size)
+      .toBe(SPECIAL_MOVES.length);
+    expect(new Set(SPECIAL_MOVES.map(s => s.operatorId)).size)
+      .toBe(SPECIAL_MOVES.length);
   });
   it('none are imbalanced: bounded damage/cooldown, tell + counterplay', () => {
     for (const s of SPECIAL_MOVES) {

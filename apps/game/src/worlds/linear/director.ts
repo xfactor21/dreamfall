@@ -1,4 +1,5 @@
 import type {EnemyPlacement} from './enemies';
+import {gateZBetween} from './topology';
 import type {LinearLevel,LinearSection,MonumentPhase,StoryBeat,Vec} from './levels';
 
 /** Pure linear-campaign director (no Three/DOM): section gating, objective
@@ -191,13 +192,20 @@ export class LinearDirector{
         return this.holdSec>=(obj.durationSec??0)
           &&(!obj.bossGate||input.bossAlive===false);
       case 'clear':
-      default:
+      default:{
+        // Non-monument clear must wait for EVERY trickle wave to
+        // spawn: killing wave 0 fast used to complete the section
+        // and silently skip waves 1-2 (empty-section class, 0.18.2).
+        const wavesOk=this.section.kind==='monument'
+          ?this.spawnedWaves.has(this.phaseIdx)
+          :[...new Set(this.section.placements.map(p=>p.wave??0))]
+            .every(w=>this.spawnedWaves.has(w));
         return input.alive<=(this.section.kind==='monument'
             ?this.phaseAliveBaseline:0)
           &&(this.section.kind!=='monument'||this.phaseIdx===0
             ||this.phaseElapsedSec>1.5)
-          &&this.spawnedWaves.has(
-            this.section.kind==='monument'?this.phaseIdx:0);
+          &&wavesOk;
+      }
     }
   }
   private sectionDone(input:DirectorInput,distToWaypoint:number):boolean{
@@ -245,6 +253,22 @@ export class LinearDirector{
   update(input:DirectorInput):DirectorEvent[]{
     if(!this.started||this.finishedFlag)return[];
     const events:DirectorEvent[]=[];
+    // Catch-up safety net (Chris playtest Dec 22): bounce pads/jump
+    // stacks could carry the player OVER a divider gate into a later
+    // section while the director still sat on section 0 — every later
+    // area read empty, no enemies/tasks ever spawned. Gates are now
+    // un-jumpable in map.ts, but if the player is ever north of the
+    // current section's divider line, advance to the section they are
+    // actually in so its enemies/objective always spawn.
+    while(this.index<this.level.sections.length-1){
+      const next=this.level.sections[this.index+1]!;
+      if(input.playerPos.z>=gateZBetween(this.section,next)-1)break;
+      events.push({type:'section-complete',sectionIndex:this.index,
+        sectionId:this.section.id,beats:this.section.beats.complete??[],
+        sectionTimeSec:this.sectionElapsed});
+      this.index++;
+      events.push(...this.enterEvents());
+    }
     const s=this.section;
     const dt=Math.max(0,input.dtSec);
     this.sectionElapsed+=dt; this.totalElapsed+=dt;
@@ -282,7 +306,13 @@ export class LinearDirector{
     const holdObj=this.monumentPhase??s;
     const holdDist=Math.hypot(holdObj.waypoint.x-input.playerPos.x,
       holdObj.waypoint.z-input.playerPos.z);
+    // Boss-gated charge (Alice's cage) only winds once the boss is
+    // dead — pre-charging during the fight contradicted the hint
+    // and let the finale end the frame the Queen fell (0.18.2).
+    const bossGateOpen=!(holdObj as {bossGate?:boolean}).bossGate
+      ||input.bossAlive===false;
     if((holdObj.kind==='defend'||holdObj.kind==='charge')
+      &&bossGateOpen
       &&holdDist<=holdObj.waypoint.radius
       &&(input.playerPos.y===undefined
         ||Math.abs(input.playerPos.y-holdObj.waypoint.y)<=2.4))

@@ -52,6 +52,31 @@ describe('save merge / migration',()=>{
     expect(s.equippedWeaponLook).toBe('w-gold');
     expect(s.owned).toContain('w-gold');
   });
+  it('0.19 roster: fresh save owns base 7 only; unlockables priced in content',()=>{
+    const s=mergeSave(null);
+    expect([...s.owned].sort()).toEqual(
+      ['clock','gremlin','keytar','mono','void','wanderer','xfactor-stock']);
+    expect(DEFAULT_SAVE.owned).toHaveLength(7);
+  });
+  it('0.19 migration: ego/gilded/spade skins land on defaults, core 7 owned',()=>{
+    const s=mergeSave({equippedSkin:'ego',owned:['ego','ego-original',
+        'card-knight-gilded','card-knight-spades','rookie'],
+      equippedAvatarSkin:{'xfactor-stock':'ego-original',
+        royal:'card-knight-gilded'}});
+    expect(s.equippedSkin).toBe('xfactor-stock');
+    expect(s.equippedAvatarSkin['xfactor-stock']).toBe('xfactor-stock-default');
+    expect(s.equippedAvatarSkin['royal']).toBe('royal-default');
+    for(const gone of ['ego','ego-original','card-knight-gilded','card-knight-spades'])
+      expect(s.owned).not.toContain(gone);
+    for(const id of ['gremlin','clock','void','xfactor-stock','wanderer','mono','keytar'])
+      expect(s.owned).toContain(id);
+    // Previously-owned now-unlockable character is never taken away.
+    expect(s.owned).toContain('rookie');
+    const spade=mergeSave({equippedSkin:'royal',owned:['royal'],
+      equippedAvatarSkin:{royal:'card-knight-spades'}});
+    expect(spade.equippedAvatarSkin['royal']).toBe('royal-default');
+    expect(spade.owned).toContain('royal');
+  });
   it('corrupt shapes never throw',()=>{
     expect(mergeSave('junk').coins).toBe(DEFAULT_SAVE.coins);
     expect(mergeSave({campaign:{completed:'x'}}).campaign.completed).toEqual([]);

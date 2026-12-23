@@ -31,13 +31,22 @@ describe('xFactor stock avatar',()=>{
     expect(roles).toMatchObject({idle:'Idle',walk:'Walk',run:'Walk',
       hit:'Hit',death:'Death',gun:'Attack',aim:'Idle'});
   });
+  it('maps Mischief kit clips (IDLE/RUN/JUMP/HURT/SPRAY, walk=RUN)',()=>{
+    const roles=mapStockClips(['DODGE_ROLL','GOGGLES_PULL_DOWN',
+      'GRAFFITI_TAG','HURT','IDLE','JUMP','RUN','SPARKLER_BURST',
+      'SPRAY_BLASTER_ATTACK','VICTORY']);
+    expect(roles).toMatchObject({idle:'IDLE',walk:'RUN',run:'RUN',
+      jump:'JUMP',hit:'HURT',death:'HURT',gun:'SPRAY_BLASTER_ATTACK',
+      aim:'IDLE'});
+  });
   it('xFactor stock is the default operator/skin for a fresh save',()=>{
     expect(DEFAULT_SAVE.equippedSkin).toBe('xfactor-stock');
     expect(DEFAULT_SAVE.owned).toContain('xfactor-stock');
     expect(mergeSave(null).equippedSkin).toBe('xfactor-stock');
-    // 0.15.6: ego merged into xFactor as EGO — Original skin.
+    // 0.19: EGO skin Xed — legacy ego save lands on plain xFactor.
     const migrated=mergeSave({equippedSkin:'ego'});
     expect(migrated.equippedSkin).toBe('xfactor-stock');
-    expect(migrated.equippedAvatarSkin['xfactor-stock']).toBe('ego-original');
+    expect(migrated.equippedAvatarSkin['xfactor-stock'])
+      .toBe('xfactor-stock-default');
   });
 });

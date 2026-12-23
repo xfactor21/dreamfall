@@ -59,9 +59,9 @@ describe('asset manifest', () => {
     expect(stock?.path).toBe('operators/xfactor-stock.glb');
     expect(stock?.authored).toBe(true);
     expect(stock?.animations).toEqual(expect.arrayContaining(
-      ['gun_idle', 'run', 'jump', 'hit', 'death', 'shoot', 'aim']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(12);
-    // 0.15.2 Chris models: Crimson Heart Knight, teapot, Trickster
+      ['Idle', 'Walk', 'Run', 'Jump', 'Hit', 'Death', 'Attack']));
+    expect(ASSET_MANIFEST.counts.extras).toBe(11); // Gilded extra removed 0.20
+    // Chris models: Shadow Spade Knight (0.20, supplied zip), Trickster
     for (const id of ['card-knight-sentry','phantom-trickster']) {
       expect(extras[id]?.path).toBe(`enemies/${id}.glb`);
       expect(extras[id]?.authored).toBe(true);
@@ -96,8 +96,6 @@ describe('asset manifest', () => {
     expect(resolveAssetUrl({category:'skin',id:'alice-mirror'},'/models/'))
       .toBe('/models/enemies/alice-mirror.glb');
     expect(extraAssetEntry('red-queen')?.path).toBe('enemies/red-queen.glb');
-    expect(extraAssetEntry('card-knight-limited')?.path)
-      .toBe('operators/card-knight-limited.glb');
     expect(ASSET_MANIFEST.counts.total).toBe(69);
   });
   it('parses asset ids and resolves urls', () => {

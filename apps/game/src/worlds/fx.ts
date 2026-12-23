@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {createGltfLoader} from '../assets/gltfLoader';
+import type {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {mergeStaticMeshes} from '../assets/optimize';
 import {SCULTA_PROPS,scultaPropUrl} from '../assets/manifest';
 import {collectPickups,pickupAvailable,type DestructibleKind,
@@ -1033,7 +1034,7 @@ function loadScultaMaster(id:string):Promise<THREE.Group>{
     const url=scultaPropUrl(id);
     pending=(async()=>{
       if(!url)throw new Error(`unknown sculta prop ${id}`);
-      const gltf=await new GLTFLoader().loadAsync(url);
+      const gltf=await createGltfLoader().loadAsync(url);
       const root=new THREE.Group();root.add(gltf.scene);
       root.name=`sculta:${id}`;
       mergeStaticMeshes(root); // one draw per material, then clone

@@ -78,17 +78,23 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
   it('LOADOUT tab replaces OPERATORS',()=>{
     expect(MENU_TABS.map(t=>t.label)).toEqual(['PLAY','CAMPAIGN','LOADOUT','STORE — FREE']);
   });
-  it('two xFactors merged: ego is a skin, not a roster avatar',()=>{
+  it('two xFactors merged; EGO skin Xed (0.19): default look only',()=>{
     expect(AVATARS.some(a=>a.id==='ego')).toBe(false);
     expect(skinsForAvatar('xfactor-stock').map(s=>s.id))
-      .toContain('ego-original');
+      .toEqual(['xfactor-stock-default']);
+    expect(skinById('ego-original')).toBeUndefined();
+    expect(skinById('card-knight-gilded')).toBeUndefined();
+    expect(skinById('card-knight-spades')).toBeUndefined();
   });
   it('three sections: core free / unlockable / limited, one limited featured',()=>{
     expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','royal']);
     expect(BASE_AVATARS.length).toBe(AVATARS.length-3);
-    expect(CORE_AVATARS.map(a=>a.id)).toEqual(['gremlin','rookie','wanderer','host','xfactor-stock','keytar','singer','surfer','burrow']);
-    expect(CORE_AVATARS[4]!.id).toBe('xfactor-stock'); // centre of roster image
-    expect(UNLOCKABLE_AVATARS.map(a=>a.id)).toEqual(['void','clock','mono','nightmare']);
+    expect(CORE_AVATARS.map(a=>a.id)).toEqual(['gremlin','clock','void','xfactor-stock','wanderer','mono','keytar']);
+    expect(CORE_AVATARS.map(a=>a.name)).toEqual(['Mischief','Gearbound','Hex','xFactor','Wanderer','Rockfall','NeonKeys']);
+    expect(CORE_AVATARS[3]!.id).toBe('xfactor-stock'); // centre of promo top 7
+    for(const a of CORE_AVATARS){expect(a.coins,a.id).toBe(0);
+      expect(a.usd,a.id).toBe('FREE');}
+    expect(UNLOCKABLE_AVATARS.map(a=>a.id)).toEqual(['rookie','host','singer','surfer','burrow','nightmare']);
     expect(AVATAR_SECTIONS.map(x=>x.id)).toEqual(['core','unlockable','limited']);
     expect(AVATAR_SECTIONS.flatMap(x=>x.avatars).length).toBe(AVATARS.length);
     for(const a of UNLOCKABLE_AVATARS)expect(a.coins).toBeGreaterThan(0);
@@ -102,23 +108,33 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
       .not.toBe(featuredLimitedAvatar(new Date(0)).id);
     expect(new Set([0,1,2].map(d=>featuredLimitedAvatar(new Date(d*86400000)).id)).size).toBe(3);
   });
-  it('0.18 skins: dark mirror Alice + spade knight attack variant',()=>{
+  it('0.19 versions: Dark Mirror Alice only; Shadow Spade is royal base',()=>{
     const dark=skinById('alice-mirror-skin')!;
     expect(dark.name).toContain('Dark Mirror');
     expect(skinModelRef(dark.id)).toEqual({category:'skin',id:'alice-mirror'});
-    const spade=skinById('card-knight-spades')!;
+    // Only non-default version in the whole roster.
+    expect(AVATAR_SKINS.filter(s=>!s.id.endsWith('-default')).map(s=>s.id))
+      .toEqual(['alice-mirror-skin']);
+    const spade=skinById('royal-default')!;
     expect(spade.avatarId).toBe('royal');
+    expect(spade.name).toBe('Card Knight — Shadow Spade');
     expect(skinModelRef(spade.id)).toEqual({category:'skin',id:'card-knight-spades'});
+    expect(AVATARS.find(a=>a.id==='royal')!.model)
+      .toBe('assets/models/operators/card-knight-spades.glb');
+    expect(skinsForAvatar('royal').map(s=>s.id)).toEqual(['royal-default']);
     const lance=signatureWeaponForAvatar('royal');
-    const variant=applySkinAttackModifier(lance,spade.id);
-    expect(variant.name).toBe('Spade Blade Lance');
-    expect(variant.dmg).toBeLessThan(lance.dmg);       // ranged weaker
-    expect(variant.rateMs).toBeGreaterThan(lance.rateMs); // ranged slower
-    const heartMelee=meleeProfileForAvatar('royal');
-    const spadeMelee=meleeProfileForAvatar('royal',spade.id);
-    expect(spadeMelee.dmgMul).toBeGreaterThan(heartMelee.dmgMul);
-    expect(spadeMelee.rateMul).toBeGreaterThan(heartMelee.rateMul);
-    // Non-signature / no-attack skins pass through untouched.
+    // Base variant applies with the default skin AND with no skinId.
+    for(const variant of [applySkinAttackModifier(lance,spade.id),
+        applySkinAttackModifier(lance,undefined)]){
+      expect(variant.name).toBe('Spade Blade Lance');
+      expect(variant.dmg).toBeLessThan(lance.dmg);       // ranged weaker
+      expect(variant.rateMs).toBeGreaterThan(lance.rateMs);} // ranged slower
+    const spadeMelee=meleeProfileForAvatar('royal');
+    expect(spadeMelee).toEqual(meleeProfileForAvatar('royal',spade.id));
+    expect(spadeMelee.dmgMul).toBeCloseTo(1.35*1.3);   // heavy Blade Slash
+    expect(spadeMelee.rateMul).toBeCloseTo(0.72*1.35); // slower swing
+    expect(spadeMelee.label).toContain('Blade Slash');
+    // Non-signature weapons / no-attack skins pass through untouched.
     expect(applySkinAttackModifier(weaponById('pulse-rifle'),spade.id).name)
       .toBe(weaponById('pulse-rifle').name);
     expect(applySkinAttackModifier(lance,dark.id)).toBe(lance);
@@ -154,5 +170,29 @@ describe('signature upgrades (0.16.2)',()=>{
     const shared=weaponById('glitch-smg');
     expect(applySignatureUpgrades(shared,['sharpened','extended','surge']))
       .toBe(shared);
+  });
+});
+
+import {SIGNATURE_POWERS,signaturePowerForAvatar,resolveSignaturePower,brPowerChoices,AVATARS as AV2} from './index';
+describe('0.19 signature powers + roster sections',()=>{
+  it('every avatar has exactly one signature power',()=>{
+    for(const a of AV2)
+      expect(SIGNATURE_POWERS.filter(p=>p.avatarId===a.id),a.id).toHaveLength(1);
+  });
+  it('campaign always uses character power; BR only owned choices',()=>{
+    expect(resolveSignaturePower('campaign','alice-b','power-mono',['mono']).avatarId).toBe('alice-b');
+    expect(resolveSignaturePower('br','alice-b','power-mono',['mono']).avatarId).toBe('mono');
+    expect(resolveSignaturePower('br','alice-b','power-mono',[]).avatarId).toBe('alice-b');
+    expect(brPowerChoices(['gremlin'],'xfactor-stock').map(p=>p.avatarId).sort())
+      .toEqual(['gremlin','xfactor-stock']);
+  });
+  it('roster is base 7 / unlockable 6 / limited 3; Dark Mirror only version',()=>{
+    expect(CORE_AVATARS).toHaveLength(7);
+    expect(UNLOCKABLE_AVATARS).toHaveLength(6);
+    expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','royal']);
+    expect(AVATARS).toHaveLength(16);
+    expect(skinsForAvatar('alice-b').some(s=>s.id==='alice-mirror-skin')).toBe(true);
+    expect(skinsForAvatar('royal').map(s=>s.id)).toEqual(['royal-default']);
+    expect(signaturePowerForAvatar('royal').name).toBe('Spade Nova');
   });
 });

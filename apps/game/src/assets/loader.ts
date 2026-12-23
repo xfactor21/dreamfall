@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {createGltfLoader} from './gltfLoader';
+import type {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {mergeStaticMeshes} from './optimize';
 import {
@@ -65,7 +66,7 @@ export function createAssetLoader(options: AssetLoaderOptions = {}): AssetLoader
   const cache = new Map<string, Promise<THREE.Group>>();
   let gltfLoader: GLTFLoader | undefined;
   const loadGltf = options.loadGltf ?? ((url: string) => {
-    gltfLoader ??= new GLTFLoader();
+    gltfLoader ??= createGltfLoader();
     return gltfLoader.loadAsync(url).then((gltf) => {
       const root = new THREE.Group();
       root.add(gltf.scene);

@@ -144,9 +144,10 @@ export const operatorById=(id:string)=>OPERATORS.find(o=>o.id===id)??OPERATORS[0
  *  belongs to exactly one avatar and changes that avatar's appearance
  *  (drastically, by design) — purchasable/claimable, equipped per
  *  avatar in LOADOUT, never a separate roster slot. The two xFactor
- *  entries merged: 'ego' is now a SKIN of the xFactor avatar (kept in
- *  OPERATORS only so bots/MP/campaign ids resolve; not a roster slot).
- *  LIMITED avatars (Alice B, Card Knight) are store characters with a
+ *  entries merged and (0.19, Chris Xed the EGO skin) xFactor has only
+ *  his default look; 'ego' stays in OPERATORS only so legacy
+ *  bots/MP/campaign ids resolve — not a roster slot, not a skin.
+ *  LIMITED avatars (Alice, Card Knight — Shadow Spade, Chris) are store characters with a
  *  limited-time rotation slot — free + indefinite for now, but the
  *  separation/flag/countdown architecture is real. */
 export type AvatarAvailability='core'|'unlockable'|'limited';
@@ -154,13 +155,16 @@ export interface Avatar extends Operator{availability:AvatarAvailability;
   limited?:{slot:string;endsAt:string|null;freeForNow:true}}
 const LIMITED:Record<string,{slot:string}>={'alice-b':{slot:'wonderland'},
   'royal':{slot:'wonderland'},'chris':{slot:'creator'}};
-/** CORE FREE (Chris lock Dec 21): the roster-image characters are the
- *  free core playable set, owned from the first save, xFactor centre.
- *  UNLOCKABLE/PURCHASABLE: the other existing characters, bought with
- *  in-game coins (their `coins` price). LIMITED: Alice/Card Knight/Chris. */
-export const CORE_FREE_AVATAR_IDS=['gremlin','rookie','wanderer','host',
-  'xfactor-stock','keytar','singer','surfer','burrow'] as const;
-export const UNLOCKABLE_AVATAR_IDS=['void','clock','mono','nightmare'] as const;
+/** BASE FREE (0.19, Chris): exactly the promo top 7, in promo order
+ *  (Mischief, Gearbound, Hex, xFactor centre, Wanderer, Rockfall,
+ *  NeonKeys) — owned from the first save, coins 0.
+ *  UNLOCKABLE/PURCHASABLE: Rookie/Host/Singer/Surfer/Burrow/Nightmare,
+ *  bought with in-game coins (their `coins` price, all > 0).
+ *  LIMITED: Alice/Card Knight — Shadow Spade/Chris. */
+export const CORE_FREE_AVATAR_IDS=['gremlin','clock','void',
+  'xfactor-stock','wanderer','mono','keytar'] as const;
+export const UNLOCKABLE_AVATAR_IDS=['rookie','host','singer','surfer',
+  'burrow','nightmare'] as const;
 const availabilityOf=(id:string):AvatarAvailability=>
   LIMITED[id]?'limited'
   :(CORE_FREE_AVATAR_IDS as readonly string[]).includes(id)?'core':'unlockable';
@@ -176,8 +180,8 @@ export const UNLOCKABLE_AVATARS=UNLOCKABLE_AVATAR_IDS.map(id=>
 export const BASE_AVATARS=AVATARS.filter(a=>a.availability!=='limited');
 export const LIMITED_AVATARS=AVATARS.filter(a=>a.availability==='limited'); // exactly Alice/Card Knight/Chris
 export const AVATAR_SECTIONS=[
-  {id:'core' as const,label:'CORE FREE',avatars:CORE_AVATARS,
-   blurb:'The roster-image characters — free and owned from the start.'},
+  {id:'core' as const,label:'BASE FREE',avatars:CORE_AVATARS,
+   blurb:'The promo top 7 — Mischief, Gearbound, Hex, xFactor, Wanderer, Rockfall, NeonKeys. Free and owned from the start.'},
   {id:'unlockable' as const,label:'UNLOCKABLE / PURCHASABLE',
    avatars:UNLOCKABLE_AVATARS,
    blurb:'Unlock with in-game coins earned by playing. No real money.'},
@@ -205,32 +209,32 @@ export interface AvatarSkin{id:string;avatarId:string;name:string;
   /** Honest attack variant (never strictly stronger: see desc). */
   attack?:SkinAttackModifier;
   design:SkinDesign}
-const egoOp=OPERATORS.find(o=>o.id==='ego')!;
+/** 0.19 (Chris Xed Card Knight Heart, Gilded, and the EGO skin):
+ *  the ONLY non-default version left is Alice — Dark Mirror. The
+ *  supplied Shadow Spade knight is royal's base/default itself, so
+ *  'royal-default' carries the spade model + attack variant (weaker,
+ *  slower Spade Blade Lance; much harder, slower Blade Slash melee)
+ *  instead of 'card-knight-spades' existing as a separate skin. */
 export const AVATAR_SKINS:AvatarSkin[]=[
-  ...AVATARS.map(a=>({id:`${a.id}-default`,avatarId:a.id,
-    name:`${a.name.split('—')[0]!.trim()} — Default`,rarity:'common',
-    desc:'Base look. Always owned with the avatar.',coins:0,
-    accent:a.accent,design:a.skin})),
-  {id:'ego-original',avatarId:'xfactor-stock',name:'EGO — Original',
-    rarity:'legendary',desc:'Pink/black beanie, ✕ eyes. The dreamer who started it — a skin of xFactor, not a second xFactor.',
-    coins:0,accent:egoOp.accent,design:egoOp.skin},
-  {id:'alice-mirror-skin',avatarId:'alice-b',name:'Alice B — Dark Mirror',
+  ...AVATARS.map(a=>a.id==='royal'
+    ?{id:'royal-default',avatarId:'royal',
+      name:'Card Knight — Shadow Spade',rarity:'legendary',
+      desc:'Base/default Card Knight: violet-black spade knight with a crystal blade. Signature is the Spade Blade Lance (weaker, slower ranged) and melee [3] hits much harder but swings slower.',
+      coins:0,accent:'#b45cff',model:'skin:card-knight-spades',
+      palette:{c1:'#3a1a66',c2:'#07070c',accent:'#b45cff'},
+      attack:{label:'Blade Slash — heavy melee, weaker lance',
+        signatureName:'Spade Blade Lance',signatureDmgMul:0.82,
+        signatureRateMul:1.18,meleeDmgMul:1.3,meleeRateMul:1.35},
+      design:a.skin}
+    :{id:`${a.id}-default`,avatarId:a.id,
+      name:`${a.name.split('—')[0]!.trim()} — Default`,rarity:'common',
+      desc:'Base look. Always owned with the avatar.',coins:0,
+      accent:a.accent,design:a.skin}),
+  {id:'alice-mirror-skin',avatarId:'alice-b',name:'Alice — Dark Mirror',
     rarity:'legendary',desc:'The dark mirror Alice: shadow palette, one glowing cyan eye, fixed smile. Same girl, wrong reflection — full authored model + kit clips.',
     coins:0,accent:'#4fe3ff',model:'skin:alice-mirror',
     palette:{c1:'#1b2438',c2:'#07070c',accent:'#4fe3ff'},
     design:{...avatarById('alice-b').skin,trim:'#4fe3ff',pattern:'mirror-shadow'}},
-  {id:'card-knight-spades',avatarId:'royal',name:'Card Knight — Shadow Spade',
-    rarity:'legendary',desc:'Violet-black spade knight with a crystal blade. Signature becomes the Spade Blade Lance (weaker, slower ranged) and melee [3] hits much harder but swings slower than the Crimson Heart knight.',
-    coins:0,accent:'#b45cff',model:'skin:card-knight-spades',
-    palette:{c1:'#3a1a66',c2:'#07070c',accent:'#b45cff'},
-    attack:{label:'Blade Slash — heavy melee, weaker lance',
-      signatureName:'Spade Blade Lance',signatureDmgMul:0.82,
-      signatureRateMul:1.18,meleeDmgMul:1.3,meleeRateMul:1.35},
-    design:{...avatarById('royal').skin,trim:'#b45cff',pattern:'spade-shadow',chest:'spade'}},
-  {id:'card-knight-gilded',avatarId:'royal',name:'Card Knight — Gilded',
-    rarity:'legendary',desc:'Gold-trim court plate for the Crimson Heart knight.',
-    coins:0,accent:'#ffc440',
-    design:{...avatarById('royal').skin,trim:'#ffc440',pattern:'gilded-card'}},
 ];
 export const skinsForAvatar=(avatarId:string)=>
   AVATAR_SKINS.filter(s=>s.avatarId===avatarId);
@@ -246,7 +250,10 @@ export const skinModelRef=(skinId:string|undefined|null)=>{
  *  Non-signature weapons and skins without `attack` pass through. */
 export function applySkinAttackModifier(w:Weapon,
     skinId:string|undefined|null):Weapon{
-  const a=skinId?skinById(skinId)?.attack:undefined;
+  // No skinId = the avatar's default look, whose attack variant (the
+  // Shadow Spade base knight) still applies to its signature.
+  const a=skinById(skinId??(w.signatureFor
+    ?defaultSkinId(w.signatureFor):''))?.attack;
   if(!a||!w.signatureFor)return w;
   return{...w,name:a.signatureName??w.name,
     dmg:Math.round(w.dmg*(a.signatureDmgMul??1)*10)/10,
@@ -483,9 +490,9 @@ export const platformsFor=(worldId:string):Platform[]=>
 /** SIGNATURE WEAPONS (0.16, Chris): every avatar's first weapon is
  *  their own unique signature, locked to slot [1] — xFactor shoots
  *  glowing pink X shurikens, Alice fans mirror shards, Card Knight
- *  throws heart lances, Chris blasts an X mic cannon, etc. Slot [2]
- *  is a freely equipped second weapon. EGO is a skin of xFactor, so
- *  it inherits the X-Shuriken Launcher. */
+ *  throws spade lances, Chris blasts an X mic cannon, etc. Slot [2]
+ *  is a freely equipped second weapon. Legacy 'ego' ids resolve to
+ *  xFactor's X-Shuriken Launcher. */
 export const SIGNATURE_WEAPON_BY_AVATAR:Record<string,string>=
   Object.fromEntries(WEAPONS.filter(w=>w.signatureFor)
     .map(w=>[w.signatureFor!,w.id]));
@@ -518,7 +525,7 @@ export const meleeProfileForAvatar=(id:string,
   const base:MeleeProfile=FORCE_MELEE.has(id)
     ?{dmgMul:1.35,rateMul:0.72,label:'Sword/force melee — faster + stronger',swordOrForce:true}
     :{dmgMul:1,rateMul:1,label:'Standard melee',swordOrForce:false};
-  const a=skinId?skinById(skinId)?.attack:undefined;
+  const a=skinById(skinId??defaultSkinId(id))?.attack;
   if(!a)return base;
   return{...base,dmgMul:base.dmgMul*(a.meleeDmgMul??1),
     rateMul:base.rateMul*(a.meleeRateMul??1),
@@ -579,4 +586,58 @@ export function applySignatureUpgrades(w:Weapon,
     spread:w.spread*spreadMul,
     ...(w.projectile?{projectile:{...w.projectile,
       splashDmg:Math.round(w.projectile.splashDmg*dmgMul*10)/10}}:{})};
+}
+
+/** SIGNATURE POWERS (0.19, Chris): power-ups rebuilt from scratch.
+ *  The old generic 6 abilities are retired as an equip system.
+ *  Every character owns ONE signature power [X]. Campaign always
+ *  uses the equipped character's power. Battle Royale may choose
+ *  any power belonging to a character the player owns/unlocked.
+ *  kind reuses the proven Game effect families; numbers, names,
+ *  cooldowns and fantasy are per-character. */
+export type SignaturePowerKind='nova'|'heal'|'slow'|'decoy'|'matter'|'beat-blast';
+export interface SignaturePower{id:string;avatarId:string;name:string;
+  icon:string;accent:string;desc:string;cooldownMs:number;
+  kind:SignaturePowerKind;amount:number;durationMs:number;
+  shieldAmount?:number;radius?:number;freeWall?:boolean}
+const PWR=(avatarId:string,name:string,icon:string,kind:SignaturePowerKind,
+  amount:number,cooldownMs:number,desc:string,extra:Partial<SignaturePower>={}):
+  SignaturePower=>({id:`power-${avatarId}`,avatarId,name,icon,kind,amount,
+  cooldownMs,desc,durationMs:0,accent:avatarById(avatarId).accent,...extra});
+export const SIGNATURE_POWERS:SignaturePower[]=[
+  PWR('gremlin','Chaos Bloom','💥','nova',62,9000,'Mischief detonates: shockwave damage + knockback around her.',{radius:7.5}),
+  PWR('rookie','Second Wind','🌱','heal',50,15000,'Rookie refuses to fall: restore health + shield.',{shieldAmount:25}),
+  PWR('wanderer','Trail Snare','🪓','slow',0.5,16000,'Thrown-axe trail tangles the dream: enemies move/fire at 50% for 4s.',{durationMs:4000}),
+  PWR('host','Channel Surf','📺','decoy',1,13000,'Host cuts to a decoy broadcast bots chase instead of you.',{durationMs:6000}),
+  PWR('xfactor-stock','X Nova','✕','beat-blast',64,11000,'xFactor beat blast: pink X shockwave, resonance window widened.',{radius:8}),
+  PWR('keytar','Encore Echo','🎹','decoy',1,12000,'NeonKeys encore clone performs; bots chase the encore.',{durationMs:6500}),
+  PWR('singer','Starlight Aria','🎤','heal',42,14000,'Aria restores health + a bigger shield of starlight.',{shieldAmount:45}),
+  PWR('surfer','Riptide','🌊','slow',0.45,17000,'Wake riptide drags enemies to 45% speed for 4.5s.',{durationMs:4500}),
+  PWR('burrow','Spore Bloom','🍄','matter',100,11000,'Refill Dream Matter + drop a free dream-wall ahead.',{freeWall:true}),
+  PWR('void','Void Mirage','🕳️','decoy',1,14000,'Hex leaves a mirage; enemies hunt the wrong assassin.',{durationMs:7000}),
+  PWR('clock','Time Dilate','⏳','slow',0.4,18000,'Gearbound slows enemies to 40% for 4.5s. You do not slow.',{durationMs:4500}),
+  PWR('mono','Rockfall Slam','🗿','nova',72,12000,'Rockfall shockwave: biggest radius, longest wind-up cooldown.',{radius:9}),
+  PWR('nightmare','Dread Pulse','🌑','nova',58,10000,'Nightmare pulse of dread around the Husk.',{radius:7}),
+  PWR('alice-b','Mirror Step Kit','🪞','decoy',1,9000,'Alice kit: Mirror Step blink + split-heart echo (legendary kit replaces generic [X]).',{durationMs:5000}),
+  PWR('royal','Spade Nova','♠','nova',66,11000,'Card Knight — Shadow Spade violet-black shockwave.',{radius:8}),
+  PWR('chris','Mic Drop','🎙️','beat-blast',68,12000,'Chris drops the mic: sonic X blast + resonance amp.',{radius:8.5}),
+];
+export const signaturePowerForAvatar=(avatarId:string)=>
+  SIGNATURE_POWERS.find(p=>p.avatarId===(avatarId==='ego'?'xfactor-stock':avatarId))
+  ??SIGNATURE_POWERS.find(p=>p.avatarId==='xfactor-stock')!;
+export const signaturePowerById=(id:string|undefined|null)=>
+  SIGNATURE_POWERS.find(p=>p.id===id);
+/** BR choices: powers of owned characters only (core/limited claimed
+ *  count via owned list; equipped character always included). */
+export const brPowerChoices=(owned:readonly string[],equippedAvatarId:string)=>
+  SIGNATURE_POWERS.filter(p=>owned.includes(p.avatarId)||p.avatarId===equippedAvatarId);
+/** Campaign = character power, no exceptions. BR/MP/practice =
+ *  chosen power if it belongs to an owned character, else own. */
+export function resolveSignaturePower(mode:string,avatarId:string,
+    chosenPowerId:string|undefined|null,owned:readonly string[]=[]):SignaturePower{
+  const own=signaturePowerForAvatar(avatarId);
+  if(mode==='campaign')return own;
+  const chosen=signaturePowerById(chosenPowerId);
+  return chosen&&(owned.includes(chosen.avatarId)||chosen.avatarId===avatarId)
+    ?chosen:own;
 }

@@ -340,7 +340,7 @@ export const CH3_ROOTWAY:LinearLevel={
 export const CH4_WONDERLAND:LinearLevel={
   id:'ch4-wonderland',chapter:4,title:'Down the Rabbit Hole',theme:'wonderland',
   sub:'Wonderland · linear A → B · rescue Alice from the Red Queen',
-  worldId:'wonderland',parTimeSec:360,
+  worldId:'wonderland',parTimeSec:390,
   start:{label:'Rabbit Hole — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'Alice\'s Cage — Point B',x:0,z:-68,y:0.8,radius:4.5},
   route:[{x:0,z:58,y:0},{x:6,z:40,y:0},{x:6,z:36,y:0},{x:0,z:24,y:0},
@@ -351,8 +351,9 @@ export const CH4_WONDERLAND:LinearLevel={
   rewards:{coins:1200,unlockArena:'wonderland',unlockChapter:5},
   distinctFromArena:'Wonderland arena rings the castle (ramparts, turrets, moat); the campaign STORMS it as the final 40% — tea-moat drawbridge, courtyard formation, great hall, phased Red Queen, Alice\'s cage.',
   sections:[
-    {id:'hall-of-doors',title:'Hall of Doors',kind:'reach',parTimeSec:45,
-     label:'Find the way through the Hall of Doors',hint:'Card Knights and a royal teapot guard the checkerboard hall. The glowing door is the way — reach it.',
+    {id:'hall-of-doors',title:'Hall of Doors',kind:'clear',parTimeSec:75,
+     trickleIntervalSec:16,
+     label:'Clear the Hall of Doors — three waves',hint:'Card Knights, a royal teapot, then Cheshires guard the checkerboard hall. Clear all three waves and the glowing door gate opens north — follow the chevrons.',
      waypoint:{x:6,z:36,y:0,radius:4.5},checkpoint:{x:0,z:52,y:0},
      gate:'The little door swings open — the Gearheart Key fits.',
      // Cluster sits SOUTH of the door ring (waypoint z36, r4.5): a
@@ -361,8 +362,11 @@ export const CH4_WONDERLAND:LinearLevel={
      // vanished before the player ever reached them — Chris never saw
      // the teapot. Teapot dead ahead on the route, knights flanking.
      placements:[p('card-knight',0,39),p('card-knight',12,36),
-       {...teapotPlacement(6,41,0,1),label:'NEON ROYAL TEAPOT'},
-       cheshirePlacement(6,38,0,0,0)],
+       p('card-knight',-2,43),p('card-knight',12,42),
+       {...teapotPlacement(6,41,1,1),label:'NEON ROYAL TEAPOT'},
+       p('card-knight',-1,38,0,1),p('card-knight',10,38,0,1),
+       cheshirePlacement(6,38,0,2,0),cheshirePlacement(-6,40,0,2,1),
+       {...teapotPlacement(11,42,2,2),label:'NEON ROYAL TEAPOT'}],
      beats:{enter:[beat('leXy','Down the rabbit hole, dreamer. Mind the doors — half of them are lying.'),
                    beat('EGO','Card Knights. Shield discipline, suit ranks. Break their line, take the glowing door.')],
             complete:[beat('leXy','Through! Alice is close — I can hear her arguing with someone royal.')]}},
@@ -609,6 +613,7 @@ export const CH6_BLACK_DOOR:LinearLevel={
        {typeId:'husk-brute',x:0,z:-68,y:0,health:950,boss:true,
         scale:1.9,assetId:'monolith-warden'},
        p('monolith-acolyte',-10,-63),p('monolith-acolyte',10,-63),
+       p('shard-bat',-13,-57),p('shard-bat',13,-57),
      ],
      beats:{enter:[beat('leXy','Big, slow, furious — and wearing the lock like a crown. Untie it, dreamer.'),
                    beat('EGO','Break the shield, ride the beat, dodge the nova. This is the one they will sing about.')],
@@ -700,6 +705,27 @@ export function validateLinearLevel(level:LinearLevel):string[]{
         if(!s.placements.some(pl=>(pl.wave??0)===i))
           issues.push(`${level.id}/${s.id}/${ph.id}: no wave-${i} placements`);
       });
+    }
+    // 0.18.2 audit: waypoints, phase checkpoints/waypoints and
+    // collect pickups must sit SOUTH of this section's closed
+    // divider gate — anything north is unreachable until the
+    // section it belongs to completes (the 0.18.0 soft-lock class).
+    {
+      const next=level.sections[si+1];
+      if(next){
+        const gz=gateZBetween(s,next);
+        if(s.waypoint.z<=gz+0.5)
+          issues.push(`${level.id}/${s.id}: waypoint z${s.waypoint.z} behind divider gate z${gz}`);
+        for(const ph of s.phases??[]){
+          if(ph.waypoint.z<=gz+0.5)
+            issues.push(`${level.id}/${s.id}/${ph.id}: phase waypoint behind divider gate z${gz}`);
+          if(ph.checkpoint.z<=gz+0.5)
+            issues.push(`${level.id}/${s.id}/${ph.id}: phase checkpoint behind divider gate z${gz}`);
+        }
+        for(const pk of s.pickups??[])
+          if(pk.z<=gz+0.5)
+            issues.push(`${level.id}/${s.id}: pickup at z${pk.z} behind divider gate z${gz}`);
+      }
     }
     if(s.placements.length===0)
       issues.push(`${level.id}/${s.id}: section has no enemies`);

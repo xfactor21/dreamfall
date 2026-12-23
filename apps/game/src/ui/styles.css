@@ -708,3 +708,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 @media(prefers-reduced-motion:reduce){
   .map-card,.card.selectable,.grenade-card{transition:none}
   .map-card:hover,.card.selectable:hover,.grenade-card:hover{transform:none}}
+.loadout-navbar{position:sticky;bottom:0;z-index:6;display:flex;gap:6px;justify-content:center;padding:8px;background:rgba(12,4,28,.92);border:1px solid #6d28d9;border-radius:14px;margin:10px 0}
+.loadout-navbar button{flex:1;padding:12px 6px;border-radius:10px;background:#1e0a3c;color:#ede9fe;border:1px solid #6d28d9;font-weight:800;cursor:pointer}
+.loadout-navbar button.sel{background:#ff2d95;color:#fff;outline:2px solid #fff}
+.equip-notice{background:rgba(20,80,40,.85);border:1px solid #78ffaa;color:#eafff0;padding:10px 12px;border-radius:10px;font-weight:800}
+.equip-truth{border:1px solid #22d3ee;background:rgba(8,30,50,.7);padding:10px 12px;border-radius:10px}

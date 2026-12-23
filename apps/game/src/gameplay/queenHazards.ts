@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {createGltfLoader} from '../assets/gltfLoader';
+import type {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type {QueenAttack} from '../bots/redQueen';
 import {prepareAliceGlb} from '../characters/playerAvatar';
 
@@ -218,8 +219,8 @@ export class QueenHazards{
   private tryLoadAliceGlb(){
     if(typeof document==='undefined')return;
     const base=(import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL??'/';
-    const url=`${base.endsWith('/')?base:`${base}/`}models/enemies/alice-mirror.glb`;
-    new GLTFLoader().loadAsync(url).then(gltf=>{
+    const url=`${base.endsWith('/')?base:`${base}/`}models/operators/alice-b.glb`;
+    createGltfLoader().loadAsync(url).then(gltf=>{
       if(this.disposed)return;
       // Alice B body at 1.52m inside THE engine cage at QUEEN_CAGE_POS
       // (6.8,-66.5, inside arena). prepareAliceGlb hides her baked

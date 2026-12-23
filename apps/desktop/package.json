@@ -17,5 +17,5 @@
     "pack": "electron-builder --win --dir",
     "start": "electron ."
   },
-  "version": "0.18.0"
+  "version": "0.21.0"
 }

@@ -130,9 +130,9 @@ export const SECTION_MISSIONS:SectionMission[]=[
     'Mother Guardian with runner waves trickling in; shoot the mushroom stem out from under its cap.',
     ['mushroom pillar','shootable cover','diagonal wall-ledge','bounce pad']),
   // --- Ch.4 Wonderland ---
-  m('ch4-wonderland','hall-of-doors','reach-exit',
+  m('ch4-wonderland','hall-of-doors','wave-elimination',
     'The Door That Isn\'t Lying',
-    'Card Knights and the Neon Royal Teapot guard the checkerboard; only reaching the glowing door ends it — kills are optional.',
+    'Three waves on the checkerboard — Card Knights, Neon Royal Teapot, Cheshires. Clear them and the glowing door gate opens.',
     ['mushroom pillar','chain barrels','puzzle door (shootable cover)','bounce pad'],
     {secretId:'ch4-hall-cache'}),
   m('ch4-wonderland','mushroom-forest','wave-elimination',

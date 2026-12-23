@@ -32,7 +32,7 @@ describe('weapon roster (0.11 Pass 7)',()=>{
     expect(WEAPONS.length).toBe(24);
     expect(new Set(WEAPONS.map(w=>w.design.silhouette)).size)
       .toBe(WEAPONS.length);
-    // 16 signature weapons (keytar-blaster is Keytar Dreamer's),
+    // 16 signature weapons (keytar-blaster is NeonKeys'),
     // one per avatar, each naming its avatar.
     const sigs=WEAPONS.filter(w=>w.signatureFor);
     expect(sigs.length).toBe(16);

@@ -68,7 +68,7 @@ function WeaponRow({label,keyHint,pool,selected,disabledId,onPick}:{
 export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
   skinId,coins=0,signatureChoices=[null,null,null],onSignatureMod,
   grenadeMod=DEFAULT_GRENADE_MOD,onGrenadeMod,grenadeOwned,grenadeFound=[],
-  grenadePicker=true}:{
+  grenadePicker=true,panel='all'}:{
   loadout:Loadout;onChange:(l:Loadout)=>void;avatarId?:string;
   /** Equipped skin (0.18 attack variant shows real stats). */
   skinId?:string;
@@ -77,7 +77,7 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
   grenadeMod?:string;onGrenadeMod?:(id:string)=>void;
   grenadeOwned?:readonly string[];grenadeFound?:readonly string[];
   /** Play tab passes false: summary line only, full picker in Loadout. */
-  grenadePicker?:boolean}){
+  grenadePicker?:boolean;panel?:'all'|'weapons'|'grenades'}){
   const l=normalizeLoadout(loadout,avatarId);
   const melee=weaponById(MELEE_ID);
   const sigBase=weaponById(l.primaryId);
@@ -170,7 +170,7 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
         </div>
       </div>
     </div>
-    <div className="loadout-row">
+    {panel!=='weapons'&&<div className="loadout-row">
       <div className="loadout-row-head"><b>GRENADE MOD [G] — PICK YOUR BOOM</b>
         <small>throw: G · D-pad ▼ · touch GRENADE · carry max 2</small></div>
       <p className="sub">One type equipped at a time. It changes what your
@@ -182,7 +182,7 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
         foundIds={grenadeFound} coins={coins}/>
         :<p className="sub">Equipped: <b>{grenade.icon} {grenade.name}</b> — {grenade.tagline}
           {' '}Change it in the LOADOUT tab (buy/find new types there or in STORE → GRENADES).</p>}
-    </div>
+    </div>}
     <p className="sub">Every avatar brings their own signature — switch
       avatar above and slot [1] changes with them. Your second weapon,
       grenade mod and enhancements carry over.</p>

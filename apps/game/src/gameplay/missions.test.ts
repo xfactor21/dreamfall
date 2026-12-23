@@ -69,7 +69,7 @@ describe('0.17 section missions (unique per section/level)',()=>{
     }
     // at least one wave-elimination + one puzzle mission per campaign
     expect(SECTION_MISSIONS.filter(m=>m.kind==='wave-elimination'))
-      .toHaveLength(3);
+      .toHaveLength(4); // + hall of doors 0.18.1
     expect(SECTION_MISSIONS.filter(m=>m.kind==='sequence-puzzle'))
       .toHaveLength(2);
     expect(SECTION_MISSIONS.filter(m=>m.kind==='destroy-targets'))

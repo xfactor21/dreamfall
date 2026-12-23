@@ -290,8 +290,8 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   // side + end walls with trim caps and themed pillars
   for(const side of[-1,1]){
     for(let z=58;z>=-74;z-=8){
-      box(1.4,7,8.2,matWall,side*21.6,3.1,z-4);
-      box(1.6,0.4,8.2,side<0?matTrimA:matTrimB,side*21.6,6.8,z-4,
+      box(1.4,16,8.2,matWall,side*21.6,7.6,z-4);
+      box(1.6,0.4,8.2,side<0?matTrimA:matTrimB,side*21.6,15.8,z-4,
         {solid:false,collide:false});
     }
   }
@@ -538,6 +538,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const objectiveMeshes:{key:string;mesh:THREE.Object3D;
     solidRef?:SolidBox}[]=[];
   let bellSwing=0,bellStrikesVisual=0;
+  // Internal monument gate solids, restored on section reset (0.18.2
+  // audit: death reset counters but left gates open/targets gone).
+  let bellGateSolidRef:SolidBox|null=null;
+  let castleGateSolidRef:SolidBox|null=null;
   const gateBars:THREE.Mesh[]=[];
   const fallsHalves:THREE.Mesh[]=[];
   const gearMesh=(r:number,m:THREE.Material)=>{
@@ -665,9 +669,11 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     for(let i=0;i<3;i++){
       const bar=box(3.8,0.55,0.35,glow(GOLD,1.3),0,9.1+i*0.75,-26.4,
         {solid:false,collide:false});
+      bar.userData.baseY=bar.position.y;
       gateBars.push(bar);
     }
     const bellGateSolid=solid(0,-26.4,3.8,0.5,8.4,11,'gate');
+    bellGateSolidRef=bellGateSolid;
     solids.push(bellGateSolid);
     monumentAnims.push(()=>{
       if(bellStrikesVisual>=3){
@@ -954,6 +960,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     // visual-only bars let the player stroll into the courtyard (and
     // past the winch objective) before lowering the bridge.
     const castleGateSolid=solid(0,-40,4.4,0.6,0,5,'gate');
+    castleGateSolidRef=castleGateSolid;
     solids.push(castleGateSolid);
     monumentAnims.push((dt)=>{
       for(const bar of castleGateBars){
@@ -1665,18 +1672,28 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       const gapX=routeXAt(gateZ);
       const gapHalf=3.6;
       const leftW=(gapX-gapHalf)-(-21),rightW=21-(gapX+gapHalf);
-      if(leftW>0.5)box(leftW,6.4,1.3,matWall,-21+leftW/2,3.2,gateZ);
-      if(rightW>0.5)box(rightW,6.4,1.3,matWall,21-rightW/2,3.2,gateZ);
-      box(1,7,1.3,matDark,gapX-gapHalf-0.4,3.5,gateZ);
-      box(1,7,1.3,matDark,gapX+gapHalf+0.4,3.5,gateZ);
-      box(gapHalf*2+2,1,1.3,i%2?matTrimB:matTrimA,gapX,6.9,gateZ,
+      // Divider + gate are 16m tall (Chris playtest Dec 22): bounce
+      // pads launch ~12m, so the old 6.4m wall was a ramp over every
+      // section gate — the rest of the level never spawned.
+      if(leftW>0.5)box(leftW,16,1.3,matWall,-21+leftW/2,8,gateZ);
+      if(rightW>0.5)box(rightW,16,1.3,matWall,21-rightW/2,8,gateZ);
+      box(1,16,1.3,matDark,gapX-gapHalf-0.4,8,gateZ);
+      box(1,16,1.3,matDark,gapX+gapHalf+0.4,8,gateZ);
+      box(gapHalf*2+2,1,1.3,i%2?matTrimB:matTrimA,gapX,5.6,gateZ,
         {solid:false,collide:false});
       const gateMat=std({color:kit.trimA,transparent:true,opacity:0.2,
         emissive:kit.trimA,emissiveIntensity:1.1,roughness:0.25,
         side:THREE.DoubleSide});
-      const gate=new THREE.Mesh(new RoundedBoxGeometry(gapHalf*2,5.2,0.3,2,0.14),gateMat);
-      gate.position.set(gapX,2.6,gateZ);scene.add(gate);colliders.push(gate);
-      const gs=solid(gapX,gateZ,gapHalf*2,0.5,0,5.2,'gate');
+      const gate=new THREE.Mesh(new RoundedBoxGeometry(gapHalf*2,16,0.3,2,0.14),gateMat);
+      gate.position.set(gapX,8,gateZ);scene.add(gate);colliders.push(gate);
+      for(const cy of[3.4,4.4]){
+        const chev=new THREE.Mesh(new THREE.ConeGeometry(0.55,1.1,4),
+          glow(i%2?kit.trimB:kit.trimA,2.2));
+        chev.rotation.x=Math.PI;chev.rotation.y=Math.PI/4;
+        chev.position.set(gapX,cy,gateZ+1.1);scene.add(chev);
+        spinners.push(chev);
+      }
+      const gs=solid(gapX,gateZ,gapHalf*2,0.5,0,16,'gate');
       solids.push(gs);gates.push({mesh:gate,solidRef:gs});
       pulsers.push({m:gateMat,phase:i*1.3});
     }
@@ -2113,8 +2130,44 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   }
 
   let objective=0;
+  /** Restore every shootable objective + internal monument gate to
+   *  its authored state. Called on every section-enter (incl. death
+   *  reset): Game resets objectiveHits/spentObjectives there, so the
+   *  targets MUST come back too — previously dying after shattering
+   *  seal crystals / echo statues / mission targets (or ringing the
+   *  bell / lowering the drawbridge) left counters at 0 with no
+   *  targets left to hit: a hard soft-lock (0.18.2 audit). */
+  const resetObjectives=(restoreInternalGates=true)=>{
+    monumentPhaseVisual=0;
+    if(restoreInternalGates){
+      bellStrikesVisual=0;
+      for(const bar of gateBars)
+        bar.position.y=(bar.userData.baseY as number|undefined)
+          ??bar.position.y;
+      for(const ref of[bellGateSolidRef,castleGateSolidRef])
+        if(ref&&!solids.includes(ref))solids.push(ref);
+    }
+    for(const rec of objectiveMeshes){
+      rec.mesh.visible=true;
+      rec.mesh.traverse(o=>{
+        if(o.userData.monumentObjective&&!colliders.includes(o))
+          colliders.push(o);
+      });
+      if(rec.solidRef&&!solids.includes(rec.solidRef))
+        solids.push(rec.solidRef);
+    }
+    missionTargetOrbs.forEach((o,i)=>
+      o.orb.scale.setScalar(i===0?1.45:1));
+  };
   const setObjective=(index:number)=>{
     objective=index;
+    // Internal monument gates restore only when (re)entering the
+    // monument or earlier — entering the NEXT section must not
+    // re-close the bell/drawbridge gate behind a player still
+    // standing in the monument exit.
+    const monumentIdx=level.sections.findIndex(
+      sec=>sec.kind==='monument');
+    resetObjectives(index<=monumentIdx);
     gates.forEach((g,i)=>{
       const open=i<index;
       g.mesh.visible=!open;
@@ -2219,8 +2272,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         }
         return;
       }
-      const rec=objectiveMeshes.find(o=>o.key===key&&o.mesh.visible)
-        ??objectiveMeshes.find(o=>o.mesh.visible);
+      // Exact key only: the old any-visible fallback could hide a
+      // DIFFERENT section's target (e.g. a leaf-cover hit eating a
+      // seal crystal), soft-locking that objective (0.18.2 audit).
+      const rec=objectiveMeshes.find(o=>o.key===key&&o.mesh.visible);
       if(!rec)return;
       if(id==='mission-target'){
         // highlight the next sequence/destroy target (scale read)

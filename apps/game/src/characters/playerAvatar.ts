@@ -17,14 +17,14 @@ import {operatorMesh,animateOperator,operatorFire,operatorHit,
  *  Origin at feet, faces +Z (Game sets rotation.y = player.yaw + PI). */
 export type StockClipRole='idle'|'walk'|'run'|'jump'|'hit'|'death'|'gun'|'aim';
 const STOCK_CLIP_PREFS:Record<StockClipRole,string[]> = {
-  idle:['Idle','idle','gun_idle','cage_idle_somber'],
+  idle:['Idle','IDLE','idle','gun_idle','cage_idle_somber'],
   walk:['walk','Walk','walk_somber'],
-  run:['Run','run','walk'],
-  jump:['Jump','jump'],
-  hit:['Hurt','hit','Hit','hurt'],
-  death:['death','Death','die','Hurt','hurt'],
-  gun:['ShardFan_Ranged','shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack'],
-  aim:['Idle','aim','gun_idle','idle'],
+  run:['Run','RUN','run','walk'],
+  jump:['Jump','JUMP','jump'],
+  hit:['Hurt','HURT','hit','Hit','hurt'],
+  death:['death','Death','die','Hurt','HURT','hurt'],
+  gun:['ShardFan_Ranged','SPRAY_BLASTER_ATTACK','shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack'],
+  aim:['Idle','IDLE','aim','gun_idle','idle'],
 };
 const STOCK_CLIP_PATTERNS:Record<StockClipRole,RegExp> = {
   idle:/gun_idle|idle/i, walk:/walk/i, run:/run|sprint/i,
@@ -41,19 +41,31 @@ export function mapStockClips(clipNames:string[]):
   }
   if(!out.idle&&clipNames.length)out.idle=clipNames[0]!;
   if(!out.run)out.run=out.walk??out.idle;
+  if(!out.walk)out.walk=out.run;
   if(!out.aim)out.aim=out.idle;
   return out;
 }
 
 
 /** Operators with an authored Blender GLB body (others: procedural rig). */
-// xfactor-stock authored GLB is the OLD cap design; base xFactor is now
-// the striped-hoodie/XX-mask design (Chris refs Dec 21) built
-// procedurally in operatorMesh, so only Alice swaps to authored GLB.
-export const AUTHORED_OPERATORS=new Set(['alice-b']);
+// 0.20: EVERY playable character has a distinct authored Blender body
+// (tools/blender-redesign-020.py) with Idle/Walk/Run/Jump/Hit/Death/
+// Attack clips; the procedural operatorMesh is only the load fallback
+// (and BR bot body). Supplied models scaled UP to match: xFactor and
+// the Shadow Spade knight are full adult height, Rockfall/Gearbound
+// tower, Mischief/Burrow stay petite by design.
+export const AUTHORED_OPERATORS=new Set(['gremlin','clock','void',
+  'xfactor-stock','wanderer','mono','keytar','rookie','host','singer',
+  'surfer','burrow','nightmare','alice-b','royal','chris']);
 /** Authored body height per operator/skin model (metres). */
+export const AUTHORED_HEIGHT_M:Record<string,number>={
+  gremlin:1.79, // kit bbox incl. twin-tails; body ~1.52
+  clock:2.04,void:1.84,'xfactor-stock':1.96,wanderer:1.88,
+  mono:2.20,keytar:1.80,rookie:1.76,host:1.86,singer:1.82,surfer:1.84,
+  burrow:1.58,nightmare:1.98,'alice-b':1.68,royal:1.90,chris:1.90};
 export const authoredHeightM=(operatorId:string,skinId?:string)=>
-  skinId==='card-knight-spades'?1.76:operatorId==='alice-b'?1.62:1.8;
+  skinId==='alice-mirror-skin'?1.68
+  :AUTHORED_HEIGHT_M[operatorId]??1.85;
 /** Prepare an authored Alice GLB for play/cage: hide the baked birdcage
  *  prop (the engine owns THE cage — showing both made a tiny Alice in a
  *  double cage), scale her BODY (cage+shadow excluded) to heightM, feet

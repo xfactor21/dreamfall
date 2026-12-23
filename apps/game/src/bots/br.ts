@@ -156,7 +156,9 @@ export class BrMatch{
     this.zoneFrom={center:{x:0,z:0},radius:this.zone.radius};
     this.zoneTo={center:{x:0,z:0},radius:this.zone.radius};
     const count=clamp(Math.floor(cfg.botCount??BR_DEFAULT_BOTS),1,23);
-    const skins=OPERATORS.filter(o=>o.id!==cfg.playerOperatorId);
+    const roster=OPERATORS.filter(o=>o.id!==cfg.playerOperatorId&&o.id!=='ego');
+    const rot=Math.floor(this.rng()*roster.length);
+    const skins=[...roster.slice(rot),...roster.slice(0,rot)];
     const spawnR=Math.min(34,this.arenaRadius-8);
     const angle0=this.rng()*Math.PI*2;
     for(let i=0;i<count;i++){

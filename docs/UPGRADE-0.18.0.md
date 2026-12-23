@@ -90,3 +90,32 @@ for `/voice/` as well as `/music/`.
   `node tools/validate-assets.mjs` 69 canonical GLBs valid.
 - NOT done here (parent): EXE/APK builds, push, Notion, in-browser
   visual/playtest check of the new models at game scale.
+
+## Ship notes (parent build pass, Dec 21 evening)
+
+- Game dist rebuilt; EXE zip cross-built (electron-builder --win zip,
+  signAndEditExecutable=false): `DREAMFALL-ARENA-0.18.0-win-x64.zip`
+  198,960,792 bytes. APK tablet debug manually assembled (Gradle daemon
+  fails in sandbox): 0.17.1 base + cap-synced 0.18.0 assets, binary
+  manifest patched versionCode 180 / versionName 0.18.0, zipalign +
+  apksigner with the same debug keystore (cert SHA-256 cc080251…):
+  `DREAMFALL-ARENA-0.18.0-tablet-debug.apk` 50,148,284 bytes.
+  Both replaced in place on Drive (same file IDs/links as 0.17.1).
+- GitHub snapshot: code/docs/red-queen/spades gz.b64 pushed. Alice B +
+  Alice mirror .gz.b64 (8.09/7.76 MB) exceed the connector request-body
+  limit (HTTP 413), so they ship split as `.glb.gz.b64.part1-3`;
+  `tools/generate-assets.mjs` concatenates parts (parts win over a
+  whole .gz.b64). MP3 binaries (BR music, Queen voice) cannot ride the
+  UTF-8 snapshot and are not in the repo — they are in the EXE/APK.
+- No Vercel deploy (web stays 0.16.3).
+
+## APK install fix (Dec 22, 2026)
+Chris: APK not installing. Diagnosis: signing v1/v2/v3 valid, same debug
+cert cc080251…, minSdk 23 / target 35, no native code (universal arch).
+Root cause: manual repack deflated `resources.arsc` — modern Android
+requires it STORED + 4-byte aligned (0.16.3 had it stored; 0.17.1/0.18.0
+did not). Rebuilt `DREAMFALL-ARENA-0.18.0-tablet-debug-fixed.apk`
+(50,607,036 B, sha256 375f0219…): identical contents, arsc stored,
+zipalign -p 4, re-signed same keystore, apksigner/aapt/zipalign verified.
+Drive file replaced in place (same link), size+MD5 verified.
+Rule for manual repacks: never deflate resources.arsc.

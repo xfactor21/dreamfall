@@ -950,15 +950,25 @@ export class Game{
         const hit=hits.find(h=>(!h.object.userData.dummy&&!h.object.userData.brId)
           ||enemyAlive(h.object));
         const end=hit?hit.point:camera.position.clone().add(dir.multiplyScalar(Math.min(120,w.maxRangeM)));
-        spawnTracer(muzzleWorld,end,resonance.onBeat?'#ffc440':'#ff9fd2');
+        spawnTracer(muzzleWorld,end,resonance.onBeat?'#ffc440':w.design.glow); // per-character tracer colour
         if(hit){
           spawnSpark(hit.point,resonance.onBeat?'#ffc440':'#ff9fd2',
             w.id==='monolith-lance'?0.95:0.5);
-          spawnBurst(hit.point,resonance.onBeat?'#ffc440':'#ff9fd2',
+          spawnBurst(hit.point,resonance.onBeat?'#ffc440':w.design.glow,
             enemyAlive(hit.object)?7:12);
+          if(w.id==='mirror-shard-fan'){ // deranged mirror-crack echo
+            spawnBurst(hit.point,'#4fe3ff',opts.reducedFlash?4:10,5.5);
+            spawnSpark(hit.point,'#ffffff',0.8);}
           const monumentObj=hit.object.userData.monumentObjective as
             string|undefined;
           if(monumentObj==='bell'){
+            // 0.18.2 audit: early bell strikes (weave/bounce into the
+            // chamber during gear-hall) opened the exit gate and
+            // skipped the monument; hits count only in bell phase.
+            if(director?.monumentPhase?.id!=='bell-chamber'){
+              toast='🔔 THE BELL WINDS ONLY IN ITS OWN TRIAL';
+              toastSeq++;emitHud();
+            }else{
             const inChamber=player.pos.y>7;
             built.objectiveHit?.('bell',resonance.onBeat&&inChamber);
             if(!inChamber){
@@ -971,6 +981,7 @@ export class Game{
               toast='🔔 CLANG — OFF BEAT. STRIKE WHEN THE RING TURNS GOLD';
             }
             toastSeq++;emitHud();
+            }
           }else if(monumentObj==='mission-target'){
             // 0.17 sequence/destroy puzzle: only valid (in-order for
             // sequence) hits count or spend the target — wrong order
@@ -992,7 +1003,17 @@ export class Game{
             ||monumentObj==='echo-statue'||monumentObj==='leaf-cover'){
             const key=(hit.object.userData.objectiveKey as string|undefined)
               ??monumentObj;
-            if(!spentObjectives.has(key)){
+            // Seal crystals / echo statues shot before their phase
+            // used to spend the target while objectiveHits reset on
+            // phase advance — need 3 with 0 left = soft-lock.
+            const phaseId=director?.monumentPhase?.id;
+            const inPhase=monumentObj==='leaf-cover'
+              ||(monumentObj==='seal-crystal'&&phaseId==='seal-crystals')
+              ||(monumentObj==='echo-statue'&&phaseId==='echo-statues');
+            if(!inPhase){
+              toast='◆ SEALED — ITS TRIAL HAS NOT BEGUN';
+              toastSeq++;emitHud();
+            }else if(!spentObjectives.has(key)){
               spentObjectives.add(key);
               built.objectiveHit?.(monumentObj,resonance.onBeat,key);
               if(monumentObj==='leaf-cover'){
@@ -1532,6 +1553,15 @@ export class Game{
     };
 
     const spawnWeave=(kindW:'wall'|'ramp')=>{
+      // 0.18.2 audit: weave ramps stacked into a staircase (+1.4m
+      // each, matter regen) climbed every 16m divider/castle wall.
+      // Building is grounded-only and cannot stack on a weave solid,
+      // so max weave gain is one ramp/wall from real ground/deck.
+      if(!player.grounded)return;
+      if(weaveMeshes.some(wv=>wv.solid
+        &&player.pos.x>=wv.solid.minX&&player.pos.x<=wv.solid.maxX
+        &&player.pos.z>=wv.solid.minZ&&player.pos.z<=wv.solid.maxZ
+        &&Math.abs(player.pos.y-wv.solid.top)<0.35))return;
       if(player.matter<weaveCost(kindW))return;
       player.matter-=weaveCost(kindW); weavesBuilt++; audio.weave();
       const fwd=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
@@ -1578,6 +1608,11 @@ export class Game{
             while(dist>1&&losBlocked(player.pos,
               {x:player.pos.x+fwd.x*dist,y:player.pos.y+1,
                z:player.pos.z+fwd.z*dist}))dist-=1;
+            // 0.18.2 audit: at dist=1 the old code blinked anyway,
+            // straight through divider gates/castle walls.
+            if(losBlocked(player.pos,
+              {x:player.pos.x+fwd.x*dist,y:player.pos.y+1,
+               z:player.pos.z+fwd.z*dist}))dist=0;
             player.pos.x+=fwd.x*dist;player.pos.z+=fwd.z*dist;
             player.pos.y=groundFn(player.pos.x,player.pos.z,player.pos.y+2);
             spawnSpark(new THREE.Vector3(player.pos.x,player.pos.y+1.4,
@@ -1690,14 +1725,18 @@ export class Game{
       if(linear&&director){
         refillOnRespawn();
         player.health=100;player.shield=100;player.vel={x:0,y:0,z:0};
-        player.pos={...director.checkpoint};
+        // Reset FIRST: resetSection re-enters phase 0, so respawn
+        // must use the section checkpoint it emits — the old order
+        // respawned at the dead phase's checkpoint (e.g. inside the
+        // castle) with the director back on drawbridge (0.18.2).
+        applyDirector(director.resetSection());
+        player.pos={...checkpoint};
         player.pos.y=groundFn(player.pos.x,player.pos.z,player.pos.y+2);
         player.pitch=0;
         const sec=director.section;
         player.yaw=yawToward(sec.waypoint.x-player.pos.x,
           sec.waypoint.z-player.pos.z);
         toast='DOWN — BACK TO CHECKPOINT';toastSeq++;
-        applyDirector(director.resetSection());
         emitHud(); return;
       }
       refillOnRespawn();

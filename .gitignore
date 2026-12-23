@@ -26,3 +26,16 @@ dist-single/
 
 # Served GLB copies (synced by tools/generate-assets.mjs — regenerated)
 apps/game/public/models/
+
+# Build artifacts / signing (never commit)
+*.apk
+*.apk.idsig
+*.exe
+DREAMFALL-ARENA-*.zip
+Base_Character_Sheets.zip
+apps/mobile/signing/
+apps/desktop/release/
+
+trailer-dec21/*.mp4
+trailer-dec21/*.wav
+*.blend

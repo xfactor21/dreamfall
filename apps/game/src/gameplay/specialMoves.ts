@@ -1,6 +1,8 @@
-// DREAMFALL core-free special moves (Chris Dec 21: unique per character,
-// none imbalanced). Design data + pure cooldown state; Game.ts wiring is
-// the next build step (no build/deploy this pass, push only).
+// DREAMFALL special moves (Chris Dec 21: unique per character, none
+// imbalanced; 0.19: covers the base-free promo top 7 — Mischief,
+// Gearbound, Hex, xFactor, Wanderer, Rockfall, NeonKeys — plus the
+// unlockable characters who already had one). Design data + pure
+// cooldown state; Game.ts wiring is the next build step.
 // Balance rules: every special is telegraphed (sound/visual tell), has a
 // counter, deals <=10 direct damage, and trades power for exposure,
 // speed, firing lockout, or a long cooldown (16-30s).
@@ -24,7 +26,7 @@ export const SPECIAL_MOVES: SpecialMove[] = [
     durationSec:2.5, cooldownSec:20, directDamage:0,
     tell:'Faint sparkle trail + audible fizz',
     counterplay:'Track sparkles/audio; AoE reveals',
-    tradeoff:'Lowest core HP (180) and shortest weapon range (16m)' },
+    tradeoff:'Lowest base-roster HP (180) and shortest weapon range (16m)' },
   { operatorId:'rookie', id:'second-wind', name:'Second Wind',
     effect:'Air-dash / double-jump burst + 25 temporary shield for 3s',
     durationSec:3, cooldownSec:16, directDamage:0,
@@ -42,13 +44,13 @@ export const SPECIAL_MOVES: SpecialMove[] = [
     durationSec:4, cooldownSec:18, directDamage:0,
     tell:'Channel-change sound; decoy flickers, casts no shadow',
     counterplay:'Spot the flicker; swap needs line of sight',
-    tradeoff:'Slowest core move speed (6.2 m/s)' },
+    tradeoff:'Slowest move speed (6.2 m/s)' },
   { operatorId:'xfactor-stock', id:'encore-giant', name:'Encore Giant',
     effect:'Grows to 1.35x size for 4s, +20% melee damage/knockback, -10% move speed, bigger hitbox, no damage resist',
     durationSec:4, cooldownSec:30, directDamage:0,
     tell:'Giant silhouette + X flare + deepened voice sting',
     counterplay:'Easy target: keep distance and focus fire',
-    tradeoff:'Power traded for size/speed; longest core cooldown' },
+    tradeoff:'Power traded for size/speed; longest base-roster cooldown' },
   { operatorId:'keytar', id:'tempo-surge', name:'Tempo Surge',
     effect:'4s: on-beat window widens; on-beat hits grant +12% move/fire rate; off-beat hits grant nothing',
     durationSec:4, cooldownSec:24, directDamage:0,
@@ -73,6 +75,24 @@ export const SPECIAL_MOVES: SpecialMove[] = [
     tell:'Moving mound + spore puffs',
     counterplay:'Track the mound; AoE the emergence point',
     tradeoff:'Stealth is telegraphed; weakest TTK, low HP (185)' },
+  { operatorId:'clock', id:'second-hand-step', name:'Second Hand Step',
+    effect:'Gearbound rewinds to where he stood 2s ago (max 14m); 0.4s vulnerable shimmer on arrival, no damage',
+    durationSec:0.4, cooldownSec:22, directDamage:0,
+    tell:'Audible gear tick + brass afterimage at the rewind point',
+    counterplay:'Pre-aim the afterimage; arrival is briefly vulnerable',
+    tradeoff:'Pure escape, no burst; slow base move speed in plate' },
+  { operatorId:'void', id:'hex-mark', name:'Hex Mark',
+    effect:'Hex marks one enemy in line of sight: marked target takes +15% damage for 3s; Hex is revealed while the mark lasts',
+    durationSec:3, cooldownSec:24, directDamage:0,
+    tell:'Cyan hex glyph over the marked target + audible chime',
+    counterplay:'Break line of sight / wait out 3s; Hex is revealed, focus her',
+    tradeoff:'No direct damage; reveal trades away her stealth' },
+  { operatorId:'mono', id:'rockfall-drop', name:'Rockfall Drop',
+    effect:'Rockfall leaps and slams down: 10 damage + knockback in 4m, then 1s rooted recovery',
+    durationSec:1, cooldownSec:26, directDamage:10,
+    tell:'Obsidian shadow + rising rumble marks the landing circle',
+    counterplay:'Leave the marked circle; punish the rooted recovery',
+    tradeoff:'Slowest leap in the roster; rooted and exposed after landing' },
 ];
 
 export const specialForOperator = (operatorId: string): SpecialMove | undefined =>

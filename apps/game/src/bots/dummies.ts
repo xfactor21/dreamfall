@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {createGltfLoader} from '../assets/gltfLoader';
+import type {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {clone as cloneSkinned} from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {HatterBrain,type HatterClip,type HatterEvent} from './hatter';
 import {TricksterBrain,TRICKSTER,type TricksterEvent} from './trickster';
@@ -308,7 +309,7 @@ function loadEnemyGlb(enemyId:string):Promise<{root:THREE.Group;animations:THREE
     pending=(async()=>{
       if(!entry||typeof document==='undefined')
         throw new Error(`no GLB for enemy ${enemyId}`);
-      const gltf=await new GLTFLoader().loadAsync(
+      const gltf=await createGltfLoader().loadAsync(
         `${base.endsWith('/')?base:`${base}/`}models/${entry.path}`);
       const root=new THREE.Group(); root.add(gltf.scene);
       root.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
@@ -441,6 +442,10 @@ export class Dummies{
               (Array.isArray(mm)?mm:[mm]).forEach(x=>x.dispose());
             }});
         }
+        // 0.20: Shadow Spade sentry scaled up to match the playable
+        // knight (1.76m authored -> 1.90m in game, Chris: supplied
+        // models were miniature next to the procedural cast).
+        if(enemyId==='card-knight-sentry')clone.scale.setScalar(1.90/1.76);
         visual.add(clone);
         if(WONDERLAND_RIG_IDS.has(enemyId)&&animations.length){
           // Authored Wonderland rig: generic role-based clip playback,

@@ -2814,14 +2814,24 @@ function main() {
     const authored = join(ROOT, 'assets/authored', `${id}.glb`);
     const authoredB64 = `${authored}.b64`;
     const authoredGzB64 = `${authored}.gz.b64`;
+    // 0.18: Alice kits' .gz.b64 exceed the GitHub connector's request-body
+    // limit (HTTP 413 at ~7.8 MB), so they ship split as
+    // .gz.b64.part1/.part2/.part3 and are concatenated here. Parts win
+    // over a whole .gz.b64 so a stale committed whole file can't shadow.
+    const gzParts = [];
+    for (let i = 1; existsSync(`${authoredGzB64}.part${i}`); i++)
+      gzParts.push(`${authoredGzB64}.part${i}`);
     if (!existsSync(authored) && !existsSync(authoredB64)
-        && !existsSync(authoredGzB64)) return null;
+        && !existsSync(authoredGzB64) && !gzParts.length) return null;
     const rel = `${category}/${id}.glb`;
     mkdirSync(join(MODELS, category), {recursive: true});
     // Encoded forms are canonical when present: binary .glb can't ride
     // connector snapshot pushes, so a stale committed .glb must not shadow
     // a newer .b64 / .gz.b64 (gz for models too large to push raw b64).
-    const buf = existsSync(authoredGzB64)
+    const buf = gzParts.length
+      ? gunzipSync(Buffer.from(
+          gzParts.map((p) => readFileSync(p, 'utf8')).join(''), 'base64'))
+      : existsSync(authoredGzB64)
       ? gunzipSync(Buffer.from(readFileSync(authoredGzB64, 'utf8'), 'base64'))
       : existsSync(authoredB64)
         ? Buffer.from(readFileSync(authoredB64, 'utf8'), 'base64')
@@ -2862,9 +2872,12 @@ function main() {
       emit('operators', op.id, buildOperator(op), meta, `operator:${op.id}`);
   }
   for (const w of WEAPONS)
-    manifest.weapons[w.id] = emit('weapons', w.id,
-      buildWeapon(w, w.design), {name: w.name, finish: 'standard',
-        origin: 'grip', forward: '-Z'}, `weapon:${w.id}`);
+    manifest.weapons[w.id] =
+      emitAuthored('weapons', w.id, {name: w.name, finish: 'standard',
+        origin: 'grip', forward: '-Z'}, `weapon:${w.id}`) ??
+      emit('weapons', w.id, buildWeapon(w, w.design),
+        {name: w.name, finish: 'standard', origin: 'grip', forward: '-Z'},
+        `weapon:${w.id}`);
   for (const look of LOOKS) {
     const w = WEAPONS.find((x) => x.id === look.weaponId);
     if (!w) throw new Error(`weapon look ${look.id} references unknown weapon ${look.weaponId}`);
@@ -2895,12 +2908,8 @@ function main() {
       `terrain:${prop.id}`);
   }
   const royal = OPERATORS.find((o) => o.id === 'royal');
-  const limited = {...royal, id: 'card-knight-limited',
-    name: 'Card Knight — Limited', c1: '#6e4a14', c2: '#2e1c08', accent: '#ffc440',
-    skin: {...royal.skin, trim: '#ffe9a8', pattern: 'card'}};
-  manifest.extras.limitedOperators[limited.id] = emit('operators', limited.id,
-    buildOperator(limited), {name: limited.name, kind: 'royal',
-      origin: 'feet', forward: '+Z'}, `operator:${limited.id}`);
+  // 0.20: Gilded/Heart knight removed (Chris Xed them) — no limited
+  // operator extra is generated; Shadow Spade is the knight.
   // 0.18 skin models: authored GLBs worn by an avatar skin, resolved
   // at runtime via manifest TABLES.skin (assets/manifest.ts).
   const spades = {...royal, id: 'card-knight-spades',

@@ -18,7 +18,7 @@ describe('0.16 signature loadout: signature [1] + second [2] + melee [3]',()=>{
     expect(signatureWeaponIdForAvatar('xfactor-stock'))
       .toBe('x-shuriken-launcher');
     expect(signatureWeaponIdForAvatar('ego'))
-      .toBe('x-shuriken-launcher'); // EGO is an xFactor skin
+      .toBe('x-shuriken-launcher'); // legacy ego id resolves to xFactor
     expect(signatureWeaponIdForAvatar('alice-b')).toBe('mirror-shard-fan');
     expect(signatureWeaponIdForAvatar('royal')).toBe('heart-lance');
     expect(signatureWeaponIdForAvatar('chris')).toBe('x-mic-cannon');
@@ -38,6 +38,9 @@ describe('0.16 signature loadout: signature [1] + second [2] + melee [3]',()=>{
       else{expect(m.dmgMul).toBe(1);expect(m.rateMul).toBe(1);}
     }
     expect(meleeProfileForAvatar('royal').swordOrForce).toBe(true);
+    // Shadow Spade is royal's base: heavy, slower Blade Slash melee.
+    expect(meleeProfileForAvatar('royal').dmgMul).toBeCloseTo(1.35*1.3);
+    expect(meleeProfileForAvatar('royal').rateMul).toBeCloseTo(0.72*1.35);
     expect(meleeProfileForAvatar('wanderer').swordOrForce).toBe(true);
   });
   it('secondary pool = shared guns only, no signatures/melee',()=>{
