@@ -30,7 +30,7 @@ export interface TricksterEvent {
   damageMul?: number;
 }
 export const TRICKSTER = {
-  blinkCooldownMs: 7000,
+  blinkCooldownMs: 11000,
   blinkCrowdedRange: 5,
   enrageHealthFrac: 0.35,
   enrageCycleMul: 0.7,

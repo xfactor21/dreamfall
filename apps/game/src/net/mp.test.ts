@@ -90,7 +90,7 @@ describe('MpClient create',()=>{
     mp.connect('https://dreamfall.example',
       {type:'create',name:'xFactor',operatorId:'ego',
        worldId:'clock',target:8});
-    vi.advanceTimersByTime(6_001);
+    vi.advanceTimersByTime(65_001); // remote wake timeout
     expect(mp.status).toBe('local');
     expect(mp.lastError).toContain('timed out');
   });

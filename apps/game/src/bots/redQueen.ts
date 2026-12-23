@@ -104,11 +104,11 @@ export interface QueenContext {
 }
 export const QUEEN = {
   /** pool size per round as multiple of placement base health */
-  poolMul: [0.8, 1.0, 1.2] as const,
+  poolMul: [0.75, 0.9, 1.05] as const,
   transitionMs: 3600, staggerMs: 2600,
   heartExposedMul: 2.5, transitionDamageMul: 0,
   addsCap: [2, 3, 4] as const,
-  paintHeal: 90, softEnrageMs: 150_000,
+  paintHeal: 45, softEnrageMs: 150_000,
   difficulty: {
     rookie:    {telegraphMul: 1.35, cooldownMul: 1.3, damageMul: 0.7, addsCapBonus: -1},
     standard:  {telegraphMul: 1, cooldownMul: 1, damageMul: 1, addsCapBonus: 0},
@@ -172,6 +172,14 @@ export class RedQueenBrain {
     this.state = 'staggered'; this.clip = 'stagger_heart_exposed';
     this.clipMs = 0;
     return [{type:'stagger',round:this.round}];
+  }
+  /** Death-respawn persistence (Chris Dec 23: dying in round 2 reset
+   *  the whole fight to round 1 at the checkpoint — unwinnable loop).
+   *  Restart at the highest round reached, full pool for that round. */
+  startAtRound(round: QueenRound) {
+    this.reset();
+    this.round = round;
+    this.cageNotches = round - 1;
   }
   reset() {
     this.round = 1; this.state = 'active'; this.clip = 'idle_sway';

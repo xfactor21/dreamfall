@@ -7,6 +7,7 @@ import {SECONDARY_POOL,MELEE_ID,normalizeLoadout,
   type Loadout} from '../weapons/loadout';
 import {avatarById,meleeProfileForAvatar,goggleXColor,isHumanAvatar} from '@dreamfall/content';
 import {GrenadeModPicker} from './GrenadeModPicker';
+import {CardThumb} from './CardThumb';
 import {DEFAULT_GRENADE_MOD,grenadeModById} from './grenadeMods';
 
 /** Pre-mission loadout select: signature [1] + second weapon [2] +
@@ -55,6 +56,7 @@ function WeaponRow({label,keyHint,pool,selected,disabledId,onPick}:{
         style={{borderColor:w.design.glow}}
         aria-pressed={id===selected}
         onClick={()=>onPick(id)}>
+        <CardThumb category="weapon" id={w.id} accent={w.design.glow} label={w.name}/>
         <b>{w.name}{id===selected?' ✓':''}</b>
         {id===selected&&<span className="card-badge">EQUIPPED · [{keyHint}]</span>}
         <WeaponFacts w={w}/>
@@ -107,6 +109,7 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
       <div className="loadout-opts">
         <div className="loadout-opt sel melee"
           style={{borderColor:sig.design.glow}}>
+          <CardThumb category="weapon" id={sig.id} accent={sig.design.glow} label={sig.name}/>
           <b>✦ {sig.name}</b>
           <span className="card-badge">EQUIPPED · [1]</span>
           <WeaponFacts w={sig}/>
@@ -161,6 +164,7 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
       <div className="loadout-opts">
         <div className="loadout-opt sel melee"
           style={{borderColor:melee.design.glow}}>
+          <CardThumb category="weapon" id={melee.id} accent={melee.design.glow} label={melee.name}/>
           <b>{melee.name}</b>
           <span className="card-badge">EQUIPPED · [3]</span>
           <small>MELEE · {Math.round(melee.dmg*meleeProfileForAvatar(avatarId,skinId).dmgMul)} dmg

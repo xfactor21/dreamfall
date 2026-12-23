@@ -347,6 +347,9 @@ export class Game{
     let queenArena:QueenHazards|null=null;
     let queenBossState:BossHud['state']='active';
     let queenCageNotches=0;
+    // Highest Queen round reached this run: death respawn restarts
+    // her THERE, not round 1 (Chris Dec 23 unwinnable checkpoint loop).
+    let queenBestRound:1|2|3=1;
     const spentObjectives=new Set<string>();
     const weaveMeshes:{mesh:THREE.Mesh;lifeMs:number;solid?:SolidBox}[]=[];
     const shardMeshes:THREE.Mesh[]=[];
@@ -396,7 +399,8 @@ export class Game{
           objectiveIndex=ev.sectionIndex; resonantKills=0; objectiveHits=0;
           shardsCollected=0; sectionSpawned=ev.placements.length;
           bossPrevFrac=1;bossPhaseSeen=1;bossEnraged=false;
-          queenArena?.reset();queenBossState='active';queenCageNotches=0;
+          queenArena?.reset();queenBossState='active';
+          queenCageNotches=queenBestRound-1;
           spentObjectives.clear();
           // 0.17: ordered/any-order puzzle targets for this section
           {const sec0=linear!.sections[ev.sectionIndex]!;
@@ -406,6 +410,7 @@ export class Game{
           scene.remove(dummies.group); dummies.dispose();
           dummies=makeDummies(placementsToSpawns(ev.placements),
             {respawn:false,difficulty});
+          if(queenBestRound>1)dummies.setQueenRound(queenBestRound);
           scene.add(dummies.group);
           checkpoint={...ev.checkpoint};
           onSectionEnter?.(checkpoint);
@@ -2389,6 +2394,7 @@ export class Game{
           queenArena?.cageNotch(queenCageNotches);
           emitHud(); // round-transition/death toast follows same drain
         }else if(ev.type==='round-transition'){
+          queenBestRound=Math.max(queenBestRound,ev.round) as 1|2|3;
           queenBossState='transition';
           built.setBossPhase?.(ev.round);
           toast=`♥ ROUND ${ev.round-1} DOWN — CAGE DROPS A NOTCH. SHE LAUGHS. ROUND ${ev.round}`;
@@ -2407,7 +2413,7 @@ export class Game{
           setTimeout(()=>{if(queenBossState==='staggered'&&!this.overlay){
             queenBossState='active';emitHud()}},2600);
         }else if(ev.type==='heal-channel'){
-          dummies.healBoss(ev.amount??90);
+          dummies.healBoss(ev.amount??45);
           if(queenCtx.queenPos)
             queenArena?.paintChannel(queenCtx.queenPos,4200);
           toast='♥ PAINTING THE ROSES — INTERRUPT HER!';

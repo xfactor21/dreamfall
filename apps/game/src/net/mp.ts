@@ -33,6 +33,19 @@ export interface MpSession{
 export type MpStatus='idle'|'connecting'|'connected'|'local'|
   'reconnecting'|'error';
 export const MP_CONNECT_TIMEOUT_MS=6000;
+/** Remote (Render free) servers sleep when idle and can take ~50s to
+ *  wake; a 6s timeout made CREATE/JOIN fail before the wake finished
+ *  (Chris playtest Dec 23). Loopback/LAN keep the fast fail. */
+export const MP_REMOTE_CONNECT_TIMEOUT_MS=65000;
+export function connectTimeoutFor(wsUrl:string):number{
+  try{const h=new URL(wsUrl).hostname;
+    if(h==='localhost'||h==='127.0.0.1'||h==='[::1]'||
+      /^192\.168\./.test(h)||/^10\./.test(h)||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h))
+      return MP_CONNECT_TIMEOUT_MS;
+  }catch{/* fall through */}
+  return MP_REMOTE_CONNECT_TIMEOUT_MS;
+}
 const CODE_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 /** Same alphabet/length as the server's makeRoomCode (room.ts), so a
  *  locally generated code is indistinguishable in shape from a
@@ -120,13 +133,14 @@ export class MpClient{
       `Bad server address: ${this.serverUrl}`);return}
     this.ws=ws;
     clearTimeout(this.connectTimer);
-    if(!this.welcomed)this.connectTimer=setTimeout(()=>{
+    if(!this.welcomed){const timeoutMs=connectTimeoutFor(this.serverUrl);
+    this.connectTimer=setTimeout(()=>{
       if(gen!==this.generation||this.welcomed)return;
       try{ws.close()}catch{/* already closed */}
       this.failBeforeWelcome(
         `No room server answered at ${this.serverUrl} `+
-        `(timed out after ${MP_CONNECT_TIMEOUT_MS/1000}s)`);
-    },MP_CONNECT_TIMEOUT_MS) as unknown as number;
+        `(timed out after ${timeoutMs/1000}s)`);
+    },timeoutMs) as unknown as number;}
     ws.onopen=()=>{
       if(gen!==this.generation)return;
       this.reconnectMs=800;
@@ -230,9 +244,14 @@ export class MpClient{
 export function normalizeWsUrl(input:string):string{
   const raw=input.trim();
   if(!raw){
-    if(typeof location!=='undefined'&&location.protocol.startsWith('http'))
-      return `${location.protocol==='https:'?'wss':'ws'}://${location.host}`;
-    return 'ws://localhost:8932';
+    // Empty = production room server. Same-origin only works when the
+    // page itself is served by the room server (local dev); the static
+    // site / APK / exe can never host rooms (Chris Dec 23 screenshot:
+    // localhost:8932 default made multiplayer unreachable).
+    if(typeof location!=='undefined'&&
+      (location.hostname==='localhost'||location.hostname==='127.0.0.1'))
+      return 'ws://localhost:8932';
+    return 'wss://dreamfall-mp.onrender.com';
   }
   if(/^wss?:\/\//.test(raw))return raw;
   if(/^https:\/\//.test(raw))return 'wss://'+raw.slice(8);
@@ -297,10 +316,16 @@ export const PRODUCTION_MP_SERVER='https://dreamfall-mp.onrender.com';
 export const defaultServerUrl=():string=>{
   try{
     const saved=localStorage.getItem('dreamfall-mp-server');
-    // Ignore a stale same-origin save from before the server existed
-    // (the static site can never host rooms); real overrides win.
+    // Ignore stale saves that can never host rooms for this device:
+    // same-origin (static site) and loopback (localhost:8932 saved by
+    // an old build / dev session — on Chris's phone that points at the
+    // phone itself). Real LAN/custom overrides still win.
+    const pageLoopback=typeof location!=='undefined'&&
+      (location.hostname==='localhost'||location.hostname==='127.0.0.1');
     if(saved&&!(typeof location!=='undefined'
-      &&saved.replace(/\/$/,'')===location.origin))return saved;
+      &&saved.replace(/\/$/,'')===location.origin)&&
+      !(pageLoopback===false&&/^(https?|wss?):\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/.test(saved)))
+      return saved;
   }catch{/* ok */}
   if(typeof location!=='undefined'
     &&(location.hostname==='localhost'||location.hostname==='127.0.0.1'))

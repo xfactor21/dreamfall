@@ -65,7 +65,7 @@ describe('wonderland spawns (0.15)',()=>{
   it('phantom trickster elite placed late, after knights/teapot (0.15.2)',()=>{
     const t=enemyTypeById('phantom-trickster')!;
     expect(t.assetId).toBe('phantom-trickster');
-    expect(t.health).toBeGreaterThan(500);
+    expect(t.health).toBeGreaterThan(400); // 0.21.1: 680 was a wall
     const sections=CH4_WONDERLAND.sections;
     const placed=sections.flatMap(sec=>sec.placements
       .filter(p=>p.typeId==='phantom-trickster')

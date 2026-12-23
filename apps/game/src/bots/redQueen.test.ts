@@ -6,16 +6,16 @@ const ctx = {engaged: true, distToPlayer: 12, aliveAdds: 0};
 describe('Red Queen 3-round boss brain', () => {
   it('emptying bar refills rounds 1-2, only round 3 dies + cage opens', () => {
     const b = new RedQueenBrain(520, 'standard', () => 0);
-    expect(b.poolHealth()).toBe(416);
+    expect(b.poolHealth()).toBe(390); // 0.21.1 softer pools
     let ev = b.onHealthDepleted();
     expect(b.round).toBe(2); expect(b.state).toBe('transition');
     expect(b.invulnerable).toBe(true); expect(b.damageMul(true)).toBe(0);
-    expect(ev.some(e => e.type === 'round-transition' && e.amount === 520))
+    expect(ev.some(e => e.type === 'round-transition' && e.amount === 468))
       .toBe(true);
     b.update(QUEEN.transitionMs + 1, ctx);
     expect(b.state).toBe('active');
     ev = b.onHealthDepleted();
-    expect(b.round).toBe(3); expect(b.poolHealth()).toBe(624);
+    expect(b.round).toBe(3); expect(b.poolHealth()).toBe(546);
     b.update(QUEEN.transitionMs + 1, ctx);
     ev = b.onHealthDepleted();
     expect(b.state).toBe('dead'); expect(b.cageNotches).toBe(3);

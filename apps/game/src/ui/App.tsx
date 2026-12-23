@@ -1168,7 +1168,7 @@ export function App(){
             <div className="mp-row">
               <input aria-label="Server address" value={mpServer}
                 onChange={e=>setMpServer(e.target.value)}
-                placeholder="Server: http://localhost:8932"/>
+                placeholder="Server: https://dreamfall-mp.onrender.com"/>
             </div>
             {mp.session&&(mp.status==='connected'||mp.status==='local'
               ||mp.status==='connecting')?(<>
@@ -1188,9 +1188,9 @@ export function App(){
                 Your code <b>{mp.session.code}</b> was generated on this
                 device and bots fill the lobby, but a friend can't join
                 until a room server is reachable at that address (the
-                public website is static hosting — the room server is a
-                separate app that still needs deploying, or run it on a
-                PC on your Wi-Fi and paste its address above). Drop in
+                default dreamfall-mp.onrender.com server sleeps when
+                idle — first connect can take up to a minute to wake).
+                Drop in
                 vs bots now, or fix the address and retry.</p>}
               <div className="mp-row">
                 {mp.status==='connected'
@@ -1222,9 +1222,9 @@ export function App(){
               {mp.status==='reconnecting'&&<p className="sub">⚠ Connection lost —
                 reconnecting automatically (your slot + score are held 90s).</p>}
               {mp.status==='error'&&<><p className="sub">⚠ {mp.lastError} —
-                joining needs the room server running at that address (the
-                public website alone can't host rooms yet). Same Wi-Fi:
-                use the host PC's LAN address. Or CREATE ROOM to get a
+                joining needs the room server running at that address.
+                The default server sleeps when idle, so give the first
+                try up to a minute, then RETRY. Or CREATE ROOM to get a
                 code + local bot lobby right away.</p>
               <div className="mp-row"><button className="ghost"
                 onClick={()=>{mp.retry();setMpTick(t=>t+1)}}>

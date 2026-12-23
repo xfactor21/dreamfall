@@ -611,15 +611,23 @@ export class Dummies{
         shotDone:false});
     }
     const a0=Math.random()*Math.PI*2;
-    for(const radius of[12,10,14,8]){
+    // Chris playtest Dec 23: blink ring (8-14m, any angle, solids-only
+    // check) landed it off-map / behind gates / out of sight, then it
+    // sniped from nowhere. Candidates must now: stay within 18m of
+    // its spawn (its section), have line-of-sight to the player, and
+    // land closer (8-11m) so the reappear is readable.
+    for(const radius of[10,9,11,8]){
       for(let k=0;k<16;k++){
         const a=a0+k/16*Math.PI*2;
         const x=target.x+Math.cos(a)*radius;
         const z=target.z+Math.sin(a)*radius;
+        if(Math.hypot(x-d.spawn.x,z-d.spawn.z)>18)continue;
         const y=this.groundFn?this.groundFn(x,z,pos.y):pos.y;
         if(Math.abs(y-pos.y)>2.6)continue;
         if(this.solidsFn&&circleBlocked({x,z},0.45*d.scale,
           y+d.spec.hover,this.solidsFn()))continue;
+        if(this.losFn&&this.losFn(
+          {x,y:y+1.4,z},{x:target.x,y:target.y+1.4,z:target.z}))continue;
         pos.set(x,y,z); d.prevX=x; d.prevZ=z; d.baseY=y;
         d.group.rotation.y=Math.atan2(target.x-x,target.z-z);
         if(d.rig){d.rig.holdSec=0;
@@ -690,6 +698,11 @@ export class Dummies{
     const b=this.list.find(d=>d.boss&&!d.dead);
     return b?b.group.position.clone():null;
   }
+  /** Restart the Queen at a persisted round (player-death respawn). */
+  setQueenRound(round:1|2|3){const b=this.list.find(d=>d.queen&&!d.dead);
+    if(b?.queen){b.queen.brain.startAtRound(round);
+      b.health=b.maxHealth=b.queen.brain.poolHealth()}}
+  queenRound():number{return this.list.find(d=>d.queen)?.queen?.brain.round??1}
   /** Queen paint-channel heal (capped at current round pool). */
   healBoss(amount:number){const b=this.list.find(d=>d.boss&&!d.dead);
     if(b)b.health=Math.min(b.maxHealth,b.health+amount)}
