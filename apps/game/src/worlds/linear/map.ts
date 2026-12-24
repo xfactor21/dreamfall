@@ -579,6 +579,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const monumentPlatforms:MovingPlatformDef[]=[];
   const monumentVolumes:Volume[]=[];
   const monumentAnims:((dt:number,t:number)=>void)[]=[];
+  // 0.24.3 tea-party mad turn: Game fires this at the wave-2
+  // cutscene; the Ch.4 block below wires it to the table clips
+  // (queued if the GLB is still loading).
+  let teaPartyMadTrigger:(()=>void)|null=null;
   let monumentWater:WaterRig|null=null;
   let monumentPhaseVisual=0;
   const objectiveMeshes:{key:string;mesh:THREE.Object3D;
@@ -1848,44 +1852,82 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   if(level.id==='ch4-wonderland'){
     addDestructible(-12,43,0);addDestructible(-26,55,1);
     addDestructible(4,58,0);
-    // Procedural tea set = fallback; asset pack 0.1.5 tea-party GLB
-    // (table/chairs/hats/4 cover cups) replaces it on load. Cup cover
-    // solids sit at the GLB cup positions after rotY 90 at (7,7).
-    const teaProcedural:THREE.Object3D[]=[];
-    teaProcedural.push(box(14,1.1,2.5,matCover,7,terrain(7,7)+0.55,7,
-      {solid:'cover'}));
-    teaProcedural.push(box(14.4,0.22,2.9,matTrimA,7,
+    // Procedural tea set = fallback. 0.24.3: new tea-table GLB
+    // (Chris pack Dec 24, LOD1 table-only: chairs/candelabra/place
+    // settings, idle flame flicker + cups_rattle/table_shake/
+    // chair_tip) replaces the table; the giant cover cups split out
+    // of the previous GLB into wonderland-tea-cups (same transforms,
+    // cup cover solids below stay authoritative).
+    const teaTableProcedural:THREE.Object3D[]=[];
+    teaTableProcedural.push(box(14,1.1,2.5,matCover,7,
+      terrain(7,7)+0.55,7,{solid:false}));
+    teaTableProcedural.push(box(14.4,0.22,2.9,matTrimA,7,
       terrain(7,7)+1.2,7,{solid:false,collide:false}));
+    // Table solid (0.24.3 spec): cover height 1.1 under the 1.54 m
+    // tabletop+candelabra read; chairs at the ends/sides are visual.
+    solids.push(solid(7,7,14.1,2.35,0,1.1,'cover'));
+    const teaCupProcedural:THREE.Object3D[]=[];
     for(const [cx,cz] of [[15.2,9.4],[15,4.5],[-1.1,9.5],
         [-1.4,4.7]] as const){
-      teaProcedural.push(cyl(1.05,0.8,1.5,
+      teaCupProcedural.push(cyl(1.05,0.8,1.5,
         std({color:'#fdf6ec',roughness:0.35}),cx,
         terrain(cx,cz)+0.75,cz,20,'cover'));
-      teaProcedural.push(cyl(1.5,1.5,0.16,
+      teaCupProcedural.push(cyl(1.5,1.5,0.16,
         std({color:'#f5d8e8',roughness:0.4}),cx,
         terrain(cx,cz)+0.08,cz,22,false));
     }
+    // Mad-turn trigger (wave-2 cutscene via Game): one-shot clips
+    // over the idle loop; queued until the GLB + mixer exist.
+    let teaMixer:THREE.AnimationMixer|null=null;
+    let teaClips:THREE.AnimationClip[]=[];
+    let teaMadPending=false;
+    const playTeaMad=()=>{
+      if(!teaMixer){teaMadPending=true;return}
+      for(const name of['cups_rattle','table_shake','chair_tip']){
+        const clip=teaClips.find(a=>a.name===name);
+        if(!clip)continue;
+        const act=teaMixer.clipAction(clip);
+        act.setLoop(THREE.LoopOnce,1);act.clampWhenFinished=false;
+        act.reset().play();
+      }
+    };
+    teaPartyMadTrigger=playTeaMad;
     void assets.loadTerrain('wonderland-tea-party')
       .then(({group,source,animations})=>{
       if(source!=='glb')return;
-      for(const o of teaProcedural)o.visible=false;
+      for(const o of teaTableProcedural)o.visible=false;
       // Chris table runs east-west; model table runs north-south.
-      // Model river/ring hidden: Chris west tea-river + wave-clear
-      // objective stay authoritative.
-      group.position.set(7,0,7);group.rotation.y=Math.PI/2;
+      group.position.set(7,0.14,7);group.rotation.y=Math.PI/2;
       group.traverse(o=>{
-        if(o.name==='tea_river'||o.name==='defend_ring_marker')
-          o.visible=false;
-        if(o instanceof THREE.Mesh)o.castShadow=true;
+        if(o instanceof THREE.Mesh){
+          o.receiveShadow=true;
+          // Selective casters: furniture yes, flames/place settings
+          // no (tiny, animated, shadow-map noise).
+          o.castShadow=!/flame|setcup|plate|spare|stack|centre/
+            .test(o.name);
+        }
       });
       scene.add(group);
-      const idle=animations?.find(a=>a.name==='idle');
-      if(idle){
-        const mixer=new THREE.AnimationMixer(group);
-        mixer.clipAction(idle).play();
-        monumentAnims.push(dt=>mixer.update(dt));
-      }
-    }).catch(()=>{/* procedural tea set stays */});
+      teaClips=animations??[];
+      teaMixer=new THREE.AnimationMixer(group);
+      const idle=teaClips.find(a=>a.name==='idle');
+      if(idle)teaMixer.clipAction(idle).play(); // flame flicker loop
+      const mixer=teaMixer;
+      monumentAnims.push(dt=>mixer.update(dt));
+      if(teaMadPending){teaMadPending=false;playTeaMad()}
+    }).catch(()=>{/* procedural tea table stays */});
+    void assets.loadTerrain('wonderland-tea-cups')
+      .then(({group,source})=>{
+      if(source!=='glb')return;
+      for(const o of teaCupProcedural)o.visible=false;
+      group.position.set(7,0,7);group.rotation.y=Math.PI/2;
+      group.traverse(o=>{
+        if(o instanceof THREE.Mesh){
+          o.castShadow=true;o.receiveShadow=true;
+        }
+      });
+      scene.add(group);
+    }).catch(()=>{/* procedural cover cups stay */});
     const river=new THREE.Mesh(new THREE.PlaneGeometry(5.5,36),
       std({color:'#7a3a14',roughness:0.15,emissive:'#3a1a05',
         emissiveIntensity:0.5,transparent:true,opacity:0.92}));
@@ -2548,5 +2590,6 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     },
     waterRipple:(x:number,z:number,t:number)=>{
       monumentWater?.ripple(x,z,t);waterRig?.ripple(x,z,t);
-    }};
+    },
+    teaPartyMad:()=>{teaPartyMadTrigger?.()}};
 }

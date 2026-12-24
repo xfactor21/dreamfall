@@ -20,20 +20,31 @@ const ANIMATED_NAME =
 export interface MergeReport {before: number; after: number}
 
 export function mergeStaticMeshes(root: THREE.Group,
-    opts: {keepNamed?: RegExp} = {}): MergeReport {
+    opts: {keepNamed?: RegExp;
+      /** Node names targeted by the GLB's animation clips (loader
+       *  passes these): those nodes AND their subtrees are exempt —
+       *  merging would bake the rest pose and kill the clip (0.24.3
+       *  tea-party cups_rattle/table_shake/chair_tip). */
+      animatedNames?: ReadonlySet<string>} = {}): MergeReport {
   const keep = opts.keepNamed ?? ANIMATED_NAME;
+  const animated = opts.animatedNames;
   root.updateMatrixWorld(true);
   const rootInverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const byMaterial = new Map<string, THREE.Mesh[]>();
   let before = 0;
-  root.traverse((o) => {
-    if (!(o instanceof THREE.Mesh) || o instanceof THREE.SkinnedMesh) return;
-    before++;
-    if (Array.isArray(o.material) || keep.test(o.name)) return;
-    const list = byMaterial.get(o.material.uuid) ?? [];
-    list.push(o);
-    byMaterial.set(o.material.uuid, list);
-  });
+  const walk = (o: THREE.Object3D, inAnimated: boolean) => {
+    const exempt = inAnimated || (animated?.has(o.name) ?? false);
+    if (o instanceof THREE.Mesh && !(o instanceof THREE.SkinnedMesh)) {
+      before++;
+      if (!exempt && !Array.isArray(o.material) && !keep.test(o.name)) {
+        const list = byMaterial.get(o.material.uuid) ?? [];
+        list.push(o);
+        byMaterial.set(o.material.uuid, list);
+      }
+    }
+    for (const child of o.children) walk(child, exempt);
+  };
+  walk(root, false);
   let after = before;
   for (const meshes of byMaterial.values()) {
     if (meshes.length < 2) continue;

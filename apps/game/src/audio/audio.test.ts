@@ -256,7 +256,7 @@ describe('adaptive level music + menu rotation (0.23)',()=>{
   });
 });
 
-import {catchphraseFor,sfxVariant,CHARACTER_CATCHPHRASES} from './engine';
+import {catchphraseFor,sfxVariant,CHARACTER_CATCHPHRASES,TEA_PARTY_CUES} from './engine';
 describe('bouncy SFX variants + catchphrases (Chris standard)',()=>{
   it('variant never repeats last',()=>{
     for(let i=0;i<50;i++)expect(sfxVariant(1,3)).not.toBe(1);
@@ -267,6 +267,33 @@ describe('bouncy SFX variants + catchphrases (Chris standard)',()=>{
       expect(catchphraseFor(id,'ability')).toBeTruthy();
     expect(Object.keys(CHARACTER_CATCHPHRASES).length).toBeGreaterThanOrEqual(10);
   });
+  it('operator ids resolve via alias map (0.24.3 bug fix)',()=>{
+    // Game calls with operator ids, table is keyed by display name.
+    expect(catchphraseFor('clock','ability')).toBe('Systems hot!');
+    expect(catchphraseFor('clock','hurt')).toBeTruthy();
+    expect(catchphraseFor('gremlin','ability')).toBe('Chaos incoming!');
+    expect(catchphraseFor('void','kill')).toBeTruthy();
+    expect(catchphraseFor('xfactor-stock','victory')).toBeTruthy();
+    expect(catchphraseFor('mono','ability')).toBeTruthy();
+    expect(catchphraseFor('keytar','ability')).toBeTruthy();
+    expect(catchphraseFor('wanderer','ability')).toBeTruthy();
+    expect(catchphraseFor('royal','ability')).toBeTruthy();
+    expect(catchphraseFor('nope','ability')).toBeNull();
+    const a=new AudioEngine();
+    expect(a.catchphrase('clock','ability')).toBe(true);
+  });
+  it('tea-party cue table covers the 22 sampled files',()=>{
+    const files=Object.values(TEA_PARTY_CUES).flat();
+    expect(files).toHaveLength(22);
+    expect(new Set(files).size).toBe(22);
+    for(const f of files)
+      expect(f).toMatch(/^sfx\/tea-party\/tea-party_[\w-]+\.mp3$/);
+    const a=new AudioEngine();
+    expect(()=>{a.preloadTeaParty();
+      a.teaPartyCue('defend-start');a.teaPartyAmbience(5);
+      a.teaPartyAmbience(null)}).not.toThrow();
+    expect(a.teaPartyCue('cup-rattle')).toBe(false); // pre-start
+  });
   it('new SFX safe pre-start',()=>{
     const a=new AudioEngine();
     expect(()=>{a.reload('scattergun');a.reload('prism-beam');
@@ -275,5 +302,42 @@ describe('bouncy SFX variants + catchphrases (Chris standard)',()=>{
       a.wonderlandSfx('bounce');a.wonderlandSfx('splash')}).not.toThrow();
     expect(a.catchphrase('mischief','ability')).toBe(true);
     expect(a.catchphrase('mischief','ability')).toBe(false); // cooldown
+  });
+});
+
+import {packAudioCuePath,isPackAudioWeapon,PACK_AUDIO_CUES,
+  PACK_DEFAULT_AUDIO_SKIN} from './engine';
+describe('weapons pack v3 sampled cues',()=>{
+  it('nine pack weapons, default finish maps to nightmare set',()=>{
+    expect(Object.keys(PACK_AUDIO_CUES).sort()).toEqual(
+      ['chrono-loom','comet-bazooka','echo-burst-rifle','glitch-smg',
+       'monolith-lance','nightmare-sword','prism-beam','pulse-rifle',
+       'scattergun']);
+    expect(PACK_DEFAULT_AUDIO_SKIN).toBe('nightmare');
+    expect(packAudioCuePath('pulse-rifle','default','fire'))
+      .toBe('weapons/audio/pulse-rifle/nightmare/fire.mp3');
+    expect(packAudioCuePath('pulse-rifle','starlight-chrome','reload'))
+      .toBe('weapons/audio/pulse-rifle/starlight-chrome/reload.mp3');
+    expect(packAudioCuePath('prism-beam','wonderland-court','beam_loop'))
+      .toBe('weapons/audio/prism-beam/wonderland-court/beam_loop.mp3');
+    expect(packAudioCuePath('nightmare-sword','default','swing2'))
+      .toBe('weapons/audio/nightmare-sword/nightmare/swing2.mp3');
+    expect(packAudioCuePath('chrono-loom','default','rewind'))
+      .toBe('weapons/audio/chrono-loom/nightmare/rewind.mp3');
+  });
+  it('unknown weapon/cue resolves null; skin state is safe pre-start',()=>{
+    expect(isPackAudioWeapon('keytar-blaster')).toBe(false);
+    expect(packAudioCuePath('keytar-blaster','default','fire')).toBeNull();
+    expect(packAudioCuePath('pulse-rifle','default','beam_loop')).toBeNull();
+    const a=new AudioEngine();
+    expect(a.weaponSkin('pulse-rifle')).toBe('default');
+    a.setWeaponSkin('pulse-rifle','wonderland-court');
+    expect(a.weaponSkin('pulse-rifle')).toBe('wonderland-court');
+    a.setWeaponSkin('keytar-blaster','nightmare'); // ignored, no throw
+    expect(a.weaponCue('pulse-rifle','equip')).toBe(false); // no ctx
+    expect(()=>{a.fire({weapon:'prism-beam'});
+      a.fire({weapon:'nightmare-sword'});
+      a.fire({weapon:'chrono-loom'});a.reload('comet-bazooka')})
+      .not.toThrow();
   });
 });

@@ -423,6 +423,7 @@ export class Game{
           // Castle arrival: zoom + Queen/Alice dialogue placeholder,
           // then control returns (skippable, input locked meanwhile).
           if(chapterId===4){ // Wonderland voices/SFX per section (0.23)
+            audio.preloadTeaParty(); // 0.24.3 sampled tea cues warm
             if(sec.id==='hall-of-doors'){audio.wonderlandSfx('door');
               audio.wonderlandVoice('cheshire-grin')}
             else if(sec.id==='mushroom-forest'){
@@ -430,6 +431,7 @@ export class Game{
               audio.wonderlandVoice('cheshire-vanish')}
             else if(sec.id==='mad-tea-party'){audio.wonderlandSfx('cup');
               audio.wonderlandSfx('teapot');
+              audio.teaPartyCue('defend-start',{x:7,y:1.2,z:7});
               audio.wonderlandVoice('hatter-tea')}
             else if(sec.id==='red-queen-castle'){
               audio.wonderlandSfx('cage');
@@ -461,9 +463,15 @@ export class Game{
           sectionSpawned+=spawns.length;
           dummies.addSpawns(spawns);
           if(chapterId===4&&ev.type==='reinforcements'
-              &&ev.sectionId==='mad-tea-party'&&ev.wave===2)
+              &&ev.sectionId==='mad-tea-party'&&ev.wave===2){
             cine.play(teaPartyMadShot({player:{...player.pos},
               yaw:player.yaw,reducedMotion:opts.reducedMotion}));
+            // 0.24.3 mad turn: table clips + sampled rattle/bang/scrape
+            built.teaPartyMad?.();
+            audio.teaPartyCue('cup-rattle',{x:7,y:1.2,z:7});
+            audio.teaPartyCue('table-bang',{x:7,y:1.2,z:7});
+            audio.teaPartyCue('chair-scrape',{x:7,y:0.6,z:7});
+          }
           toast=ev.type==='triggered'?'⚠ AMBUSH!':'REINFORCEMENTS INBOUND';
           toastSeq++; audio.checkpoint();
           if(chapterId===4){audio.wonderlandSfx('cards');
@@ -472,8 +480,10 @@ export class Game{
         }else if(ev.type==='section-complete'){
           if(chapterId===4&&linear){
             const doneSec=linear.sections[objectiveIndex];
-            if(doneSec?.id==='mad-tea-party')
+            if(doneSec?.id==='mad-tea-party'){
+              audio.teaPartyCue('defend-complete',{x:7,y:1.2,z:7});
               audio.wonderlandVoice('hatter-riddle');
+            }
             else if(doneSec?.id==='red-queen-castle')
               audio.wonderlandVoice('alice-thanks');
             else audio.wonderlandSfx('cup');
@@ -2182,6 +2192,12 @@ export class Game{
         }
       }
       prevFire=lastButtons.fire;
+
+      // 0.24.3 tea-table proximity ambience (steam loop + clinks);
+      // null outside the Mad Tea Party section stops the loop.
+      audio.teaPartyAmbience(chapterId===4&&linear&&
+        linear.sections[objectiveIndex]?.id==='mad-tea-party'
+        ?Math.hypot(player.pos.x-7,player.pos.z-7):null);
 
       if(mp){
         updateRemotes(dt);

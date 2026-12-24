@@ -699,26 +699,26 @@
       "forward": "-Z",
       "path": "weapons/pulse-rifle.glb",
       "url": "models/weapons/pulse-rifle.glb",
-      "bytes": 412852,
-      "triangles": 11386,
-      "vertices": 30994,
-      "parts": 5,
+      "bytes": 681044,
+      "triangles": 17555,
+      "vertices": 42106,
+      "parts": 7,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.0005611800435873837,
-          -0.005859310796906738,
-          -0.0013459002366289496
+          -0.06098339169609044,
+          -0.1345900297164917,
+          -0.26796188950538635
         ],
         "max": [
-          0.00042615524851083377,
-          0.002679618773981929,
-          0.0025536185942927427
+          0.06098339169609044,
+          0.25536186939267,
+          0.5859311039073896
         ],
         "size": [
-          0.0009873352920982174,
-          0.008538929570888667,
-          0.0038995188309216924
+          0.12196678339218088,
+          0.3899518991091617,
+          0.8538929934127759
         ]
       },
       "authored": true,
@@ -739,26 +739,26 @@
       "forward": "-Z",
       "path": "weapons/scattergun.glb",
       "url": "models/weapons/scattergun.glb",
-      "bytes": 395364,
-      "triangles": 11078,
-      "vertices": 30518,
-      "parts": 5,
+      "bytes": 678660,
+      "triangles": 17783,
+      "vertices": 42735,
+      "parts": 7,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.00043781372941715504,
-          -0.005894852294934376,
-          -0.00052476731386318
+          -0.04495885504437127,
+          -0.0524767337156441,
+          -0.23738427460193634
         ],
         "max": [
-          0.00043781372941715504,
-          0.002373842755332589,
-          0.0020902754508545915
+          0.044962427597767494,
+          0.2090275471819546,
+          0.589485233214071
         ],
         "size": [
-          0.0008756274588343101,
-          0.008268695050266965,
-          0.0026150427647177715
+          0.08992128264213876,
+          0.2615042808975987,
+          0.8268695078160073
         ]
       },
       "authored": true,
@@ -812,26 +812,26 @@
       "forward": "-Z",
       "path": "weapons/monolith-lance.glb",
       "url": "models/weapons/monolith-lance.glb",
-      "bytes": 415036,
-      "triangles": 11682,
-      "vertices": 31904,
-      "parts": 6,
+      "bytes": 716408,
+      "triangles": 17601,
+      "vertices": 42784,
+      "parts": 8,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.0006000000284984708,
-          -0.01000600309004165,
-          -0.0009878011801128645
+          -0.09006234458781112,
+          -0.09878012108275089,
+          -0.353554904460907
         ],
         "max": [
-          0.0005002500125744108,
-          0.003535548923537135,
-          0.0026849569435079953
+          0.05003784052229751,
+          0.28057073453897674,
+          1.0006003313605656
         ],
         "size": [
-          0.0011002500410728817,
-          0.013541552013578786,
-          0.00367275812362086
+          0.14010018511010863,
+          0.37935085562172766,
+          1.3541552358214726
         ]
       },
       "authored": true,
@@ -853,26 +853,26 @@
       "forward": "-Z",
       "path": "weapons/glitch-smg.glb",
       "url": "models/weapons/glitch-smg.glb",
-      "bytes": 452904,
-      "triangles": 12870,
-      "vertices": 35500,
-      "parts": 5,
+      "bytes": 584500,
+      "triangles": 14941,
+      "vertices": 35324,
+      "parts": 6,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.0007627857849001884,
-          -0.0039086013358893895,
-          -0.001531652330675073
+          -0.08207999914884567,
+          -0.06285979420312299,
+          -0.19386965036392212
         ],
         "max": [
-          0.0007289851200766861,
-          0.0024385564029216766,
-          0.001964662914090551
+          0.04169598198222239,
+          0.15669099715282436,
+          0.35192324166783595
         ],
         "size": [
-          0.0014917709049768746,
-          0.006347157738811066,
-          0.003496315244765624
+          0.12377598113106805,
+          0.21955079135594735,
+          0.5457928920317581
         ]
       },
       "authored": true,
@@ -893,26 +893,26 @@
       "forward": "-Z",
       "path": "weapons/echo-burst-rifle.glb",
       "url": "models/weapons/echo-burst-rifle.glb",
-      "bytes": 469016,
-      "triangles": 12762,
-      "vertices": 34858,
-      "parts": 8,
+      "bytes": 747160,
+      "triangles": 20311,
+      "vertices": 47136,
+      "parts": 6,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.0006176354945637286,
-          -0.00574399034873038,
-          -0.0006605874730884983
+          -0.05935832798602153,
+          -0.09979850053787231,
+          -0.2550731301307678
         ],
         "max": [
-          0.0006176354945637286,
-          0.002818554639816284,
-          0.0023030227383278264
+          0.04638279881581305,
+          0.20568565605985634,
+          0.6056918763170569
         ],
         "size": [
-          0.0012352709891274571,
-          0.008562544988546663,
-          0.0029636102114163248
+          0.10574112680183459,
+          0.30548415659772865,
+          0.8607650064478247
         ]
       },
       "authored": true,
@@ -933,26 +933,26 @@
       "forward": "-Z",
       "path": "weapons/comet-bazooka.glb",
       "url": "models/weapons/comet-bazooka.glb",
-      "bytes": 550052,
-      "triangles": 14770,
-      "vertices": 41055,
-      "parts": 4,
+      "bytes": 792504,
+      "triangles": 19978,
+      "vertices": 47326,
+      "parts": 11,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.0013108722567236831,
-          -0.006479214011858704,
-          -0.0009722025467954408
+          -0.16271021455402657,
+          -0.09299470567887334,
+          -0.35442283749580383
         ],
         "max": [
-          0.0013108722567236831,
-          0.00357775273732841,
-          0.003661869630014736
+          0.09955633669967934,
+          0.36355482529425087,
+          0.6282218922820948
         ],
         "size": [
-          0.0026217445134473663,
-          0.010056966749187114,
-          0.004634072176810177
+          0.2622665512537059,
+          0.45654953097312423,
+          0.9826447297778986
         ]
       },
       "authored": true,
@@ -973,30 +973,42 @@
       "forward": "-Z",
       "path": "weapons/nightmare-sword.glb",
       "url": "models/weapons/nightmare-sword.glb",
-      "bytes": 159632,
-      "triangles": 5948,
-      "vertices": 3560,
-      "parts": 11,
-      "materials": 4,
+      "bytes": 612344,
+      "triangles": 13978,
+      "vertices": 36251,
+      "parts": 6,
+      "materials": 2,
       "bounds": {
         "min": [
-          -0.6000000238418579,
-          -0.11000001314531394,
-          -0.28121165648749713
+          -0.05291000008583069,
+          -0.044270352964973135,
+          -0.11397358030080795
         ],
         "max": [
-          1.0440000818779398,
-          0.15000001225124426,
-          0.28121165648749713
+          0.05291000008583069,
+          0.10135442163361731,
+          0.973452627658844
         ],
         "size": [
-          1.6440001057197977,
-          0.2600000253965582,
-          0.5624233129749943
+          0.10582000017166138,
+          0.14562477459859044,
+          1.087426207959652
         ]
       },
       "authored": true,
-      "animations": []
+      "animations": [
+        "equip",
+        "reload",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "swing1",
+        "swing2",
+        "swing3",
+        "lunge",
+        "idle",
+        "fire"
+      ]
     },
     "prism-beam": {
       "name": "PRISM BEAM",
@@ -1005,30 +1017,39 @@
       "forward": "-Z",
       "path": "weapons/prism-beam.glb",
       "url": "models/weapons/prism-beam.glb",
-      "bytes": 183368,
-      "triangles": 6500,
-      "vertices": 4548,
-      "parts": 15,
-      "materials": 6,
+      "bytes": 633432,
+      "triangles": 15945,
+      "vertices": 38061,
+      "parts": 6,
+      "materials": 2,
       "bounds": {
         "min": [
-          -0.7058998346328735,
-          -0.3400000035762787,
-          -0.13127690827370334
+          -0.08469936506113335,
+          -0.05671411557682138,
+          -0.26533734798431396
         ],
         "max": [
-          0.9900000270033938,
-          0.31700001067097366,
-          0.13127692317486653
+          0.08443324394242373,
+          0.1974662411082564,
+          0.6094005703926086
         ],
         "size": [
-          1.6958998616362675,
-          0.6570000142472523,
-          0.26255383144856986
+          0.1691326090035571,
+          0.25418035668507777,
+          0.8747379183769226
         ]
       },
       "authored": true,
-      "animations": []
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "idle",
+        "vent"
+      ]
     },
     "chaos-sparkler": {
       "name": "CHAOS SPARKLER",
@@ -3360,26 +3381,26 @@
         "forward": "-Z",
         "path": "weapons/pulse-rifle-view.glb",
         "url": "models/weapons/pulse-rifle-view.glb",
-        "bytes": 412852,
-        "triangles": 11386,
-        "vertices": 30994,
+        "bytes": 503768,
+        "triangles": 12066,
+        "vertices": 26094,
         "parts": 5,
         "materials": 2,
         "bounds": {
           "min": [
-            -0.0005611800435873837,
-            -0.005859310796906738,
-            -0.0013459002366289496
+            -0.06098339169609044,
+            -0.1345900297164917,
+            -0.26796188950538635
           ],
           "max": [
-            0.00042615524851083377,
-            0.002679618773981929,
-            0.0025536185942927427
+            0.06098339169609044,
+            0.25536186939267,
+            0.5859311039073896
           ],
           "size": [
-            0.0009873352920982174,
-            0.008538929570888667,
-            0.0038995188309216924
+            0.12196678339218088,
+            0.3899518991091617,
+            0.8538929934127759
           ]
         },
         "authored": true,
@@ -3399,26 +3420,26 @@
         "forward": "-Z",
         "path": "weapons/scattergun-view.glb",
         "url": "models/weapons/scattergun-view.glb",
-        "bytes": 395364,
-        "triangles": 11078,
-        "vertices": 30518,
+        "bytes": 500576,
+        "triangles": 12298,
+        "vertices": 26745,
         "parts": 5,
         "materials": 2,
         "bounds": {
           "min": [
-            -0.00043781372941715504,
-            -0.005894852294934376,
-            -0.00052476731386318
+            -0.04443633094146654,
+            -0.0524767337156441,
+            -0.23738427460193634
           ],
           "max": [
-            0.00043781372941715504,
-            0.002373842755332589,
-            0.0020902754508545915
+            0.04443633094146654,
+            0.2090275471819546,
+            0.589485233214071
           ],
           "size": [
-            0.0008756274588343101,
-            0.008268695050266965,
-            0.0026150427647177715
+            0.08887266188293308,
+            0.2615042808975987,
+            0.8268695078160073
           ]
         },
         "authored": true,
@@ -3439,26 +3460,26 @@
         "forward": "-Z",
         "path": "weapons/monolith-lance-view.glb",
         "url": "models/weapons/monolith-lance-view.glb",
-        "bytes": 415036,
-        "triangles": 11682,
-        "vertices": 31904,
+        "bytes": 538472,
+        "triangles": 12110,
+        "vertices": 26708,
         "parts": 6,
         "materials": 2,
         "bounds": {
           "min": [
-            -0.0006000000284984708,
-            -0.01000600309004165,
-            -0.0009878011801128645
+            -0.06000000238418579,
+            -0.09878012108275089,
+            -0.353554904460907
           ],
           "max": [
-            0.0005002500125744108,
-            0.003535548923537135,
-            0.0026849569435079953
+            0.050025001015906026,
+            0.2684956895060221,
+            1.0006003313605656
           ],
           "size": [
-            0.0011002500410728817,
-            0.013541552013578786,
-            0.00367275812362086
+            0.11002500340009182,
+            0.367275810588773,
+            1.3541552358214726
           ]
         },
         "authored": true,
@@ -3479,26 +3500,26 @@
         "forward": "-Z",
         "path": "weapons/glitch-smg-view.glb",
         "url": "models/weapons/glitch-smg-view.glb",
-        "bytes": 452904,
-        "triangles": 12870,
-        "vertices": 35500,
-        "parts": 5,
+        "bytes": 408976,
+        "triangles": 9446,
+        "vertices": 19465,
+        "parts": 4,
         "materials": 2,
         "bounds": {
           "min": [
-            -0.0007627857849001884,
-            -0.0039086013358893895,
-            -0.001531652330675073
+            -0.08207999914884567,
+            -0.06285979420312299,
+            -0.19386965036392212
           ],
           "max": [
-            0.0007289851200766861,
-            0.0024385564029216766,
-            0.001964662914090551
+            0.04169598198222239,
+            0.15653703282484766,
+            0.35192324166783595
           ],
           "size": [
-            0.0014917709049768746,
-            0.006347157738811066,
-            0.003496315244765624
+            0.12377598113106805,
+            0.21939682702797064,
+            0.5457928920317581
           ]
         },
         "authored": true,
@@ -3518,26 +3539,26 @@
         "forward": "-Z",
         "path": "weapons/echo-burst-rifle-view.glb",
         "url": "models/weapons/echo-burst-rifle-view.glb",
-        "bytes": 469016,
-        "triangles": 12762,
-        "vertices": 34858,
-        "parts": 8,
+        "bytes": 566820,
+        "triangles": 14818,
+        "vertices": 30859,
+        "parts": 4,
         "materials": 2,
         "bounds": {
           "min": [
-            -0.0006176354945637286,
-            -0.00574399034873038,
-            -0.0006605874730884983
+            -0.05935832798602153,
+            -0.09979850053787231,
+            -0.2550731301307678
           ],
           "max": [
-            0.0006176354945637286,
-            0.002818554639816284,
-            0.0023030227383278264
+            0.045940953498393514,
+            0.2056185316417956,
+            0.6056918763170569
           ],
           "size": [
-            0.0012352709891274571,
-            0.008562544988546663,
-            0.0029636102114163248
+            0.10529928148441504,
+            0.3054170321796679,
+            0.8607650064478247
           ]
         },
         "authored": true,
@@ -3557,26 +3578,26 @@
         "forward": "-Z",
         "path": "weapons/comet-bazooka-view.glb",
         "url": "models/weapons/comet-bazooka-view.glb",
-        "bytes": 550052,
-        "triangles": 14770,
-        "vertices": 41055,
-        "parts": 4,
+        "bytes": 606108,
+        "triangles": 14478,
+        "vertices": 30826,
+        "parts": 9,
         "materials": 2,
         "bounds": {
           "min": [
-            -0.0013108722567236831,
-            -0.006479214011858704,
-            -0.0009722025467954408
+            -0.16127407710955935,
+            -0.09299470567887334,
+            -0.3518134653568268
           ],
           "max": [
-            0.0013108722567236831,
-            0.00357775273732841,
-            0.003661869630014736
+            0.09898019020334826,
+            0.36260866337805775,
+            0.6282218922820948
           ],
           "size": [
-            0.0026217445134473663,
-            0.010056966749187114,
-            0.004634072176810177
+            0.26025426731290763,
+            0.4556033690569311,
+            0.9800353576389216
           ]
         },
         "authored": true,
@@ -3588,6 +3609,172 @@
           "ads_in",
           "ads_out",
           "idle"
+        ]
+      },
+      "prism-beam": {
+        "name": "prism-beam viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/prism-beam-view.glb",
+        "url": "models/weapons/prism-beam-view.glb",
+        "bytes": 456324,
+        "triangles": 10450,
+        "vertices": 22031,
+        "parts": 4,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.08443324394242373,
+            -0.05671411557682138,
+            -0.26533734798431396
+          ],
+          "max": [
+            0.08443324394242373,
+            0.1974662411082564,
+            0.6090697646141052
+          ],
+          "size": [
+            0.16886648788484745,
+            0.25418035668507777,
+            0.8744071125984192
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "idle",
+          "vent"
+        ]
+      },
+      "nightmare-sword": {
+        "name": "nightmare-sword viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/nightmare-sword-view.glb",
+        "url": "models/weapons/nightmare-sword-view.glb",
+        "bytes": 446128,
+        "triangles": 8478,
+        "vertices": 21050,
+        "parts": 4,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.05291000008583069,
+            -0.044270352964973135,
+            -0.11397358030080795
+          ],
+          "max": [
+            0.05291000008583069,
+            0.1013251805666243,
+            0.965824829944387
+          ],
+          "size": [
+            0.10582000017166138,
+            0.14559553353159743,
+            1.079798410245195
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "reload",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "swing1",
+          "swing2",
+          "swing3",
+          "lunge",
+          "idle",
+          "fire"
+        ]
+      },
+      "chrono-loom": {
+        "name": "chrono-loom viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/chrono-loom-view.glb",
+        "url": "models/weapons/chrono-loom-view.glb",
+        "bytes": 569316,
+        "triangles": 14642,
+        "vertices": 30278,
+        "parts": 9,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.05297612244585091,
+            -0.04688434290568094,
+            -0.24984657764434814
+          ],
+          "max": [
+            0.05297612244585091,
+            0.21792594703714113,
+            0.5983358437641095
+          ],
+          "size": [
+            0.10595224489170182,
+            0.2648102899428221,
+            0.8481824214084577
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "idle",
+          "rewind"
+        ]
+      }
+    },
+    "packWeapons": {
+      "chrono-loom": {
+        "name": "CHRONO LOOM",
+        "finish": "standard",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/chrono-loom.glb",
+        "url": "models/weapons/chrono-loom.glb",
+        "bytes": 749224,
+        "triangles": 20137,
+        "vertices": 46605,
+        "parts": 11,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.05330311736606932,
+            -0.04688434290568094,
+            -0.24984657764434814
+          ],
+          "max": [
+            0.05317215851091719,
+            0.21836872123546539,
+            0.5983358437641095
+          ],
+          "size": [
+            0.1064752758769865,
+            0.26525306414114636,
+            0.8481824214084577
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "idle",
+          "rewind"
         ]
       }
     },
@@ -3738,32 +3925,100 @@
         "forward": "-Z",
         "path": "props/terrain/wonderland-tea-party.glb",
         "url": "models/props/terrain/wonderland-tea-party.glb",
-        "bytes": 498064,
-        "triangles": 3674,
-        "vertices": 4053,
-        "parts": 131,
-        "materials": 11,
+        "bytes": 390056,
+        "triangles": 16104,
+        "vertices": 12121,
+        "parts": 10,
+        "materials": 10,
         "bounds": {
           "min": [
-            -7.026606559753418,
-            -0.02346666529774666,
-            -9.012466430664062
+            -5.729840035890087,
+            -0.012000000104308128,
+            -8.6788711929253
           ],
           "max": [
-            7.4398884773254395,
-            1.952623022308948,
-            10.784299256058418
+            5.724546770151184,
+            2.3508286785045462,
+            8.667350293034154
           ],
           "size": [
-            14.466495037078857,
-            1.9760896876066947,
-            19.79676568672248
+            11.45438680604127,
+            2.3628286786088544,
+            17.346221485959454
           ]
         },
         "authored": true,
         "animations": [
-          "idle"
+          "chair_tip",
+          "table_shake",
+          "idle",
+          "cups_rattle"
         ]
+      },
+      "wonderland-tea-cups": {
+        "name": "wonderland-tea-cups",
+        "origin": "base",
+        "forward": "-Z",
+        "path": "props/terrain/wonderland-tea-cups.glb",
+        "url": "models/props/terrain/wonderland-tea-cups.glb",
+        "bytes": 55592,
+        "triangles": 1488,
+        "vertices": 1024,
+        "parts": 1,
+        "materials": 3,
+        "bounds": {
+          "min": [
+            -11.537448331581645,
+            0.00017558192733257982,
+            -12.67358197218503
+          ],
+          "max": [
+            11.67836265658009,
+            2.260756549125536,
+            12.368005372644214
+          ],
+          "size": [
+            23.215810988161735,
+            2.2605809671982033,
+            25.041587344829246
+          ]
+        },
+        "authored": true,
+        "animations": []
+      }
+    },
+    "operatorPreviews": {
+      "clock-preview": {
+        "name": "Gearbound — Preview (draft1)",
+        "kind": "knight",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "operators/clock-preview.glb",
+        "url": "models/operators/clock-preview.glb",
+        "bytes": 785980,
+        "triangles": 55000,
+        "vertices": 38242,
+        "parts": 1,
+        "materials": 1,
+        "bounds": {
+          "min": [
+            -0.6655553191773829,
+            0,
+            -0.3903983288575351
+          ],
+          "max": [
+            0.6686285942666468,
+            2.0400002002716064,
+            0.4135361963082492
+          ],
+          "size": [
+            1.3341839134440296,
+            2.0400002002716064,
+            0.8039345251657843
+          ]
+        },
+        "authored": true,
+        "animations": []
       }
     }
   },
@@ -3859,12 +4114,18 @@
     "weaponView:glitch-smg": "weapons/glitch-smg-view.glb",
     "weaponView:echo-burst-rifle": "weapons/echo-burst-rifle-view.glb",
     "weaponView:comet-bazooka": "weapons/comet-bazooka-view.glb",
+    "weaponView:prism-beam": "weapons/prism-beam-view.glb",
+    "weaponView:nightmare-sword": "weapons/nightmare-sword-view.glb",
+    "weaponView:chrono-loom": "weapons/chrono-loom-view.glb",
+    "packWeapon:chrono-loom": "weapons/chrono-loom.glb",
     "skin:xfactor-alt": "operators/xfactor-alt.glb",
     "terrain:wonderland-mushroom": "props/terrain/wonderland-mushroom.glb",
     "terrain:wonderland-castle": "props/terrain/wonderland-castle.glb",
     "terrain:wonderland-cage": "props/terrain/wonderland-cage.glb",
     "terrain:wonderland-gate": "props/terrain/wonderland-gate.glb",
     "terrain:wonderland-tea-party": "props/terrain/wonderland-tea-party.glb",
+    "terrain:wonderland-tea-cups": "props/terrain/wonderland-tea-cups.glb",
+    "operatorPreview:clock-preview": "operators/clock-preview.glb",
     "enemy:cheshire-drone": "enemies/cheshire-drone.glb",
     "enemy:mad-hatter-brute": "enemies/mad-hatter-brute.glb",
     "enemy:queen-of-hearts-eye": "enemies/queen-of-hearts-eye.glb",
@@ -3884,8 +4145,8 @@
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 24,
+    "extras": 30,
     "total": 69,
-    "grandTotal": 107
+    "grandTotal": 113
   }
 }

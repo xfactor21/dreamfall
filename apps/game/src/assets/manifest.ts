@@ -9,7 +9,7 @@ import {ASSET_MANIFEST} from './manifest.generated';
  *  Asset ids are `category:id`, e.g. `operator:ego`, `weapon:pulse-rifle`,
  *  `weaponLook:w-neonx`, `enemy:cog-sentry`, `prop:jump-pad`. */
 export {ASSET_MANIFEST};
-export type AssetCategory = 'operator' | 'weapon' | 'weaponLook' | 'enemy' | 'prop' | 'banner' | 'terrain' | 'skin' | 'weaponView';
+export type AssetCategory = 'operator' | 'weapon' | 'weaponLook' | 'enemy' | 'prop' | 'banner' | 'terrain' | 'skin' | 'weaponView' | 'packWeapon' | 'operatorPreview';
 export interface AssetEntry {
   name: string;
   /** Path relative to assets/models/ (source tree). */
@@ -36,6 +36,13 @@ const TABLES: Record<AssetCategory, Record<string, AssetEntry>> = {
   // spades knight under extras.skinOperators, dark Alice reuses the
   // Wonderland alice-mirror enemy GLB as a playable skin body.
   weaponView: EXTRAS.weaponViews ?? {},
+  // 0.24.3 menu/loadout/store preview models (extras.operatorPreviews):
+  // unrigged draft kits shown on the preview stage only — the playable
+  // animated operator GLB is never replaced by these.
+  operatorPreview: EXTRAS.operatorPreviews ?? {},
+  // Weapons-pack world GLBs for weapons not in the roster yet
+  // (Chrono Loom, pack v3) — extras.packWeapons.
+  packWeapon: EXTRAS.packWeapons ?? {},
   skin: {...(EXTRAS.skinOperators ?? {}),
     ...(EXTRAS.wonderlandEnemies?.['alice-mirror']
       ? {'alice-mirror': EXTRAS.wonderlandEnemies['alice-mirror']} : {})},

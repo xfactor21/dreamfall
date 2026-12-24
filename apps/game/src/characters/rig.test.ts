@@ -215,4 +215,27 @@ describe('static merge (GLB pipeline)', () => {
     const box = new THREE.Box3().setFromObject(root);
     expect(box.max.x).toBeGreaterThan(8); // transforms baked, not lost
   });
+  it('exempts animation-target nodes and their subtrees (0.24.3)', () => {
+    const root = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({color: '#ff2d95'});
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
+      m.position.x = i * 2; m.name = `panel-${i}`; root.add(m);
+    }
+    // Animated parent (table_set) with a same-material child mesh:
+    // neither may merge, or the clip freezes at rest pose.
+    const tableSet = new THREE.Group(); tableSet.name = 'table_set';
+    const top = new THREE.Mesh(new THREE.BoxGeometry(4, 0.2, 2), mat);
+    top.name = 'cloth_top'; tableSet.add(top);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.3), mat);
+    cup.name = 'setcup1'; cup.position.y = 0.3; tableSet.add(cup);
+    root.add(tableSet);
+    const report = mergeStaticMeshes(root,
+      {animatedNames: new Set(['table_set', 'setcup1'])});
+    expect(report.before).toBe(5);
+    expect(report.after).toBe(3); // merged panels + cloth_top + setcup1
+    expect(root.getObjectByName('table_set')).toBeDefined();
+    expect(root.getObjectByName('cloth_top')).toBeDefined();
+    expect(root.getObjectByName('setcup1')).toBeDefined();
+  });
 });

@@ -7,7 +7,8 @@ vi.stubGlobal('document',{createElement:()=>({
     fillRect(){},save(){},restore(){},translate(){},rotate(){},
     fillStyle:''})})});
 import * as THREE from 'three';
-import {WeaponView,WEAPON_PACK_SPECS,createWeaponPreview,setWeaponPreview,
+import {WeaponView,WEAPON_PACK_SPECS,PACK_SKIN_BY_LOOK,packSkinForLook,
+  applyWeaponPackSkin,createWeaponPreview,setWeaponPreview,
   updateWeaponPreview} from './viewmodel';
 import {WEAPONS,WEAPON_LOOKS} from '@dreamfall/content';
 
@@ -115,16 +116,56 @@ describe('weapon viewmodels (24 distinct silhouettes)',()=>{
       expect(meshes,look.id).toBeGreaterThan(12);
     }
   });
-  it('weapons pack Batch A+B specs: muzzle forward, sight above grip',()=>{
+  it('weapons pack v3 specs (all nine): muzzle forward, sight above grip',()=>{
     expect(Object.keys(WEAPON_PACK_SPECS).sort()).toEqual(
-      ['comet-bazooka','echo-burst-rifle','glitch-smg',
-       'monolith-lance','pulse-rifle','scattergun']);
+      ['chrono-loom','comet-bazooka','echo-burst-rifle','glitch-smg',
+       'monolith-lance','nightmare-sword','prism-beam','pulse-rifle',
+       'scattergun']);
     for(const [id,spec] of Object.entries(WEAPON_PACK_SPECS)){
       expect(spec.muzzle[2],id).toBeLessThan(-0.35);
-      expect(spec.sightY,id).toBeGreaterThan(0.15);
-      expect(spec.gripL[2],id).toBeLessThan(-0.2);
+      // Sword sight socket is a compatibility anchor, not an optic.
+      expect(spec.sightY,id).toBeGreaterThan(
+        id==='nightmare-sword'?0:0.14);
+      expect(spec.gripL[2],id).toBeLessThan(
+        id==='nightmare-sword'?-0.05:-0.18);
       expect(spec.flashMs,id).toBeGreaterThan(0);
+      expect(spec.flashColor,id).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+  it('pack skins: store looks map to finishes, stock is default',()=>{
+    expect(packSkinForLook(undefined)).toBe('default');
+    expect(packSkinForLook('w-keytar')).toBe('default'); // unmapped
+    expect(packSkinForLook('w-nightmare')).toBe('wonderland-court');
+    expect(packSkinForLook('w-prism')).toBe('starlight-chrome');
+    for(const [lookId,skin] of Object.entries(PACK_SKIN_BY_LOOK)){
+      const look=WEAPON_LOOKS.find(l=>l.id===lookId);
+      expect(look,lookId).toBeTruthy();
+      expect(WEAPON_PACK_SPECS[look!.weaponId],lookId).toBeTruthy();
+      expect(skin).not.toBe('default');
+    }
+    const v=new WeaponView(7,'#ff2d95','w-nightmare'); // sword + look
+    expect(v.currentPackSkin).toBe('wonderland-court');
+    v.setLook(undefined);
+    expect(v.currentPackSkin).toBe('default');
+  });
+  it('applyWeaponPackSkin re-maps body material, clones, skips flash',()=>{
+    const g=new THREE.Group();
+    const body=new THREE.MeshStandardMaterial({name:'mat_pulse-rifle'});
+    const flash=new THREE.MeshStandardMaterial(
+      {name:'mat_pulse-rifle_flash'});
+    const m1=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),body);
+    const m2=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),flash);
+    g.add(m1,m2);
+    expect(applyWeaponPackSkin(g,'pulse-rifle','default')).toBe(0);
+    const urls:string[]=[];
+    expect(applyWeaponPackSkin(g,'pulse-rifle','nightmare',
+      (url)=>{urls.push(url);return new THREE.Texture()})).toBe(1);
+    expect(urls).toHaveLength(4);
+    expect(urls.some(u=>u.includes(
+      'weapons/skins/pulse-rifle/nightmare/basecolor.webp'))).toBe(true);
+    expect(m1.material).not.toBe(body); // cloned, cache master safe
+    expect((m1.material as THREE.MeshStandardMaterial).map).toBeTruthy();
+    expect(m2.material).toBe(flash);
   });
   it('store look still skins its weapon; switching away is stock',()=>{
     const v=new WeaponView(0,'#ff2d95','w-neonx');

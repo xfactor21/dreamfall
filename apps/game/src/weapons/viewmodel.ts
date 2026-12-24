@@ -2,12 +2,18 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {WEAPONS,weaponById,weaponIndexById,weaponLookById,type WeaponLook} from '@dreamfall/content';
 import {assets} from '../assets/loader';
+import {audio} from '../audio/engine';
 
-/** Weapons pack v1/v2 (Dec 24, Batches A+B): authored FPS view GLBs swap over
- *  the procedural builder for these ids (stock only — a store look keeps
- *  its procedural palette build). Pack axes +Z forward are pre-rotated
- *  to game muzzle -Z in the GLB wrapper; grip origin. Specs from the
- *  pack weapon_<slug>.json (sight/muzzle/grip sockets, muzzle VFX). */
+/** Weapons pack v3 (Dec 24, Batches A+B+C — all nine): authored FPS
+ *  view GLBs swap over the procedural builder for these ids. Stock
+ *  uses the pack default finish; a store look mapped in
+ *  PACK_SKIN_BY_LOOK uses the same GLB with that pack skin's PBR maps
+ *  swapped in (other looks keep the procedural palette build). Pack
+ *  axes +Z forward are pre-rotated to game muzzle -Z in the GLB
+ *  wrapper; grip origin. Specs from the pack v3 weapon_<slug>.json
+ *  (sight/muzzle/grip sockets, muzzle VFX colour/duration).
+ *  Chrono Loom is not in the weapon roster yet — its spec/GLBs/audio
+ *  are integrated so adding it to content is the only remaining step. */
 export const WEAPON_PACK_SPECS:Record<string,{
   sightY:number; muzzle:[number,number,number];
   gripL:[number,number,number]; flashColor:string; flashMs:number;
@@ -18,13 +24,89 @@ export const WEAPON_PACK_SPECS:Record<string,{
     gripL:[0,0.0181,-0.3543],flashColor:'#ff8c19',flashMs:80},
   'monolith-lance':{sightY:0.2133,muzzle:[0,0.1047,-1.0004],
     gripL:[0,0.0049,-0.3407],flashColor:'#a055ff',flashMs:120},
-  'glitch-smg':{sightY:0.1779,muzzle:[0,0.0803,-0.3907],
-    gripL:[0,0,-0.2396],flashColor:'#f028e6',flashMs:40},
-  'echo-burst-rifle':{sightY:0.187,muzzle:[0,0.1068,-0.5742],
-    gripL:[0,0.0321,-0.3071],flashColor:'#2df5d7',flashMs:60},
-  'comet-bazooka':{sightY:0.3281,muzzle:[0,0.1736,-0.6476],
-    gripL:[0,-0.0156,-0.2578],flashColor:'#d750ff',flashMs:140},
+  'glitch-smg':{sightY:0.1426,muzzle:[0,0.087,-0.3518],
+    gripL:[0,0.0381,-0.1849],flashColor:'#d326b8',flashMs:45},
+  'echo-burst-rifle':{sightY:0.1842,muzzle:[0,0.1179,-0.6055],
+    gripL:[0,0.0482,-0.3336],flashColor:'#28ebff',flashMs:70},
+  'comet-bazooka':{sightY:0.3407,muzzle:[0,0.1866,-0.6279],
+    gripL:[0,0.0779,-0.2401],flashColor:'#a055ff',flashMs:160},
+  'prism-beam':{sightY:0.1772,muzzle:[0,0.0949,-0.5547],
+    gripL:[0,0.0272,-0.2442],flashColor:'#53e8ff',flashMs:50},
+  // Sword sight/eject sockets are compatibility anchors, not optics;
+  // sightY is the pack anchor (melee ADS blend is partial anyway).
+  'nightmare-sword':{sightY:0.0369,muzzle:[0,0.0878,-0.9656],
+    gripL:[0,-0.0298,-0.072],flashColor:'#994bff',flashMs:120},
+  'chrono-loom':{sightY:0.1916,muzzle:[0,0.1132,-0.5982],
+    gripL:[0,0.0356,-0.3005],flashColor:'#57e8ff',flashMs:140},
 };
+
+/** Pack v3 runtime-swappable finishes. Texture sets ship as WebP in
+ *  public/weapons/skins/<weaponId>/<skin>/{basecolor,mr,normal,
+ *  emissive}.webp; matching audio cues in public/weapons/audio/…
+ *  (audio/engine.ts). 'default' = the finish baked into the GLB; its
+ *  audio maps to the nightmare cue set (pack ships no default cues —
+ *  nightmare is the closest dark finish; re-map in audio/engine.ts). */
+export type WeaponPackSkin='default'|'nightmare'|'wonderland-court'|
+  'starlight-chrome';
+export const WEAPON_PACK_SKINS:readonly WeaponPackSkin[]=
+  ['default','nightmare','wonderland-court','starlight-chrome'];
+/** Store look -> pack skin (closest finish; look name/price unchanged).
+ *  Looks not listed (keytar etc.) keep the procedural palette build. */
+export const PACK_SKIN_BY_LOOK:Record<string,WeaponPackSkin>={
+  'w-neonx':'starlight-chrome','w-void':'nightmare',
+  'w-gold':'wonderland-court','w-burrow':'nightmare',
+  'w-royal':'wonderland-court','w-gearheart':'wonderland-court',
+  'w-glitch':'nightmare','w-echo':'starlight-chrome',
+  'w-comet':'wonderland-court','w-nightmare':'wonderland-court',
+  'w-prism':'starlight-chrome',
+};
+export function packSkinForLook(lookId?:string):WeaponPackSkin{
+  return (lookId&&PACK_SKIN_BY_LOOK[lookId])||'default';
+}
+function packSkinTextureUrl(weaponId:string,skin:WeaponPackSkin,
+    map:string):string{
+  const base=(typeof import.meta!=='undefined'&&
+    (import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL)||'./';
+  return new URL(`weapons/skins/${weaponId}/${skin}/${map}.webp`,
+    new URL(base,typeof location!=='undefined'
+      ?location.href:'http://localhost/')).href;
+}
+/** Swap a pack GLB's body material maps to a skin finish. Materials
+ *  are cloned first (loader clones share materials with the cache
+ *  master — never mutate those). Flash material is left alone.
+ *  Returns the number of materials re-mapped. */
+export function applyWeaponPackSkin(group:THREE.Object3D,
+    weaponId:string,skin:WeaponPackSkin,
+    loadTexture:(url:string)=>THREE.Texture=
+      (url)=>new THREE.TextureLoader().load(url)):number{
+  if(skin==='default')return 0;
+  const tex=(map:string,srgb:boolean)=>{
+    const t=loadTexture(packSkinTextureUrl(weaponId,skin,map));
+    t.flipY=false; t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    if(srgb)t.colorSpace=THREE.SRGBColorSpace;
+    return t;
+  };
+  const mr=tex('mr',false); // glTF MR: G=roughness, B=metalness
+  const maps={map:tex('basecolor',true),metalnessMap:mr,
+    roughnessMap:mr,normalMap:tex('normal',false),
+    emissiveMap:tex('emissive',true)};
+  let n=0;
+  group.traverse(o=>{
+    if(!(o instanceof THREE.Mesh))return;
+    const mats=Array.isArray(o.material)?o.material:[o.material];
+    const next=mats.map(m=>{
+      if(!m.name.startsWith('mat_')||m.name.endsWith('_flash'))return m;
+      const c=(m as THREE.MeshStandardMaterial).clone();
+      c.map=maps.map; c.metalnessMap=maps.metalnessMap;
+      c.roughnessMap=maps.roughnessMap; c.normalMap=maps.normalMap;
+      c.emissiveMap=maps.emissiveMap;
+      c.metalness=1; c.roughness=1; c.needsUpdate=true; n++;
+      return c;
+    });
+    o.material=Array.isArray(o.material)?next:next[0]!;
+  });
+  return n;
+}
 
 /** Weapon viewmodels: one procedural builder per weapon in weapons.json
  *  (24), each with a silhouette that matches its name — no shared generic
@@ -78,6 +160,9 @@ export class WeaponView{
   private packMixer:THREE.AnimationMixer|null=null;
   private packActions=new Map<string,THREE.AnimationAction>();
   private packSeq=0; private packFlashNode:THREE.Object3D|null=null;
+  private packSkin:WeaponPackSkin='default'; private swingIndex=0;
+  /** Pack finish currently shown (default = baked GLB finish). */
+  get currentPackSkin(){return this.packSkin}
   private packFlashBase=1; private wasReloading=false;
   /** Pack muzzle-flash colour for the Game sprite (undefined = stock). */
   flashColor:string|undefined;
@@ -829,7 +914,12 @@ export class WeaponView{
     this.packSeq++; this.packMixer?.stopAllAction(); this.packMixer=null;
     this.packActions.clear(); this.packFlashNode=null;
     this.flashColor=undefined; this.wasReloading=false;
-    const packSpec=!look?WEAPON_PACK_SPECS[w.id]:undefined;
+    this.packSkin=packSkinForLook(look?.id);
+    // Pack GLB for stock + looks mapped to a pack skin; unmapped
+    // looks keep the procedural palette build below.
+    const packSpec=(!look||this.packSkin!=='default')
+      ?WEAPON_PACK_SPECS[w.id]:undefined;
+    if(packSpec)audio.setWeaponSkin(w.id,this.packSkin);
     const built=(builders[w.id]??fallback)();
     if(look)this.applyLookPattern(look,add,glowM,brass,built.len);
     this.muzzle.position.set(...built.m);
@@ -839,17 +929,19 @@ export class WeaponView{
     this.flashLight.position.copy(this.muzzle.position);
     this.inner.add(this.flashLight);
     this.recoil=0; this.recoilVel=0;
-    if(packSpec)this.loadPackView(w.id,packSpec);
+    if(packSpec)this.loadPackView(w.id,packSpec,this.packSkin);
   }
   /** Async authored view-GLB swap (procedural stays until it lands;
    *  any failure keeps procedural). Clips: equip/fire/reload/idle. */
   private loadPackView(weaponId:string,
-      spec:(typeof WEAPON_PACK_SPECS)[string]){
+      spec:(typeof WEAPON_PACK_SPECS)[string],
+      skin:WeaponPackSkin='default'){
     const seq=++this.packSeq;
     void assets.loadWeaponView(weaponId).then(loaded=>{
       if(seq!==this.packSeq||loaded.source!=='glb')return;
       const glb=loaded.group;
       glb.name=`weapon-pack:${weaponId}`;
+      applyWeaponPackSkin(glb,weaponId,skin);
       // Gloves on the pack grips (view GLB ships no hands).
       const gloveM=new THREE.MeshStandardMaterial({color:'#4a2a7a',
         roughness:0.8,emissive:'#2a1050',emissiveIntensity:0.55});
@@ -970,7 +1062,16 @@ export class WeaponView{
     }
   }
   kick(strength=1){
-    if(this.melee){this.swingMs=0;this.recoilVel+=1.2*strength;return}
+    if(this.melee){
+      this.swingMs=0;this.recoilVel+=1.2*strength;
+      // Pack sword: cycle the authored swing1/2/3 clips (fire clip is
+      // the fallback when a swing clip is missing).
+      if(this.packMixer){
+        const name=`swing${(this.swingIndex++%3)+1}`;
+        this.playPackClip(this.packActions.has(name)?name:'fire');
+      }
+      return;
+    }
     this.recoilVel+=3.4*strength;
     this.flash.visible=true;
     this.flash.rotation.z=Math.random()*Math.PI;

@@ -191,6 +191,45 @@ export function weaponVoiceFor(weaponId?:string):WeaponVoiceId{
 }
 export type Surface='metal'|'stone'|'moss'|'wood'|'code'|'glass';
 
+/** Weapons pack v3 sampled cues (Dec 24): per-skin MP3s (converted
+ *  from the pack's 48 kHz WAV drafts) in
+ *  public/weapons/audio/<weaponId>/<skin>/<cue>.mp3, routed through
+ *  the SFX bus. The pack ships cues only under the three skins — the
+ *  default finish maps to the nightmare set (closest dark finish).
+ *  fire()/reload() prefer the sample once decoded and fall back to
+ *  the synth voice until then / on any load failure, so the first
+ *  shots after equip may be synth. Prism Beam uses beam_start +
+ *  beam_loop + beam_stop instead of stacking fire ticks; the sword
+ *  cycles swing1/2/3. Other cues (equip/inspect/impact/…) ship and
+ *  are playable via audio.weaponCue(id, cue) but have no call site
+ *  yet. Chrono Loom cues ship ahead of its roster entry. */
+export type WeaponPackSkinId='default'|'nightmare'|'wonderland-court'|
+  'starlight-chrome';
+export const PACK_DEFAULT_AUDIO_SKIN:Exclude<WeaponPackSkinId,'default'>=
+  'nightmare';
+const PACK_BASE_CUES=['fire','reload','equip','inspect','idle_loop',
+  'impact'] as const;
+export const PACK_AUDIO_CUES:Record<string,readonly string[]>={
+  'pulse-rifle':PACK_BASE_CUES,'scattergun':PACK_BASE_CUES,
+  'glitch-smg':PACK_BASE_CUES,'echo-burst-rifle':PACK_BASE_CUES,
+  'monolith-lance':[...PACK_BASE_CUES,'charge','vent'],
+  'comet-bazooka':[...PACK_BASE_CUES,'backblast'],
+  'prism-beam':[...PACK_BASE_CUES,'charge','vent','beam_start',
+    'beam_loop','beam_stop'],
+  'nightmare-sword':[...PACK_BASE_CUES,'swing1','swing2','swing3',
+    'lunge'],
+  'chrono-loom':[...PACK_BASE_CUES,'rewind'],
+};
+export const isPackAudioWeapon=(weaponId?:string):boolean=>
+  !!weaponId&&weaponId in PACK_AUDIO_CUES;
+export function packAudioCuePath(weaponId:string,
+    skin:WeaponPackSkinId,cue:string):string|null{
+  if(!isPackAudioWeapon(weaponId)||
+      !PACK_AUDIO_CUES[weaponId]!.includes(cue))return null;
+  const set=skin==='default'?PACK_DEFAULT_AUDIO_SKIN:skin;
+  return `weapons/audio/${weaponId}/${set}/${cue}.mp3`;
+}
+
 /** Recorded music (0.17.1, Chris Dec 21): vocal theme in menus,
  *  instrumental under gameplay. Files in public/music (mp3, loudness-
  *  normalized, silence-trimmed). Routed through musicBus so existing
@@ -344,7 +383,8 @@ export type CatchphraseSlot='ability'|'kill'|'victory'|'hurt';
 export const CHARACTER_CATCHPHRASES:Record<string,
   Partial<Record<CatchphraseSlot,string>>> = {
   mischief:{ability:'Chaos incoming!',kill:'Oopsie!',victory:'Told ya — chaos wins!'},
-  gearbound:{ability:'Systems hot!',kill:'Scrapped.',victory:'All gears turning.'},
+  gearbound:{ability:'Systems hot!',kill:'Scrapped.',victory:'All gears turning.',
+    hurt:'Gears grinding… still turning.'},
   hex:{ability:'Curse delivered.',kill:'Hexed.',victory:'The stars agree with me.'},
   xfactor:{ability:'Turn it up!',kill:'Encore denied.',victory:'Dream loud.'},
   wanderer:{ability:'Path found.',kill:'Keep walking.',victory:'Another horizon.'},
@@ -354,9 +394,42 @@ export const CHARACTER_CATCHPHRASES:Record<string,
   royal:{ability:'Paint them red!',kill:'Off with their heads!',victory:'The court is mine.'},
   chris:{ability:'Mic drop.',kill:'That is a wrap.',victory:'We built this dream.'},
 };
+/** Operator id -> catchphrase table key (0.24.3 bug fix): the table
+ *  is keyed by display name (mischief/gearbound/…) but Game calls
+ *  with operator ids (gremlin/clock/…), so every line silently
+ *  missed. Direct table keys still resolve (tests/tools). */
+export const CATCHPHRASE_ALIASES:Record<string,string> = {
+  gremlin:'mischief', clock:'gearbound', void:'hex',
+  'xfactor-stock':'xfactor', mono:'rockfall', keytar:'neonkeys',
+  wanderer:'wanderer', royal:'royal', 'alice-b':'alice-b',
+  chris:'chris',
+};
 export function catchphraseFor(operatorId:string,slot:CatchphraseSlot){
-  return CHARACTER_CATCHPHRASES[operatorId]?.[slot]??null;
+  const key=CATCHPHRASE_ALIASES[operatorId]??operatorId;
+  return CHARACTER_CATCHPHRASES[key]?.[slot]??null;
 }
+
+/** Tea Party sampled cues (0.24.3, Chris pack Dec 24): 22 WAVs ->
+ *  MP3 in public/sfx/tea-party/. Variant cues cycle non-repeating
+ *  (sfxVariant). Voice slots from the pack have no files yet and are
+ *  deliberately NOT wired. */
+export type TeaPartyCue='defend-start'|'defend-complete'|'cup-rattle'|
+  'chair-scrape'|'table-bang'|'teacup-clink'|'spoon-stir'|
+  'steam-hiss'|'splash'|'pour';
+const teaFiles=(base:string,n:number)=>Array.from({length:n},
+  (_,i)=>`sfx/tea-party/tea-party_${base}_${String(i+1).padStart(2,'0')}.mp3`);
+export const TEA_PARTY_CUES:Record<TeaPartyCue,string[]> = {
+  'defend-start':teaFiles('defend-start',1),
+  'defend-complete':teaFiles('defend-complete',1),
+  'cup-rattle':teaFiles('cup-rattle',3),
+  'chair-scrape':teaFiles('chair-scrape',3),
+  'table-bang':['sfx/tea-party/tea-party_table-bang.mp3'],
+  'teacup-clink':teaFiles('teacup-clink',3),
+  'spoon-stir':teaFiles('spoon-stir',3),
+  'steam-hiss':teaFiles('steam-hiss',3),
+  'splash':teaFiles('splash',3),
+  'pour':['sfx/tea-party/tea-party_pour.mp3'],
+};
 /** Bouncy variant picker (pure): cycles variants, never repeats last. */
 export function sfxVariant(last:number,count:number,
     rng:()=>number=Math.random):number{
@@ -409,6 +482,16 @@ export class AudioEngine{
   private voiceBusyUntil=0;
   private tauntIndex=-1;
   private sfxVariantLast=new Map<string,number>();
+  private weaponSkins=new Map<string,WeaponPackSkinId>();
+  private packBuffers=new Map<string,AudioBuffer>();
+  private packLoading=new Map<string,Promise<AudioBuffer|null>>();
+  private packSwingIndex=0;
+  private teaBuffers=new Map<string,AudioBuffer>();
+  private teaLoading=new Set<string>();
+  private teaLoop:{src:AudioBufferSourceNode;gain:GainNode}|null=null;
+  private teaAmbienceAt=0;
+  private beamLoop:{src:AudioBufferSourceNode;
+    timer:ReturnType<typeof setTimeout>}|null=null;
   get brTrack(){return BR_PLAYLIST[this.brTrackIndex]}
 
   get volume(){return this._volume}
@@ -881,6 +964,84 @@ export class AudioEngine{
         break;
     }
   }
+  // ---- Tea Party sampled cues (0.24.3) --------------------------------
+  private preloadTeaFile(path:string){
+    if(!this.ctx||typeof fetch==='undefined')return;
+    if(this.teaBuffers.has(path)||this.teaLoading.has(path))return;
+    this.teaLoading.add(path);
+    const ctx=this.ctx;
+    void fetch(this.trackUrl(path))
+      .then(r=>{if(!r.ok)throw new Error(String(r.status));
+        return r.arrayBuffer()})
+      .then(buf=>ctx.decodeAudioData(buf))
+      .then(decoded=>{this.teaBuffers.set(path,decoded)})
+      .catch(()=>{/* synth flavour SFX remains the fallback */})
+      .finally(()=>{this.teaLoading.delete(path)});
+  }
+  /** Warm the defend/cutscene cues (call on Ch.4 section enter so
+   *  defend-start is decoded before the table section begins). */
+  preloadTeaParty(){
+    for(const cue of['defend-start','defend-complete','cup-rattle',
+        'chair-scrape','table-bang','steam-hiss','teacup-clink',
+        'spoon-stir'] as TeaPartyCue[])
+      for(const path of TEA_PARTY_CUES[cue])this.preloadTeaFile(path);
+  }
+  /** Play a sampled tea-party cue (variant cycles non-repeating).
+   *  False when not decoded yet (preload kicked off) / pre-start. */
+  teaPartyCue(cue:TeaPartyCue,pos?:Vec3Like,gainScale=0.8):boolean{
+    if(!this.ctx||!this.sfxBus)return false;
+    const files=TEA_PARTY_CUES[cue];
+    const variant=sfxVariant(this.sfxVariantLast.get(`tea:${cue}`)??-1,
+      files.length);
+    this.sfxVariantLast.set(`tea:${cue}`,variant);
+    const path=files[variant]!;
+    const buf=this.teaBuffers.get(path);
+    if(!buf){this.preloadTeaFile(path);return false}
+    const {pan,gain}=this.spatial(pos);
+    const src=this.ctx.createBufferSource(); src.buffer=buf;
+    const g=this.ctx.createGain(); g.gain.value=gainScale*gain;
+    let out:AudioNode=g;
+    if(pan&&typeof this.ctx.createStereoPanner==='function'){
+      const p=this.ctx.createStereoPanner(); p.pan.value=pan;
+      g.connect(p); out=p;
+    }
+    src.connect(g); out.connect(this.sfxBus);
+    src.onended=()=>{try{g.disconnect();out.disconnect()}catch{/*noop*/}};
+    src.start();
+    return true;
+  }
+  /** Proximity ambience at the tea table: steam-hiss loop whose gain
+   *  follows distance (full <=6 m, silent >=22 m) plus sparse
+   *  clink/stir one-shots up close. Game calls per frame with the
+   *  distance to the table, or null when the section is inactive. */
+  teaPartyAmbience(dist:number|null){
+    if(!this.ctx||!this.sfxBus||dist===null||dist>=22){
+      if(this.teaLoop){
+        try{this.teaLoop.src.stop()}catch{/* already stopped */}
+        this.teaLoop=null;
+      }
+      return;
+    }
+    const level=Math.max(0,Math.min(1,(22-dist)/16));
+    if(!this.teaLoop){
+      const buf=this.teaBuffers.get(TEA_PARTY_CUES['steam-hiss'][0]!);
+      if(!buf){this.preloadTeaParty();return}
+      const src=this.ctx.createBufferSource();
+      src.buffer=buf; src.loop=true;
+      const gain=this.ctx.createGain(); gain.gain.value=0;
+      src.connect(gain); gain.connect(this.sfxBus);
+      src.start();
+      this.teaLoop={src,gain};
+    }
+    this.teaLoop.gain.gain.setTargetAtTime(0.16*level,
+      this.ctx.currentTime,0.4);
+    const now=typeof performance!=='undefined'?performance.now():Date.now();
+    if(dist<11&&now-this.teaAmbienceAt>4200){
+      this.teaAmbienceAt=now;
+      this.teaPartyCue(Math.random()<0.5?'teacup-clink':'spoon-stir',
+        {x:7,y:1.2,z:7},0.35);
+    }
+  }
   /** Current beat phase of the running loop (phase 0 if not started) —
    *  lets gameplay sync resonance checks to the audible beat. */
   beatPhase():BeatPhase{
@@ -1059,12 +1220,116 @@ export class AudioEngine{
     return{pan:s.pan,gain:s.gain};
   }
 
+  // ---- Weapons-pack sampled cues (v3) --------------------------------
+  /** Equip finish for a pack weapon (viewmodel calls this on swap);
+   *  preloads its fire/reload cues so samples are ready by first use. */
+  setWeaponSkin(weaponId:string,skin:WeaponPackSkinId){
+    if(!isPackAudioWeapon(weaponId))return;
+    this.weaponSkins.set(weaponId,skin);
+    this.preloadPackCue(weaponId,'fire');
+    this.preloadPackCue(weaponId,'reload');
+    if(weaponId==='prism-beam'){
+      this.preloadPackCue(weaponId,'beam_loop');
+      this.preloadPackCue(weaponId,'beam_start');
+      this.preloadPackCue(weaponId,'beam_stop');
+    }
+    if(weaponId==='nightmare-sword')
+      for(const c of['swing1','swing2','swing3'])
+        this.preloadPackCue(weaponId,c);
+  }
+  weaponSkin(weaponId:string):WeaponPackSkinId{
+    return this.weaponSkins.get(weaponId)??'default';
+  }
+  private packCueKey(weaponId:string,cue:string){
+    return `${weaponId}/${this.weaponSkin(weaponId)}/${cue}`;
+  }
+  private preloadPackCue(weaponId:string,cue:string){
+    if(!this.ctx||typeof fetch==='undefined')return;
+    const path=packAudioCuePath(weaponId,this.weaponSkin(weaponId),cue);
+    if(!path)return;
+    const key=this.packCueKey(weaponId,cue);
+    if(this.packBuffers.has(key)||this.packLoading.has(key))return;
+    const ctx=this.ctx;
+    const p=fetch(this.trackUrl(path))
+      .then(r=>{if(!r.ok)throw new Error(String(r.status));
+        return r.arrayBuffer()})
+      .then(buf=>ctx.decodeAudioData(buf))
+      .then(decoded=>{this.packBuffers.set(key,decoded);return decoded})
+      .catch(()=>null)
+      .finally(()=>{this.packLoading.delete(key)});
+    this.packLoading.set(key,p);
+  }
+  /** Play a decoded pack cue through the SFX bus. False when the
+   *  sample is not decoded yet (preload kicked off) or unavailable —
+   *  callers fall back to the synth voice. */
+  private playPackCue(weaponId:string,cue:string,
+      opts:{pan?:number;gain?:number;loop?:boolean}={}):
+      AudioBufferSourceNode|null{
+    if(!this.ctx||!this.sfxBus)return null;
+    const buf=this.packBuffers.get(this.packCueKey(weaponId,cue));
+    if(!buf){this.preloadPackCue(weaponId,cue);return null}
+    const src=this.ctx.createBufferSource(); src.buffer=buf;
+    src.loop=!!opts.loop;
+    const g=this.ctx.createGain(); g.gain.value=opts.gain??0.5;
+    let out:AudioNode=g;
+    if(opts.pan&&typeof this.ctx.createStereoPanner==='function'){
+      const p=this.ctx.createStereoPanner(); p.pan.value=opts.pan;
+      g.connect(p); out=p;
+    }
+    src.connect(g); out.connect(this.sfxBus);
+    src.onended=()=>{try{g.disconnect();out.disconnect()}catch{/*noop*/}};
+    src.start();
+    return src;
+  }
+  /** Any shipped pack cue (equip/inspect/impact/charge/…). */
+  weaponCue(weaponId:string,cue:string,pos?:Vec3Like):boolean{
+    const {pan,gain}=this.spatial(pos);
+    return !!this.playPackCue(weaponId,cue,{pan,gain:0.5*gain});
+  }
+  /** Prism Beam held-fire: start/refresh the beam loop; it stops
+   *  (with beam_stop) 140 ms after the last fire tick. */
+  private packBeamTick(pan:number,gain:number):boolean{
+    if(this.beamLoop){
+      clearTimeout(this.beamLoop.timer);
+      this.beamLoop.timer=setTimeout(()=>this.stopPackBeam(),140);
+      return true;
+    }
+    const src=this.playPackCue('prism-beam','beam_loop',
+      {pan,gain:0.42*gain,loop:true});
+    if(!src)return false;
+    this.playPackCue('prism-beam','beam_start',{pan,gain:0.4*gain});
+    this.beamLoop={src,
+      timer:setTimeout(()=>this.stopPackBeam(),140)};
+    return true;
+  }
+  private stopPackBeam(){
+    if(!this.beamLoop)return;
+    const {src}=this.beamLoop; this.beamLoop=null;
+    try{src.stop()}catch{/* already stopped */}
+    this.playPackCue('prism-beam','beam_stop',{gain:0.35});
+  }
+
   // ---- SFX one-shots (layered; optional world position) -----------------
   /** Weapon fire: one voice per weapon (see WEAPON_VOICES). Guns share
    *  transient + body sweep + tail + sub thump, re-voiced per weapon;
    *  sword/bazooka/beam are their own shapes entirely. */
   fire(opts?:{weapon?:string;pos?:Vec3Like}){
     const {pan,gain}=this.spatial(opts?.pos);
+    // Pack v3 sample first (synth below is the fallback until the
+    // cue decodes / if it fails). Prism ticks drive the beam loop;
+    // the sword cycles swing cues; bazooka keeps its music duck.
+    if(opts?.weapon&&isPackAudioWeapon(opts.weapon)){
+      if(opts.weapon==='prism-beam'){
+        if(this.packBeamTick(pan,gain))return;
+      }else if(opts.weapon==='nightmare-sword'){
+        const cue=`swing${(this.packSwingIndex++%3)+1}`;
+        if(this.playPackCue(opts.weapon,cue,{pan,gain:0.5*gain}))return;
+      }else if(this.playPackCue(opts.weapon,'fire',
+          {pan,gain:0.5*gain})){
+        if(opts.weapon==='comet-bazooka')this.duck(0.7,0.1,0.5);
+        return;
+      }
+    }
     const voice=weaponVoiceFor(opts?.weapon);
     const detune=1+(Math.random()-0.5)*0.06;
     const t=this.now();
@@ -1308,6 +1573,8 @@ export class AudioEngine{
   /** Per-weapon reload foley (Chris standard): mag out/in + charge,
    *  voiced by weapon family, bouncy pitch variants. */
   reload(weaponId?:string){
+    if(weaponId&&isPackAudioWeapon(weaponId)&&
+        this.playPackCue(weaponId,'reload',{gain:0.5}))return;
     const voice=weaponVoiceFor(weaponId);
     const variant=sfxVariant(this.sfxVariantLast.get('reload')??-1,3);
     this.sfxVariantLast.set('reload',variant);

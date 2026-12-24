@@ -2787,7 +2787,7 @@ function main() {
       'counts.grandTotal includes supplemental.',
     operators: {}, weapons: {}, weaponLooks: {}, enemies: {}, props: {},
     banners: {}, terrain: {},
-    extras: {limitedOperators: {}, wonderlandEnemies: {}, skinOperators: {}, weaponViews: {}, wonderlandProps: {}},
+    extras: {limitedOperators: {}, wonderlandEnemies: {}, skinOperators: {}, weaponViews: {}, packWeapons: {}, wonderlandProps: {}, operatorPreviews: {}},
     assets: {},
   };
   const written = [];
@@ -2976,16 +2976,23 @@ function main() {
     {name: 'Card Knight — Crimson Heart', kind: 'royal',
      origin: 'feet', forward: '+Z'}, 'skin:card-knight-hearts');
   if (hearts) manifest.extras.skinOperators['card-knight-hearts'] = hearts;
-  // Dec 24 weapons pack v1/v2 Batches A+B: FPS view GLBs (authored
+  // Dec 24 weapons pack v3 (A+B+C, nine): FPS view GLBs (authored
   // only), served beside the world models; runtime via
-  // extras.weaponViews.
+  // extras.weaponViews. World GLBs for the eight roster weapons ride
+  // the weapons table above (authored override); Chrono Loom is not
+  // in the roster yet, so its world GLB rides extras.packWeapons.
   for (const id of ['pulse-rifle', 'scattergun', 'monolith-lance',
-      'glitch-smg', 'echo-burst-rifle', 'comet-bazooka']) {
+      'glitch-smg', 'echo-burst-rifle', 'comet-bazooka',
+      'prism-beam', 'nightmare-sword', 'chrono-loom']) {
     const view = emitAuthored('weapons', `${id}-view`,
       {name: `${id} viewmodel`, origin: 'grip', forward: '-Z'},
       `weaponView:${id}`);
     if (view) manifest.extras.weaponViews[id] = view;
   }
+  const chronoWorld = emitAuthored('weapons', 'chrono-loom',
+    {name: 'CHRONO LOOM', finish: 'standard', origin: 'grip',
+     forward: '-Z'}, 'packWeapon:chrono-loom');
+  if (chronoWorld) manifest.extras.packWeapons['chrono-loom'] = chronoWorld;
   // Dec 24: xFactor-2 v.03 alt skin (authored only; no procedural twin).
   const xfAlt = emitAuthored('operators', 'xfactor-alt',
     {name: 'xFactor — Alt v.03', kind: 'xfactor-stock', origin: 'feet',
@@ -2995,11 +3002,22 @@ function main() {
   // LOD1 authored props, runtime via terrain table (manifest.ts).
   for (const id of ['wonderland-mushroom', 'wonderland-castle',
       'wonderland-cage', 'wonderland-gate',
-      'wonderland-tea-party']) {
+      'wonderland-tea-party', 'wonderland-tea-cups']) {
     const prop = emitAuthored('props/terrain', id,
       {name: id, origin: 'base', forward: '-Z'}, `terrain:${id}`);
     if (prop) manifest.extras.wonderlandProps[id] = prop;
   }
+  // 0.24.3 Gearbound draft1 (Chris Dec 24): fused unrigged kit with
+  // gun+shield baked in — PREVIEW ONLY (menu/loadout/store stage via
+  // extras.operatorPreviews). The playable animated clock.glb stays
+  // authoritative in game. Draft2 needs rig/clips/separated weapon
+  // before it can replace the playable model (docs/TEA-PARTY-
+  // GEARBOUND-0.24.3.md).
+  const clockPreview = emitAuthored('operators', 'clock-preview',
+    {name: 'Gearbound — Preview (draft1)', kind: 'knight',
+     origin: 'feet', forward: '+Z'}, 'operatorPreview:clock-preview');
+  if (clockPreview)
+    manifest.extras.operatorPreviews['clock-preview'] = clockPreview;
   for (const enemy of WONDERLAND_ENEMIES) {
     const meta = {name: enemy.name, level: enemy.level, role: enemy.role,
       motion: enemy.motion, origin: 'feet', forward: '+Z'};
@@ -3023,7 +3041,9 @@ function main() {
       Object.keys(manifest.extras.wonderlandEnemies).length +
       Object.keys(manifest.extras.skinOperators).length +
       Object.keys(manifest.extras.weaponViews).length +
-      Object.keys(manifest.extras.wonderlandProps).length,
+      Object.keys(manifest.extras.packWeapons).length +
+      Object.keys(manifest.extras.wonderlandProps).length +
+      Object.keys(manifest.extras.operatorPreviews).length,
     total: canonical, grandTotal: written.length};
   writeFileSync(join(MODELS, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 

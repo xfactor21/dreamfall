@@ -32,6 +32,12 @@ for (const level of ['clock', 'burrow', 'void']) {
 const entries = [];
 for (const cat of Object.keys(expect))
   for (const [id, e] of Object.entries(manifest[cat])) entries.push([`${cat}/${id}`, e.path]);
+// Weapons pack v3: nine FPS view GLBs + Chrono Loom world GLB.
+for (const table of ['weaponViews', 'packWeapons'])
+  for (const [id, e] of Object.entries(manifest.extras?.[table] ?? {}))
+    entries.push([`extras.${table}/${id}`, e.path]);
+check(Object.keys(manifest.extras?.weaponViews ?? {}).length === 9,
+  `manifest.extras.weaponViews: expected 9, got ${Object.keys(manifest.extras?.weaponViews ?? {}).length}`);
 
 globalThis.self ??= globalThis; // three GLTFLoader texture path expects browser `self` in Node
 let GLTFLoader = null, MeshoptDecoder = null;

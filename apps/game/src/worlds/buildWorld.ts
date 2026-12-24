@@ -78,6 +78,10 @@ export interface BuiltWorld{
   setBossPhase?:(phase:number)=>void;
   /** Splash/shot ripple on the water shader. */
   waterRipple?:(x:number,z:number,t:number)=>void;
+  /** Ch.4 tea-party mad turn (0.24.3): play cups_rattle/table_shake/
+   *  chair_tip on the table GLB. Game fires it with the wave-2
+   *  cutscene; no-op on other levels / before the GLB loads (queued). */
+  teaPartyMad?:()=>void;
   /** 0.10 static-batching report (draw calls before/after merge). */
   batchReport?:BatchReport;
 }

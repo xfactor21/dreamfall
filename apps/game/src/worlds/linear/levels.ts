@@ -409,7 +409,11 @@ export const CH4_WONDERLAND:LinearLevel={
      // themselves with the giant teapot.
      placements:[{...p('mad-hatter',7,5)},
        p('card-knight',-3,15),cheshirePlacement(16,15,0,0,4),
-       {...teapotPlacement(4,8.5,1,2)},
+       // 0.24.3: wave-2 teapot spawn south of the new table
+       // (was (4,8.5), inside the table solid/footprint; spec
+       // (4,10.3) sits inside a pole solid's audit radius at
+       // tier-2 scale, so x nudged to 5 — spawn audit green).
+       {...teapotPlacement(5,10.3,1,2)},
        // Chris Dec 24: GIANT teapot north of the table — tier-3
        // body, tier-2 health (brute nerf stands).
        {...teapotPlacement(-2,-3,2,3),health:420}],

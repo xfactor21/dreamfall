@@ -6,7 +6,8 @@ import {
   parseAssetId, resolveAssetUrl, scultaPropIds, scultaPropUrl,
   extraAssetEntry,
 } from './manifest';
-import {createAssetLoader, normalizeToHeight} from './loader';
+import {createAssetLoader, normalizeToHeight, applyWeaponLods,
+  setWeaponLodLevel, WEAPON_LOD_DISTANCES} from './loader';
 import {proceduralFallback} from './fallback';
 
 const meshCount = (g: THREE.Object3D) => {
@@ -21,7 +22,7 @@ describe('asset manifest', () => {
     expect(assetIds('enemy')).toHaveLength(9);
     expect(assetIds('prop')).toHaveLength(6);
     expect(assetIds('banner')).toHaveLength(6);
-    expect(assetIds('terrain')).toHaveLength(13);
+    expect(assetIds('terrain')).toHaveLength(14); // + wonderland-tea-cups 0.24.3
     expect(ASSET_MANIFEST.counts.total).toBe(69);
   });
   it('matches content ids (operators, weapons, looks)', () => {
@@ -69,7 +70,47 @@ describe('asset manifest', () => {
     expect(chris?.animations).toEqual(expect.arrayContaining(
       ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
        'Weapon_Reload', 'Death']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(24); // + Alt skin + 6 weapon views + Hearts skin + 3 Wonderland props Dec 24
+    expect(ASSET_MANIFEST.counts.extras).toBe(30); // + Alt skin + 9 weapon views + Chrono world + Hearts skin + 3 Wonderland props Dec 24 + tea-cups + clock-preview 0.24.3
+    // 0.24.3 tea table (4 clips) + split cover cups + Gearbound
+    // draft1 preview (playable clock.glb untouched).
+    const props = ASSET_MANIFEST.extras.wonderlandProps as unknown as
+      Record<string, {path: string; authored?: boolean;
+        animations?: readonly string[]}>;
+    expect(props['wonderland-tea-party']?.authored).toBe(true);
+    expect(props['wonderland-tea-party']?.animations).toEqual(
+      expect.arrayContaining(
+        ['idle','cups_rattle','table_shake','chair_tip']));
+    expect(assetEntry('terrain','wonderland-tea-cups')?.path)
+      .toBe('props/terrain/wonderland-tea-cups.glb');
+    expect(assetIds('operatorPreview')).toEqual(['clock-preview']);
+    expect(assetEntry('operatorPreview','clock-preview')?.path)
+      .toBe('operators/clock-preview.glb');
+    expect(parseAssetId('operatorPreview:clock-preview'))
+      .toEqual({category:'operatorPreview',id:'clock-preview'});
+    expect(meshCount(proceduralFallback(
+      {category:'operatorPreview',id:'clock-preview'})))
+      .toBeGreaterThan(0);
+    // Weapons pack v3: nine view GLBs + Chrono Loom world (non-roster).
+    const views = ASSET_MANIFEST.extras.weaponViews as unknown as
+      Record<string, {path: string; authored?: boolean;
+        animations?: readonly string[]}>;
+    expect(Object.keys(views).sort()).toEqual(
+      ['chrono-loom','comet-bazooka','echo-burst-rifle','glitch-smg',
+       'monolith-lance','nightmare-sword','prism-beam','pulse-rifle',
+       'scattergun']);
+    for (const [id, e] of Object.entries(views)) {
+      expect(e.path, id).toBe(`weapons/${id}-view.glb`);
+      expect(e.authored, id).toBe(true);
+      expect(e.animations, id).toEqual(expect.arrayContaining(
+        ['equip','fire','reload','inspect','idle']));
+    }
+    expect(views['nightmare-sword']?.animations).toEqual(
+      expect.arrayContaining(['swing1','swing2','swing3','lunge']));
+    expect(views['chrono-loom']?.animations).toEqual(
+      expect.arrayContaining(['rewind']));
+    expect(assetEntry('packWeapon', 'chrono-loom')?.path)
+      .toBe('weapons/chrono-loom.glb');
+    expect(assetIds('weaponView')).toHaveLength(9);
     // Chris models: Shadow Spade Knight (0.20, supplied zip), Trickster
     for (const id of ['card-knight-sentry','phantom-trickster']) {
       expect(extras[id]?.path).toBe(`enemies/${id}.glb`);
@@ -195,6 +236,56 @@ describe('asset loader', () => {
     const box = new THREE.Box3().setFromObject(g);
     expect(box.max.y - box.min.y).toBeCloseTo(1, 5);
     expect(box.min.y).toBeCloseTo(0, 5);
+  });
+});
+
+describe('weapons pack LOD switching (v3)', () => {
+  const fakeWorldGlb = () => {
+    const root = new THREE.Group();
+    const weapon = new THREE.Group(); weapon.name = 'weapon_pulse-rifle';
+    for (const n of ['LOD0', 'LOD1', 'LOD2']) {
+      const lod = new THREE.Group(); lod.name = n;
+      lod.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));
+      weapon.add(lod);
+    }
+    root.add(weapon);
+    return root;
+  };
+  it('wraps LOD0/1/2 in one THREE.LOD, only LOD0 visible', () => {
+    const g = fakeWorldGlb();
+    expect(applyWeaponLods(g)).toBe(true);
+    let lod: THREE.LOD | undefined;
+    g.traverse((o) => { if (o instanceof THREE.LOD) lod = o; });
+    expect(lod).toBeTruthy();
+    expect(lod!.levels.map((l) => l.distance))
+      .toEqual([...WEAPON_LOD_DISTANCES]);
+    expect(lod!.levels.map((l) => l.object.visible))
+      .toEqual([true, false, false]);
+    expect(setWeaponLodLevel(g, 2)).toBe(true);
+    expect(lod!.levels.map((l) => l.object.visible))
+      .toEqual([false, false, true]);
+    expect(lod!.autoUpdate).toBe(false);
+    expect(setWeaponLodLevel(g, null)).toBe(true);
+    expect(lod!.autoUpdate).toBe(true);
+  });
+  it('view GLB (LOD0 only) is left unwrapped and visible', () => {
+    const g = new THREE.Group();
+    const lod0 = new THREE.Group(); lod0.name = 'LOD0';
+    lod0.visible = false; g.add(lod0);
+    expect(applyWeaponLods(g)).toBe(false);
+    expect(lod0.visible).toBe(true);
+  });
+  it('loader applies LOD wrap to weapon clones', async () => {
+    const loader = createAssetLoader({
+      baseUrl: '/models/',
+      loadGltf: async () => fakeWorldGlb(),
+    });
+    const loaded = await loader.loadWeapon('pulse-rifle');
+    expect(loaded.group.userData.weaponLod).toBe(true);
+    const view = await loader.loadWeaponView('chrono-loom');
+    expect(view.source).toBe('glb');
+    const world = await loader.loadPackWeapon('chrono-loom');
+    expect(world.source).toBe('glb');
   });
 });
 

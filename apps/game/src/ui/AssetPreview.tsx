@@ -49,6 +49,14 @@ export function AssetPreview({
     nudge?:(dyaw:number,dpitch:number,ddist:number)=>void;reset?:()=>void}>({});
   const ref: AssetRef = (assetId ? parseAssetId(assetId) : undefined) ?? {category, id};
   const refKey = `${ref.category}:${ref.id}`;
+  // 0.24.3 Gearbound draft1: menu/loadout/store previews of Gearbound
+  // show the new fused kit (gun+shield baked in, unrigged) from
+  // operatorPreview:clock-preview; the playable animated clock.glb
+  // stays in game. Companion weapon suppressed — the draft already
+  // holds its gun, a second one would double up.
+  const fusedPreview = ref.category === 'operator' && ref.id === 'clock';
+  const loadRef: AssetRef = fusedPreview
+    ? {category: 'operatorPreview', id: 'clock-preview'} : ref;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -120,15 +128,21 @@ export function AssetPreview({
       if(Math.abs(orbit.targetY-home.targetY)>0.3)orbit.targetY=home.targetY;
       applyCamera();
     };
+    let companion: THREE.Group | undefined;
     const swap = (r: AssetRef) => {
       const token = ++loadToken;
       void assets.load(r).then(({group, source}) => {
         if (token !== loadToken) return; // superseded / unmounted
         if (current) { turntable.remove(current); disposeObject(current); }
+        // Companion weapon belongs to the previous subject — drop it
+        // on every swap (else it lingers beside the next operator,
+        // e.g. Gearbound's fused-gun preview).
+        if (companion) { turntable.remove(companion);
+          disposeObject(companion); companion = undefined; }
         current = group;
         frame(group, r);
         turntable.add(group);
-        if(companionWeaponId){
+        if(companionWeaponId && r.category !== 'operatorPreview'){
           void assets.load({category:'weapon',id:companionWeaponId})
             .then(w=>{ if(token!==loadToken)return;
               const wg=w.group; wg.name='companion-weapon';
@@ -139,6 +153,7 @@ export function AssetPreview({
               // held at the avatar's right side, angled ready
               wg.position.set(0.62,1.05,0.18);
               wg.rotation.set(0.25,Math.PI/2.4,0.15);
+              companion = wg;
               turntable.add(wg);
             }).catch(()=>{});
         }
@@ -225,7 +240,7 @@ export function AssetPreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { apiRef.current.swap?.(ref);
+  useEffect(() => { apiRef.current.swap?.(loadRef);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refKey]);
   useEffect(() => { apiRef.current.setAccent?.(accent); }, [accent]);

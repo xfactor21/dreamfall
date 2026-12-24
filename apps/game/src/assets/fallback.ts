@@ -903,7 +903,12 @@ const AVATAR_SKIN_BY_MODEL: Record<string, {id: string; avatarId: string}> =
 export function proceduralFallback(ref: AssetRef): THREE.Group {
   switch (ref.category) {
     case 'operator': return operatorMesh(operatorById(ref.id));
+    case 'operatorPreview':
+      // Preview draft missing: show the playable operator rig instead
+      // ('clock-preview' -> 'clock').
+      return operatorMesh(operatorById(ref.id.replace(/-preview$/, '')));
     case 'weapon':
+    case 'packWeapon':
     case 'weaponView': return proceduralWeapon(ref.id);
     case 'weaponLook': {
       const look = weaponLookById(ref.id);

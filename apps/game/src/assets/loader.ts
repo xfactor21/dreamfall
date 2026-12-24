@@ -50,18 +50,68 @@ export interface AssetLoader {
   load(ref: AssetRef, opts?: {fallback?: boolean}): Promise<LoadedAsset>;
   loadById(assetId: string, opts?: {fallback?: boolean}): Promise<LoadedAsset>;
   loadOperator(id: string): Promise<LoadedAsset>;
+  /** Menu/loadout/store preview model (0.24.3, e.g. 'clock-preview'). */
+  loadOperatorPreview(id: string): Promise<LoadedAsset>;
   /** Skin model override (0.18): 'card-knight-spades' | 'alice-mirror'. */
   loadSkin(id: string): Promise<LoadedAsset>;
   /** lookId (store look) wins over the base weapon model when given. */
   loadWeapon(weaponId: string, lookId?: string): Promise<LoadedAsset>;
   /** FPS viewmodel GLB (weapons pack; extras.weaponViews). */
   loadWeaponView(weaponId: string): Promise<LoadedAsset>;
+  /** Weapons-pack world GLB for a non-roster weapon (Chrono Loom). */
+  loadPackWeapon(weaponId: string): Promise<LoadedAsset>;
   loadEnemy(id: string): Promise<LoadedAsset>;
   loadProp(id: string): Promise<LoadedAsset>;
   loadBanner(id: string): Promise<LoadedAsset>;
   loadTerrain(id: string): Promise<LoadedAsset>;
   preload(refs: AssetRef[]): Promise<LoadedAsset[]>;
   clearCache(): void;
+}
+
+/** Weapons-pack LOD switching (pack v3): world GLBs ship LOD0 (part_*
+ *  children, animated) + LOD1 + LOD2 sibling nodes, ALL visible in the
+ *  file. Wrap them in a THREE.LOD so exactly one level renders, picked
+ *  by camera distance each frame (LOD0 < 18 m, LOD1 < 45 m, else
+ *  LOD2). View GLBs carry LOD0 only and are left untouched. Returns
+ *  true when a multi-LOD set was wrapped. Idempotent per clone. */
+export const WEAPON_LOD_DISTANCES = [0, 18, 45] as const;
+export function applyWeaponLods(group: THREE.Object3D): boolean {
+  const levels: THREE.Object3D[] = [];
+  group.traverse((o) => {
+    const m = /^LOD([0-2])$/.exec(o.name);
+    if (m && o.parent && !(o.parent instanceof THREE.LOD))
+      levels[Number(m[1])] = o;
+  });
+  const present = levels.filter(Boolean);
+  if (present.length < 2) {
+    // Single level (view GLB): make sure it is the visible one.
+    present.forEach((o) => { o.visible = true; });
+    return false;
+  }
+  const parent = present[0]!.parent!;
+  const lod = new THREE.LOD();
+  lod.name = 'weapon-lod';
+  parent.add(lod);
+  present.forEach((node, i) => {
+    node.visible = i === 0;
+    lod.addLevel(node, WEAPON_LOD_DISTANCES[i] ?? 45);
+  });
+  return true;
+}
+/** Force a weapon LOD level (0/1/2) regardless of camera distance —
+ *  for previews/tests; pass null to return to distance switching. */
+export function setWeaponLodLevel(group: THREE.Object3D,
+    level: number | null): boolean {
+  let found = false;
+  group.traverse((o) => {
+    if (o instanceof THREE.LOD && o.name === 'weapon-lod') {
+      found = true;
+      o.autoUpdate = level === null;
+      if (level !== null)
+        o.levels.forEach((l, i) => { l.object.visible = i === level; });
+    }
+  });
+  return found;
 }
 
 export function createAssetLoader(options: AssetLoaderOptions = {}): AssetLoader {
@@ -100,10 +150,24 @@ export function createAssetLoader(options: AssetLoaderOptions = {}): AssetLoader
         []) as THREE.AnimationClip[];
       group.userData = {...group.userData, assetId: key, source: 'glb',
         animations};
+      if (ref.category === 'weapon' || ref.category === 'weaponView' ||
+          ref.category === 'packWeapon')
+        group.userData.weaponLod = applyWeaponLods(group);
       if ((options.mergeStatic ?? true) &&
           (ref.category === 'prop' || ref.category === 'banner' ||
-           ref.category === 'terrain'))
-        group.userData.mergeReport = mergeStaticMeshes(group);
+           ref.category === 'terrain')) {
+        // Animated nodes (clip targets + subtrees) never merge —
+        // baking them would freeze the clip at its rest pose.
+        const animatedNames = new Set<string>();
+        for (const clip of animations)
+          for (const track of clip.tracks) {
+            const nodeName =
+              THREE.PropertyBinding.parseTrackName(track.name).nodeName;
+            if (nodeName) animatedNames.add(nodeName);
+          }
+        group.userData.mergeReport =
+          mergeStaticMeshes(group, {animatedNames});
+      }
       return {group, source: 'glb', ref, url, animations};
     } catch (error) {
       if (opts.fallback === false) throw error;
@@ -123,11 +187,13 @@ export function createAssetLoader(options: AssetLoaderOptions = {}): AssetLoader
         : load({category: 'prop', id: assetId}, opts); // unknown -> fallback path
     },
     loadOperator: byCategory('operator'),
+    loadOperatorPreview: byCategory('operatorPreview'),
     loadSkin: byCategory('skin'),
     loadWeapon: (weaponId, lookId) => lookId
       ? load({category: 'weaponLook', id: lookId})
       : load({category: 'weapon', id: weaponId}),
     loadWeaponView: byCategory('weaponView'),
+    loadPackWeapon: byCategory('packWeapon'),
     loadEnemy: byCategory('enemy'),
     loadProp: byCategory('prop'),
     loadBanner: byCategory('banner'),
