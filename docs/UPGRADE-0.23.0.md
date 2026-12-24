@@ -69,3 +69,9 @@ Version 0.23.0, Android 230, SW dreamfall-v10. Web not deployed.
 - Menu fits screen width: shell/panel/topbar capped 100dvw, grids
   shrink, verified scrollWidth==390 at 390px viewport.
 - 454/454 tests, AUDIT PASS, typecheck clean. EXE built (portable).
+- Audio standard: bouncy pitch-variant SFX (never-repeat picker),
+  mushroom tree-fall (creak/whoosh/thud/cap boing), bridge-lowering
+  (chain ratchet/wood groan/thunk/splash), bounce + tea splash,
+  per-weapon-family reload foley, distinct grenade throw/boom flavour
+  for all 9 grenades, character catchphrase slots (ability/kill/
+  victory/hurt, synth motif + intended lines, recorded drop-in later).

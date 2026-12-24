@@ -336,6 +336,36 @@ export function nextQueenTaunt(current:number,
   return next;
 }
 
+/** Character catchphrase slots (Chris audio standard Dec 24): every
+ *  operator gets ability/kill/victory/hurt slots; recorded lines drop
+ *  into public/voice/catchphrase/<id>-<slot>.mp3 later, synth chirp
+ *  motif plays until then. Text = intended line. */
+export type CatchphraseSlot='ability'|'kill'|'victory'|'hurt';
+export const CHARACTER_CATCHPHRASES:Record<string,
+  Partial<Record<CatchphraseSlot,string>>> = {
+  mischief:{ability:'Chaos incoming!',kill:'Oopsie!',victory:'Told ya — chaos wins!'},
+  gearbound:{ability:'Systems hot!',kill:'Scrapped.',victory:'All gears turning.'},
+  hex:{ability:'Curse delivered.',kill:'Hexed.',victory:'The stars agree with me.'},
+  xfactor:{ability:'Turn it up!',kill:'Encore denied.',victory:'Dream loud.'},
+  wanderer:{ability:'Path found.',kill:'Keep walking.',victory:'Another horizon.'},
+  rockfall:{ability:'Here comes the mountain!',kill:'Buried.',victory:'Still standing.'},
+  neonkeys:{ability:'Drop the beat!',kill:'Off-key.',victory:'Neon forever.'},
+  'alice-b':{ability:'Both of her!',kill:'Curiouser…',victory:'I found my way back.'},
+  royal:{ability:'Paint them red!',kill:'Off with their heads!',victory:'The court is mine.'},
+  chris:{ability:'Mic drop.',kill:'That is a wrap.',victory:'We built this dream.'},
+};
+export function catchphraseFor(operatorId:string,slot:CatchphraseSlot){
+  return CHARACTER_CATCHPHRASES[operatorId]?.[slot]??null;
+}
+/** Bouncy variant picker (pure): cycles variants, never repeats last. */
+export function sfxVariant(last:number,count:number,
+    rng:()=>number=Math.random):number{
+  if(count<2)return 0;
+  let v=Math.floor(rng()*count)%count;
+  if(v===last)v=(v+1)%count;
+  return v;
+}
+
 export class AudioEngine{
   private ctx:AudioContext|null=null;
   private master:GainNode|null=null;
@@ -378,6 +408,7 @@ export class AudioEngine{
   private voiceLastAt=new Map<string,number>();
   private voiceBusyUntil=0;
   private tauntIndex=-1;
+  private sfxVariantLast=new Map<string,number>();
   get brTrack(){return BR_PLAYLIST[this.brTrackIndex]}
 
   get volume(){return this._volume}
@@ -760,19 +791,65 @@ export class AudioEngine{
   /** Wonderland flavour SFX (synth, positional): teapot whistle,
    *  mushroom bounce, teacup clink, card flutter, cage rattle,
    *  door creak. Moderate use — section beats, not every step. */
-  wonderlandSfx(kind:'teapot'|'mushroom'|'cup'|'cards'|'cage'|'door',
+  wonderlandSfx(kind:'teapot'|'mushroom'|'cup'|'cards'|'cage'|'door'|'mushroom-fall'|'bridge-lower'|'bounce'|'splash',
       pos?:Vec3Like){
     const {pan,gain}=this.spatial(pos);
     const t=this.now();
+    const variant=sfxVariant(this.sfxVariantLast.get(kind)??-1,3);
+    this.sfxVariantLast.set(kind,variant);
+    const vp=[0.92,1,1.1][variant]!; // bouncy pitch variants
     switch(kind){
+      case 'bounce': // cartoon boing, 3 pitches
+        this.tone({type:'sine',freq:160*vp,freqEnd:560*vp,dur:0.24,
+          gain:0.18*gain,pan,reverb:0.2});
+        this.tone({type:'triangle',freq:320*vp,freqEnd:840*vp,dur:0.16,
+          gain:0.07*gain,when:t+0.04,pan,reverb:0.2});
+        break;
+      case 'splash': // tea-moat plop + droplets
+        this.tone({type:'sine',freq:420*vp,freqEnd:120,dur:0.18,
+          gain:0.16*gain,pan,reverb:0.3});
+        this.noise({dur:0.3,gain:0.1*gain,filterType:'bandpass',
+          freq:1400*vp,freqEnd:700,q:1.2,pan,reverb:0.35});
+        [1560,2093].forEach((f,i)=>this.tone({type:'sine',freq:f*vp,
+          dur:0.09,gain:0.04*gain,when:t+0.12+i*0.08,pan,reverb:0.4}));
+        break;
+      case 'mushroom-fall': // tree-fall: creak, descending whoosh, thud, cap bounce
+        for(let i=0;i<3;i++)
+          this.tone({type:'sawtooth',freq:(120+i*35)*vp,
+            freqEnd:(90+i*25)*vp,dur:0.22,gain:0.06*gain,
+            filterFreq:520,filterType:'bandpass',q:5,when:t+i*0.16,
+            pan,reverb:0.4});
+        this.noise({dur:0.85,gain:0.2*gain,filterType:'bandpass',
+          freq:2400,freqEnd:300,q:1.1,when:t+0.35,pan,reverb:0.45});
+        this.tone({type:'sine',freq:130,freqEnd:34,dur:0.55,
+          gain:0.55*gain,when:t+1.05,pan,reverb:0.35});
+        this.noise({dur:0.4,gain:0.18*gain,filterType:'lowpass',
+          freq:900,freqEnd:180,when:t+1.05,pan,reverb:0.4});
+        this.tone({type:'sine',freq:170*vp,freqEnd:520*vp,dur:0.22,
+          gain:0.12*gain,when:t+1.35,pan,reverb:0.3}); // cap boing
+        this.duck(0.55,0.25,0.9);
+        break;
+      case 'bridge-lower': // chains ratchet, wood groan, thunk + tea splash
+        for(let i=0;i<9;i++)
+          this.noise({dur:0.035,gain:0.09*gain,filterType:'bandpass',
+            freq:(2600+(i%3)*420)*vp,q:3,when:t+i*0.14,pan,reverb:0.4});
+        this.tone({type:'sawtooth',freq:98*vp,freqEnd:73*vp,dur:1.25,
+          gain:0.09*gain,filterFreq:420,filterType:'bandpass',q:3,
+          when:t+0.1,pan,reverb:0.5});
+        this.tone({type:'sine',freq:110,freqEnd:38,dur:0.5,
+          gain:0.5*gain,when:t+1.3,pan,reverb:0.35});
+        this.noise({dur:0.45,gain:0.14*gain,filterType:'bandpass',
+          freq:1200,freqEnd:500,q:1,when:t+1.32,pan,reverb:0.4});
+        this.duck(0.6,0.3,1);
+        break;
       case 'teapot': // kettle whistle rising
-        this.tone({type:'sine',freq:1560,freqEnd:2350,dur:0.55,
+        this.tone({type:'sine',freq:1560*vp,freqEnd:2350*vp,dur:0.55,
           gain:0.07*gain,pan,reverb:0.4});
         this.noise({dur:0.5,gain:0.05*gain,filterType:'bandpass',
           freq:3200,freqEnd:4200,q:3,pan,reverb:0.35});
         break;
       case 'mushroom': // springy boing
-        this.tone({type:'sine',freq:180,freqEnd:520,dur:0.28,
+        this.tone({type:'sine',freq:180*vp,freqEnd:520*vp,dur:0.28,
           gain:0.16*gain,pan,reverb:0.25});
         this.tone({type:'triangle',freq:360,freqEnd:780,dur:0.2,
           gain:0.07*gain,when:t+0.03,pan,reverb:0.25});
@@ -1227,6 +1304,121 @@ export class AudioEngine{
       case 'explosion':this.explosion(pos);break;
       case 'meleeHit':this.meleeHit(pos);break;
     }
+  }
+  /** Per-weapon reload foley (Chris standard): mag out/in + charge,
+   *  voiced by weapon family, bouncy pitch variants. */
+  reload(weaponId?:string){
+    const voice=weaponVoiceFor(weaponId);
+    const variant=sfxVariant(this.sfxVariantLast.get('reload')??-1,3);
+    this.sfxVariantLast.set('reload',variant);
+    const vp=[0.94,1,1.07][variant]!,t=this.now();
+    const click=(f:number,when:number,g=0.12)=>
+      this.noise({dur:0.04,gain:g,filterType:'bandpass',freq:f*vp,q:2.4,
+        when,reverb:0.22});
+    switch(voice){
+      case 'scatter': // pump rack x2 + shell tink
+        click(900,t);click(620,t+0.16,0.16);click(980,t+0.34);
+        this.tone({type:'sine',freq:2637*vp,dur:0.12,gain:0.045,
+          when:t+0.42,reverb:0.4});break;
+      case 'lance': case 'shard': // heavy cell swap + charge whine
+        click(480,t,0.16);click(720,t+0.28,0.18);
+        this.tone({type:'sine',freq:620*vp,freqEnd:1860*vp,dur:0.4,
+          gain:0.06,when:t+0.34,reverb:0.35});break;
+      case 'beam': case 'aria': case 'talon': // crystal reseat shimmer
+        [1568,2093,2637].forEach((f,i)=>
+          this.tone({type:'sine',freq:f*vp,dur:0.18,gain:0.055,
+            when:t+i*0.09,reverb:0.5}));break;
+      case 'sword': case 'axe': // blade flourish ring
+        this.noise({dur:0.2,gain:0.12,filterType:'bandpass',freq:2400,
+          freqEnd:800,q:2.4,reverb:0.35});
+        this.tone({type:'sine',freq:2093*vp,dur:0.24,gain:0.05,
+          when:t+0.12,reverb:0.5});break;
+      case 'bazooka': case 'wake': // tube clunk + rocket slide
+        click(380,t,0.18);
+        this.noise({dur:0.3,gain:0.1,filterType:'bandpass',freq:600,
+          freqEnd:1200,q:1.4,when:t+0.14,reverb:0.3});
+        click(540,t+0.46,0.18);break;
+      case 'keytar': case 'mic': // riff blip + mag slap
+        [440,659.25,880].forEach((f,i)=>
+          this.tone({type:'square',freq:f*vp,dur:0.09,gain:0.05,
+            filterFreq:2000,when:t+i*0.07,reverb:0.3}));
+        click(760,t+0.26,0.15);break;
+      default: // mag out, mag in, charge handle
+        click(1100,t);click(820,t+0.22,0.16);click(1350,t+0.4,0.14);
+        this.tone({type:'triangle',freq:520*vp,freqEnd:780*vp,dur:0.08,
+          gain:0.05,when:t+0.44,reverb:0.25});
+    }
+  }
+  /** Distinct grenade throw + boom flavour per type (on top of the
+   *  shared explosion): pop, ricochet ping, decoy jingle, triple
+   *  ticks, freeze shatter, confetti, gravity suck, ember crackle,
+   *  seeker beeps. */
+  grenadeThrow(id:string){
+    const t=this.now();
+    this.noise({dur:0.16,gain:0.1,filterType:'bandpass',freq:900,
+      freqEnd:2200,q:1.8,reverb:0.25});
+    if(id==='hype-decoy')[880,1174,1568].forEach((f,i)=>
+      this.tone({type:'triangle',freq:f,dur:0.1,gain:0.06,
+        when:t+0.08+i*0.07,reverb:0.4}));
+    else if(id==='stalker-spark')[1568,1568].forEach((f,i)=>
+      this.tone({type:'sine',freq:f,dur:0.06,gain:0.06,
+        when:t+0.1+i*0.14,reverb:0.3}));
+    else if(id==='event-horizon')
+      this.tone({type:'sine',freq:880,freqEnd:220,dur:0.35,gain:0.07,
+        when:t+0.05,reverb:0.45});
+  }
+  grenadeBoom(id:string,pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos),t=this.now();
+    switch(id){
+      case 'dream-pop': this.tone({type:'sine',freq:520,freqEnd:1040,
+        dur:0.16,gain:0.14*gain,pan,reverb:0.3});break;
+      case 'ricochet-rave':[2093,2637,3136].forEach((f,i)=>
+        this.tone({type:'sine',freq:f,dur:0.12,gain:0.07*gain,
+          when:t+i*0.06,pan:pan+(i-1)*0.3,reverb:0.45}));break;
+      case 'hype-decoy':[659,880,1318].forEach((f,i)=>
+        this.tone({type:'square',freq:f,dur:0.12,gain:0.05*gain,
+          filterFreq:2400,when:t+i*0.08,pan,reverb:0.4}));break;
+      case 'encore-triple':for(let i=0;i<3;i++)
+        this.tone({type:'triangle',freq:440*(i+1),dur:0.1,
+          gain:0.08*gain,when:t+i*0.07,pan,reverb:0.35});break;
+      case 'brainfreeze':[3136,3520,4186,4698].forEach((f,i)=>
+        this.tone({type:'sine',freq:f,dur:0.22,gain:0.055*gain,
+          when:t+i*0.05,pan,reverb:0.6}));
+        this.noise({dur:0.5,gain:0.08*gain,filterType:'highpass',
+          freq:5200,pan,reverb:0.5});break;
+      case 'confetti-cluster':for(let i=0;i<6;i++)
+        this.noise({dur:0.05,gain:0.09*gain,filterType:'bandpass',
+          freq:1800+i*320,q:1.6,when:t+i*0.05,pan,reverb:0.35});break;
+      case 'event-horizon':this.tone({type:'sine',freq:1400,freqEnd:70,
+        dur:0.7,gain:0.2*gain,pan,reverb:0.55});
+        this.noise({dur:0.6,gain:0.12*gain,filterType:'bandpass',
+          freq:2600,freqEnd:240,q:2,pan,reverb:0.5});break;
+      case 'ember-bloom':this.noise({dur:0.8,gain:0.12*gain,
+          filterType:'bandpass',freq:700,freqEnd:260,q:1.2,pan,
+          reverb:0.4});
+        [0.1,0.25,0.42].forEach(d=>this.noise({dur:0.04,
+          gain:0.07*gain,filterType:'highpass',freq:3400,when:t+d,
+          pan,reverb:0.3}));break;
+      case 'stalker-spark':[2093,2637].forEach((f,i)=>
+        this.tone({type:'sine',freq:f,dur:0.09,gain:0.07*gain,
+          when:t+i*0.09,pan,reverb:0.4}));break;
+    }
+  }
+  /** Catchphrase slot: synth motif now, recorded line later. Cooldown
+   *  per operator+slot so it stays a treat, not spam. */
+  catchphrase(operatorId:string,slot:CatchphraseSlot):boolean{
+    if(!catchphraseFor(operatorId,slot))return false;
+    const now=typeof performance!=='undefined'?performance.now():Date.now();
+    const key=`catch:${operatorId}:${slot}`;
+    if(now-(this.voiceLastAt.get(key)??-Infinity)<20000)return false;
+    this.voiceLastAt.set(key,now);
+    const seed=[...operatorId].reduce((a,c)=>a+c.charCodeAt(0),0);
+    const root=392*Math.pow(2,(seed%5)/12),t=this.now();
+    const notes=slot==='victory'?[1,1.25,1.5,2]
+      :slot==='hurt'?[1,0.84]:[1,1.5,1.25];
+    notes.forEach((m,i)=>this.tone({type:'triangle',freq:root*m,
+      dur:0.16,gain:0.09,when:t+i*0.09,reverb:0.4}));
+    return true;
   }
   ui(){this.tone({type:'sine',freq:660,freqEnd:880,dur:0.05,gain:0.10})}
 }

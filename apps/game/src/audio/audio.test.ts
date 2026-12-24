@@ -255,3 +255,25 @@ describe('adaptive level music + menu rotation (0.23)',()=>{
     expect(()=>a.wonderlandSfx('teapot')).not.toThrow();
   });
 });
+
+import {catchphraseFor,sfxVariant,CHARACTER_CATCHPHRASES} from './engine';
+describe('bouncy SFX variants + catchphrases (Chris standard)',()=>{
+  it('variant never repeats last',()=>{
+    for(let i=0;i<50;i++)expect(sfxVariant(1,3)).not.toBe(1);
+    expect(sfxVariant(0,1)).toBe(0);
+  });
+  it('catchphrase slots for base roster + alice/royal/chris',()=>{
+    for(const id of['mischief','xfactor','alice-b','royal','chris'])
+      expect(catchphraseFor(id,'ability')).toBeTruthy();
+    expect(Object.keys(CHARACTER_CATCHPHRASES).length).toBeGreaterThanOrEqual(10);
+  });
+  it('new SFX safe pre-start',()=>{
+    const a=new AudioEngine();
+    expect(()=>{a.reload('scattergun');a.reload('prism-beam');
+      a.grenadeThrow('brainfreeze');a.grenadeBoom('event-horizon');
+      a.wonderlandSfx('mushroom-fall');a.wonderlandSfx('bridge-lower');
+      a.wonderlandSfx('bounce');a.wonderlandSfx('splash')}).not.toThrow();
+    expect(a.catchphrase('mischief','ability')).toBe(true);
+    expect(a.catchphrase('mischief','ability')).toBe(false); // cooldown
+  });
+});

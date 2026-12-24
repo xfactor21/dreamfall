@@ -449,7 +449,10 @@ export class Game{
           objectiveHits=0;
           built.setMonumentPhase?.(ev.phaseIndex);
           toast=`🏛 ${ev.label.toUpperCase()}`;toastSeq++;
-          audio.checkpoint();emitHud();
+          audio.checkpoint();
+          if(chapterId===4&&ev.phaseId==='courtyard')
+            audio.wonderlandSfx('bridge-lower',{x:0,y:1,z:-28});
+          emitHud();
         }else if(ev.type==='triggered'||ev.type==='reinforcements'){
           const spawns=placementsToSpawns(ev.placements);
           sectionSpawned+=spawns.length;
@@ -1063,6 +1066,8 @@ export class Game{
             const res=built.damageDestructible(destId,
               w.dmg*resonance.multiplier);
             if(res?.result==='fallen'){
+              if(chapterId===4)audio.wonderlandSfx('mushroom-fall',
+                {x:res.x,y:1,z:res.z});
               const state=built.destructibles?.find(d=>d.id===destId);
               let felled=0;
               const aoe=(x:number,z:number,r:number,fn:(d:number)=>number)=>{
@@ -1153,6 +1158,7 @@ export class Game{
       // Finite secondary with an empty reserve cannot reload.
       if(!hasUnlimitedAmmo(w)&&reserve[weaponIndex]!<=0)return;
       reloadMs=w.reloadMs;
+      audio.reload(w.id);
     };
     const switchWeapon=(idx:number)=>{
       // Loadout constraint: uncarried guns cannot be equipped, period.
@@ -1212,7 +1218,7 @@ export class Game{
         (x.material as THREE.Material).dispose();}});};
     const explodeGrenade=(def:GrenadeDef,at:THREE.Vector3,
         boomIndex:number)=>{
-      audio.explosion(at);
+      audio.explosion(at); audio.grenadeBoom(def.id,at);
       spawnBurst(at,def.look.glow,opts.reducedFlash?12:26,7);
       spawnSpark(at,def.look.body,opts.reducedFlash?0.9:1.7);
       let anyHit=false,anyKill=false;
@@ -1300,6 +1306,7 @@ export class Game{
       const dir=new THREE.Vector3(0,0,-1)
         .applyQuaternion(camera.quaternion);
       const from=camera.position.clone().addScaledVector(dir,0.55);
+      audio.grenadeThrow(def.id);
       spawnLiveGrenade(def,from,throwVelocity(
         {x:dir.x,y:dir.y,z:dir.z},def,player.vel));
       playerAvatar.fire();weaponView.kick(0.7);
@@ -1693,6 +1700,7 @@ export class Game{
       }
       if(abilityCooldownMs>0)return;
       abilityCooldownMs=ability.cooldownMs; audio.ability();
+      audio.catchphrase(opts.operatorId,'ability');
       const eye=new THREE.Vector3(player.pos.x,player.pos.y+1.4,player.pos.z);
       switch(ability.kind){
         case 'nova': case 'beat-blast':{
