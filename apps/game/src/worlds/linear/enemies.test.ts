@@ -37,6 +37,12 @@ describe('wonderland spawns (0.15)',()=>{
     expect(spawns[1]!.scale).toBeGreaterThan(spawns[0]!.scale!);
     expect(spawns[2]!.scale).toBeGreaterThan(spawns[1]!.scale!);
     expect(spawns[2]!.health).toBeGreaterThan(spawns[0]!.health!);
+    // Dec 24 nerf: no teapot tier out-tanks the Red Queen boss (650),
+    // and tier-3 TTK at ~89 sustained Pulse DPS stays under ~7s.
+    const queen=enemyTypeById('red-queen')!.health;
+    for(const sp of spawns)expect(sp.health).toBeLessThan(queen);
+    expect(spawns[2]!.health!/89).toBeLessThan(7);
+    expect(TEAPOT_TIERS.map(t=>t.health)).toEqual([300,420,560]);
     // Out-of-range tiers clamp instead of crashing level data.
     expect(teapotPlacement(0,0,0,99).scale).toBe(TEAPOT_TIERS[2].scale);
   });

@@ -111,7 +111,7 @@ export const ENEMY_TYPES:EnemyType[]=[
   // teapotPlacement(). Rifleman behaviour on the standard bot FSM.
   {id:'neon-royal-teapot',name:'Neon Royal Teapot',levelId:'ch4-wonderland',
    role:'brute',operatorId:'host',motion:'hover',hoverHeight:0.35,
-   health:520,scale:1.9,patrol:2.5,
+   health:300,scale:1.9,patrol:2.5,
    speedMul:0.55,fireIntervalMul:1.45,damageMul:2,aggroMul:1,
    preferredRange:13,assetId:'neon-royal-teapot',
    tell:'A ROYAL teapot — house-sized, spout steaming neon. It pours volleys, not tea.',
@@ -224,11 +224,18 @@ export const cheshirePlacement=(x:number,z:number,y=0,wave=0,_index=0):
 /** Teapot size tiers (0.15): the teapot is Wonderland's second enemy —
  *  introduced at tier 1 right after the first Card Knights, then bigger
  *  pours toward the castle. Tier scales mesh/hitbox AND health so a
- *  tier-3 reads as a mini-brute, not a balloon. */
+ *  tier-3 reads as a mini-brute, not a balloon.
+ *  Dec 24 nerf (Chris playtest: big brutes way too much health): was
+ *  520/820/1250 — tier-3 was ~2x the Red Queen boss (650) and ~14s of
+ *  sustained Pulse Rifle fire (~89 DPS incl. reload; ~120 burst).
+ *  Now 300/420/560 ≈ 3.4/4.7/6.3s sustained TTK, in line with other
+ *  chapter brutes (340–440), tier-3 still the toughest non-boss in
+ *  Ch.4 but under the Queen. Damage was NOT an outlier (damageMul 2
+ *  on a 1.45x-slow pour ≈ other brutes' 1.9–2.3) and is unchanged. */
 export const TEAPOT_TIERS=[
-  {tier:1,scale:1.9,health:520},
-  {tier:2,scale:2.5,health:820},
-  {tier:3,scale:3.2,health:1250},
+  {tier:1,scale:1.9,health:300},
+  {tier:2,scale:2.5,health:420},
+  {tier:3,scale:3.2,health:560},
 ] as const;
 export const teapotPlacement=(x:number,z:number,wave=0,tier=1,y=0):
   EnemyPlacement=>{
