@@ -211,3 +211,47 @@ describe('recorded music tracks (0.17.1)',()=>{
     expect(a.musicTrackPlaying).toBe(false);
   });
 });
+
+import {LEVEL_MUSIC,adaptiveMusicState,menuTrackForEntry,
+  MENU_DREAMWORLD_CAP_SEC,WONDERLAND_VOICE_LINES}
+  from './engine';
+describe('adaptive level music + menu rotation (0.23)',()=>{
+  it('wonderland has battle + calm playlists',()=>{
+    expect(LEVEL_MUSIC.wonderland!.battle).toHaveLength(2);
+    expect(LEVEL_MUSIC.wonderland!.calm).toHaveLength(2);
+  });
+  it('battle when enemies near / boss / BR, calm when alone',()=>{
+    expect(adaptiveMusicState({aliveEnemies:3,nearestEnemyM:12}))
+      .toBe('battle');
+    expect(adaptiveMusicState({aliveEnemies:0,nearestEnemyM:Infinity,
+      quietMs:9000})).toBe('calm');
+    expect(adaptiveMusicState({aliveEnemies:2,nearestEnemyM:80,
+      quietMs:9000})).toBe('calm');
+    expect(adaptiveMusicState({aliveEnemies:0,nearestEnemyM:Infinity,
+      quietMs:2000})).toBe('battle'); // hysteresis
+    expect(adaptiveMusicState({br:true,aliveEnemies:0,
+      nearestEnemyM:Infinity,quietMs:99999})).toBe('battle');
+    expect(adaptiveMusicState({boss:true,aliveEnemies:0,
+      nearestEnemyM:Infinity,quietMs:99999})).toBe('battle');
+  });
+  it('menu alternates theme / Dreamworld capped ~1m45s',()=>{
+    expect(menuTrackForEntry(0).src).toContain('menu-theme');
+    expect(menuTrackForEntry(1).src).toContain('menu-dreamworld');
+    expect(menuTrackForEntry(2).src).toContain('menu-theme');
+    expect(MENU_DREAMWORLD_CAP_SEC).toBe(105);
+  });
+  it('wonderland voices are Alice/Hatter/Cheshire/Knight, queen is queen',()=>{
+    const speakers=Object.values(WONDERLAND_VOICE_LINES)
+      .map(l=>l.speaker);
+    expect(speakers).not.toContain('leXy');
+    expect(speakers).toContain('ALICE');
+    expect(Object.keys(QUEEN_VOICE_LINES)).toContain('intro');
+  });
+  it('setAdaptiveMusic/wonderlandVoice safe pre-start',()=>{
+    const a=new AudioEngine();
+    expect(a.setAdaptiveMusic('wonderland','battle')).toBe(true);
+    expect(a.setAdaptiveMusic('nope','calm')).toBe(false);
+    expect(a.wonderlandVoice('alice-help')).toBe(false);
+    expect(()=>a.wonderlandSfx('teapot')).not.toThrow();
+  });
+});

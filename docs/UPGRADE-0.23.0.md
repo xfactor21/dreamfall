@@ -49,3 +49,23 @@ spawn/traversability/containment audits on the new bounds;
 449/449 tests, AUDIT PASS; validate-assets clean except pre-existing gremlin accessor issue. Chris playtest is the verdict on
 west-wing flow, giant teapot read, castle/cage alignment.
 Version 0.23.0, Android 230, SW dreamfall-v10. Web not deployed.
+
+## Adaptive Wonderland music + voices + menu rotation (Dec 24)
+- Chris tracks loudnorm -16 LUFS -> public/music/wonderland-battle-1/2
+  (energetic), wonderland-calm-1/2 (slow), menu-dreamworld.mp3.
+- LEVEL_MUSIC registry + dual-deck 2.5s crossfade in audio engine;
+  adaptiveMusicState: battle when BR/boss/live enemies <30m, calm when
+  alone/puzzling after 6s quiet (hysteresis). Game drives it 2x/sec in
+  Ch.4 + Wonderland BR (battle whole match). Future levels: add tracks
+  + one LEVEL_MUSIC entry.
+- Menu rotation: DREAMFALL theme <-> Dreamworld song alternating on
+  menu returns; Dreamworld capped 105s then fades back to theme.
+- Wonderland voices public/voice/wonderland/: Alice help/thanks,
+  Hatter tea/riddle, Cheshire grin/vanish, Card Knight halt/paint,
+  triggered on section enter/complete/ambush/reinforcements, cooldown
+  + ducking. Female boss voice is the RED QUEEN, never leXy.
+- Synth SFX: teapot whistle, mushroom bounce, cup clink, card flutter,
+  cage rattle, door creak at section beats.
+- Menu fits screen width: shell/panel/topbar capped 100dvw, grids
+  shrink, verified scrollWidth==390 at 390px viewport.
+- 454/454 tests, AUDIT PASS, typecheck clean. EXE built (portable).

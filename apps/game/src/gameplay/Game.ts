@@ -37,7 +37,7 @@ import {objectiveProgress,yawToward,formatClock} from './campaign';
 import {MissionTracker,missionFor,secretByPickupId} from './missions';
 import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
   arenaWave,qualityScaler,initialQualityTier,weaveCost,MATTER_MAX} from './beta2';
-import {audio} from '../audio/engine';
+import {audio,adaptiveMusicState} from '../audio/engine';
 import {QueenHazards,QUEEN_CAGE_POS} from './queenHazards';
 import {PlayerAvatar,attachStockToPreview} from '../characters/playerAvatar';
 import {CinematicDirector,levelStartShot,castleDialogueShot,
@@ -422,6 +422,19 @@ export class Game{
           toast=`CHECKPOINT — ${sec.title.toUpperCase()}`; toastSeq++;
           // Castle arrival: zoom + Queen/Alice dialogue placeholder,
           // then control returns (skippable, input locked meanwhile).
+          if(chapterId===4){ // Wonderland voices/SFX per section (0.23)
+            if(sec.id==='hall-of-doors'){audio.wonderlandSfx('door');
+              audio.wonderlandVoice('cheshire-grin')}
+            else if(sec.id==='mushroom-forest'){
+              audio.wonderlandSfx('mushroom');
+              audio.wonderlandVoice('cheshire-vanish')}
+            else if(sec.id==='mad-tea-party'){audio.wonderlandSfx('cup');
+              audio.wonderlandSfx('teapot');
+              audio.wonderlandVoice('hatter-tea')}
+            else if(sec.id==='red-queen-castle'){
+              audio.wonderlandSfx('cage');
+              audio.wonderlandVoice('alice-help')}
+          }
           if(chapterId===4&&sec.id==='red-queen-castle')
             cine.play(castleDialogueShot({
               player:{...player.pos},yaw:player.yaw,
@@ -443,7 +456,18 @@ export class Game{
           dummies.addSpawns(spawns);
           toast=ev.type==='triggered'?'⚠ AMBUSH!':'REINFORCEMENTS INBOUND';
           toastSeq++; audio.checkpoint();
+          if(chapterId===4){audio.wonderlandSfx('cards');
+            audio.wonderlandVoice(ev.type==='triggered'
+              ?'knight-halt':'knight-paint')}
         }else if(ev.type==='section-complete'){
+          if(chapterId===4&&linear){
+            const doneSec=linear.sections[objectiveIndex];
+            if(doneSec?.id==='mad-tea-party')
+              audio.wonderlandVoice('hatter-riddle');
+            else if(doneSec?.id==='red-queen-castle')
+              audio.wonderlandVoice('alice-thanks');
+            else audio.wonderlandSfx('cup');
+          }
           if(ev.beats[0])commsOverride=
             `${ev.beats[0].speaker}: “${ev.beats[0].line}”`;
           player.shield=100;
@@ -1709,6 +1733,7 @@ export class Game{
     // camera feel state
     let eyeHeight=MOVE.eyeStand,bobPhase=0,lastStepCycle=0,recoilPitch=0,fov=78;
     let elapsed=0,lookSmoothX=0,lookSmoothY=0,lastHurtSeqSeen=0;
+    let lastAdaptiveCheck=-9,lastEngagedAt=-99;
     const menuCamPos=new THREE.Vector3(0,9.5,30);
     const menuLook=new THREE.Vector3(0,4.6,0);
 
@@ -1946,6 +1971,27 @@ export class Game{
       // and animates, but sim/timer/enemies wait for the first click — you
       // can never be shot before you've started. Arena live-menu is the
       // overlay branch, unaffected.
+      // Adaptive level music (0.23): Wonderland battle/calm crossfade
+      // by combat state; BR on Wonderland = battle the whole match.
+      // Generic via LEVEL_MUSIC — future levels just add tracks.
+      if((isCampaign&&chapterId===4)||world.id==='wonderland'){
+        if(elapsed-lastAdaptiveCheck>0.5){
+          lastAdaptiveCheck=elapsed;
+          let nearest=Infinity;
+          for(const ep of dummies.positions()){
+            const d=Math.hypot(ep.x-player.pos.x,ep.z-player.pos.z);
+            if(d<nearest)nearest=d;
+          }
+          const engaged=br?true:dummies.aliveCount>0&&nearest<30;
+          if(engaged)lastEngagedAt=elapsed;
+          const state=adaptiveMusicState({br:!!br,
+            boss:!!dummies.bossPosition(),
+            aliveEnemies:dummies.aliveCount,nearestEnemyM:nearest,
+            quietMs:(elapsed-lastEngagedAt)*1000});
+          audio.setAdaptiveMusic('wonderland',state);
+          audio.setIntensity(state==='battle'?0.85:0.35);
+        }
+      }
       const awaitingClick=!this.overlay&&input.device==='keyboard'
         &&hud.aimMode==='click';
       if(awaitingClick)input.poll(match.tick); // device detect (pad/touch)

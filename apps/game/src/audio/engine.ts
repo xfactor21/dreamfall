@@ -221,6 +221,88 @@ export function musicTrackFor(mode:MusicMode){
   return mode==='off'?null:MUSIC_TRACKS[mode];
 }
 
+/** Adaptive level music (0.23, Chris Dec 24): per-level battle/calm
+ *  playlists crossfaded by combat state. Wonderland first; add a level
+ *  by dropping tracks in public/music + one entry here. BR on a level
+ *  with battle tracks = battle playlist the whole match. */
+export type AdaptiveState='battle'|'calm';
+export const LEVEL_MUSIC:Record<string,
+  {battle:string[];calm:string[];battleGain:number;calmGain:number}> = {
+  wonderland:{
+    battle:['music/wonderland-battle-1.mp3','music/wonderland-battle-2.mp3'],
+    calm:['music/wonderland-calm-1.mp3','music/wonderland-calm-2.mp3'],
+    battleGain:0.55,calmGain:0.42},
+};
+export function levelMusicFor(level:string|null|undefined){
+  return level?LEVEL_MUSIC[level]??null:null;
+}
+/** Combat-state decision (pure): battle when BR, a boss is up, or live
+ *  enemies are near; calm when alone / puzzling. Hysteresis (calm only
+ *  after a quiet spell) lives in the caller via quietMs. */
+export function adaptiveMusicState(input:{br?:boolean;boss?:boolean;
+    aliveEnemies:number;nearestEnemyM:number;quietMs?:number;
+    calmAfterMs?:number}):AdaptiveState{
+  if(input.br||input.boss)return'battle';
+  const engaged=input.aliveEnemies>0&&input.nearestEnemyM<30;
+  if(engaged)return'battle';
+  return(input.quietMs??Infinity)>=(input.calmAfterMs??6000)
+    ?'calm':'battle';
+}
+export function nextPlaylistIndex(current:number,length:number,
+    rng:()=>number=Math.random):number{
+  if(length<2)return 0;
+  let next=Math.floor(rng()*length)%length;
+  if(next===current)next=(next+1)%length;
+  return next;
+}
+/** Menu rotation (Chris Dec 24): DREAMFALL theme alternates with his
+ *  Dreamworld song on menu returns; Dreamworld plays ~1m45s then fades
+ *  back to the DREAMFALL theme. */
+export const MENU_ROTATION=[
+  {src:'music/menu-theme.mp3',gain:0.9,capSec:0},
+  {src:'music/menu-dreamworld.mp3',gain:0.85,capSec:105},
+] as const;
+export const MENU_DREAMWORLD_CAP_SEC=105;
+export function menuTrackForEntry(entry:number){
+  return MENU_ROTATION[((entry%MENU_ROTATION.length)+
+    MENU_ROTATION.length)%MENU_ROTATION.length]!;
+}
+
+/** Wonderland character voices (0.23): Alice / Hatter / Cheshire /
+ *  Card Knight. The female boss voice is the RED QUEEN (above) — never
+ *  leXy. Files in public/voice/wonderland/. */
+export type WonderlandVoiceId='alice-help'|'alice-thanks'|'hatter-tea'|
+  'hatter-riddle'|'cheshire-grin'|'cheshire-vanish'|'knight-halt'|
+  'knight-paint';
+export const WONDERLAND_VOICE_LINES:Record<WonderlandVoiceId,
+  {src:string;speaker:string;text:string;approxSec:number;
+   cooldownMs:number}> = {
+  'alice-help':{src:'voice/wonderland/alice-help.mp3',speaker:'ALICE',
+    approxSec:3,cooldownMs:60000,
+    text:'Dreamer! Up here — the cage key, please, hurry!'},
+  'alice-thanks':{src:'voice/wonderland/alice-thanks.mp3',speaker:'ALICE',
+    approxSec:3,cooldownMs:60000,
+    text:'You came back for me. I knew the dream would.'},
+  'hatter-tea':{src:'voice/wonderland/hatter-tea.mp3',speaker:'MAD HATTER',
+    approxSec:4,cooldownMs:60000,
+    text:'No room! No room! …Oh, very well. One cup, then chaos.'},
+  'hatter-riddle':{src:'voice/wonderland/hatter-riddle.mp3',
+    speaker:'MAD HATTER',approxSec:3.5,cooldownMs:60000,
+    text:'Why is a dream like a writing desk? Because both bite.'},
+  'cheshire-grin':{src:'voice/wonderland/cheshire-grin.mp3',
+    speaker:'CHESHIRE',approxSec:3,cooldownMs:60000,
+    text:"We're all mad here. You fit right in."},
+  'cheshire-vanish':{src:'voice/wonderland/cheshire-vanish.mp3',
+    speaker:'CHESHIRE',approxSec:2.5,cooldownMs:60000,
+    text:"Now you see me… now you don't."},
+  'knight-halt':{src:'voice/wonderland/knight-halt.mp3',
+    speaker:'CARD KNIGHT',approxSec:2.5,cooldownMs:25000,
+    text:'Halt! By order of the Red Queen!'},
+  'knight-paint':{src:'voice/wonderland/knight-paint.mp3',
+    speaker:'CARD KNIGHT',approxSec:2.5,cooldownMs:25000,
+    text:'Paint them red! For the Queen!'},
+};
+
 /** Red Queen voice (0.18): regal-contralto TTS, pitch/formant-shifted
  *  + hall echo, in public/voice/queen/. Lines from the Queen bible. */
 export type QueenVoiceId='intro'|'heads'|'round2'|'round3'|'stagger'|
@@ -280,12 +362,20 @@ export class AudioEngine{
   private _musicMode:MusicMode='menu';
   private musicEl:HTMLAudioElement|null=null;
   private musicGain:GainNode|null=null;
+  private deckB:{el:HTMLAudioElement;gain:GainNode}|null=null;
+  private activeDeck=0; // 0 = musicEl, 1 = deckB
+  private currentSrc='';
+  private menuEntry=-1; // increments per menu entry (rotation)
+  private menuCapTimer:ReturnType<typeof setTimeout>|null=null;
+  private levelKey:string|null=null;
+  private adaptiveState:AdaptiveState|null=null;
+  private levelTrackIndex=0;
   private musicPlaying=false;   // track confirmed playing (synth off)
   private musicFailed=new Set<string>(); // failed track srcs
   private brTrackIndex=Math.floor(Math.random()*BR_PLAYLIST.length);
   private voiceEl:HTMLAudioElement|null=null;
   private voiceGain:GainNode|null=null;
-  private voiceLastAt=new Map<QueenVoiceId,number>();
+  private voiceLastAt=new Map<string,number>();
   private voiceBusyUntil=0;
   private tauntIndex=-1;
   get brTrack(){return BR_PLAYLIST[this.brTrackIndex]}
@@ -351,7 +441,10 @@ export class AudioEngine{
   }
   /** Suspend the loop (context kept for a fast restart via start()). */
   stop(){
-    this.musicEl?.pause(); this.voiceEl?.pause(); this.musicPlaying=false;
+    this.musicEl?.pause(); this.deckB?.el.pause();
+    this.voiceEl?.pause(); this.musicPlaying=false;
+    if(this.menuCapTimer){clearTimeout(this.menuCapTimer);
+      this.menuCapTimer=null}
     if(this.timer){clearInterval(this.timer);this.timer=null}
     if(this.ctx&&this.ctx.state==='running')void this.ctx.suspend();
   }
@@ -362,17 +455,40 @@ export class AudioEngine{
   /** Switch recorded music: 'menu' vocal theme / 'game' instrumental
    *  (lower, ducked) / 'off'. Safe pre-start; applies on start(). */
   setMusicMode(mode:MusicMode){
-    if(mode===this._musicMode&&this.musicPlaying)return;
+    if(mode==='menu'&&this._musicMode!=='menu')this.menuEntry++;
+    if(mode!==this._musicMode){this.levelKey=null;
+      this.adaptiveState=null}
     this._musicMode=mode; this.applyMusicMode();
   }
-  private applyMusicMode(){
-    const baseTrack=musicTrackFor(this._musicMode);
-    const track=baseTrack&&this._musicMode==='br'
-      ?{...baseTrack,src:BR_PLAYLIST[this.brTrackIndex]!}:baseTrack;
-    if(!this.ctx||!this.musicBus||typeof Audio==='undefined')return;
-    if(!track||this.musicFailed.has(track.src)){
-      this.musicEl?.pause(); this.musicPlaying=false; return;
+  /** Adaptive level music: crossfade battle<->calm playlists for a
+   *  level in LEVEL_MUSIC. Returns false when the level has no tracks
+   *  (caller keeps game/br mode). Safe pre-start; state is remembered
+   *  and applied on start(). */
+  setAdaptiveMusic(level:string,state:AdaptiveState):boolean{
+    const def=levelMusicFor(level);
+    if(!def)return false;
+    const changed=this.levelKey!==level||this.adaptiveState!==state;
+    this.levelKey=level; this.adaptiveState=state;
+    this._musicMode='game';
+    if(changed){
+      const list=state==='battle'?def.battle:def.calm;
+      this.levelTrackIndex=nextPlaylistIndex(-1,list.length);
+      this.crossfadeTo(list[this.levelTrackIndex]!,
+        state==='battle'?def.battleGain:def.calmGain,false);
     }
+    return true;
+  }
+  get adaptiveMusic(){return this.levelKey
+    ?{level:this.levelKey,state:this.adaptiveState}:null}
+  private trackUrl(src:string){
+    const base=(typeof import.meta!=='undefined'&&
+      (import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL)||'./';
+    return new URL(src,new URL(base,
+      typeof location!=='undefined'?location.href:'http://localhost/'))
+      .href;
+  }
+  private ensureDecks():boolean{
+    if(!this.ctx||!this.musicBus||typeof Audio==='undefined')return false;
     try{
       if(!this.musicEl){
         this.musicEl=new Audio();
@@ -380,48 +496,136 @@ export class AudioEngine{
         const src=this.ctx.createMediaElementSource(this.musicEl);
         this.musicGain=this.ctx.createGain(); this.musicGain.gain.value=0;
         src.connect(this.musicGain); this.musicGain.connect(this.musicBus);
-        this.musicEl.addEventListener('playing',()=>{
-          this.musicPlaying=true;});
+        this.wireDeck(this.musicEl,0);
         if(typeof document!=='undefined')
           document.addEventListener('visibilitychange',()=>{
-            if(!this.musicEl)return;
-            if(document.hidden)this.musicEl.pause();
+            const el=this.activeDeck===0?this.musicEl:this.deckB?.el;
+            if(!el)return;
+            if(document.hidden)el.pause();
             else if(this._musicMode!=='off')
-              void this.musicEl.play().catch(()=>{});
+              void el.play().catch(()=>{});
           });
-        this.musicEl.addEventListener('error',()=>{
-          // Mark this src failed; BR skips to the next track, other
-          // modes fall back to the synth loop.
-          const src=this._musicMode==='br'
-            ?BR_PLAYLIST[this.brTrackIndex]!:musicTrackFor(this._musicMode)?.src;
-          if(src)this.musicFailed.add(src);
-          this.musicPlaying=false;
-          if(this._musicMode==='br'&&
-            BR_PLAYLIST.some(s=>!this.musicFailed.has(s))){
-            this.brTrackIndex=nextBrTrackIndex(this.brTrackIndex);
-            this.applyMusicMode();
-          }
-        });
-        this.musicEl.addEventListener('ended',()=>{
-          if(this._musicMode!=='br')return;
-          this.brTrackIndex=nextBrTrackIndex(this.brTrackIndex);
-          this.musicPlaying=false;
-          this.applyMusicMode(); // rotation, no immediate repeat
-        });
       }
-      const base=(typeof import.meta!=='undefined'&&
-        (import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL)||'./';
-      const url=new URL(track.src,new URL(base,
-        typeof location!=='undefined'?location.href:'http://localhost/'))
-        .href;
-      this.musicEl.loop=this._musicMode!=='br';
-      if(this.musicEl.src!==url){this.musicEl.src=url;this.musicPlaying=false}
-      const t=this.ctx.currentTime;
-      this.musicGain?.gain.cancelScheduledValues(t);
-      this.musicGain?.gain.setTargetAtTime(track.gain,t,0.6); // fade in
-      void this.musicEl.play().then(()=>{this.musicPlaying=true})
-        .catch(()=>{this.musicPlaying=false});
-    }catch{this.musicPlaying=false}
+      if(!this.deckB){
+        const el=new Audio();
+        el.preload='auto'; el.crossOrigin='anonymous';
+        const src=this.ctx.createMediaElementSource(el);
+        const gain=this.ctx.createGain(); gain.gain.value=0;
+        src.connect(gain); gain.connect(this.musicBus);
+        this.deckB={el,gain};
+        this.wireDeck(el,1);
+      }
+      return true;
+    }catch{return false}
+  }
+  private wireDeck(el:HTMLAudioElement,deck:number){
+    el.addEventListener('playing',()=>{
+      if(this.activeDeck===deck)this.musicPlaying=true});
+    el.addEventListener('error',()=>{
+      if(this.activeDeck!==deck||!this.currentSrc)return;
+      this.musicFailed.add(this.currentSrc);
+      this.musicPlaying=false;
+      this.advanceAfterEndOrError();
+    });
+    el.addEventListener('ended',()=>{
+      if(this.activeDeck!==deck)return;
+      this.musicPlaying=false;
+      this.advanceAfterEndOrError();
+    });
+  }
+  /** Track ended/failed: rotate BR, level playlist, or menu pair. */
+  private advanceAfterEndOrError(){
+    if(this.levelKey&&this.adaptiveState){
+      const def=levelMusicFor(this.levelKey)!;
+      const list=this.adaptiveState==='battle'?def.battle:def.calm;
+      const ok=list.filter(t=>!this.musicFailed.has(t));
+      if(!ok.length)return; // synth fallback
+      this.levelTrackIndex=nextPlaylistIndex(this.levelTrackIndex,
+        list.length);
+      if(this.musicFailed.has(list[this.levelTrackIndex]!))
+        this.levelTrackIndex=list.indexOf(ok[0]!);
+      this.crossfadeTo(list[this.levelTrackIndex]!,
+        this.adaptiveState==='battle'?def.battleGain:def.calmGain,false);
+      return;
+    }
+    if(this._musicMode==='br'){
+      if(!BR_PLAYLIST.some(t=>!this.musicFailed.has(t)))return;
+      this.brTrackIndex=nextBrTrackIndex(this.brTrackIndex);
+      if(this.musicFailed.has(BR_PLAYLIST[this.brTrackIndex]!))
+        this.brTrackIndex=BR_PLAYLIST.findIndex(
+          t=>!this.musicFailed.has(t));
+      this.crossfadeTo(BR_PLAYLIST[this.brTrackIndex]!,
+        MUSIC_TRACKS.br.gain,false);
+      return;
+    }
+    if(this._musicMode==='menu'){
+      this.menuEntry++;
+      this.applyMusicMode();
+    }
+  }
+  /** Dual-deck crossfade (2.5s): fade the idle deck in, old deck out. */
+  private crossfadeTo(src:string,gain:number,loop:boolean){
+    if(!this.ensureDecks()||!this.ctx)return;
+    if(this.menuCapTimer){clearTimeout(this.menuCapTimer);
+      this.menuCapTimer=null}
+    if(this.musicFailed.has(src)){this.musicPlaying=false;return}
+    const url=this.trackUrl(src);
+    const curEl=this.activeDeck===0?this.musicEl!:this.deckB!.el;
+    if(this.currentSrc===src&&curEl.src===url&&!curEl.paused){
+      const g=this.activeDeck===0?this.musicGain!:this.deckB!.gain;
+      g.gain.setTargetAtTime(gain,this.ctx.currentTime,0.6);
+      return;
+    }
+    const nextDeck=this.activeDeck===0?1:0;
+    const nextEl=nextDeck===0?this.musicEl!:this.deckB!.el;
+    const nextGain=nextDeck===0?this.musicGain!:this.deckB!.gain;
+    const oldEl=curEl;
+    const oldGain=this.activeDeck===0?this.musicGain!:this.deckB!.gain;
+    this.activeDeck=nextDeck; this.currentSrc=src;
+    nextEl.loop=loop;
+    if(nextEl.src!==url)nextEl.src=url;
+    const t=this.ctx.currentTime;
+    nextGain.gain.cancelScheduledValues(t);
+    nextGain.gain.setValueAtTime(0,t);
+    nextGain.gain.linearRampToValueAtTime(gain,t+2.5);
+    oldGain.gain.cancelScheduledValues(t);
+    oldGain.gain.setValueAtTime(oldGain.gain.value,t);
+    oldGain.gain.linearRampToValueAtTime(0,t+2.5);
+    void nextEl.play().then(()=>{this.musicPlaying=true})
+      .catch(()=>{this.musicPlaying=false});
+    setTimeout(()=>{if(this.activeDeck!==nextDeck||oldEl!==nextEl)
+      oldEl.pause()},2700);
+  }
+  private applyMusicMode(){
+    if(this.levelKey&&this.adaptiveState){
+      const def=levelMusicFor(this.levelKey)!;
+      const list=this.adaptiveState==='battle'?def.battle:def.calm;
+      this.crossfadeTo(list[this.levelTrackIndex%list.length]!,
+        this.adaptiveState==='battle'?def.battleGain:def.calmGain,false);
+      return;
+    }
+    if(this._musicMode==='menu'){
+      if(this.menuEntry<0)this.menuEntry=0;
+      const track=menuTrackForEntry(this.menuEntry);
+      this.crossfadeTo(track.src,track.gain,false);
+      if(track.capSec>0&&typeof setTimeout!=='undefined'){
+        // Dreamworld ~1m45s, then fade back to the DREAMFALL theme.
+        this.menuCapTimer=setTimeout(()=>{
+          if(this._musicMode!=='menu')return;
+          this.menuEntry++;
+          this.applyMusicMode();
+        },track.capSec*1000);
+      }
+      return;
+    }
+    const baseTrack=musicTrackFor(this._musicMode);
+    if(!baseTrack){
+      this.musicEl?.pause(); this.deckB?.el.pause();
+      this.musicPlaying=false; this.currentSrc=''; return;
+    }
+    const src=this._musicMode==='br'
+      ?BR_PLAYLIST[this.brTrackIndex]!:baseTrack.src;
+    this.crossfadeTo(src,baseTrack.gain,this._musicMode==='game');
   }
   /** Chapter 1-6 or world id: ambient bed, reverb tail, motif. */
   setChapter(chapter:number|string){
@@ -525,6 +729,80 @@ export class AudioEngine{
   queenTaunt():boolean{
     this.tauntIndex=nextQueenTaunt(this.tauntIndex);
     return this.queenVoice(QUEEN_TAUNTS[this.tauntIndex]!);
+  }
+  /** Wonderland character line (Alice/Hatter/Cheshire/Knight), same
+   *  one-at-a-time + cooldown + duck rules as the Red Queen. */
+  wonderlandVoice(id:WonderlandVoiceId):boolean{
+    const line=WONDERLAND_VOICE_LINES[id];
+    if(!line||!this.ctx||!this.sfxBus||typeof Audio==='undefined')
+      return false;
+    const now=typeof performance!=='undefined'?performance.now():Date.now();
+    if(now<this.voiceBusyUntil||
+      now-(this.voiceLastAt.get(id)??-Infinity)<line.cooldownMs)
+      return false;
+    try{
+      if(!this.voiceEl){
+        this.voiceEl=new Audio(); this.voiceEl.preload='auto';
+        this.voiceEl.crossOrigin='anonymous';
+        const src=this.ctx.createMediaElementSource(this.voiceEl);
+        this.voiceGain=this.ctx.createGain();
+        this.voiceGain.gain.value=1.1;
+        src.connect(this.voiceGain); this.voiceGain.connect(this.sfxBus);
+      }
+      this.voiceEl.src=this.trackUrl(line.src);
+      this.voiceLastAt.set(id,now);
+      this.voiceBusyUntil=now+line.approxSec*1000;
+      this.duck(0.4,line.approxSec*0.8,1);
+      void this.voiceEl.play().catch(()=>{this.voiceBusyUntil=0});
+      return true;
+    }catch{return false}
+  }
+  /** Wonderland flavour SFX (synth, positional): teapot whistle,
+   *  mushroom bounce, teacup clink, card flutter, cage rattle,
+   *  door creak. Moderate use — section beats, not every step. */
+  wonderlandSfx(kind:'teapot'|'mushroom'|'cup'|'cards'|'cage'|'door',
+      pos?:Vec3Like){
+    const {pan,gain}=this.spatial(pos);
+    const t=this.now();
+    switch(kind){
+      case 'teapot': // kettle whistle rising
+        this.tone({type:'sine',freq:1560,freqEnd:2350,dur:0.55,
+          gain:0.07*gain,pan,reverb:0.4});
+        this.noise({dur:0.5,gain:0.05*gain,filterType:'bandpass',
+          freq:3200,freqEnd:4200,q:3,pan,reverb:0.35});
+        break;
+      case 'mushroom': // springy boing
+        this.tone({type:'sine',freq:180,freqEnd:520,dur:0.28,
+          gain:0.16*gain,pan,reverb:0.25});
+        this.tone({type:'triangle',freq:360,freqEnd:780,dur:0.2,
+          gain:0.07*gain,when:t+0.03,pan,reverb:0.25});
+        break;
+      case 'cup': // porcelain clinks
+        [2637,3520,4186].forEach((f,i)=>
+          this.tone({type:'sine',freq:f,dur:0.16,gain:0.06*gain,
+            when:t+i*0.07,pan,reverb:0.5}));
+        break;
+      case 'cards': // card flutter shuffle
+        for(let i=0;i<5;i++)
+          this.noise({dur:0.045,gain:0.08*gain,filterType:'bandpass',
+            freq:2400+i*220,q:1.6,when:t+i*0.055,pan,reverb:0.3});
+        break;
+      case 'cage': // chain/bar rattle
+        for(let i=0;i<4;i++)
+          this.tone({type:'square',freq:1180+i*340,dur:0.07,
+            gain:0.035*gain,filterFreq:3600,when:t+i*0.09,pan,
+            reverb:0.55});
+        this.noise({dur:0.35,gain:0.05*gain,filterType:'highpass',
+          freq:3800,pan,reverb:0.5});
+        break;
+      case 'door': // creak + latch
+        this.tone({type:'sawtooth',freq:140,freqEnd:210,dur:0.5,
+          gain:0.05*gain,filterFreq:620,filterType:'bandpass',q:4,
+          pan,reverb:0.45});
+        this.noise({dur:0.05,gain:0.1*gain,filterType:'bandpass',
+          freq:1900,q:2,when:t+0.48,pan,reverb:0.3});
+        break;
+    }
   }
   /** Current beat phase of the running loop (phase 0 if not started) —
    *  lets gameplay sync resonance checks to the audible beat. */

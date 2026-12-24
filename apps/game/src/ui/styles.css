@@ -713,3 +713,23 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .loadout-navbar button.sel{background:#ff2d95;color:#fff;outline:2px solid #fff}
 .equip-notice{background:rgba(20,80,40,.85);border:1px solid #78ffaa;color:#eafff0;padding:10px 12px;border-radius:10px;font-weight:800}
 .equip-truth{border:1px solid #22d3ee;background:rgba(8,30,50,.7);padding:10px 12px;border-radius:10px}
+
+/* Menu fits screen width (Chris Dec 24): no horizontal overflow at any
+   viewport; panel/topbar/grids shrink to the screen, never past it. */
+html,body{width:100%;max-width:100dvw;overflow-x:hidden}
+.shell{width:100dvw;max-width:100dvw;overflow-x:hidden}
+.topbar{max-width:100dvw;flex-wrap:wrap;row-gap:4px}
+.panel{width:min(1180px,100dvw);max-width:100dvw;margin-inline:auto;
+  overflow-x:hidden}
+.panel section,.mp-panel{max-width:100%}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(138px,100%),1fr))}
+.grenade-grid{grid-template-columns:repeat(auto-fill,minmax(min(196px,100%),1fr))}
+.world-row,.row-card,.loadout-summary,.tier-track{max-width:100%}
+img,canvas,video{max-width:100%}
+@media(max-width:640px){
+  .topbar{padding:6px 8px;gap:4px}
+  .panel{padding:6px 8px}
+  .world{min-width:min(110px,44vw)}
+  .play-btn{padding:9px 22px}
+  .promptbar{gap:8px;padding:6px 8px}
+}
