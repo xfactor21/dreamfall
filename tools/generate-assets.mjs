@@ -2841,19 +2841,66 @@ function main() {
     const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString());
     let triangles = 0, vertices = 0;
     const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-    for (const mesh of gltf.meshes ?? []) for (const prim of mesh.primitives) {
-      const acc = gltf.accessors[prim.attributes.POSITION];
-      vertices += acc.count;
-      triangles += (prim.indices !== undefined
-        ? gltf.accessors[prim.indices].count : acc.count) / 3;
-      if (acc.min && acc.max) for (let i = 0; i < 3; i++) {
-        min[i] = Math.min(min[i], acc.min[i]);
-        max[i] = Math.max(max[i], acc.max[i]);
+    // Bounds through node transforms: meshopt-quantized GLBs store
+    // POSITION in int16 space and carry the dequantize scale/offset on
+    // the mesh node — raw accessor min/max would read ±32767.
+    const nodeOfMesh = new Map();
+    for (const node of gltf.nodes ?? [])
+      if (node.mesh !== undefined && !nodeOfMesh.has(node.mesh))
+        nodeOfMesh.set(node.mesh, node);
+    const xform = (node, p) => {
+      const s = node?.scale ?? [1, 1, 1], t = node?.translation ?? [0, 0, 0];
+      const q = node?.rotation ?? [0, 0, 0, 1];
+      const [x, y, z] = [p[0] * s[0], p[1] * s[1], p[2] * s[2]];
+      const [qx, qy, qz, qw] = q;
+      const ix = qw * x + qy * z - qz * y, iy = qw * y + qz * x - qx * z;
+      const iz = qw * z + qx * y - qy * x, iw = -qx * x - qy * y - qz * z;
+      return [ix * qw + iw * -qx + iy * -qz - iz * -qy + t[0],
+        iy * qw + iw * -qy + iz * -qx - ix * -qz + t[1],
+        iz * qw + iw * -qz + ix * -qy - iy * -qx + t[2]];
+    };
+    (gltf.meshes ?? []).forEach((mesh, meshIdx) => {
+      const node = nodeOfMesh.get(meshIdx);
+      for (const prim of mesh.primitives) {
+        const acc = gltf.accessors[prim.attributes.POSITION];
+        vertices += acc.count;
+        triangles += (prim.indices !== undefined
+          ? gltf.accessors[prim.indices].count : acc.count) / 3;
+        // Normalized quantized POSITION: accessor min/max are raw ints;
+        // the shader divides by the type max before the node transform.
+        const normDiv = acc.normalized
+          ? ({5120: 127, 5121: 255, 5122: 32767, 5123: 65535}[acc.componentType] ?? 1)
+          : 1;
+        if (acc.min && acc.max)
+          for (const cx of [acc.min[0] / normDiv, acc.max[0] / normDiv])
+            for (const cy of [acc.min[1] / normDiv, acc.max[1] / normDiv])
+              for (const cz of [acc.min[2] / normDiv, acc.max[2] / normDiv]) {
+                const p = xform(node, [cx, cy, cz]);
+                for (let i = 0; i < 3; i++) {
+                  min[i] = Math.min(min[i], p[i]);
+                  max[i] = Math.max(max[i], p[i]);
+                }
+              }
       }
-    }
-    const bounds = Number.isFinite(min[0])
-      ? {min, max, size: max.map((v, i) => v - min[i])}
-      : {min: [0, 0, 0], max: [0, 3.44, 0]};
+    });
+    // Meshopt-quantized SKINNED kits: dequantize lives in the inverse
+    // bind matrices, so accessor bounds stay int16-absurd. Use bounds
+    // measured through the runtime three.js loader (Dec 24 kits).
+    const MEASURED_BOUNDS = {
+      chris: {min: [-0.917, 0, -0.203], max: [0.917, 1.70, 0.202]},
+      'xfactor-stock': {min: [-0.616, 0, -0.193], max: [0.618, 1.80, 0.194]},
+      'red-queen': {min: [-0.901, 0.25, -0.841], max: [0.901, 2.138, 0.841]},
+    };
+    const absurd = !Number.isFinite(min[0])
+      || max.some((v, i) => v - min[i] > 50)
+      || (min.every((v) => v === -1) && max.every((v) => v === 1));
+    const bounds = absurd && MEASURED_BOUNDS[id]
+      ? {...MEASURED_BOUNDS[id],
+        size: MEASURED_BOUNDS[id].max.map(
+          (v, i) => v - MEASURED_BOUNDS[id].min[i])}
+      : Number.isFinite(min[0])
+        ? {min, max, size: max.map((v, i) => v - min[i])}
+        : {min: [0, 0, 0], max: [0, 3.44, 0]};
     written.push({id, rel, bytes: buf.length, triangles, vertices,
       parts: gltf.meshes?.length ?? 0,
       materials: gltf.materials?.length ?? 0, bounds});

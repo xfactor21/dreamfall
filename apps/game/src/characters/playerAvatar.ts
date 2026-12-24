@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {operatorById,skinModelRef} from '@dreamfall/content';
+import {operatorById,skinModelRef,
+  signatureWeaponIdForAvatar} from '@dreamfall/content';
 import {assets} from '../assets/loader';
 import {operatorMesh,animateOperator,operatorFire,operatorHit,
   setGogglesDown,disposeObject} from './operatorMesh';
@@ -17,14 +18,17 @@ import {operatorMesh,animateOperator,operatorFire,operatorHit,
  *  Origin at feet, faces +Z (Game sets rotation.y = player.yaw + PI). */
 export type StockClipRole='idle'|'walk'|'run'|'jump'|'hit'|'death'|'gun'|'aim';
 const STOCK_CLIP_PREFS:Record<StockClipRole,string[]> = {
-  idle:['Idle','IDLE','idle','gun_idle','cage_idle_somber'],
-  walk:['walk','Walk','walk_somber'],
-  run:['Run','RUN','run','walk'],
-  jump:['Jump','JUMP','jump'],
-  hit:['Hurt','HURT','hit','Hit','hurt'],
-  death:['death','Death','die','Hurt','HURT','hurt'],
-  gun:['ShardFan_Ranged','SPRAY_BLASTER_ATTACK','shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack'],
-  aim:['Idle','IDLE','aim','gun_idle','idle'],
+  // 0.22 kits: Chris 14 clips (Idle/Run/Jump_Start/Weapon_Aim/...),
+  // xFactor v0.02 only Death_* + Unsorted_* (honest fallback until
+  // idle/run/jump/weapon clips are authored — never idle on Death).
+  idle:['Idle','IDLE','idle','Weapon_Idle','gun_idle','cage_idle_somber','Unsorted_Gesture'],
+  walk:['walk','Walk','walk_somber','Unsorted_Move','Run'],
+  run:['Run','RUN','run','Unsorted_Move','walk'],
+  jump:['Jump_Start','Jump','JUMP','jump','Unsorted_Step'],
+  hit:['Hurt','HURT','hit','Hit','hurt','Unsorted_Gesture'],
+  death:['Death','death','Death_Fall','Death_Kneel','die','Hurt','HURT','hurt'],
+  gun:['Weapon_Fire','ShardFan_Ranged','SPRAY_BLASTER_ATTACK','shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack','Unsorted_Gesture'],
+  aim:['Weapon_Aim','Idle','IDLE','aim','gun_idle','idle','Unsorted_Gesture'],
 };
 const STOCK_CLIP_PATTERNS:Record<StockClipRole,RegExp> = {
   idle:/gun_idle|idle/i, walk:/walk/i, run:/run|sprint/i,
@@ -60,9 +64,9 @@ export const AUTHORED_OPERATORS=new Set(['gremlin','clock','void',
 /** Authored body height per operator/skin model (metres). */
 export const AUTHORED_HEIGHT_M:Record<string,number>={
   gremlin:1.79, // kit bbox incl. twin-tails; body ~1.52
-  clock:2.04,void:1.84,'xfactor-stock':1.96,wanderer:1.88,
+  clock:2.04,void:1.84,'xfactor-stock':1.80,wanderer:1.88,
   mono:2.20,keytar:1.80,rookie:1.76,host:1.86,singer:1.82,surfer:1.84,
-  burrow:1.58,nightmare:1.98,'alice-b':1.68,royal:1.90,chris:1.90};
+  burrow:1.58,nightmare:1.98,'alice-b':1.68,royal:1.90,chris:1.70};
 export const authoredHeightM=(operatorId:string,skinId?:string)=>
   skinId==='alice-mirror-skin'?1.68
   :AUTHORED_HEIGHT_M[operatorId]??1.85;
@@ -90,6 +94,28 @@ export function prepareAuthoredGlb(glb:THREE.Group,heightM=1.62):THREE.Group{
 }
 /** Back-compat name (Alice cage/shadow handling lives above). */
 export const prepareAliceGlb=prepareAuthoredGlb;
+
+/** 0.22 character kits ship their unique weapon WITH the character
+ *  (Chris standard): attach the signature weapon GLB to the kit's
+ *  WeaponSocket_R at zero transform (kit contract). Only kits that
+ *  carry the socket get one; failure leaves the body unarmed rather
+ *  than breaking the avatar. Returns a cancel fn. */
+export function attachSignatureWeapon(glb:THREE.Group,
+    operatorId:string):()=>void{
+  let socket:THREE.Object3D|undefined;
+  glb.traverse(o=>{if(o.name==='WeaponSocket_R')socket=o});
+  if(!socket)return()=>{};
+  let cancelled=false;
+  const weaponId=signatureWeaponIdForAvatar(operatorId);
+  void assets.loadWeapon(weaponId).then(loaded=>{
+    if(cancelled||loaded.source!=='glb')return;
+    const weapon=loaded.group;
+    weapon.name=`signature-weapon:${weaponId}`;
+    weapon.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
+    socket!.add(weapon);
+  }).catch(()=>{/* unarmed body stays */});
+  return()=>{cancelled=true};
+}
 
 export interface PlayerAvatarState{
   speed:number; grounded:boolean; vy?:number;
@@ -159,6 +185,7 @@ export class PlayerAvatar{
       this.inner=glb;
       this.group.add(glb);
       this.source='glb';
+      attachSignatureWeapon(glb,this.operatorId);
       const clips=loaded.animations??[];
       if(clips.length){
         this.mixer=new THREE.AnimationMixer(glb);
@@ -272,6 +299,7 @@ export function attachStockToPreview(preview:THREE.Group):()=>void{
     if(old)disposeObject(old);
     inner.clear();
     inner.add(glb);
+    attachSignatureWeapon(glb,operatorId);
     preview.userData.stockGlb=true;
     const clips=loaded.animations??[];
     if(clips.length){

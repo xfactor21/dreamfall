@@ -39,6 +39,20 @@ describe('xFactor stock avatar',()=>{
       jump:'JUMP',hit:'HURT',death:'HURT',gun:'SPRAY_BLASTER_ATTACK',
       aim:'IDLE'});
   });
+  it('maps 0.22 Chris kit clips (Weapon_Aim/Fire, Jump_Start)',()=>{
+    const roles=mapStockClips(['Crouch_Slide','Death','Hurt','Idle',
+      'Jump_Fall','Jump_Start','Land','Melee_Punch','Run','Victory',
+      'Weapon_Aim','Weapon_Fire','Weapon_Idle','Weapon_Reload']);
+    expect(roles).toMatchObject({idle:'Idle',run:'Run',jump:'Jump_Start',
+      hit:'Hurt',death:'Death',gun:'Weapon_Fire',aim:'Weapon_Aim'});
+  });
+  it('maps 0.22 xFactor kit fallback (never idles on Death)',()=>{
+    const roles=mapStockClips(['Death_Fall','Death_Kneel',
+      'Unsorted_Gesture','Unsorted_Move','Unsorted_Step']);
+    expect(roles).toMatchObject({idle:'Unsorted_Gesture',
+      walk:'Unsorted_Move',run:'Unsorted_Move',jump:'Unsorted_Step',
+      death:'Death_Fall',gun:'Unsorted_Gesture',aim:'Unsorted_Gesture'});
+  });
   it('xFactor stock is the default operator/skin for a fresh save',()=>{
     expect(DEFAULT_SAVE.equippedSkin).toBe('xfactor-stock');
     expect(DEFAULT_SAVE.owned).toContain('xfactor-stock');

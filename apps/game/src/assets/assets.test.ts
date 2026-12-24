@@ -58,8 +58,17 @@ describe('asset manifest', () => {
         animations?: readonly string[]} | undefined;
     expect(stock?.path).toBe('operators/xfactor-stock.glb');
     expect(stock?.authored).toBe(true);
+    // 0.22 xFactor kit v0.02: Death + Unsorted fallback clips only.
     expect(stock?.animations).toEqual(expect.arrayContaining(
-      ['Idle', 'Walk', 'Run', 'Jump', 'Hit', 'Death', 'Attack']));
+      ['Death_Fall', 'Death_Kneel', 'Unsorted_Gesture',
+       'Unsorted_Move', 'Unsorted_Step']));
+    const chris = assetEntry('operator', 'chris') as unknown as
+      {authored?: boolean; animations?: readonly string[]} | undefined;
+    expect(chris?.authored).toBe(true);
+    expect(chris?.animations).toHaveLength(14);
+    expect(chris?.animations).toEqual(expect.arrayContaining(
+      ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
+       'Weapon_Reload', 'Death']));
     expect(ASSET_MANIFEST.counts.extras).toBe(11); // Gilded extra removed 0.20
     // Chris models: Shadow Spade Knight (0.20, supplied zip), Trickster
     for (const id of ['card-knight-sentry','phantom-trickster']) {

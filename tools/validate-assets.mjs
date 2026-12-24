@@ -34,10 +34,12 @@ for (const cat of Object.keys(expect))
   for (const [id, e] of Object.entries(manifest[cat])) entries.push([`${cat}/${id}`, e.path]);
 
 globalThis.self ??= globalThis; // three GLTFLoader texture path expects browser `self` in Node
-let GLTFLoader = null;
+let GLTFLoader = null, MeshoptDecoder = null;
 try {
   ({GLTFLoader} = await import(
     '../apps/game/node_modules/three/examples/jsm/loaders/GLTFLoader.js'));
+  ({MeshoptDecoder} = await import(
+    '../apps/game/node_modules/three/examples/jsm/libs/meshopt_decoder.module.js'));
 } catch (err) {
   console.warn(`three GLTFLoader unavailable (${err.message}); structural checks only`);
 }
@@ -66,9 +68,15 @@ for (const [label, rel] of entries) {
   if (binOff + 8 + binLen !== buf.length) fail('chunk lengths do not add up to file size');
   if (gltf.asset?.version !== '2.0') fail('asset.version != 2.0');
   if (gltf.buffers?.[0]?.byteLength > binLen) fail('buffer byteLength exceeds BIN chunk');
-  for (const [i, bv] of (gltf.bufferViews ?? []).entries())
-    if (bv.byteOffset + bv.byteLength > binLen) fail(`bufferView ${i} out of bounds`);
-  const compSize = {5126: 4, 5125: 4, 5123: 2, 5121: 1};
+  // EXT_meshopt_compression fallback views declare the UNCOMPRESSED
+  // length and may exceed the BIN chunk; the extension view is real.
+  for (const [i, bv] of (gltf.bufferViews ?? []).entries()) {
+    const ext = bv.extensions?.EXT_meshopt_compression;
+    const off = ext ? ext.byteOffset : bv.byteOffset;
+    const len = ext ? ext.byteLength : bv.byteLength;
+    if (off + len > binLen) fail(`bufferView ${i} out of bounds`);
+  }
+  const compSize = {5126: 4, 5125: 4, 5123: 2, 5122: 2, 5121: 1, 5120: 1};
   const typeCount = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4};
   for (const [i, acc] of (gltf.accessors ?? []).entries()) {
     const bv = gltf.bufferViews[acc.bufferView];
@@ -94,6 +102,7 @@ for (const [label, rel] of entries) {
   if (GLTFLoader) {
     try {
       const loader = new GLTFLoader();
+      if (MeshoptDecoder) loader.setMeshoptDecoder(MeshoptDecoder);
       const parsed = await loader.parseAsync(
         buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
       let meshes = 0;
