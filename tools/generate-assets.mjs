@@ -2889,6 +2889,7 @@ function main() {
     const MEASURED_BOUNDS = {
       chris: {min: [-0.917, 0, -0.203], max: [0.917, 1.70, 0.202]},
       'xfactor-stock': {min: [-0.616, 0, -0.193], max: [0.618, 1.80, 0.194]},
+      'xfactor-alt': {min: [-0.620, 0, -0.238], max: [0.621, 1.80, 0.181]},
       'red-queen': {min: [-0.901, 0.25, -0.841], max: [0.901, 2.138, 0.841]},
     };
     const absurd = !Number.isFinite(min[0])
@@ -2970,6 +2971,11 @@ function main() {
     emit('operators', spades.id, buildOperator(spades),
       {name: spades.name, kind: 'royal', origin: 'feet', forward: '+Z'},
       `skin:${spades.id}`);
+  // Dec 24: xFactor-2 v.03 alt skin (authored only; no procedural twin).
+  const xfAlt = emitAuthored('operators', 'xfactor-alt',
+    {name: 'xFactor — Alt v.03', kind: 'xfactor-stock', origin: 'feet',
+      forward: '+Z'}, 'skin:xfactor-alt');
+  if (xfAlt) manifest.extras.skinOperators['xfactor-alt'] = xfAlt;
   for (const enemy of WONDERLAND_ENEMIES) {
     const meta = {name: enemy.name, level: enemy.level, role: enemy.role,
       motion: enemy.motion, origin: 'feet', forward: '+Z'};

@@ -69,6 +69,7 @@ export const AUTHORED_HEIGHT_M:Record<string,number>={
   burrow:1.58,nightmare:1.98,'alice-b':1.68,royal:1.90,chris:1.70};
 export const authoredHeightM=(operatorId:string,skinId?:string)=>
   skinId==='alice-mirror-skin'?1.68
+  :skinId==='xfactor-alt-v03'?1.80 // v.03 kit-native, same as base xFactor
   :AUTHORED_HEIGHT_M[operatorId]??1.85;
 /** Prepare an authored Alice GLB for play/cage: hide the baked birdcage
  *  prop (the engine owns THE cage — showing both made a tiny Alice in a

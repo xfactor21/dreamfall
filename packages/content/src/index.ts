@@ -235,6 +235,14 @@ export const AVATAR_SKINS:AvatarSkin[]=[
     coins:0,accent:'#4fe3ff',model:'skin:alice-mirror',
     palette:{c1:'#1b2438',c2:'#07070c',accent:'#4fe3ff'},
     design:{...avatarById('alice-b').skin,trim:'#4fe3ff',pattern:'mirror-shadow'}},
+  // Dec 24: xFactor-2 v.03 kit as ALT SKIN for now (Chris) — selectable
+  // only inside equipped xFactor's panel, free, same X-Shuriken
+  // Launcher signature (kit weapon included, stats unchanged).
+  {id:'xfactor-alt-v03',avatarId:'xfactor-stock',name:'xFactor — Alt v.03',
+    rarity:'legendary',desc:'Alt skin: striped hood, stitched neon mask, crossbody bags, full 14-clip kit (idle/run/jump/slide/melee/hurt/death/victory/weapon). Same X-Shuriken Launcher.',
+    coins:0,accent:'#ff2e9a',model:'skin:xfactor-alt',
+    palette:{c1:'#14141c',c2:'#07070c',accent:'#ff2e9a'},
+    design:{...avatarById('xfactor-stock').skin,trim:'#ff2e9a',pattern:'neon-stitch'}},
 ];
 export const skinsForAvatar=(avatarId:string)=>
   AVATAR_SKINS.filter(s=>s.avatarId===avatarId);

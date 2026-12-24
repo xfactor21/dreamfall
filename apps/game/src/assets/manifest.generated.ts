@@ -3218,6 +3218,53 @@ export const ASSET_MANIFEST = {
           "Hit",
           "Death"
         ]
+      },
+      "xfactor-alt": {
+        "name": "xFactor — Alt v.03",
+        "kind": "xfactor-stock",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "operators/xfactor-alt.glb",
+        "url": "models/operators/xfactor-alt.glb",
+        "bytes": 1104480,
+        "triangles": 23096,
+        "vertices": 31071,
+        "parts": 3,
+        "materials": 4,
+        "bounds": {
+          "min": [
+            -0.62,
+            0,
+            -0.238
+          ],
+          "max": [
+            0.621,
+            1.8,
+            0.181
+          ],
+          "size": [
+            1.241,
+            1.8,
+            0.419
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Crouch_Slide",
+          "Death",
+          "Hurt",
+          "Idle",
+          "Jump_Fall",
+          "Jump_Start",
+          "Land",
+          "Melee_Punch",
+          "Run",
+          "Victory",
+          "Weapon_Aim",
+          "Weapon_Fire",
+          "Weapon_Idle",
+          "Weapon_Reload"
+        ]
       }
     }
   },
@@ -3306,6 +3353,7 @@ export const ASSET_MANIFEST = {
     "terrain:dream-gate": "props/terrain/dream-gate.glb",
     "terrain:chaos-coin": "props/terrain/chaos-coin.glb",
     "skin:card-knight-spades": "operators/card-knight-spades.glb",
+    "skin:xfactor-alt": "operators/xfactor-alt.glb",
     "enemy:cheshire-drone": "enemies/cheshire-drone.glb",
     "enemy:mad-hatter-brute": "enemies/mad-hatter-brute.glb",
     "enemy:queen-of-hearts-eye": "enemies/queen-of-hearts-eye.glb",
@@ -3325,9 +3373,9 @@ export const ASSET_MANIFEST = {
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 11,
+    "extras": 12,
     "total": 69,
-    "grandTotal": 94
+    "grandTotal": 95
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;

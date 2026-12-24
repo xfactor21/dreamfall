@@ -81,7 +81,7 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
   it('two xFactors merged; EGO skin Xed (0.19): default look only',()=>{
     expect(AVATARS.some(a=>a.id==='ego')).toBe(false);
     expect(skinsForAvatar('xfactor-stock').map(s=>s.id))
-      .toEqual(['xfactor-stock-default']);
+      .toEqual(['xfactor-stock-default','xfactor-alt-v03']); // EGO gone; Alt v.03 Dec 24
     expect(skinById('ego-original')).toBeUndefined();
     expect(skinById('card-knight-gilded')).toBeUndefined();
     expect(skinById('card-knight-spades')).toBeUndefined();
@@ -112,9 +112,15 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
     const dark=skinById('alice-mirror-skin')!;
     expect(dark.name).toContain('Dark Mirror');
     expect(skinModelRef(dark.id)).toEqual({category:'skin',id:'alice-mirror'});
-    // Only non-default version in the whole roster.
+    // Non-default versions: Dark Mirror + xFactor Alt v.03 (Dec 24).
     expect(AVATAR_SKINS.filter(s=>!s.id.endsWith('-default')).map(s=>s.id))
-      .toEqual(['alice-mirror-skin']);
+      .toEqual(['alice-mirror-skin','xfactor-alt-v03']);
+    const alt=skinById('xfactor-alt-v03')!;
+    expect(alt.avatarId).toBe('xfactor-stock');
+    expect(alt.coins).toBe(0);
+    expect(skinModelRef(alt.id)).toEqual({category:'skin',id:'xfactor-alt'});
+    expect(skinsForAvatar('xfactor-stock').map(s=>s.id))
+      .toEqual(['xfactor-stock-default','xfactor-alt-v03']);
     const spade=skinById('royal-default')!;
     expect(spade.avatarId).toBe('royal');
     expect(spade.name).toBe('Card Knight — Shadow Spade');
@@ -186,7 +192,7 @@ describe('0.19 signature powers + roster sections',()=>{
     expect(brPowerChoices(['gremlin'],'xfactor-stock').map(p=>p.avatarId).sort())
       .toEqual(['gremlin','xfactor-stock']);
   });
-  it('roster is base 7 / unlockable 6 / limited 3; Dark Mirror only version',()=>{
+  it('roster is base 7 / unlockable 6 / limited 3; Dark Mirror + xFactor Alt versions',()=>{
     expect(CORE_AVATARS).toHaveLength(7);
     expect(UNLOCKABLE_AVATARS).toHaveLength(6);
     expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','royal']);

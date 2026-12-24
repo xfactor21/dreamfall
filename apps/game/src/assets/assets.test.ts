@@ -69,7 +69,7 @@ describe('asset manifest', () => {
     expect(chris?.animations).toEqual(expect.arrayContaining(
       ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
        'Weapon_Reload', 'Death']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(11); // Gilded extra removed 0.20
+    expect(ASSET_MANIFEST.counts.extras).toBe(12); // + xFactor Alt v.03 skin Dec 24
     // Chris models: Shadow Spade Knight (0.20, supplied zip), Trickster
     for (const id of ['card-knight-sentry','phantom-trickster']) {
       expect(extras[id]?.path).toBe(`enemies/${id}.glb`);
@@ -95,7 +95,15 @@ describe('asset manifest', () => {
     expect(alice.authored).toBe(true);
     expect(alice.animations).toHaveLength(12);
     // Skin category resolves extras without touching canonical counts.
-    expect(assetIds('skin').sort()).toEqual(['alice-mirror','card-knight-spades']);
+    expect(assetIds('skin').sort()).toEqual(['alice-mirror','card-knight-spades','xfactor-alt']);
+    expect(assetEntry('skin','xfactor-alt')?.path)
+      .toBe('operators/xfactor-alt.glb');
+    const alt = assetEntry('skin','xfactor-alt') as unknown as
+      {authored?: boolean; animations?: readonly string[]};
+    expect(alt.authored).toBe(true);
+    expect(alt.animations).toHaveLength(14);
+    expect(alt.animations).toEqual(expect.arrayContaining(
+      ['Idle','Run','Jump_Start','Weapon_Aim','Weapon_Fire','Death']));
     expect(assetEntry('skin','card-knight-spades')?.path)
       .toBe('operators/card-knight-spades.glb');
     expect(assetEntry('skin','alice-mirror')?.path)
