@@ -2787,7 +2787,7 @@ function main() {
       'counts.grandTotal includes supplemental.',
     operators: {}, weapons: {}, weaponLooks: {}, enemies: {}, props: {},
     banners: {}, terrain: {},
-    extras: {limitedOperators: {}, wonderlandEnemies: {}, skinOperators: {}, weaponViews: {}},
+    extras: {limitedOperators: {}, wonderlandEnemies: {}, skinOperators: {}, weaponViews: {}, wonderlandProps: {}},
     assets: {},
   };
   const written = [];
@@ -2984,6 +2984,15 @@ function main() {
     {name: 'xFactor — Alt v.03', kind: 'xfactor-stock', origin: 'feet',
       forward: '+Z'}, 'skin:xfactor-alt');
   if (xfAlt) manifest.extras.skinOperators['xfactor-alt'] = xfAlt;
+  // Dec 24 Wonderland asset pack 0.1.3 (Chris): mushroom/castle/cage
+  // LOD1 authored props, runtime via terrain table (manifest.ts).
+  for (const id of ['wonderland-mushroom', 'wonderland-castle',
+      'wonderland-cage', 'wonderland-gate',
+      'wonderland-tea-party']) {
+    const prop = emitAuthored('props/terrain', id,
+      {name: id, origin: 'base', forward: '-Z'}, `terrain:${id}`);
+    if (prop) manifest.extras.wonderlandProps[id] = prop;
+  }
   for (const enemy of WONDERLAND_ENEMIES) {
     const meta = {name: enemy.name, level: enemy.level, role: enemy.role,
       motion: enemy.motion, origin: 'feet', forward: '+Z'};
@@ -3006,7 +3015,8 @@ function main() {
     extras: Object.keys(manifest.extras.limitedOperators).length +
       Object.keys(manifest.extras.wonderlandEnemies).length +
       Object.keys(manifest.extras.skinOperators).length +
-      Object.keys(manifest.extras.weaponViews).length,
+      Object.keys(manifest.extras.weaponViews).length +
+      Object.keys(manifest.extras.wonderlandProps).length,
     total: canonical, grandTotal: written.length};
   writeFileSync(join(MODELS, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 

@@ -21,7 +21,7 @@ describe('asset manifest', () => {
     expect(assetIds('enemy')).toHaveLength(9);
     expect(assetIds('prop')).toHaveLength(6);
     expect(assetIds('banner')).toHaveLength(6);
-    expect(assetIds('terrain')).toHaveLength(8);
+    expect(assetIds('terrain')).toHaveLength(13);
     expect(ASSET_MANIFEST.counts.total).toBe(69);
   });
   it('matches content ids (operators, weapons, looks)', () => {
@@ -69,7 +69,7 @@ describe('asset manifest', () => {
     expect(chris?.animations).toEqual(expect.arrayContaining(
       ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
        'Weapon_Reload', 'Death']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(15); // + Alt skin + 3 weapon-pack view GLBs Dec 24
+    expect(ASSET_MANIFEST.counts.extras).toBe(20); // + Alt skin + 3 weapon views + 3 Wonderland props Dec 24
     // Chris models: Shadow Spade Knight (0.20, supplied zip), Trickster
     for (const id of ['card-knight-sentry','phantom-trickster']) {
       expect(extras[id]?.path).toBe(`enemies/${id}.glb`);

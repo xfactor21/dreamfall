@@ -15,7 +15,7 @@
  * an "update ready" prompt and posts SKIP_WAITING on the player's tap. */
 'use strict';
 
-var VERSION = 'dreamfall-v9';
+var VERSION = 'dreamfall-v10';
 var SHELL = VERSION + '-shell';
 var RUNTIME = VERSION + '-runtime';
 var MODELS = VERSION + '-models';

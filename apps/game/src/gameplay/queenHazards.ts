@@ -132,6 +132,8 @@ export class QueenHazards{
   private chainLinks:THREE.Mesh[]=[];
   private alice=new THREE.Group();
   private aliceMixer:THREE.AnimationMixer|null=null;
+  private cageMixer:THREE.AnimationMixer|null=null;
+  private cageClips:THREE.AnimationClip[]=[];
   private cageBaseY=0; private cageTargetY=0;
   private notches=0; private cageOpened=false; private aliceOut=0;
   private disposed=false;
@@ -202,6 +204,41 @@ export class QueenHazards{
     this.group.add(anchor);
     this.layoutChain();
     this.tryLoadAliceGlb();
+    this.tryLoadCageGlb();
+  }
+  /** Asset pack 0.1.3 cage LOD1 replaces procedural cage; lift/notch/
+   *  Alice logic unchanged, sway loop + open clip from the GLB. */
+  private tryLoadCageGlb(){
+    if(typeof document==='undefined')return;
+    const base=(import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL??'/';
+    const url=`${base.endsWith('/')?base:`${base}/`}models/props/terrain/wonderland-cage.glb`;
+    createGltfLoader().loadAsync(url).then(gltf=>{
+      if(this.disposed)return;
+      const model=gltf.scene as THREE.Group;
+      model.position.y=-2.1; // GLB origin = ground ring centre
+      model.traverse(o=>{
+        if(o instanceof THREE.Mesh)o.castShadow=true;
+        if(/ring_glyphs|charge_ring/i.test(o.name))o.visible=false;
+      });
+      for(const child of[...this.cageLift.children])
+        if(child!==this.alice)child.visible=false;
+      this.cageLift.add(model);
+      this.cageClips=gltf.animations;
+      if(gltf.animations.length){
+        this.cageMixer=new THREE.AnimationMixer(model);
+        const sway=gltf.animations.find(a=>a.name==='sway');
+        if(sway)this.cageMixer.clipAction(sway).play();
+        if(this.cageOpened)this.playCageOpen();
+      }
+    }).catch(()=>{/* procedural cage stays */});
+  }
+  private playCageOpen(){
+    const open=this.cageClips.find(a=>a.name==='open');
+    if(open&&this.cageMixer){
+      const act=this.cageMixer.clipAction(open);
+      act.setLoop(THREE.LoopOnce,1);act.clampWhenFinished=true;
+      act.reset().play();
+    }
   }
   private layoutChain(){
     const pos=QUEEN_CAGE_POS;
@@ -252,6 +289,7 @@ export class QueenHazards{
   }
   cageOpen(){
     this.cageOpened=true;
+    this.playCageOpen();
     this.cageTargetY=this.host.groundY(QUEEN_CAGE_POS.x,QUEEN_CAGE_POS.z)+0.12;
     const at=this.cageLift.position.clone().add(new THREE.Vector3(0,1.5,1.6));
     this.host.burst(at,'#ffc440',26,5);
@@ -717,6 +755,7 @@ export class QueenHazards{
       this.alice.rotation.y=Math.sin(this.elapsedMs/1900)*0.16;
     }
     this.aliceMixer?.update(dt);
+    this.cageMixer?.update(dt);
   }
 
   private disposeObj(obj:THREE.Object3D){

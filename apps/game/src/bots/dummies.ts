@@ -226,8 +226,9 @@ const RIG_CLIP_PREFS:Record<string,Partial<Record<RigClipRole,string[]>>>={
   // Authored clips (Dec 16 exports): Idle/Walk/Attack/Hit/Death.
   'cheshire-hq':{idle:['Idle','float_idle'],move:['Walk','float_idle'],
     attack:['Attack','grin_bite'],hurt:['Hit'],death:['Death','teleport_vanish']},
-  'neon-royal-teapot':{idle:['Idle'],move:['Walk'],
-    attack:['Attack'],hurt:['Hit'],death:['Death']},
+  // Dec 24 asset pack 0.1.3: idle loop + charge telegraph clips.
+  'neon-royal-teapot':{idle:['idle','Idle'],move:['idle','Walk'],
+    attack:['charge','Attack'],hurt:['Hit'],death:['Death']},
   // 0.18 Red Queen B kit: 24 clips (Idle/Glide/Intro/Slam/HeartVolley/
   // Summon/CageTap/CageYank/ThornCast/RoseNova/Shuffle/PaintChannel/
   // Combo/Dash/Guillotine/MirrorSummon/TransitionLaugh/Stagger/Hit/
@@ -312,6 +313,8 @@ function loadEnemyGlb(enemyId:string):Promise<{root:THREE.Group;animations:THREE
       const gltf=await createGltfLoader().loadAsync(
         `${base.endsWith('/')?base:`${base}/`}models/${entry.path}`);
       const root=new THREE.Group(); root.add(gltf.scene);
+      // Teapot pack origin sits 0.42m above its feet (legs below 0).
+      if(enemyId==='neon-royal-teapot')gltf.scene.position.y=0.42;
       root.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
       return {root,animations:gltf.animations};
     })();

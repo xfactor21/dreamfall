@@ -32,9 +32,10 @@ export function districtTopology(mirror=1):LevelTopology{
  *  the divider and could not be completed. North is -z: a section's
  *  placements must satisfy z > gateZBetween(section,next). */
 export function gateZBetween(
-  section:{waypoint:{z:number}},
+  section:{waypoint:{z:number};gateZ?:number},
   next:{checkpoint:{z:number}}):number{
-  return (section.waypoint.z+next.checkpoint.z)/2;
+  // Authored barrier line (Ch.4 Chris placement Dec 24) wins.
+  return section.gateZ??(section.waypoint.z+next.checkpoint.z)/2;
 }
 export function topologyIsLinear(t:LevelTopology):boolean{
  const spine=t.nodes.filter(n=>n.kind==='spine'||n.kind==='finale');

@@ -45,7 +45,7 @@ export interface BuiltWorld{
   solids?:SolidBox[];
   terrain?:(x:number,z:number)=>number;
   terrainTheme?:TerrainTheme;
-  bounds?:{x:number;zMin:number;zMax:number};
+  bounds?:{x:number;minX?:number;maxX?:number;zMin:number;zMax:number};
   destructibles?:DestructibleState[];
   /** Shoot an interactable. On 'fallen', `chained` lists props the
    *  blast/switch also brought down (visuals+solids already handled

@@ -31,7 +31,7 @@ const TABLES: Record<AssetCategory, Record<string, AssetEntry>> = {
   enemy: ASSET_MANIFEST.enemies,
   prop: ASSET_MANIFEST.props,
   banner: ASSET_MANIFEST.banners,
-  terrain: ASSET_MANIFEST.terrain,
+  terrain: {...ASSET_MANIFEST.terrain, ...(EXTRAS.wonderlandProps ?? {})},
   // 0.18 skin models live in manifest extras (not canonical counts):
   // spades knight under extras.skinOperators, dark Alice reuses the
   // Wonderland alice-mirror enemy GLB as a playable skin body.

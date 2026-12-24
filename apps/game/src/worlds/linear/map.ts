@@ -143,6 +143,9 @@ const THEMES:Record<TerrainTheme,ThemeKit>={
 
 export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const theme=level.theme,kit=THEMES[theme];
+  // Authored bounds (Ch.4 west wing Dec 24); defaults = classic map.
+  const B=level.bounds??{minX:-20,maxX:20,minZ:-74,maxZ:60};
+  const midX=(B.minX+B.maxX)/2,spanX=B.maxX-B.minX;
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(kit.bg);
   scene.fog=new THREE.Fog(new THREE.Color(kit.fog),55,190);
@@ -247,7 +250,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
 
   // --- terrain mesh (displaced by the same fn that grounds everyone) ---
   {
-    const geo=new THREE.PlaneGeometry(48,152,48,152);
+    const geo=new THREE.PlaneGeometry(spanX+10,152,64,152);
     geo.rotateX(-Math.PI/2);
     const posA=geo.attributes.position as THREE.BufferAttribute;
     const colors=new Float32Array(posA.count*3);
@@ -255,7 +258,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       cSand=new THREE.Color('#8a6a3a'),tmp=new THREE.Color();
     const rz=RIVER_Z[theme]??-999;
     for(let i=0;i<posA.count;i++){
-      const x=posA.getX(i),z=posA.getZ(i)-8;
+      const x=posA.getX(i)+midX,z=posA.getZ(i)-8;posA.setX(i,x);
       posA.setZ(i,z);
       const h=terrain(x,z);posA.setY(i,h);
       tmp.copy(cB).lerp(cA,Math.min(1,Math.max(0,(h+0.6)/2.6)));
@@ -289,14 +292,15 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   }
   // side + end walls with trim caps and themed pillars
   for(const side of[-1,1]){
-    for(let z=58;z>=-74;z-=8){
-      box(1.4,16,8.2,matWall,side*21.6,7.6,z-4);
-      box(1.6,0.4,8.2,side<0?matTrimA:matTrimB,side*21.6,15.8,z-4,
+    const wx=side<0?B.minX-1.6:B.maxX+1.6;
+    for(let z=B.maxZ-2;z>=B.minZ;z-=8){
+      box(1.4,16,8.2,matWall,wx,7.6,z-4);
+      box(1.6,0.4,8.2,side<0?matTrimA:matTrimB,wx,15.8,z-4,
         {solid:false,collide:false});
     }
   }
-  box(46,8,1.4,matWall,0,3.6,62.4);
-  box(46,9,1.4,matWall,0,4.1,-76.4);
+  box(spanX+6,8,1.4,matWall,midX,3.6,B.maxZ+2.4);
+  box(spanX+6,9,1.4,matWall,midX,4.1,B.minZ-2.4);
   box(9,1,1,matCyan,0,6.2,level.start.z,{solid:false,collide:false});
 
   // --- river + bridge + stepping stones ---
@@ -406,6 +410,18 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       }
     }
     cap.position.y=3.7;pivot.add(cap);
+    if(theme==='wonderland'){
+      // Asset pack 0.1.3 mushroom LOD1 replaces procedural stem/cap;
+      // pivot fall + weak-band collider + solid stay (gameplay same).
+      void assets.loadTerrain('wonderland-mushroom').then(({group,source})=>{
+        if(source!=='glb')return;
+        stem.visible=false;band.visible=false;cap.visible=false;
+        group.traverse(o=>{if(o instanceof THREE.Mesh){
+          o.castShadow=true;o.userData.destructibleId=id;
+          colliders.push(o)}});
+        pivot.add(group);
+      }).catch(()=>{/* procedural mushroom stays */});
+    }
     const wp=level.sections[sectionIdx]!.waypoint;
     const dx=wp.x-x,dz=wp.z-z,dl=Math.hypot(dx,dz)||1;
     fallAnims.push({pivot,state,t:0,dirX:dx/dl,dirZ:dz/dl});
@@ -910,6 +926,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
 
   // --- 0.9 Ch.4: Red Queen's Castle (final 40%) ---
   const castleGateBars:THREE.Mesh[]=[];
+  const castleProcedural:THREE.Object3D[]=[];
   const buildCastleMonument=()=>{
     const castleM=std({color:'#6e3a6e',...barkPbr(3),roughness:0.72,
       metalness:0.15,envMapIntensity:0.7});
@@ -946,6 +963,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       glow(GOLD,1.8));
     winchRing.rotation.x=Math.PI/2;winchRing.position.set(0,0.18,-28);
     scene.add(winchRing);spinners.push(winchRing);
+    const castleHideFrom=scene.children.length;
     // castle walls: south with gate gap, sides, north; ramparts + turrets
     for(const sx of[-7.5,7.5]){
       box(11,7,1.2,castleM,sx,3.5,-40);
@@ -997,6 +1015,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       const top=0.85*(i+1);
       box(3,top,1.7,castleM,sx,top/2,-44-i*1.7,{solid:'platform'});
     }
+    castleProcedural.push(...scene.children.slice(castleHideFrom));
     // courtyard: checkerboard floor, hedge lanes, card formation cover
     box(25,0.24,19,std({map:checkerTex(8),roughness:0.4,metalness:0.2,
       envMapIntensity:0.9}),0,-0.02,-50,{solid:'platform'});
@@ -1018,6 +1037,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         {solid:'cover'});
       card.rotation.z=(cx===0?0:cx>0?-0.05:0.05);
     }
+    const hallHideFrom=scene.children.length;
     // great-hall inner wall + stained-glass suit windows + banners
     for(const sx of[-7.5,7.5])box(11,8,1.1,castleM,sx,4,-58);
     box(4.4,2.6,1.1,castleM,0,6.7,-58);
@@ -1049,6 +1069,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         pos.needsUpdate=true;
       });
     }
+    castleProcedural.push(...scene.children.slice(hallHideFrom));
     const hallLight=new THREE.PointLight('#ffb3d9',65,38,1.8);
     hallLight.position.set(0,7,-64);scene.add(hallLight);
     const courtLight=new THREE.PointLight(GOLD,45,34,1.8);
@@ -1507,7 +1528,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       // Pass 5: rotate interactable set per non-monument section so
       // every chapter gets chain barrels, crystal+switch, hanging+cover
       const ordinal=nonMonumentOrdinal++;
-      const clampX=(x:number)=>Math.max(-17.5,Math.min(17.5,x));
+      const clampX=(x:number)=>Math.max(B.minX+2.5,Math.min(B.maxX-2.5,x));
       // flank side: same side as the waypoint offset (never the spine)
       const away=wp.x!==0?Math.sign(wp.x):(i%2?-1:1);
       if(ordinal===0){
@@ -1526,13 +1547,28 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       // pickups: health at the checkpoint, ammo/coin in the fight
       // health at the section's south entrance (checkpoint offsets
       // land inside monument/gate walls in several chapters)
+      const unbury=(x:number,z:number)=>{
+        let px=x;
+        for(let k=0;k<8;k++){
+          const py=terrain(px,z);
+          const buried=solids.some(b=>b.bottom<1&&b.top>py+0.9
+            &&px>b.minX&&px<b.maxX&&z>b.minZ&&z<b.maxZ)
+            // tea table solid is authored after section pickups
+            ||(level.id==='ch4-wonderland'&&px>0&&px<14&&z>5.5&&z<8.5);
+          if(!buried)break;
+          px+=2.5;
+        }
+        return px;
+      };
+      const hx=unbury(clampX(wp.x-away*4),wp.z+8.5);
       pickupStates.push(makePickup(
         `ch${level.chapter}-pickup-${pickupStates.length}`,'health',
-        clampX(wp.x-away*4),terrain(wp.x-away*4,wp.z+8.5),wp.z+8.5));
+        hx,terrain(hx,wp.z+8.5),wp.z+8.5));
+      const ax=unbury(clampX(wp.x-away*5),wp.z+1);
       pickupStates.push(makePickup(
         `ch${level.chapter}-pickup-${pickupStates.length}`,
         ordinal===1?'coin':'ammo',
-        clampX(wp.x-away*5),terrain(wp.x-away*5,wp.z+1),wp.z+1));
+        ax,terrain(ax,wp.z+1),wp.z+1));
       // Sculta dressing at the section entrance (solid cover)
       const scultaId=['barricade','dream-crate','lantern'][ordinal%3]!;
       const sx2=clampX(wp.x+(ordinal%2?12:-12)),sz2=wp.z+7.5;
@@ -1669,14 +1705,22 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const next=level.sections[i+1];
     if(next){
       const gateZ=gateZBetween(s,next);
-      const gapX=routeXAt(gateZ);
-      const gapHalf=3.6;
-      const leftW=(gapX-gapHalf)-(-21),rightW=21-(gapX+gapHalf);
+      // Chris Ch.4 barriers Dec 24: authored walls + gate at the gap
+      // his route uses (hall: west passage; mushroom: east passage
+      // past the z6 west barrier; tea: castle-road centre gap).
+      const ch4Gate=level.id==='ch4-wonderland'
+        ?[{gapX:-24,gapHalf:8.5,wallL:B.minX-1.5,wallR:21.5},
+          {gapX:6,gapHalf:15,wallL:-36,wallR:21.5},
+          {gapX:0,gapHalf:5.5,wallL:B.minX-1.5,wallR:21.5}][i]:undefined;
+      const gapX=ch4Gate?.gapX??routeXAt(gateZ);
+      const gapHalf=ch4Gate?.gapHalf??3.6;
+      const wallL=ch4Gate?.wallL??-21,wallR=ch4Gate?.wallR??21;
+      const leftW=(gapX-gapHalf)-wallL,rightW=wallR-(gapX+gapHalf);
       // Divider + gate are 16m tall (Chris playtest Dec 22): bounce
       // pads launch ~12m, so the old 6.4m wall was a ramp over every
       // section gate — the rest of the level never spawned.
-      if(leftW>0.5)box(leftW,16,1.3,matWall,-21+leftW/2,8,gateZ);
-      if(rightW>0.5)box(rightW,16,1.3,matWall,21-rightW/2,8,gateZ);
+      if(leftW>0.5)box(leftW,16,1.3,matWall,wallL+leftW/2,8,gateZ);
+      if(rightW>0.5)box(rightW,16,1.3,matWall,wallR-rightW/2,8,gateZ);
       box(1,16,1.3,matDark,gapX-gapHalf-0.4,8,gateZ);
       box(1,16,1.3,matDark,gapX+gapHalf+0.4,8,gateZ);
       box(gapHalf*2+2,1,1.3,i%2?matTrimB:matTrimA,gapX,5.6,gateZ,
@@ -1698,6 +1742,109 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       pulsers.push({m:gateMat,phase:i*1.3});
     }
   });
+
+  // Chris Ch.4 placement props Dec 24: destructible mushrooms at his
+  // coords, tea table + teacup cover, tea-river covert strip, and the
+  // random-grenade-mod secret cache between the still guards.
+  if(level.id==='ch4-wonderland'){
+    addDestructible(-12,43,0);addDestructible(-26,55,1);
+    addDestructible(4,58,0);
+    // Procedural tea set = fallback; asset pack 0.1.5 tea-party GLB
+    // (table/chairs/hats/4 cover cups) replaces it on load. Cup cover
+    // solids sit at the GLB cup positions after rotY 90 at (7,7).
+    const teaProcedural:THREE.Object3D[]=[];
+    teaProcedural.push(box(14,1.1,2.5,matCover,7,terrain(7,7)+0.55,7,
+      {solid:'cover'}));
+    teaProcedural.push(box(14.4,0.22,2.9,matTrimA,7,
+      terrain(7,7)+1.2,7,{solid:false,collide:false}));
+    for(const [cx,cz] of [[15.2,9.4],[15,4.5],[-1.1,9.5],
+        [-1.4,4.7]] as const){
+      teaProcedural.push(cyl(1.05,0.8,1.5,
+        std({color:'#fdf6ec',roughness:0.35}),cx,
+        terrain(cx,cz)+0.75,cz,20,'cover'));
+      teaProcedural.push(cyl(1.5,1.5,0.16,
+        std({color:'#f5d8e8',roughness:0.4}),cx,
+        terrain(cx,cz)+0.08,cz,22,false));
+    }
+    void assets.loadTerrain('wonderland-tea-party')
+      .then(({group,source,animations})=>{
+      if(source!=='glb')return;
+      for(const o of teaProcedural)o.visible=false;
+      // Chris table runs east-west; model table runs north-south.
+      // Model river/ring hidden: Chris west tea-river + wave-clear
+      // objective stay authoritative.
+      group.position.set(7,0,7);group.rotation.y=Math.PI/2;
+      group.traverse(o=>{
+        if(o.name==='tea_river'||o.name==='defend_ring_marker')
+          o.visible=false;
+        if(o instanceof THREE.Mesh)o.castShadow=true;
+      });
+      scene.add(group);
+      const idle=animations?.find(a=>a.name==='idle');
+      if(idle){
+        const mixer=new THREE.AnimationMixer(group);
+        mixer.clipAction(idle).play();
+        monumentAnims.push(dt=>mixer.update(dt));
+      }
+    }).catch(()=>{/* procedural tea set stays */});
+    const river=new THREE.Mesh(new THREE.PlaneGeometry(5.5,36),
+      std({color:'#7a3a14',roughness:0.15,emissive:'#3a1a05',
+        emissiveIntensity:0.5,transparent:true,opacity:0.92}));
+    river.rotation.x=-Math.PI/2;river.position.set(-2,0.16,7);
+    scene.add(river);
+    monumentVolumes.push({id:'tea-river',kind:'water',minX:-4.75,
+      maxX:0.75,minZ:-11,maxZ:25,bottom:-0.4,top:0.16,surfaceY:0.16,
+      drainDps:0,slowMul:0.6,covert:true});
+    // grenade-mod secret cache (-26,32): arch + one-time ammo cache
+    for(const dz of[-1.35,1.35])
+      box(0.45,2.9,0.45,matDark,-26,terrain(-26,32)+1.45,32+dz,
+        {solid:'prop'});
+    box(0.55,0.45,3.3,glow(GOLD,1.6),-26,terrain(-26,32)+3.05,32,
+      {solid:false,collide:false});
+    // Asset pack castle LOD1 at manifest placement (0,-56); hides
+    // procedural walls/turrets/hall wall, keeps moat/drawbridge/
+    // hedges/cards + all solids/gate logic.
+    void assets.loadTerrain('wonderland-castle').then(({group,source})=>{
+      if(source!=='glb')return;
+      for(const o of castleProcedural)o.visible=false;
+      group.position.set(0,0,-56);
+      group.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
+      scene.add(group);
+    }).catch(()=>{/* procedural castle stays */});
+    // Asset pack 0.1.4 Hall of Doors gate at Chris placement (12,40):
+    // wall solids + gate solid until hall clears, then open clip.
+    solids.push(solid(7.9,40,3.8,1,0,7,'wall'));
+    solids.push(solid(16.1,40,3.8,1,0,7,'wall'));
+    const doorGateSolid=solid(12,40,4.4,1,0,5,'gate');
+    solids.push(doorGateSolid);
+    void assets.loadTerrain('wonderland-gate').then(({group,source,animations})=>{
+      if(source!=='glb')return;
+      group.position.set(12,0,40);
+      group.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
+      scene.add(group);
+      const mixer=new THREE.AnimationMixer(group);
+      const idle=animations?.find(a=>a.name==='idle');
+      if(idle)mixer.clipAction(idle).play();
+      let opened=false;
+      monumentAnims.push((dt)=>{
+        mixer.update(dt);
+        if(!opened&&objective>0){
+          opened=true;
+          const si=solids.indexOf(doorGateSolid);
+          if(si>=0)solids.splice(si,1);
+          const open=animations?.find(a=>a.name==='open');
+          if(open){
+            const act=mixer.clipAction(open);
+            act.setLoop(THREE.LoopOnce,1);act.clampWhenFinished=true;
+            act.reset().play();
+          }
+        }
+      });
+    }).catch(()=>{/* divider gate still carries progression */});
+    const cache=makePickup('ch4-grenade-mod-cache','ammo',-26,
+      terrain(-26,32),32);
+    cache.amount=2;cache.respawnSec=99999;pickupStates.push(cache);
+  }
 
   function dressSection(th:TerrainTheme,s:typeof level.sections[number],
       i:number,wp:{x:number;z:number;y:number}){
@@ -2253,7 +2400,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   return{scene,theme:world.theme,colliders,dummySpawns:[],batchReport,
     route:{levelId:level.id,beaconCount:beacons.length},
     setObjective,update,solids,terrain,terrainTheme:theme,
-    bounds:{...LINEAR_BOUNDS},destructibles,damageDestructible,
+    bounds:{x:Math.max(-B.minX,B.maxX)+0.4,minX:B.minX-0.4,maxX:B.maxX+0.4,zMin:B.minZ,zMax:B.maxZ},destructibles,damageDestructible,
     movingPlatforms:monumentPlatforms,
     volumes:[...monumentVolumes,...bounceVolumes],
     pickups:pickupStates,collectPickups:pickupRig.collect,

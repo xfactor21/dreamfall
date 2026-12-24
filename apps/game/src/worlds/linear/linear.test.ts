@@ -107,16 +107,19 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
     expect(teapot!.label).toBeUndefined(); // Dec24: no big text logo above teapots
     const knights=first.placements.filter(p=>p.typeId==='card-knight');
     expect(knights.length).toBeGreaterThanOrEqual(2);
-    for(const k of knights)
-      expect(Math.hypot(k.x-teapot!.x,k.z-teapot!.z)).toBeLessThan(9);
+    // Chris placement Dec 24: knights spread across the shifted hall;
+    // at least one guards beside the teapot.
+    expect(Math.min(...knights.map(k=>
+      Math.hypot(k.x-teapot!.x,k.z-teapot!.z)))).toBeLessThan(13);
     const sp=placementToSpawn(teapot!);
     expect(sp.enemyId).toBe('neon-royal-teapot');
     expect(sp.motion).toBe('hover');
     // Regression (Dec 16): 'reach' completes on entering the door ring
     // and the section despawns — the teapot must be met BEFORE that
     // ring, i.e. south of waypoint.z + radius on the approach.
-    expect(teapot!.z).toBeGreaterThan(
-      first.waypoint.z+first.waypoint.radius);
+    // Hall is a clear section (not reach): no ring despawn; teapot
+    // sits inside the hall zone south of the z36 divider gate.
+    expect(teapot!.z).toBeGreaterThan(36);
   });
   it('Ch4 Mad Hatter actually spawns at the tea table (wave 0)',()=>{
     const tea=CH4_WONDERLAND.sections
@@ -430,8 +433,7 @@ function stubCanvas(){
 beforeAll(stubCanvas);
 
 interface AuditNode{x:number;z:number;h:number;ix:number;iz:number;idx:number}
-const GRID=0.5,X0=-20,X1=20,Z0=-74,Z1=60;
-const NX=Math.round((X1-X0)/GRID)+1,NZ=Math.round((Z1-Z0)/GRID)+1;
+const GRID=0.5; // graph extent = built map bounds (Ch.4 west wing Dec 24)
 
 /** Walkable-surface graph for one built map. Surfaces = terrain +
  *  platform tops + moving-platform endpoints. Edges = walk/step/fall
@@ -445,10 +447,16 @@ class AuditGraph{
   private jumpEdges=new Map<number,number[]>();
   private rideEdges=new Map<number,number[]>();
   private volumeEdges=new Map<number,number[]>();
+  private X0:number;private Z0:number;
   constructor(private built:BuiltWorld){
     const solids=built.solids!,terrain=built.terrain!;
+    const bb=built.bounds??{x:20.4,zMin:-74,zMax:60};
+    this.X0=Math.floor(bb.minX??-bb.x);this.Z0=bb.zMin;
+    const X1=Math.ceil(bb.maxX??bb.x),Z1=bb.zMax;
+    const NX=Math.round((X1-this.X0)/GRID)+1,
+      NZ=Math.round((Z1-this.Z0)/GRID)+1;
     const addNode=(x:number,z:number,h:number)=>{
-      const ix=Math.round((x-X0)/GRID),iz=Math.round((z-Z0)/GRID);
+      const ix=Math.round((x-this.X0)/GRID),iz=Math.round((z-this.Z0)/GRID);
       const key=`${ix},${iz}`;
       const list=this.byCell.get(key)??[];
       if(list.some(i=>Math.abs(this.nodes[i]!.h-h)<0.12))return;
@@ -457,12 +465,12 @@ class AuditGraph{
       this.nodes.push({x,z,h,ix,iz,idx:this.nodes.length});
     };
     for(let ix=0;ix<NX;ix++)for(let iz=0;iz<NZ;iz++){
-      const x=X0+ix*GRID,z=Z0+iz*GRID;
+      const x=this.X0+ix*GRID,z=this.Z0+iz*GRID;
       addNode(x,z,terrain(x,z));
     }
     const addRect=(minX:number,maxX:number,minZ:number,maxZ:number,h:number)=>{
       for(let ix=0;ix<NX;ix++)for(let iz=0;iz<NZ;iz++){
-        const x=X0+ix*GRID,z=Z0+iz*GRID;
+        const x=this.X0+ix*GRID,z=this.Z0+iz*GRID;
         if(x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ)addNode(x,z,h);
       }
     };
@@ -482,7 +490,7 @@ class AuditGraph{
     const near=(x:number,z:number,r:number)=>{
       const out:AuditNode[]=[];
       const c=Math.ceil(r/GRID);
-      const cx=Math.round((x-X0)/GRID),cz=Math.round((z-Z0)/GRID);
+      const cx=Math.round((x-this.X0)/GRID),cz=Math.round((z-this.Z0)/GRID);
       for(let ix=cx-c;ix<=cx+c;ix++)for(let iz=cz-c;iz<=cz+c;iz++)
         for(const i of this.byCell.get(`${ix},${iz}`)??[]){
           const n=this.nodes[i]!;
@@ -555,7 +563,7 @@ class AuditGraph{
   }
   private startNode(x:number,z:number,y:number,solids:readonly SolidBox[]){
     let best=-1,bestD=1e9;
-    const cx=Math.round((x-X0)/GRID),cz=Math.round((z-Z0)/GRID);
+    const cx=Math.round((x-this.X0)/GRID),cz=Math.round((z-this.Z0)/GRID);
     const cand:AuditNode[]=[];
     for(let ix=cx-5;ix<=cx+5;ix++)for(let iz=cz-5;iz<=cz+5;iz++)
       for(const i of this.byCell.get(`${ix},${iz}`)??[])

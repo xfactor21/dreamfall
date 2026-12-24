@@ -54,6 +54,9 @@ export interface LinearSection{
   pickups?:Vec[];
   beats:{enter:StoryBeat[];complete?:StoryBeat[]};
   gate:string;
+  /** Custom divider-gate z (Chris editor placement, Ch.4 Dec 24):
+   *  overrides gateZBetween's midpoint when barriers are authored. */
+  gateZ?:number;
   /** Monument sections only: ordered composite-gate phases. */
   phases?:MonumentPhase[];
   monumentName?:string;
@@ -66,6 +69,9 @@ export interface LinearLevel{
   start:{label:string;x:number;z:number;y:number;yaw:number;spawn:Vec};
   finish:{label:string;x:number;z:number;y:number;radius:number};
   route:Vec[]; sections:LinearSection[];
+  /** Authored map bounds (default x ±20, z -74..62). Ch.4 west wing
+   *  extends minX to -32 per Chris's blockout export Dec 24. */
+  bounds?:{minX:number;maxX:number;minZ:number;maxZ:number};
   failState:string;
   rewards:{coins:number;unlockArena?:string;unlockChapter?:number};
   distinctFromArena:string;
@@ -341,11 +347,17 @@ export const CH4_WONDERLAND:LinearLevel={
   id:'ch4-wonderland',chapter:4,title:'Down the Rabbit Hole',theme:'wonderland',
   sub:'Wonderland · linear A → B · rescue Alice from the Red Queen',
   worldId:'wonderland',parTimeSec:390,
-  start:{label:'Rabbit Hole — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
+  // Chris blockout export Dec 24 (ch4-wonderland-placement.json):
+  // start offset east, Hall shifted south/east, Mushroom Forest moved
+  // into a NEW west wing (x -35..-21) behind still-guard knights,
+  // Tea Party pulled north to z7 with a giant teapot, castle as-is.
+  bounds:{minX:-32,maxX:20,minZ:-74,maxZ:65},
+  start:{label:'Rabbit Hole — Point A',x:6,z:62,y:0,yaw:0,spawn:{x:6,z:59,y:0}},
   finish:{label:'Alice\'s Cage — Point B',x:0,z:-68,y:0.8,radius:4.5},
-  route:[{x:0,z:58,y:0},{x:6,z:40,y:0},{x:6,z:36,y:0},{x:0,z:24,y:0},
-    {x:-6,z:14,y:2.6},{x:-6,z:12,y:2.6},{x:0,z:0,y:0},{x:7,z:-10,y:0},
-    {x:7,z:-14,y:0},{x:0,z:-24,y:0},{x:0,z:-32,y:0},{x:0,z:-40,y:0},
+  route:[{x:6,z:62,y:0},{x:15,z:49,y:0},{x:12,z:40,y:0},
+    {x:-22,z:60,y:0},{x:-22,z:24,y:2.6},{x:-22,z:20,y:0},
+    {x:9,z:29,y:0},{x:0,z:21,y:0},{x:7,z:11,y:0},
+    {x:7,z:7,y:0},{x:0,z:-24,y:0},{x:0,z:-32,y:0},{x:0,z:-40,y:0},
     {x:0,z:-48,y:0},{x:0,z:-58,y:0},{x:0,z:-64,y:0.8},{x:0,z:-68,y:0.8}],
   failState:FAIL,
   rewards:{coins:1200,unlockArena:'wonderland',unlockChapter:5},
@@ -354,48 +366,52 @@ export const CH4_WONDERLAND:LinearLevel={
     {id:'hall-of-doors',title:'Hall of Doors',kind:'clear',parTimeSec:75,
      trickleIntervalSec:16,
      label:'Clear the Hall of Doors — three waves',hint:'Card Knights, a royal teapot, then Cheshires guard the checkerboard hall. Clear all three waves and the glowing door gate opens north — follow the chevrons.',
-     waypoint:{x:6,z:36,y:0,radius:4.5},checkpoint:{x:0,z:52,y:0},
+     waypoint:{x:12,z:40,y:0,radius:4.5},checkpoint:{x:6,z:56,y:0},gateZ:36,
      gate:'The little door swings open — the Gearheart Key fits.',
      // Cluster sits SOUTH of the door ring (waypoint z36, r4.5): a
      // 'reach' section completes on entering the ring and Game despawns
      // the whole section, so placements north of it (the old z32..26)
      // vanished before the player ever reached them — Chris never saw
      // the teapot. Teapot dead ahead on the route, knights flanking.
-     placements:[p('card-knight',0,39),p('card-knight',12,36),
-       p('card-knight',-2,43),p('card-knight',12,42),
-       {...teapotPlacement(6,41,1,1)},
-       p('card-knight',-1,38,0,1),p('card-knight',10,38,0,1),
-       cheshirePlacement(6,38,0,2,0),cheshirePlacement(-6,40,0,2,1),
-       {...teapotPlacement(11,42,2,2)}],
+     placements:[p('card-knight',3,48),p('card-knight',18,54),
+       {...teapotPlacement(-8,42,0,1)},
+       cheshirePlacement(16,46,0,1,0),cheshirePlacement(5,47,0,1,1),
+       {...teapotPlacement(-8,52,2,2)},
+       p('card-knight',8,44,0,2),p('card-knight',14,47,0,2)],
      beats:{enter:[beat('leXy','Down the rabbit hole, dreamer. Mind the doors — half of them are lying.'),
                    beat('EGO','Card Knights. Shield discipline, suit ranks. Break their line, take the glowing door.')],
             complete:[beat('leXy','Through! Alice is close — I can hear her arguing with someone royal.')]}},
     {id:'mushroom-forest',title:'Mushroom Forest',kind:'clear',
      parTimeSec:80,trickleIntervalSec:20,
      label:'Grins in three waves',hint:'Wave elimination on the mushroom deck: Cheshire waves blink in while knights climb the stairs. Shoot a stem and the cap falls — Cheshires hate that.',
-     waypoint:{x:-6,z:12,y:2.6,radius:6},checkpoint:{x:2,z:26,y:0},
+     waypoint:{x:-22,z:24,y:2.6,radius:6},checkpoint:{x:-20,z:56,y:0},gateZ:6,
      gate:'The forest path opens when all three waves of grins are gone.',
-     placements:[cheshirePlacement(-12,8,2.6,0,1),
-       cheshirePlacement(0,8,2.6,0,2),
-       // tier-2 teapot guarding the far stairs (WONDERLAND_SPAWN_ORDER)
-       {...teapotPlacement(-6,9,0,2,2.6)},
-       p('card-knight',9,12),cheshirePlacement(-9,20,0,0,3),
-       p('card-knight',3,14,0,1),cheshirePlacement(-6,16,2.6,1,4),
-       p('card-knight',-12,14,2.6,2),cheshirePlacement(6,8,0,2,5)],
+     // Chris Dec 24: medium teapot + two STILL-GUARD knights holding
+     // the west-wing lane (patrol 0 via health/scale defaults; they
+     // hold position until aggro), grins on the deck, grenade-mod
+     // secret cache at (-26,32) between the guards (map.ts).
+     placements:[{...teapotPlacement(-25,42,0,2)},
+       p('card-knight',-28,36),p('card-knight',-22,36),
+       cheshirePlacement(-28,31,0,1,3),cheshirePlacement(-15,33,0,1,4),
+       p('card-knight',-24,18,0,2),cheshirePlacement(-22,24,2.6,2,5),
+       cheshirePlacement(-29,48,0,0,6),cheshirePlacement(-12,16,0,1,7),
+       cheshirePlacement(-27,14,0,2,8)],
      beats:{enter:[beat('EGO','Cheshire drones blink sideways. Lead them, or drop a mushroom on the grin.')],
             complete:[beat('leXy','Forest clear. Is that… a tea party? Of course it is. Defend the table, dreamer.')]}},
     {id:'mad-tea-party',title:'Mad Tea Party',kind:'defend',
      durationSec:40,parTimeSec:65,trickleIntervalSec:15,
      label:'Defend the tea table',hint:'The Mad Hatter himself guards the table — hold the ring across the river and survive him. Teacups are cover; the river is your covert flank.',
-     waypoint:{x:7,z:-14,y:0,radius:7},checkpoint:{x:0,z:0,y:0},
+     waypoint:{x:7,z:7,y:0,radius:7},checkpoint:{x:0,z:21,y:0},gateZ:-20,
      gate:'The Hatter\'s riddle opens the castle road.',
-     placements:[{...p('mad-hatter',7,-16)},
-       p('card-knight',-2,-16),cheshirePlacement(13,-16,0,0,4),
-       p('card-knight',0,-8,0,1),cheshirePlacement(11,-11,0,1,5),
-       {...teapotPlacement(4,-12.5,1,2)},
-       p('card-knight',7,-17.5,0,2),
-       {...p('phantom-trickster',12,-13,0,2)},
-       p('card-knight',11,-6,0,1),cheshirePlacement(-4,-16,0,2,8)],
+     placements:[{...p('mad-hatter',7,5)},
+       p('card-knight',-3,15),cheshirePlacement(16,15,0,0,4),
+       {...teapotPlacement(4,8.5,1,2)},
+       p('card-knight',12,16,0,1),cheshirePlacement(13,2,0,1,5),
+       {...p('phantom-trickster',12,8,0,2)},
+       // Chris Dec 24: GIANT teapot (6x6 in export) north of the
+       // table — tier-3 body, tier-2 health (brute nerf stands).
+       {...teapotPlacement(-2,-3,2,3),health:420},
+       p('card-knight',7,1,0,2)],
      beats:{enter:[beat('leXy','Forty seconds, dreamer. The Hatter hides the castle road in a riddle — keep his table standing.')],
             complete:[beat('EGO','Riddle solved: "the Queen plays at home." The castle, north. Storm it.')]}},
     {id:'red-queen-castle',title:'The Red Queen\'s Castle',kind:'monument',
@@ -634,7 +650,9 @@ export const linearLevelById=(id:string)=>LINEAR_LEVELS.find(l=>l.id===id);
  *  soft-locks (collect spares, timed sections), unknown enemies. */
 export function validateLinearLevel(level:LinearLevel):string[]{
   const issues:string[]=[];
-  const inBounds=(x:number,z:number)=>Math.abs(x)<=20&&z>=-76&&z<=62;
+  const b=level.bounds??{minX:-20,maxX:20,minZ:-76,maxZ:62};
+  const inBounds=(x:number,z:number)=>x>=b.minX&&x<=b.maxX
+    &&z>=b.minZ-2&&z<=b.maxZ;
   if(level.sections.length<4)issues.push(`${level.id}: needs >=4 sections`);
   const parSum=level.sections.reduce((a,s)=>a+s.parTimeSec,0);
   if(parSum!==level.parTimeSec)

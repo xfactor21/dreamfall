@@ -3095,35 +3095,32 @@
         "forward": "+Z",
         "path": "enemies/neon-royal-teapot.glb",
         "url": "models/enemies/neon-royal-teapot.glb",
-        "bytes": 2614172,
-        "triangles": 39140,
-        "vertices": 22146,
-        "parts": 7,
-        "materials": 9,
+        "bytes": 455252,
+        "triangles": 4082,
+        "vertices": 3012,
+        "parts": 52,
+        "materials": 5,
         "bounds": {
           "min": [
-            -0.47375673055648804,
-            0.03400000184774399,
-            -0.47375673055648804
+            -0.5795294642448425,
+            -0.41999998688697815,
+            -1.0537079572677612
           ],
           "max": [
-            0.49314582347869873,
-            1.0458199977874756,
-            0.5067156553268433
+            0.5795294642448425,
+            1.2495715618133545,
+            0.938959002494812
           ],
           "size": [
-            0.9669025540351868,
-            1.0118199959397316,
-            0.9804723858833313
+            1.159058928489685,
+            1.6695715487003326,
+            1.9926669597625732
           ]
         },
         "authored": true,
         "animations": [
-          "Idle",
-          "Walk",
-          "Attack",
-          "Hit",
-          "Death"
+          "idle",
+          "charge"
         ]
       },
       "phantom-trickster": {
@@ -3411,6 +3408,181 @@
           "idle"
         ]
       }
+    },
+    "wonderlandProps": {
+      "wonderland-mushroom": {
+        "name": "wonderland-mushroom",
+        "origin": "base",
+        "forward": "-Z",
+        "path": "props/terrain/wonderland-mushroom.glb",
+        "url": "models/props/terrain/wonderland-mushroom.glb",
+        "bytes": 192616,
+        "triangles": 2072,
+        "vertices": 1426,
+        "parts": 14,
+        "materials": 6,
+        "bounds": {
+          "min": [
+            -2.299999952316284,
+            -0.2988014221191406,
+            -2.299999952316284
+          ],
+          "max": [
+            2.299999952316284,
+            3.7200000286102295,
+            2.299999952316284
+          ],
+          "size": [
+            4.599999904632568,
+            4.01880145072937,
+            4.599999904632568
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "fall"
+        ]
+      },
+      "wonderland-castle": {
+        "name": "wonderland-castle",
+        "origin": "base",
+        "forward": "-Z",
+        "path": "props/terrain/wonderland-castle.glb",
+        "url": "models/props/terrain/wonderland-castle.glb",
+        "bytes": 970276,
+        "triangles": 9863,
+        "vertices": 11218,
+        "parts": 329,
+        "materials": 11,
+        "bounds": {
+          "min": [
+            -12.57999962568283,
+            -3.7489664554595947,
+            -15.680000007152557
+          ],
+          "max": [
+            12.57999962568283,
+            15.450000166893005,
+            18.940000385046005
+          ],
+          "size": [
+            25.15999925136566,
+            19.1989666223526,
+            34.62000039219856
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "sway",
+          "retract",
+          "spin"
+        ]
+      },
+      "wonderland-cage": {
+        "name": "wonderland-cage",
+        "origin": "base",
+        "forward": "-Z",
+        "path": "props/terrain/wonderland-cage.glb",
+        "url": "models/props/terrain/wonderland-cage.glb",
+        "bytes": 265252,
+        "triangles": 2950,
+        "vertices": 2890,
+        "parts": 10,
+        "materials": 7,
+        "bounds": {
+          "min": [
+            -5.5,
+            -0.550000011920929,
+            -5.5
+          ],
+          "max": [
+            5.5,
+            6.95608377456665,
+            5.5
+          ],
+          "size": [
+            11,
+            7.506083786487579,
+            11
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "fall_1",
+          "fall_2",
+          "fall_3",
+          "sway",
+          "open",
+          "charge"
+        ]
+      },
+      "wonderland-gate": {
+        "name": "wonderland-gate",
+        "origin": "base",
+        "forward": "-Z",
+        "path": "props/terrain/wonderland-gate.glb",
+        "url": "models/props/terrain/wonderland-gate.glb",
+        "bytes": 309392,
+        "triangles": 1377,
+        "vertices": 1293,
+        "parts": 70,
+        "materials": 9,
+        "bounds": {
+          "min": [
+            -6.150000095367432,
+            -0.5,
+            -0.5
+          ],
+          "max": [
+            6.150000095367432,
+            7.249999910593033,
+            0.6298978924751282
+          ],
+          "size": [
+            12.300000190734863,
+            7.749999910593033,
+            1.1298978924751282
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "open",
+          "idle"
+        ]
+      },
+      "wonderland-tea-party": {
+        "name": "wonderland-tea-party",
+        "origin": "base",
+        "forward": "-Z",
+        "path": "props/terrain/wonderland-tea-party.glb",
+        "url": "models/props/terrain/wonderland-tea-party.glb",
+        "bytes": 498064,
+        "triangles": 3674,
+        "vertices": 4053,
+        "parts": 131,
+        "materials": 11,
+        "bounds": {
+          "min": [
+            -7.026606559753418,
+            -0.02346666529774666,
+            -9.012466430664062
+          ],
+          "max": [
+            7.4398884773254395,
+            1.952623022308948,
+            10.784299256058418
+          ],
+          "size": [
+            14.466495037078857,
+            1.9760896876066947,
+            19.79676568672248
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "idle"
+        ]
+      }
     }
   },
   "assets": {
@@ -3502,6 +3674,11 @@
     "weaponView:scattergun": "weapons/scattergun-view.glb",
     "weaponView:monolith-lance": "weapons/monolith-lance-view.glb",
     "skin:xfactor-alt": "operators/xfactor-alt.glb",
+    "terrain:wonderland-mushroom": "props/terrain/wonderland-mushroom.glb",
+    "terrain:wonderland-castle": "props/terrain/wonderland-castle.glb",
+    "terrain:wonderland-cage": "props/terrain/wonderland-cage.glb",
+    "terrain:wonderland-gate": "props/terrain/wonderland-gate.glb",
+    "terrain:wonderland-tea-party": "props/terrain/wonderland-tea-party.glb",
     "enemy:cheshire-drone": "enemies/cheshire-drone.glb",
     "enemy:mad-hatter-brute": "enemies/mad-hatter-brute.glb",
     "enemy:queen-of-hearts-eye": "enemies/queen-of-hearts-eye.glb",
@@ -3521,8 +3698,8 @@
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 15,
+    "extras": 20,
     "total": 69,
-    "grandTotal": 98
+    "grandTotal": 103
   }
 }

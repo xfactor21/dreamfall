@@ -226,7 +226,7 @@ describe('linear interactables + dressing (headless build)',()=>{
         'switch'] as const)
         expect(kinds.has(k),`ch${ch} missing ${k}`).toBe(true);
       expect(built.pickups!.length,`ch${ch} pickups`)
-        .toBe(ch===4?9:10); // ch4 finale is the castle monument (no ledge pad)
+        .toBe(10); // ch4: castle monument, +grenade-mod cache Dec 24
       expect(built.bouncePads!.length,`ch${ch} pads`).toBe(2);
       expect(built.dressing!.sculta.length,`ch${ch} sculta`).toBe(3);
       // no interactable solid blocks the route spine at ground level

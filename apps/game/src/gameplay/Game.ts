@@ -1965,8 +1965,8 @@ export class Game{
         stepPlayer(player,frame,STEP_MS,world.id,
           linear?{collision:'none'}:{});
         if(linear&&built.bounds){
-          player.pos.x=Math.max(-built.bounds.x,
-            Math.min(built.bounds.x,player.pos.x));
+          player.pos.x=Math.max(built.bounds.minX??-built.bounds.x,
+            Math.min(built.bounds.maxX??built.bounds.x,player.pos.x));
           player.pos.z=Math.max(built.bounds.zMin,
             Math.min(built.bounds.zMax,player.pos.z));
         }
