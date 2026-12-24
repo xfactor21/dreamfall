@@ -104,7 +104,7 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
     const teapot=first.placements
       .find(p=>p.typeId==='neon-royal-teapot');
     expect(teapot).toBeTruthy();
-    expect(teapot!.label).toBe('NEON ROYAL TEAPOT');
+    expect(teapot!.label).toBeUndefined(); // Dec24: no big text logo above teapots
     const knights=first.placements.filter(p=>p.typeId==='card-knight');
     expect(knights.length).toBeGreaterThanOrEqual(2);
     for(const k of knights)
@@ -124,7 +124,7 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
     const hatter=tea.placements.find(p=>p.typeId==='mad-hatter');
     expect(hatter).toBeTruthy();
     expect(hatter!.wave??0).toBe(0);
-    expect(hatter!.label).toBe('MAD HATTER');
+    expect(hatter!.label).toBeUndefined(); // Dec24: no overhead text logos
     // At the defend ring, so he is in view the moment the section starts.
     expect(Math.hypot(hatter!.x-tea.waypoint.x,
       hatter!.z-tea.waypoint.z)).toBeLessThanOrEqual(tea.waypoint.radius);

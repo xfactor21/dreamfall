@@ -393,7 +393,10 @@ export class Dummies{
         tex.colorSpace=THREE.SRGBColorSpace;
         const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,
           transparent:true,depthWrite:false}));
-        tag.scale.set(2.6,0.43,1);tag.position.y=spec.barY+0.42;
+        // Counter-scale: group scale (teapot tiers 1.9-3+) multiplied
+        // this into a giant overhead logo (Chris Dec 24). Debug tags
+        // only — production placements carry no label.
+        tag.scale.set(2.6/scale,0.43/scale,1);tag.position.y=spec.barY+0.42;
         tag.name='comparison-label';group.add(tag);
       }
       // contact shadow blob (grounding on every tier, §4.1) + boss ring

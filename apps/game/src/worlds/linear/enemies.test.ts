@@ -80,3 +80,20 @@ describe('wonderland spawns (0.15)',()=>{
       .toBeGreaterThan(order.indexOf('neon-royal-teapot'));
   });
 });
+
+describe('Dec24 regressions',()=>{
+  it('no overhead text logos on any Ch4 placement (teapot bug)',()=>{
+    const placements=CH4_WONDERLAND.sections.flatMap(s=>s.placements);
+    expect(placements.every(p=>p.label===undefined)).toBe(true);
+    for(const p of placements)
+      expect(placementToSpawn(p).label).toBeUndefined();
+  });
+  it('Shadow Spade is the Card Knight enemy sentry type',()=>{
+    const knights=CH4_WONDERLAND.sections.flatMap(s=>s.placements)
+      .filter(p=>p.typeId==='card-knight');
+    expect(knights.length).toBeGreaterThan(0);
+    for(const p of knights)
+      expect(placementToSpawn(p).enemyId).toBe('card-knight-sentry');
+    expect(enemyTypeById('card-knight')!.assetId).toBe('card-knight-sentry');
+  });
+});
