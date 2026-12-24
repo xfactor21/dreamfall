@@ -9,7 +9,7 @@ import {ASSET_MANIFEST} from './manifest.generated';
  *  Asset ids are `category:id`, e.g. `operator:ego`, `weapon:pulse-rifle`,
  *  `weaponLook:w-neonx`, `enemy:cog-sentry`, `prop:jump-pad`. */
 export {ASSET_MANIFEST};
-export type AssetCategory = 'operator' | 'weapon' | 'weaponLook' | 'enemy' | 'prop' | 'banner' | 'terrain' | 'skin';
+export type AssetCategory = 'operator' | 'weapon' | 'weaponLook' | 'enemy' | 'prop' | 'banner' | 'terrain' | 'skin' | 'weaponView';
 export interface AssetEntry {
   name: string;
   /** Path relative to assets/models/ (source tree). */
@@ -35,6 +35,7 @@ const TABLES: Record<AssetCategory, Record<string, AssetEntry>> = {
   // 0.18 skin models live in manifest extras (not canonical counts):
   // spades knight under extras.skinOperators, dark Alice reuses the
   // Wonderland alice-mirror enemy GLB as a playable skin body.
+  weaponView: EXTRAS.weaponViews ?? {},
   skin: {...(EXTRAS.skinOperators ?? {}),
     ...(EXTRAS.wonderlandEnemies?.['alice-mirror']
       ? {'alice-mirror': EXTRAS.wonderlandEnemies['alice-mirror']} : {})},

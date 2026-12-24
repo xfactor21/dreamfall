@@ -1,6 +1,24 @@
 import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {WEAPONS,weaponById,weaponIndexById,weaponLookById,type WeaponLook} from '@dreamfall/content';
+import {assets} from '../assets/loader';
+
+/** Weapons pack v1 (Dec 24, Batch A): authored FPS view GLBs swap over
+ *  the procedural builder for these ids (stock only — a store look keeps
+ *  its procedural palette build). Pack axes +Z forward are pre-rotated
+ *  to game muzzle -Z in the GLB wrapper; grip origin. Specs from the
+ *  pack weapon_<slug>.json (sight/muzzle/grip sockets, muzzle VFX). */
+export const WEAPON_PACK_SPECS:Record<string,{
+  sightY:number; muzzle:[number,number,number];
+  gripL:[number,number,number]; flashColor:string; flashMs:number;
+}> = {
+  'pulse-rifle':{sightY:0.2119,muzzle:[0,0.0966,-0.5858],
+    gripL:[0,0.053,-0.3365],flashColor:'#28ebff',flashMs:50},
+  'scattergun':{sightY:0.2042,muzzle:[0,0.1175,-0.5892],
+    gripL:[0,0.0181,-0.3543],flashColor:'#ff8c19',flashMs:80},
+  'monolith-lance':{sightY:0.2133,muzzle:[0,0.1047,-1.0004],
+    gripL:[0,0.0049,-0.3407],flashColor:'#a055ff',flashMs:120},
+};
 
 /** Weapon viewmodels: one procedural builder per weapon in weapons.json
  *  (24), each with a silhouette that matches its name — no shared generic
@@ -51,6 +69,12 @@ export class WeaponView{
   private sway=new THREE.Vector2();
   private melee=false; private swingMs=-1; // sword swing anim (kick-driven)
   private lookId:string|undefined;
+  private packMixer:THREE.AnimationMixer|null=null;
+  private packActions=new Map<string,THREE.AnimationAction>();
+  private packSeq=0; private packFlashNode:THREE.Object3D|null=null;
+  private packFlashBase=1; private wasReloading=false;
+  /** Pack muzzle-flash colour for the Game sprite (undefined = stock). */
+  flashColor:string|undefined;
   constructor(weaponIndex:number,private accent='#ff2d95',lookId?:string){
     this.lookId=lookId;
     this.inner.scale.setScalar(0.86); this.group.add(this.inner);
@@ -777,6 +801,10 @@ export class WeaponView{
       stockRails(0,0.14,0.18);
       return{m:[0,0.045,-0.7],len:0.62};
     };
+    this.packSeq++; this.packMixer?.stopAllAction(); this.packMixer=null;
+    this.packActions.clear(); this.packFlashNode=null;
+    this.flashColor=undefined; this.wasReloading=false;
+    const packSpec=!look?WEAPON_PACK_SPECS[w.id]:undefined;
     const built=(builders[w.id]??fallback)();
     if(look)this.applyLookPattern(look,add,glowM,brass,built.len);
     this.muzzle.position.set(...built.m);
@@ -786,6 +814,55 @@ export class WeaponView{
     this.flashLight.position.copy(this.muzzle.position);
     this.inner.add(this.flashLight);
     this.recoil=0; this.recoilVel=0;
+    if(packSpec)this.loadPackView(w.id,packSpec);
+  }
+  /** Async authored view-GLB swap (procedural stays until it lands;
+   *  any failure keeps procedural). Clips: equip/fire/reload/idle. */
+  private loadPackView(weaponId:string,
+      spec:(typeof WEAPON_PACK_SPECS)[string]){
+    const seq=++this.packSeq;
+    void assets.loadWeaponView(weaponId).then(loaded=>{
+      if(seq!==this.packSeq||loaded.source!=='glb')return;
+      const glb=loaded.group;
+      glb.name=`weapon-pack:${weaponId}`;
+      // Gloves on the pack grips (view GLB ships no hands).
+      const gloveM=new THREE.MeshStandardMaterial({color:'#241640',
+        roughness:0.85,metalness:0.05});
+      for(const pos of[[0,0,0],spec.gripL] as const){
+        const hand=new THREE.Mesh(new THREE.SphereGeometry(0.053,18,14),
+          gloveM);
+        hand.name='glove'; hand.position.set(pos[0],pos[1]-0.01,pos[2]);
+        hand.scale.set(0.95,1.15,1.2); glb.add(hand);
+      }
+      disposeGroup(this.inner); this.inner.clear();
+      this.inner.add(glb);
+      this.muzzle.position.set(...spec.muzzle);
+      this.inner.add(this.muzzle);
+      this.flash.position.copy(this.muzzle.position);
+      this.inner.add(this.flash);
+      this.flashLight.position.copy(this.muzzle.position);
+      this.flashLight.color.set(spec.flashColor);
+      this.inner.add(this.flashLight);
+      this.flashColor=spec.flashColor;
+      glb.traverse(o=>{if(o.name==='vfx_muzzle_flash'){
+        this.packFlashNode=o; this.packFlashBase=o.scale.x||1;}});
+      const clips=loaded.animations??[];
+      if(clips.length){
+        this.packMixer=new THREE.AnimationMixer(glb);
+        for(const clip of clips){
+          const a=this.packMixer.clipAction(clip);
+          a.clampWhenFinished=true; this.packActions.set(clip.name,a);
+        }
+        this.playPackClip('equip');
+        this.playPackClip('idle',true);
+      }
+    }).catch(()=>{/* procedural viewmodel stays */});
+  }
+  private playPackClip(name:string,loop=false){
+    const a=this.packActions.get(name); if(!a)return;
+    a.reset().setEffectiveWeight(1);
+    a.setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,Infinity);
+    a.clampWhenFinished=!loop; a.play();
   }
   private applyLookPattern(look:WeaponLook,
       add:(g:THREE.BufferGeometry,m:THREE.Material,x?:number,y?:number,z?:number,rx?:number,rz?:number)=>THREE.Mesh,
@@ -860,14 +937,24 @@ export class WeaponView{
     const s=0.8+Math.random()*0.55;
     this.flash.scale.set(s,s,1);
     this.flashLight.intensity=26*strength;
-    this.flashMs=42;
+    const spec=WEAPON_PACK_SPECS[WEAPONS[this.weaponIndex]?.id??''];
+    this.flashMs=spec&&this.flashColor?spec.flashMs:42;
+    if(this.packMixer)this.playPackClip('fire');
+    if(this.packFlashNode)
+      this.packFlashNode.scale.setScalar(this.packFlashBase*1000);
   }
   update(dt:number,st:ViewState){
     // recoil spring (critically-damped-ish)
     this.recoilVel+=(-this.recoil*90-this.recoilVel*13)*dt;
     this.recoil+=this.recoilVel*dt;
     if(this.flashMs>0){this.flashMs-=dt*1000;
-      if(this.flashMs<=0){this.flash.visible=false;this.flashLight.intensity=0}}
+      if(this.flashMs<=0){this.flash.visible=false;this.flashLight.intensity=0;
+        this.packFlashNode?.scale.setScalar(this.packFlashBase)}}
+    this.packMixer?.update(dt);
+    const reloadingNow=st.reloading>=0;
+    if(reloadingNow&&!this.wasReloading&&this.packMixer)
+      this.playPackClip('reload');
+    this.wasReloading=reloadingNow;
     // ADS blend
     this.adsBlend+=((st.ads?1:0)-this.adsBlend)*Math.min(1,dt*11);
     const ads=this.adsBlend;
@@ -880,7 +967,11 @@ export class WeaponView{
     // look sway, lagging the camera
     this.sway.x+=((-st.lookX*0.00016)-this.sway.x)*Math.min(1,dt*7);
     this.sway.y+=((st.lookY*0.00013)-this.sway.y)*Math.min(1,dt*7);
-    const pos=HIP.clone().lerp(ADS_POS,this.melee?ads*0.4:ads);
+    const packSpec=this.flashColor
+      ?WEAPON_PACK_SPECS[WEAPONS[this.weaponIndex]?.id??'']:undefined;
+    const adsPos=packSpec
+      ?new THREE.Vector3(0,-0.86*packSpec.sightY,-0.42):ADS_POS;
+    const pos=HIP.clone().lerp(adsPos,this.melee?ads*0.4:ads);
     pos.x+=bobX+this.sway.x; pos.y+=bobY+this.sway.y;
     pos.z+=this.recoil*0.035;
     if(st.sliding)pos.y-=0.05;

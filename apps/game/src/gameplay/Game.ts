@@ -859,7 +859,7 @@ export class Game{
       muzzleFlash.position.copy(muzzleWorld);
       muzzleFlash.scale.setScalar(w.id==='monolith-lance'?0.85:0.55);
       (muzzleFlash.material as THREE.SpriteMaterial).color.set(
-        resonance.onBeat?'#ffc440':'#ffd7ee');
+        resonance.onBeat?'#ffc440':(weaponView.flashColor??'#ffd7ee'));
       (muzzleFlash.material as THREE.SpriteMaterial).opacity=0.95;
       muzzleFlash.visible=true;
       muzzleLight.position.copy(muzzleWorld);

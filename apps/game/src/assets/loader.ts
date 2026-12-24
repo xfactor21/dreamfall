@@ -54,6 +54,8 @@ export interface AssetLoader {
   loadSkin(id: string): Promise<LoadedAsset>;
   /** lookId (store look) wins over the base weapon model when given. */
   loadWeapon(weaponId: string, lookId?: string): Promise<LoadedAsset>;
+  /** FPS viewmodel GLB (weapons pack; extras.weaponViews). */
+  loadWeaponView(weaponId: string): Promise<LoadedAsset>;
   loadEnemy(id: string): Promise<LoadedAsset>;
   loadProp(id: string): Promise<LoadedAsset>;
   loadBanner(id: string): Promise<LoadedAsset>;
@@ -125,6 +127,7 @@ export function createAssetLoader(options: AssetLoaderOptions = {}): AssetLoader
     loadWeapon: (weaponId, lookId) => lookId
       ? load({category: 'weaponLook', id: lookId})
       : load({category: 'weapon', id: weaponId}),
+    loadWeaponView: byCategory('weaponView'),
     loadEnemy: byCategory('enemy'),
     loadProp: byCategory('prop'),
     loadBanner: byCategory('banner'),

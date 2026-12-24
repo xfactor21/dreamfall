@@ -2787,7 +2787,7 @@ function main() {
       'counts.grandTotal includes supplemental.',
     operators: {}, weapons: {}, weaponLooks: {}, enemies: {}, props: {},
     banners: {}, terrain: {},
-    extras: {limitedOperators: {}, wonderlandEnemies: {}, skinOperators: {}},
+    extras: {limitedOperators: {}, wonderlandEnemies: {}, skinOperators: {}, weaponViews: {}},
     assets: {},
   };
   const written = [];
@@ -2971,6 +2971,14 @@ function main() {
     emit('operators', spades.id, buildOperator(spades),
       {name: spades.name, kind: 'royal', origin: 'feet', forward: '+Z'},
       `skin:${spades.id}`);
+  // Dec 24 weapons pack v1 Batch A: FPS view GLBs (authored only),
+  // served beside the world models; runtime via extras.weaponViews.
+  for (const id of ['pulse-rifle', 'scattergun', 'monolith-lance']) {
+    const view = emitAuthored('weapons', `${id}-view`,
+      {name: `${id} viewmodel`, origin: 'grip', forward: '-Z'},
+      `weaponView:${id}`);
+    if (view) manifest.extras.weaponViews[id] = view;
+  }
   // Dec 24: xFactor-2 v.03 alt skin (authored only; no procedural twin).
   const xfAlt = emitAuthored('operators', 'xfactor-alt',
     {name: 'xFactor — Alt v.03', kind: 'xfactor-stock', origin: 'feet',
@@ -2997,7 +3005,8 @@ function main() {
     terrain: Object.keys(manifest.terrain).length,
     extras: Object.keys(manifest.extras.limitedOperators).length +
       Object.keys(manifest.extras.wonderlandEnemies).length +
-      Object.keys(manifest.extras.skinOperators).length,
+      Object.keys(manifest.extras.skinOperators).length +
+      Object.keys(manifest.extras.weaponViews).length,
     total: canonical, grandTotal: written.length};
   writeFileSync(join(MODELS, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 

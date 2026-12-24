@@ -701,30 +701,38 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/pulse-rifle.glb",
       "url": "models/weapons/pulse-rifle.glb",
-      "bytes": 183432,
-      "triangles": 6156,
-      "vertices": 4577,
-      "parts": 16,
-      "materials": 3,
+      "bytes": 489588,
+      "triangles": 11386,
+      "vertices": 24522,
+      "parts": 5,
+      "materials": 2,
       "bounds": {
         "min": [
-          -0.6743083596229553,
-          -0.3400000035762787,
-          -0.09447959589796133
+          -0.05611800400254131,
+          -0.1345900297164917,
+          -0.26796188950538635
         ],
         "max": [
-          0.780000048339379,
-          0.31700001067097366,
-          0.09447959589796133
+          0.04261552713233623,
+          0.25536186939267,
+          0.5859311039073896
         ],
         "size": [
-          1.4543084079623343,
-          0.6570000142472523,
-          0.18895919179592266
+          0.09873353113487754,
+          0.3899518991091617,
+          0.8538929934127759
         ]
       },
       "authored": true,
-      "animations": []
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "idle"
+      ]
     },
     "scattergun": {
       "name": "SCATTERGUN",
@@ -733,30 +741,39 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/scattergun.glb",
       "url": "models/weapons/scattergun.glb",
-      "bytes": 198508,
-      "triangles": 7712,
-      "vertices": 4901,
-      "parts": 15,
-      "materials": 4,
+      "bytes": 468552,
+      "triangles": 11078,
+      "vertices": 23645,
+      "parts": 5,
+      "materials": 2,
       "bounds": {
         "min": [
-          -0.7980322241783142,
-          -0.3400000035762787,
-          -0.10144124797973271
+          -0.04378137368269208,
+          -0.0524767337156441,
+          -0.23738427460193634
         ],
         "max": [
-          0.8199999971836835,
-          0.2150000035762787,
-          0.10144125543031432
+          0.04378137368269208,
+          0.2090275471819546,
+          0.589485233214071
         ],
         "size": [
-          1.6180322213619978,
-          0.5550000071525574,
-          0.20288250341004704
+          0.08756274736538416,
+          0.2615042808975987,
+          0.8268695078160073
         ]
       },
       "authored": true,
-      "animations": []
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "pump",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "idle"
+      ]
     },
     "keytar-blaster": {
       "name": "KEYTAR BLASTER",
@@ -797,30 +814,39 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/monolith-lance.glb",
       "url": "models/weapons/monolith-lance.glb",
-      "bytes": 159624,
-      "triangles": 5304,
-      "vertices": 3643,
-      "parts": 13,
+      "bytes": 488244,
+      "triangles": 11682,
+      "vertices": 25114,
+      "parts": 6,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.6419999599456787,
-          -0.3400000035762787,
-          -0.23128217901641274
+          -0.06000000238418579,
+          -0.09878012108275089,
+          -0.353554904460907
         ],
         "max": [
-          1.0500000535721747,
-          0.1685640830455196,
-          0.22302264384075465
+          0.050025001015906026,
+          0.2684956895060221,
+          1.0006003313605656
         ],
         "size": [
-          1.6920000135178535,
-          0.5085640866217983,
-          0.4543048228571674
+          0.11002500340009182,
+          0.367275810588773,
+          1.3541552358214726
         ]
       },
       "authored": true,
-      "animations": []
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "charge",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "idle"
+      ]
     },
     "glitch-smg": {
       "name": "GLITCH SMG",
@@ -3266,6 +3292,127 @@ export const ASSET_MANIFEST = {
           "Weapon_Reload"
         ]
       }
+    },
+    "weaponViews": {
+      "pulse-rifle": {
+        "name": "pulse-rifle viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/pulse-rifle-view.glb",
+        "url": "models/weapons/pulse-rifle-view.glb",
+        "bytes": 489588,
+        "triangles": 11386,
+        "vertices": 24522,
+        "parts": 5,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.05611800400254131,
+            -0.1345900297164917,
+            -0.26796188950538635
+          ],
+          "max": [
+            0.04261552713233623,
+            0.25536186939267,
+            0.5859311039073896
+          ],
+          "size": [
+            0.09873353113487754,
+            0.3899518991091617,
+            0.8538929934127759
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "idle"
+        ]
+      },
+      "scattergun": {
+        "name": "scattergun viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/scattergun-view.glb",
+        "url": "models/weapons/scattergun-view.glb",
+        "bytes": 468552,
+        "triangles": 11078,
+        "vertices": 23645,
+        "parts": 5,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.04378137368269208,
+            -0.0524767337156441,
+            -0.23738427460193634
+          ],
+          "max": [
+            0.04378137368269208,
+            0.2090275471819546,
+            0.589485233214071
+          ],
+          "size": [
+            0.08756274736538416,
+            0.2615042808975987,
+            0.8268695078160073
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
+          "pump",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "idle"
+        ]
+      },
+      "monolith-lance": {
+        "name": "monolith-lance viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/monolith-lance-view.glb",
+        "url": "models/weapons/monolith-lance-view.glb",
+        "bytes": 488244,
+        "triangles": 11682,
+        "vertices": 25114,
+        "parts": 6,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.06000000238418579,
+            -0.09878012108275089,
+            -0.353554904460907
+          ],
+          "max": [
+            0.050025001015906026,
+            0.2684956895060221,
+            1.0006003313605656
+          ],
+          "size": [
+            0.11002500340009182,
+            0.367275810588773,
+            1.3541552358214726
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
+          "charge",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "idle"
+        ]
+      }
     }
   },
   "assets": {
@@ -3353,6 +3500,9 @@ export const ASSET_MANIFEST = {
     "terrain:dream-gate": "props/terrain/dream-gate.glb",
     "terrain:chaos-coin": "props/terrain/chaos-coin.glb",
     "skin:card-knight-spades": "operators/card-knight-spades.glb",
+    "weaponView:pulse-rifle": "weapons/pulse-rifle-view.glb",
+    "weaponView:scattergun": "weapons/scattergun-view.glb",
+    "weaponView:monolith-lance": "weapons/monolith-lance-view.glb",
     "skin:xfactor-alt": "operators/xfactor-alt.glb",
     "enemy:cheshire-drone": "enemies/cheshire-drone.glb",
     "enemy:mad-hatter-brute": "enemies/mad-hatter-brute.glb",
@@ -3373,9 +3523,9 @@ export const ASSET_MANIFEST = {
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 12,
+    "extras": 15,
     "total": 69,
-    "grandTotal": 95
+    "grandTotal": 98
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;

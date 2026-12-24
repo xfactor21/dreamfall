@@ -7,7 +7,7 @@ vi.stubGlobal('document',{createElement:()=>({
     fillRect(){},save(){},restore(){},translate(){},rotate(){},
     fillStyle:''})})});
 import * as THREE from 'three';
-import {WeaponView,createWeaponPreview,setWeaponPreview,
+import {WeaponView,WEAPON_PACK_SPECS,createWeaponPreview,setWeaponPreview,
   updateWeaponPreview} from './viewmodel';
 import {WEAPONS,WEAPON_LOOKS} from '@dreamfall/content';
 
@@ -108,6 +108,16 @@ describe('weapon viewmodels (24 distinct silhouettes)',()=>{
       expect(p.userData.weaponId,look.id).toBe(look.weaponId);
       let meshes=0; p.traverse(o=>{if(o.type==='Mesh')meshes++});
       expect(meshes,look.id).toBeGreaterThan(12);
+    }
+  });
+  it('weapons pack Batch A specs: muzzle forward, sight above grip',()=>{
+    expect(Object.keys(WEAPON_PACK_SPECS).sort()).toEqual(
+      ['monolith-lance','pulse-rifle','scattergun']);
+    for(const [id,spec] of Object.entries(WEAPON_PACK_SPECS)){
+      expect(spec.muzzle[2],id).toBeLessThan(-0.5);
+      expect(spec.sightY,id).toBeGreaterThan(0.15);
+      expect(spec.gripL[2],id).toBeLessThan(-0.3);
+      expect(spec.flashMs,id).toBeGreaterThan(0);
     }
   });
   it('store look still skins its weapon; switching away is stock',()=>{
