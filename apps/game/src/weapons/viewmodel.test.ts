@@ -72,6 +72,11 @@ describe('weapon viewmodels (24 distinct silhouettes)',()=>{
       const v=new WeaponView(i,'#ff2d95');
       const gloves=meshesOf(v).filter(m=>m.name==='glove');
       expect(gloves.length,w.id).toBeGreaterThanOrEqual(2);
+      // 0.24: forearms + fingers visibly hold every weapon
+      expect(meshesOf(v).filter(m=>m.name==='forearm').length,w.id)
+        .toBeGreaterThanOrEqual(2);
+      expect(meshesOf(v).filter(m=>m.name==='glove-finger').length,w.id)
+        .toBeGreaterThanOrEqual(8);
       const m=v.muzzle.position;
       expect(Number.isFinite(m.x+m.y+m.z),w.id).toBe(true);
       expect(m.z,w.id).toBeLessThan(-0.3); // ahead of the receiver

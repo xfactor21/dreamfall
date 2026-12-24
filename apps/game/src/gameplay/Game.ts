@@ -40,7 +40,7 @@ import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
 import {audio,adaptiveMusicState} from '../audio/engine';
 import {QueenHazards,QUEEN_CAGE_POS} from './queenHazards';
 import {PlayerAvatar,attachStockToPreview} from '../characters/playerAvatar';
-import {CinematicDirector,levelStartShot,castleDialogueShot,
+import {CinematicDirector,levelStartShot,castleDialogueShot,teaPartyArrivalShot,teaPartyMadShot,
   landmarkForChapter,landmarkShot,inLandmarkTrigger}
   from './cinematics';
 import {cheshireVariant} from '../worlds/linear/enemies';
@@ -435,6 +435,9 @@ export class Game{
               audio.wonderlandSfx('cage');
               audio.wonderlandVoice('alice-help')}
           }
+          if(chapterId===4&&sec.id==='mad-tea-party')
+            cine.play(teaPartyArrivalShot({player:{...player.pos},
+              yaw:player.yaw,reducedMotion:opts.reducedMotion}));
           if(chapterId===4&&sec.id==='red-queen-castle')
             cine.play(castleDialogueShot({
               player:{...player.pos},yaw:player.yaw,
@@ -457,6 +460,10 @@ export class Game{
           const spawns=placementsToSpawns(ev.placements);
           sectionSpawned+=spawns.length;
           dummies.addSpawns(spawns);
+          if(chapterId===4&&ev.type==='reinforcements'
+              &&ev.sectionId==='mad-tea-party'&&ev.wave===2)
+            cine.play(teaPartyMadShot({player:{...player.pos},
+              yaw:player.yaw,reducedMotion:opts.reducedMotion}));
           toast=ev.type==='triggered'?'⚠ AMBUSH!':'REINFORCEMENTS INBOUND';
           toastSeq++; audio.checkpoint();
           if(chapterId===4){audio.wonderlandSfx('cards');

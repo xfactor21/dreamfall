@@ -218,18 +218,31 @@ export interface AvatarSkin{id:string;avatarId:string;name:string;
 export const AVATAR_SKINS:AvatarSkin[]=[
   ...AVATARS.map(a=>a.id==='royal'
     ?{id:'royal-default',avatarId:'royal',
-      name:'Card Knight — Shadow Spade',rarity:'legendary',
-      desc:'Base/default Card Knight: violet-black spade knight with a crystal blade. Signature is the Spade Blade Lance (weaker, slower ranged) and melee [3] hits much harder but swings slower.',
-      coins:0,accent:'#b45cff',model:'skin:card-knight-spades',
-      palette:{c1:'#3a1a66',c2:'#07070c',accent:'#b45cff'},
+      // 0.24 Chris: Hearts incorporated (supersedes 0.19 removal);
+      // base = Crimson Heart, Shadow Spade = alternate suit skin,
+      // so Loadout no longer shows two identical Spades.
+      name:'Card Knight — Crimson Heart',rarity:'legendary',
+      desc:'Base/default Card Knight: crimson heart knight, 2.7m tower of red plate and crystal blade. Heart Blade Lance signature, heavy Blade Slash melee.',
+      coins:0,accent:'#ff2e4d',model:'skin:card-knight-hearts',
+      palette:{c1:'#7a1020',c2:'#14060a',accent:'#ff2e4d'},
       attack:{label:'Blade Slash — heavy melee, weaker lance',
-        signatureName:'Spade Blade Lance',signatureDmgMul:0.82,
+        signatureName:'Heart Blade Lance',signatureDmgMul:0.82,
         signatureRateMul:1.18,meleeDmgMul:1.3,meleeRateMul:1.35},
       design:a.skin}
     :{id:`${a.id}-default`,avatarId:a.id,
       name:`${a.name.split('—')[0]!.trim()} — Default`,rarity:'common',
       desc:'Base look. Always owned with the avatar.',coins:0,
       accent:a.accent,design:a.skin}),
+  {id:'royal-spade-skin',avatarId:'royal',
+    name:'Card Knight — Shadow Spade',rarity:'legendary',
+    desc:'Alternate suit: violet-black spade knight. Same 2.7m tower, same Blade Slash kit — Spade Blade Lance naming.',
+    coins:0,accent:'#b45cff',model:'skin:card-knight-spades',
+    palette:{c1:'#3a1a66',c2:'#07070c',accent:'#b45cff'},
+    attack:{label:'Blade Slash — heavy melee, weaker lance',
+      signatureName:'Spade Blade Lance',signatureDmgMul:0.82,
+      signatureRateMul:1.18,meleeDmgMul:1.3,meleeRateMul:1.35},
+    design:{...avatarById('royal').skin,trim:'#b45cff',
+      pattern:'spade-shadow',chest:'spade'}},
   {id:'alice-mirror-skin',avatarId:'alice-b',name:'Alice — Dark Mirror',
     rarity:'legendary',desc:'The dark mirror Alice: shadow palette, one glowing cyan eye, fixed smile. Same girl, wrong reflection — full authored model + kit clips.',
     coins:0,accent:'#4fe3ff',model:'skin:alice-mirror',
@@ -627,7 +640,7 @@ export const SIGNATURE_POWERS:SignaturePower[]=[
   PWR('mono','Rockfall Slam','🗿','nova',72,12000,'Rockfall shockwave: biggest radius, longest wind-up cooldown.',{radius:9}),
   PWR('nightmare','Dread Pulse','🌑','nova',58,10000,'Nightmare pulse of dread around the Husk.',{radius:7}),
   PWR('alice-b','Mirror Step Kit','🪞','decoy',1,9000,'Alice kit: Mirror Step blink + split-heart echo (legendary kit replaces generic [X]).',{durationMs:5000}),
-  PWR('royal','Spade Nova','♠','nova',66,11000,'Card Knight — Shadow Spade violet-black shockwave.',{radius:8}),
+  PWR('royal','Heart Nova','♥','nova',66,11000,'Card Knight — Crimson Heart shockwave (Shadow Spade suit: same nova, violet).',{radius:8}),
   PWR('chris','Mic Drop','🎙️','beat-blast',68,12000,'Chris drops the mic: sonic X blast + resonance amp.',{radius:8.5}),
 ];
 export const signaturePowerForAvatar=(avatarId:string)=>

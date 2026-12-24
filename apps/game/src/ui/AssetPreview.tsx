@@ -31,6 +31,8 @@ export interface AssetPreviewProps {
   controls?: boolean;
   /** Called with 'glb' | 'fallback' once the model is on the pedestal. */
   onSource?: (source: 'glb' | 'fallback') => void;
+  /** Equipped weapon held beside the avatar (main-menu viewer). */
+  companionWeaponId?: string;
 }
 interface Orbit{yaw:number;pitch:number;dist:number;targetY:number}
 const clamp=(v:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,v));
@@ -38,6 +40,7 @@ const clamp=(v:number,lo:number,hi:number)=>Math.min(hi,Math.max(lo,v));
 export function AssetPreview({
   assetId, category = 'operator', id = 'ego', height = 260,
   accent = '#ff2d95', autoRotate = true, controls = true, onSource,
+  companionWeaponId,
 }: AssetPreviewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [spinning,setSpinning]=useState(autoRotate);
@@ -125,6 +128,20 @@ export function AssetPreview({
         current = group;
         frame(group, r);
         turntable.add(group);
+        if(companionWeaponId){
+          void assets.load({category:'weapon',id:companionWeaponId})
+            .then(w=>{ if(token!==loadToken)return;
+              const wg=w.group; wg.name='companion-weapon';
+              const wb=new THREE.Box3().setFromObject(wg);
+              const ws=wb.getSize(new THREE.Vector3());
+              const fit=1.15/Math.max(ws.x,ws.y,ws.z,0.001);
+              wg.scale.setScalar(fit);
+              // held at the avatar's right side, angled ready
+              wg.position.set(0.62,1.05,0.18);
+              wg.rotation.set(0.25,Math.PI/2.4,0.15);
+              turntable.add(wg);
+            }).catch(()=>{});
+        }
         onSource?.(source);
       });
     };

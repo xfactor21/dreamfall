@@ -126,7 +126,7 @@ export function App(){
   const [playing,setPlaying]=useState(DEEP_PLAY||DEEP_CAMPAIGN||DEEP_PRACTICE);
   const [kind,setKind]=useState<SessionKind>(DEEP_CAMPAIGN?'campaign':DEEP_PRACTICE?'practice':'br');
   const [runId,setRunId]=useState(0);
-  const [chapterId,setChapterId]=useState(()=>Number(PARAMS.get('chapter')??1)||1);
+  const [chapterId,setChapterId]=useState(()=>Number(PARAMS.get('chapter')??save.campaign.completed.at(-1)??1)||1); // recent level backdrop
   // Wonderland (Ch.4) loading screen: Queen holding Alice's cage keyframe.
   const [wonderlandLoading,setWonderlandLoading]=useState(
     DEEP_CAMPAIGN&&(Number(PARAMS.get('chapter')??1)||1)===4);
@@ -185,7 +185,7 @@ export function App(){
   const [equipNotice,setEquipNotice]=useState('');
   const [storeCat,setStoreCat]=useState<'avatars'|'skins'|'weapons'|'grenades'|'pass'|'banners'|'bundles'>('avatars');
   const [previewWeapon,setPreviewWeapon]=useState<string|null>(null);
-  const [selectedChapter,setSelectedChapter]=useState(()=>Number(PARAMS.get('chapter')??1)||1);
+  const [selectedChapter,setSelectedChapter]=useState(()=>Number(PARAMS.get('chapter')??save.campaign.completed.at(-1)??1)||1); // recent level backdrop
   const [previewBanner,setPreviewBanner]=useState(save.equippedBanner);
   const [previewLook,setPreviewLook]=useState<string|null>(
     PARAMS.get('previewWeapon')??save.equippedWeaponLook);
@@ -317,7 +317,7 @@ export function App(){
   const exitToMenu=()=>{
     audio.setMusicMode('menu');
     setCompletion(null);setPaused(false);setRearrange(false);setPlaying(false);
-    setKind('br'); // menu backdrop = selected arena world
+    // menu backdrop stays the current/recent level world (0.24)
     setPreviewOp(saveRef.current.equippedSkin);
     setPreviewLook(saveRef.current.equippedWeaponLook);
     input.setOverlayOpen(false);input.setGameplayActive(false);
@@ -570,6 +570,15 @@ export function App(){
           ?`${save.arena.toUpperCase()} · BATTLE ROYALE · BOT LOBBY`
           :'CHAPTER 1 · GEARHEART RUN · ~2 MIN'}</div>
         <h1>DREAMFALL<br/>{arenaUnlocked?'ARENA':'CAMPAIGN'}</h1>
+        <div className="menu-viewer" aria-label="Equipped avatar and weapon">
+          {(()=>{const ref=skinModelRef(equippedSkinOf(op.id)?.id);
+            return ref
+              ?<AssetPreview category="skin" id={ref.id} height={300}
+                  accent={op.accent} companionWeaponId={save.loadout.primaryId}/>
+              :<AssetPreview category="operator" id={op.id} height={300}
+                  accent={op.accent} companionWeaponId={save.loadout.primaryId}/>})()}
+          <small>{op.name} · {WEAPONS.find(w=>w.id===save.loadout.primaryId)?.name}</small>
+        </div>
         <p className="tag">Wake up winning. <b>120 BPM — the beat is a weapon.</b></p>
         {arenaUnlocked?(<>
           <button className="tile big" onClick={()=>start('br')}><b>▶ QUICK PLAY — BATTLE ROYALE ● READY</b>
@@ -637,6 +646,16 @@ export function App(){
         </button>
       </section>)}
       {tab==='campaign'&&(<section><h2>CAMPAIGN — 6 CHAPTERS</h2>
+        <div className="menu-viewer" aria-label="Equipped avatar and weapon">
+          {(()=>{const ref=skinModelRef(equippedSkinOf(op.id)?.id);
+            return ref
+              ?<AssetPreview category="skin" id={ref.id} height={300}
+                  accent={op.accent} companionWeaponId={save.loadout.primaryId}/>
+              :<AssetPreview category="operator" id={op.id} height={300}
+                  accent={op.accent} companionWeaponId={save.loadout.primaryId}/>})()}
+          <small>{op.name} · {WEAPONS.find(w=>w.id===save.loadout.primaryId)?.name}</small>
+        </div>
+
         <p className="sub">EGO runs tactics · leXy runs comms · {ALL_MAPS_UNLOCKED_FREE
           ?'all chapters unlocked free for now — play in any order'
           :'each chapter unlocks its arena layer'}</p>
@@ -733,8 +752,8 @@ export function App(){
           <div className="detail-viewer">
             {(()=>{const ref=skinModelRef(equippedSkinOf(previewOp)?.id);
               return ref
-                ?<AssetPreview category="skin" id={ref.id} height={440} accent={equippedSkinOf(previewOp)?.accent}/>
-                :<AssetPreview category="operator" id={previewOp} height={440} accent={previewOpData.accent}/>})()}
+                ?<AssetPreview category="skin" id={ref.id} height={620} accent={equippedSkinOf(previewOp)?.accent}/>
+                :<AssetPreview category="operator" id={previewOp} height={620} accent={previewOpData.accent}/>})()}
           </div>
           <aside className="detail-panel" aria-live="polite">
             <small className="detail-kicker">
@@ -804,7 +823,7 @@ export function App(){
         <h3>{previewOpData.name.split('—')[0]!.trim().toUpperCase()} — SKINS / VERSIONS</h3>
         <p className="sub">You equipped this character, so their versions live here.
           {previewOp==='alice-b'?' Regular Alice is the base; Dark Mirror is her ghost version — small extra unlock, free for now.':''}
-          {previewOp==='royal'?' Shadow Spade IS the base/default Card Knight — Spade Blade Lance signature, heavy Blade Slash melee.':''}</p>
+          {previewOp==='royal'?' Crimson Heart is the base Card Knight; Shadow Spade is his alternate suit. Both tower at 2.7m — Blade Lance signature, heavy Blade Slash melee.':''}</p>
         <div className="grid">
           {skinsForAvatar(previewOp).map(sk=>(
           <div key={sk.id} className={sk.rarity==='legendary'?'card legendary':'card'}
@@ -825,14 +844,26 @@ export function App(){
                 :sk.coins?`BUY ● ${sk.coins} + EQUIP`:'CLAIM + EQUIP FREE'}</button></div>))}
         </div></>):<p className="sub">🔒 Skins/versions unlock in this panel after you CONFIRM EQUIP {previewOpData.name}.</p>}
         </>)}
-        {loadoutPanel==='weapons'&&<LoadoutSelect panel="weapons" loadout={save.loadout} avatarId={save.equippedSkin}
+        {loadoutPanel==='weapons'&&(<>
+          <div className="detail-stage loadout-weapon-stage">
+            <div className="detail-viewer">
+              <AssetPreview category="weapon"
+                id={previewWeapon??save.loadout.primaryId} height={520}
+                accent={op.accent}/>
+            </div>
+            <aside className="detail-panel"><small className="detail-kicker">WEAPON VIEWER</small>
+              <b className="detail-title">{WEAPONS.find(w=>w.id===(previewWeapon??save.loadout.primaryId))?.name}</b>
+              <p>Just the weapon, big and focused. Pick below to preview/equip.</p>
+            </aside>
+          </div>
+          <LoadoutSelect panel="weapons" loadout={save.loadout} avatarId={save.equippedSkin}
           skinId={save.equippedAvatarSkin[save.equippedSkin]??defaultSkinId(save.equippedSkin)}
           coins={save.coins}
           signatureChoices={save.signatureUpgrades[save.equippedSkin]??[null,null,null]}
           onSignatureMod={signatureMod}
           grenadeMod={save.grenadeMod} onGrenadeMod={equipGrenadeMod}
           grenadeOwned={save.grenades.owned} grenadeFound={save.grenades.found}
-          onChange={l=>setSave(s=>({...s,loadout:l}))}/>}
+          onChange={l=>setSave(s=>({...s,loadout:l}))}/></>)}
         {loadoutPanel==='grenades'&&(<><h3>GRENADE MOD [G] — {grenadeModById(save.grenadeMod).name} EQUIPPED</h3>
           <GrenadeModPicker selectedId={save.grenadeMod}
             onSelect={id=>{equipGrenadeMod(id);setEquipNotice(`✓ GRENADE EQUIPPED — ${grenadeModById(id).name} [G]`)}}

@@ -76,7 +76,7 @@ describe('draw-call census (headless scene build)',()=>{
       expect(built.batchReport).toBeTruthy();
       expect(built.batchReport!.drawsAfter)
         .toBeLessThan(built.batchReport!.drawsBefore*0.55);
-      expect(c.total).toBeLessThanOrEqual(340);
+      expect(c.total).toBeLessThanOrEqual(365); // 0.24 bigger gothic castle + interior
       expect(()=>built.update(0.016,1)).not.toThrow();
     }
   },60000);

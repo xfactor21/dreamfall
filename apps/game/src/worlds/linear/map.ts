@@ -342,6 +342,21 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const destructibles:DestructibleState[]=[];
   const fallAnims:{pivot:THREE.Group;state:DestructibleState;t:number;
     dirX:number;dirZ:number}[]=[];
+  // 0.24 mushroom damage looks: crack stages + lean + squash as HP
+  // drops, full crack + spore burst when it falls/destroys.
+  const damageVisuals=new Map<string,{pivot:THREE.Group;
+    cracks:THREE.Group;cap:THREE.Object3D;lean:number}>();
+  const applyDamageLook=(state:DestructibleState)=>{
+    const v=damageVisuals.get(state.id); if(!v)return;
+    const frac=state.fallen?0:Math.max(0,state.hp/state.maxHp);
+    const stage=frac>0.75?0:frac>0.5?1:frac>0.25?2:3;
+    v.cracks.children.forEach((c,i)=>{c.visible=i<stage*3});
+    if(!state.fallen){
+      v.pivot.rotation.z=v.lean*(1-frac)*0.16;
+      v.pivot.scale.y=1-(1-frac)*0.14;
+      v.cap.rotation.z=(1-frac)*0.22;
+    }
+  };
   const addDestructible=(x:number,z:number,sectionIdx:number)=>{
     const id=`dest-${level.chapter}-${destructibles.length}`;
     const state=makeDestructible(id,x,z,70);
@@ -421,6 +436,21 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
           colliders.push(o)}});
         pivot.add(group);
       }).catch(()=>{/* procedural mushroom stays */});
+    }
+    { // crack decals: dark jagged slashes on stem + cap (staged)
+      const cracks=new THREE.Group(); cracks.name='damage-cracks';
+      const crackM=std({color:'#1a0d08',roughness:1});
+      for(let i=0;i<9;i++){
+        const a=i*2.4, yy=0.7+(i%3)*1.15;
+        const slash=new THREE.Mesh(
+          new THREE.BoxGeometry(0.05,0.75,0.03),crackM);
+        slash.position.set(Math.cos(a)*0.5,yy,Math.sin(a)*0.5);
+        slash.rotation.set(0,-a+Math.PI/2,0.5+(i%2)*0.5);
+        slash.visible=false; cracks.add(slash);
+      }
+      pivot.add(cracks);
+      damageVisuals.set(id,{pivot,cracks,cap,
+        lean:(destructibles.length%2?1:-1)});
     }
     const wp=level.sections[sectionIdx]!.waypoint;
     const dx=wp.x-x,dz=wp.z-z,dl=Math.hypot(dx,dz)||1;
@@ -948,10 +978,18 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         surfaceY:0.15,drainDps:0,slowMul:0.55,covert:true});
     }
     // drawbridge + winch ring (south bank)
-    box(4.4,0.35,7,std({color:'#8a6a3f',roughness:0.85}),0,0,-32,
+    // GIANT drawbridge (0.24): 7m wide, chains to the gate towers.
+    box(7,0.4,8,std({color:'#8a6a3f',roughness:0.85}),0,0,-32,
       {solid:'platform'});
-    for(const sx of[-2.3,2.3])
-      box(0.22,0.9,7,matDark,sx,0.6,-32,{solid:'cover'});
+    for(const px of[-2.3,0,2.3])
+      box(0.18,0.08,8,matDark,px,0.24,-32,{solid:false,collide:false});
+    for(const sx of[-3.6,3.6]){
+      box(0.25,1,8,matDark,sx,0.65,-32,{solid:'cover'});
+      const chain=new THREE.Mesh(
+        new THREE.CylinderGeometry(0.07,0.07,11,8),glow(GOLD,0.8));
+      chain.position.set(sx,4.4,-34.5);chain.rotation.x=0.72;
+      scene.add(chain);
+    }
     for(const sx of[-2.6,2.6])cyl(0.22,0.3,3.4,matDark,sx,1.7,-28.5,10,'prop');
     const wheel=new THREE.Mesh(new THREE.TorusGeometry(1.05,0.14,10,26),
       glow(GOLD,1.2));
@@ -965,11 +1003,32 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     scene.add(winchRing);spinners.push(winchRing);
     const castleHideFrom=scene.children.length;
     // castle walls: south with gate gap, sides, north; ramparts + turrets
-    for(const sx of[-7.5,7.5]){
-      box(11,7,1.2,castleM,sx,3.5,-40);
-      box(11.4,0.5,1.6,roofM,sx,7.2,-40,{solid:false,collide:false});
+    for(const sx of[-8.25,8.25]){
+      box(12.5,12,1.6,castleM,sx,6,-40);
+      box(12.9,0.7,2,roofM,sx,12.3,-40,{solid:false,collide:false});
+      // gothic arched windows glowing suit-red/violet
+      for(let wi=0;wi<3;wi++){
+        const win=new THREE.Mesh(new THREE.PlaneGeometry(1.1,3.4),
+          glow(wi%2?'#a855f7':RED,1.1));
+        win.position.set(sx-4+wi*4,8.2,-39.1);scene.add(win);
+        const arch=new THREE.Mesh(new THREE.ConeGeometry(0.85,1.4,4),
+          roofM);
+        arch.position.set(sx-4+wi*4,10.6,-39.1);
+        arch.rotation.y=Math.PI/4;scene.add(arch);
+      }
+      // crenellations
+      for(let ci=0;ci<3;ci++)
+        box(1.4,1.1,1.7,castleM,sx-4+ci*4,13,-40,
+          {solid:false,collide:false});
     }
-    box(4.4,2,1.2,castleM,0,6,-40); // gate lintel
+    box(5.6,3.4,1.6,castleM,0,10.3,-40); // gate lintel
+    { // giant heart crest over the gate
+      const crest=new THREE.Mesh(new THREE.PlaneGeometry(3.4,3.4),
+        std({map:cardTex('♥',RED),transparent:true,
+          emissive:'#ffffff',emissiveMap:cardTex('♥',RED),
+          emissiveIntensity:0.9,roughness:0.4}));
+      crest.position.set(0,10.3,-39);scene.add(crest);
+    }
     for(let i=0;i<5;i++){ // drawbridge gate bars (retract phase 2)
       const bar=cyl(0.09,0.09,5,glow(GOLD,1.1),-1.6+i*0.8,2.5,-40,8,false);
       castleGateBars.push(bar);
@@ -990,25 +1049,37 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         if(si>=0)solids.splice(si,1);
       }
     });
-    for(const sx of[-13,13]){
-      box(1.2,7,32,castleM,sx,3.5,-56);
-      box(1.6,0.5,32,roofM,sx,7.2,-56,{solid:false,collide:false});
+    for(const sx of[-14.5,14.5]){
+      box(1.6,12,34,castleM,sx,6,-56);
+      box(2,0.7,34,roofM,sx,12.3,-56,{solid:false,collide:false});
       // rampart protrudes inward of the wall face (walkable strip
       // clear of the wall solid, turret-stair flank route)
       box(3.4,0.4,32,castleM,sx+(sx<0?0.4:-0.4),4.8,-56,
         {solid:'platform'});
     }
-    box(27,7,1.2,castleM,0,3.5,-72);
+    box(30.5,12,1.6,castleM,0,6,-72);
     // south rampart: platform protrudes south of the wall face so the
     // rampart knights stand on it clear of the wall solid itself
-    box(26,0.4,3.6,castleM,0,4.8,-39.7,{solid:'platform'});
-    for(const sx of[-13,13])for(const zz of[-40,-70]){
-      cyl(2.6,3,10.5,castleM,sx,5.25,zz,18,'prop');
-      const cone=new THREE.Mesh(new THREE.ConeGeometry(3.6,4,18),roofM);
-      cone.position.set(sx,12.4,zz);cone.castShadow=true;scene.add(cone);
+    box(26,0.4,5.2,castleM,0,4.8,-38.9,{solid:'platform'}); // knights clear of thicker wall
+    // Corner spires, each crowned with a GIANT suit shape (0.24):
+    // ♥ front-left, ♠ front-right, ♦ back-left, ♣ back-right.
+    const spireSuits:[number,number,string,string][]=[
+      [-14.5,-40,'♥',RED],[14.5,-40,'♠','#a855f7'],
+      [-14.5,-70,'♦',RED],[14.5,-70,'♣','#78ffaa']];
+    for(const [sx,zz,suit,col] of spireSuits){
+      cyl(3,3.5,16,castleM,sx,8,zz,18,'prop');
+      const cone=new THREE.Mesh(new THREE.ConeGeometry(4.2,6,18),roofM);
+      cone.position.set(sx,19,zz);cone.castShadow=true;scene.add(cone);
+      const suitMesh=new THREE.Mesh(new THREE.PlaneGeometry(3.6,3.6),
+        std({map:cardTex(suit,col),transparent:true,side:THREE.DoubleSide,
+          emissive:'#ffffff',emissiveMap:cardTex(suit,col),
+          emissiveIntensity:1,roughness:0.35}));
+      suitMesh.name=`suit-spire-${suit}`;
+      suitMesh.position.set(sx,23.6,zz);scene.add(suitMesh);
+      spinners.push(suitMesh);
       const orb=new THREE.Mesh(new THREE.SphereGeometry(0.5,14,12),
         glow(GOLD,1.8));
-      orb.position.set(sx,14.8,zz);scene.add(orb);spinners.push(orb);
+      orb.position.set(sx,21.6,zz);scene.add(orb);
     }
     // turret stairs inside the south corners (flank route to ramparts)
     for(const sx of[-11,11])for(let i=0;i<6;i++){
@@ -1070,6 +1141,34 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       });
     }
     castleProcedural.push(...scene.children.slice(hallHideFrom));
+    // Indoor great-hall mini-level dressing (0.24): columns,
+    // checker floor, chandeliers, throne dais, roof beams — the
+    // inside reads as its own place once through the gate.
+    box(25,0.24,15,std({map:checkerTex(8),roughness:0.35,
+      metalness:0.25,envMapIntensity:0.9}),0,-0.02,-65,
+      {solid:'platform'});
+    for(const cx of[-10,-5,5,10])for(const cz of[-61,-68]){
+      cyl(0.55,0.7,11,castleM,cx,5.5,cz,14,'prop');
+      box(1.6,0.6,1.6,roofM,cx,11.2,cz,{solid:false,collide:false});
+    }
+    for(let bi=0;bi<4;bi++)
+      box(26,0.7,0.9,matDark,0,12,-59.5-bi*4,
+        {solid:false,collide:false});
+    for(const cz of[-62,-67]){
+      const chand=new THREE.Mesh(new THREE.TorusGeometry(1.6,0.14,8,28),
+        glow(GOLD,1.6));
+      chand.rotation.x=Math.PI/2;chand.position.set(0,9.4,cz);
+      scene.add(chand);spinners.push(chand);
+      for(let ci=0;ci<4;ci++){
+        const candle=new THREE.Mesh(new THREE.SphereGeometry(0.14,8,8),
+          glow('#ffd9a0',2));
+        candle.position.set(Math.cos(ci/4*Math.PI*2)*1.6,9.7,
+          cz+Math.sin(ci/4*Math.PI*2)*1.6);scene.add(candle);
+      }
+    }
+    box(6,0.7,3,roofM,0,0.35,-70.5,{solid:'platform'}); // throne dais
+    box(2.2,3.6,0.6,std({map:cardTex('♥',RED),roughness:0.5}),
+      0,2.4,-71.6,{solid:'cover'});
     const hallLight=new THREE.PointLight('#ffb3d9',65,38,1.8);
     hallLight.position.set(0,7,-64);scene.add(hallLight);
     const courtLight=new THREE.PointLight(GOLD,45,34,1.8);
@@ -1801,16 +1900,12 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         {solid:'prop'});
     box(0.55,0.45,3.3,glow(GOLD,1.6),-26,terrain(-26,32)+3.05,32,
       {solid:false,collide:false});
-    // Asset pack castle LOD1 at manifest placement (0,-56); hides
-    // procedural walls/turrets/hall wall, keeps moat/drawbridge/
-    // hedges/cards + all solids/gate logic.
-    void assets.loadTerrain('wonderland-castle').then(({group,source})=>{
-      if(source!=='glb')return;
-      for(const o of castleProcedural)o.visible=false;
-      group.position.set(0,0,-56);
-      group.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
-      scene.add(group);
-    }).catch(()=>{/* procedural castle stays */});
+    // 0.24 Chris castle redesign: elaborate gothic playing-card
+    // castle (procedural, below) is authoritative — the 0.23 asset-
+    // pack castle GLB no longer replaces it. GLB kept on disk for
+    // the asset sheet; front-only access, giant drawbridge + moat,
+    // indoor great-hall mini-level inside.
+    void castleProcedural;
     // Asset pack 0.1.4 Hall of Doors gate at Chris placement (12,40):
     // wall solids + gate solid until hall clears, then open clip.
     solids.push(solid(7.9,40,3.8,1,0,7,'wall'));
@@ -1915,12 +2010,14 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       }
     }else if(th==='wonderland'){
       const suits:[string,string][]=[['♥',RED],['♠','#1c1030'],['♦',RED],['♣','#14532d']];
-      for(let k=0;k<4;k++){ // giant playing cards as hedges/cover
+      for(let k=0;k<6;k++){ // GIANT playing cards (0.24 bigger)
         const [suit,col]=suits[(i+k)%4]!;
-        const cx=wp.x+(k%2?13:-13),cz=wp.z-7+k*4.6;
-        const card=box(2.6,3.9,0.22,std({map:cardTex(suit,col),roughness:0.6}),
-          cx,terrain(cx,cz)+1.95,cz,{solid:'cover',ry:(r()-0.5)*0.5});
-        card.rotation.z=(r()-0.5)*0.08;
+        const cx=wp.x+(k%2?14:-14),cz=wp.z-9+k*3.8;
+        const card=box(3.4,5.1,0.24,std({map:cardTex(suit,col),
+          roughness:0.55,emissive:'#ffffff',
+          emissiveMap:cardTex(suit,col),emissiveIntensity:0.22}),
+          cx,terrain(cx,cz)+2.55,cz,{solid:'cover',ry:(r()-0.5)*0.5});
+        card.rotation.z=(r()-0.5)*0.08;card.name='giant-playing-card';
       }
       // teacup (cover) + saucer
       const cupX=wp.x+(i%2?-11:11),cupZ=wp.z+4;
@@ -2336,6 +2433,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const state=destructibles.find(d=>d.id===id);
     if(!state)return null;
     const result=damageState(state,amount);
+    if(state.kind==='pillar'){applyDamageLook(state);
+      if(result==='fallen')blastFx.burst(state.x,2.2,state.z,
+        state.fallRadius,'#ffb3d9');}
     const chained:{id:string;kind:DestructibleKind;x:number;z:number;
       fallRadius:number;fallDamage:number}[]=[];
     if(result==='fallen'){

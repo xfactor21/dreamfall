@@ -403,15 +403,16 @@ export const CH4_WONDERLAND:LinearLevel={
      label:'Defend the tea table',hint:'The Mad Hatter himself guards the table — hold the ring across the river and survive him. Teacups are cover; the river is your covert flank.',
      waypoint:{x:7,z:7,y:0,radius:7},checkpoint:{x:0,z:21,y:0},gateZ:-20,
      gate:'The Hatter\'s riddle opens the castle road.',
+     // 0.24 Chris: too many enemies near the tea party — thinned
+     // 9 -> 5. Arrival cutscene: Hatter+Hare demand the minions
+     // attack (wave 0/1); wave 2 mad cutscene, they attack
+     // themselves with the giant teapot.
      placements:[{...p('mad-hatter',7,5)},
        p('card-knight',-3,15),cheshirePlacement(16,15,0,0,4),
        {...teapotPlacement(4,8.5,1,2)},
-       p('card-knight',12,16,0,1),cheshirePlacement(13,2,0,1,5),
-       {...p('phantom-trickster',12,8,0,2)},
-       // Chris Dec 24: GIANT teapot (6x6 in export) north of the
-       // table — tier-3 body, tier-2 health (brute nerf stands).
-       {...teapotPlacement(-2,-3,2,3),health:420},
-       p('card-knight',7,1,0,2)],
+       // Chris Dec 24: GIANT teapot north of the table — tier-3
+       // body, tier-2 health (brute nerf stands).
+       {...teapotPlacement(-2,-3,2,3),health:420}],
      beats:{enter:[beat('leXy','Forty seconds, dreamer. The Hatter hides the castle road in a riddle — keep his table standing.')],
             complete:[beat('EGO','Riddle solved: "the Queen plays at home." The castle, north. Storm it.')]}},
     {id:'red-queen-castle',title:'The Red Queen\'s Castle',kind:'monument',
@@ -437,12 +438,12 @@ export const CH4_WONDERLAND:LinearLevel={
         waypoint:{x:0,z:-64,y:0.8,radius:5.5},checkpoint:{x:0,z:-54,y:0}},
      ],
      placements:[
-       p('card-knight',-6,-38.8,5),p('card-knight',6,-38.8,5),
+       p('card-knight',-6,-38.1,5),p('card-knight',6,-38.1,5),
        cheshirePlacement(0,-34,0,0,6),
        p('card-knight',-4,-50,0,1),p('card-knight',4,-50,0,1),
        p('card-knight',0,-53,0,1),cheshirePlacement(-8,-43,0,1,7),
        // tier-3 teapot: courtyard mini-brute in the centre hedge lane
-       {...teapotPlacement(0,-46,1,3)},
+       {...teapotPlacement(0,-46,1,4)}, // 0.24 occasional scaled-up brute
        {...p('phantom-trickster',7,-52,0,1)},
        {typeId:'red-queen',x:0,z:-70,y:0,wave:2,health:900,boss:true},
        p('card-knight',-6,-62,0,2),p('card-knight',6,-62,0,2),

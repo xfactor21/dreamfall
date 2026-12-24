@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {CinematicDirector,levelStartShot,castleDialogueShot,
-  landmarkForChapter,landmarkShot,inLandmarkTrigger,cinematicPose,
+  landmarkForChapter,landmarkShot,inLandmarkTrigger,cinematicPose,teaPartyArrivalShot,teaPartyMadShot,
   cinematicLineAt,LANDMARK_SPOTS} from './cinematics';
 
 const spawn={x:0,y:0,z:55};
@@ -63,5 +63,17 @@ describe('cinematic director',()=>{
     expect(shot.focus).toEqual(falls.focus);
     expect(cinematicPose(shot,shot.durationSec).pos)
       .toEqual({x:0,y:1.62,z:14});
+  });
+  it('tea party arrival + mad cutscenes zoom the table (0.24)',()=>{
+    const a=teaPartyArrivalShot({player:{x:0,y:0,z:21},yaw:0});
+    expect(a.kind).toBe('tea-party');
+    expect(a.focus).toMatchObject({x:7,z:6});
+    expect(a.lines.map(l=>l.speaker)).toContain('MAD HATTER');
+    expect(a.lines.map(l=>l.speaker)).toContain('MARCH HARE');
+    expect(cinematicPose(a,0).fov).toBeLessThan(50); // zoomed in
+    const m=teaPartyMadShot({player:{x:0,y:0,z:21},yaw:0});
+    expect(m.id).toBe('tea-party-mad');
+    expect(m.lines[0]!.speaker).toBe('MARCH HARE');
+    expect(cinematicPose(m,m.durationSec).pos.y).toBe(1.62);
   });
 });

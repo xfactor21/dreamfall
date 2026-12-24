@@ -3097,7 +3097,7 @@ export const ASSET_MANIFEST = {
         "forward": "+Z",
         "path": "enemies/neon-royal-teapot.glb",
         "url": "models/enemies/neon-royal-teapot.glb",
-        "bytes": 455252,
+        "bytes": 2614172,
         "triangles": 4082,
         "vertices": 3012,
         "parts": 52,
@@ -3212,6 +3212,44 @@ export const ASSET_MANIFEST = {
         "path": "operators/card-knight-spades.glb",
         "url": "models/operators/card-knight-spades.glb",
         "bytes": 1804456,
+        "triangles": 25534,
+        "vertices": 15464,
+        "parts": 8,
+        "materials": 10,
+        "bounds": {
+          "min": [
+            -0.699999988079071,
+            0.07199999690055847,
+            -0.46799999475479126
+          ],
+          "max": [
+            0.7509999871253967,
+            1.8292653560638428,
+            0.7395645380020142
+          ],
+          "size": [
+            1.4509999752044678,
+            1.7572653591632843,
+            1.2075645327568054
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Idle",
+          "Walk",
+          "Attack",
+          "Hit",
+          "Death"
+        ]
+      },
+      "card-knight-hearts": {
+        "name": "Card Knight — Crimson Heart",
+        "kind": "royal",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "operators/card-knight-hearts.glb",
+        "url": "models/operators/card-knight-hearts.glb",
+        "bytes": 2510360,
         "triangles": 25534,
         "vertices": 15464,
         "parts": 8,
@@ -3672,6 +3710,7 @@ export const ASSET_MANIFEST = {
     "terrain:dream-gate": "props/terrain/dream-gate.glb",
     "terrain:chaos-coin": "props/terrain/chaos-coin.glb",
     "skin:card-knight-spades": "operators/card-knight-spades.glb",
+    "skin:card-knight-hearts": "operators/card-knight-hearts.glb",
     "weaponView:pulse-rifle": "weapons/pulse-rifle-view.glb",
     "weaponView:scattergun": "weapons/scattergun-view.glb",
     "weaponView:monolith-lance": "weapons/monolith-lance-view.glb",

@@ -16,7 +16,7 @@
  *     Door) triggered by proximity, once per run. */
 export interface Vec3{x:number;y:number;z:number}
 export interface CinematicLine{speaker:string;line:string}
-export type CinematicKind='level-start'|'castle-dialogue'|'landmark';
+export type CinematicKind='level-start'|'castle-dialogue'|'landmark'|'tea-party';
 export interface CinematicShot{
   id:string; kind:CinematicKind; title:string;
   durationSec:number;
@@ -188,7 +188,7 @@ export const LANDMARK_SPOTS:LandmarkSpot[]=[
    trigger:{x:0,y:0,z:14},radius:9,focus:{x:0,y:6,z:-18},
    line:{speaker:'leXy',line:'The Hollow Elder. Mind the spores, dreamer.'}},
   {id:'landmark-tea-party',chapter:4,title:'The Mad Tea Party',
-   trigger:{x:0,y:0,z:2},radius:8,focus:{x:7,y:1.5,z:-14},
+   trigger:{x:0,y:0,z:21},radius:8,focus:{x:7,y:1.5,z:7},
    line:{speaker:'EGO',line:'The Mad Tea Party. The Hatter hides the castle road in a riddle.'}},
   {id:'landmark-loom',chapter:5,title:'The Loom of Echoes',
    trigger:{x:0,y:0,z:16},radius:9,focus:{x:0,y:6,z:-10},
@@ -217,3 +217,43 @@ export function landmarkShot(spot:LandmarkSpot,opts:{
 /** Proximity check (XZ; y ignored so decks above still trigger). */
 export const inLandmarkTrigger=(spot:LandmarkSpot,p:Vec3)=>
   Math.hypot(p.x-spot.trigger.x,p.z-spot.trigger.z)<=spot.radius;
+
+/** Tea Party arrival (0.24 Chris): zoom in on Hatter + March Hare
+ *  mid crazy tea party; they demand the minions attack the player. */
+export function teaPartyArrivalShot(opts:{player:Vec3;yaw:number;
+    reducedMotion?:boolean}):CinematicShot{
+  const {player,yaw}=opts;
+  return{id:'tea-party-arrival',kind:'tea-party',
+    title:'The Mad Tea Party',
+    durationSec:opts.reducedMotion?3:7.5,
+    focus:{x:7,y:1.6,z:6},
+    orbitCenter:{x:7,y:0,z:7},orbitRadius:8.5,orbitHeight:3.2,
+    orbitStartRad:yaw+Math.PI+0.5,orbitSweepRad:-1.5,
+    endPos:eyeOf(player),endLook:lookAhead(player,yaw),
+    fovStart:42,fovEnd:78,
+    lines:[
+      {speaker:'MAD HATTER',line:'“No room! No room! …Unless you brought cake?”'},
+      {speaker:'MARCH HARE',line:'“He brought a WEAPON to tea! Rude! Wonderful! Rude!”'},
+      {speaker:'MAD HATTER',line:'“Cards! Grins! Teapot! Show our guest the door — ALL the doors!”'},
+      {speaker:'leXy',line:'They are sending everyone else first, dreamer. Hold the table.'},
+    ]};
+}
+/** Tea Party mad turn (0.24 Chris): minions defeated, Hatter+Hare
+ *  lose it — mad silliness and anger, they attack themselves. */
+export function teaPartyMadShot(opts:{player:Vec3;yaw:number;
+    reducedMotion?:boolean}):CinematicShot{
+  const {player,yaw}=opts;
+  return{id:'tea-party-mad',kind:'tea-party',
+    title:'The Mad Tea Party — No More Manners',
+    durationSec:opts.reducedMotion?2.6:6,
+    focus:{x:7,y:1.8,z:5},
+    orbitCenter:{x:7,y:0,z:7},orbitRadius:7,orbitHeight:2.6,
+    orbitStartRad:yaw+Math.PI-0.4,orbitSweepRad:1.3,
+    endPos:eyeOf(player),endLook:lookAhead(player,yaw),
+    fovStart:40,fovEnd:78,
+    lines:[
+      {speaker:'MARCH HARE',line:'“They broke the party! THEY BROKE THE PARTY!”'},
+      {speaker:'MAD HATTER',line:'“Then we shall be the party. A very angry party.”'},
+      {speaker:'MAD HATTER',line:'“Hare — hats off. Teapot — UP. Guest — RUN.”'},
+    ]};
+}

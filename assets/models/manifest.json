@@ -2,7 +2,7 @@
   "version": 2,
   "generatedBy": "tools/generate-assets.mjs",
   "quality": "AAA-attempt procedural (chamfered/lathed/extruded/cloth/tube geometry, PBR + emissive-strength/clearcoat/sheen, vertex-colour AO, procedural UVs, named group hierarchy; no sculpt/textures/rig)",
-  "note": "Paths are relative to assets/models/ (source) and served from models/ under the app base URL. Replace a .glb with a same-named export to swap art — see README.md. Canonical tables (operators/weapons/weaponLooks/enemies/props) are the 39 runtime assets; banners/terrain/extras are supplemental GLBs with the same swap contract, not yet wired into the runtime loader tables. counts.total is the canonical 39; counts.grandTotal includes supplemental.",
+  "note": "Paths are relative to assets/models/ (source) and served from models/ under the app base URL. Replace a .glb with a same-named export to swap art \u2014 see README.md. Canonical tables (operators/weapons/weaponLooks/enemies/props) are the 39 runtime assets; banners/terrain/extras are supplemental GLBs with the same swap contract, not yet wired into the runtime loader tables. counts.total is the canonical 39; counts.grandTotal includes supplemental.",
   "operators": {
     "gremlin": {
       "name": "Mischief",
@@ -19,7 +19,7 @@
       "bounds": {
         "min": [
           -0.6359847784042358,
-          -0.0000701422686688602,
+          -7.01422686688602e-05,
           -0.20232973992824554
         ],
         "max": [
@@ -91,7 +91,7 @@
       ]
     },
     "ego": {
-      "name": "EGO — Original",
+      "name": "EGO \u2014 Original",
       "kind": "beanie",
       "origin": "feet",
       "forward": "+Z",
@@ -441,7 +441,7 @@
       ]
     },
     "royal": {
-      "name": "Card Knight — Shadow Spade",
+      "name": "Card Knight \u2014 Shadow Spade",
       "kind": "royal",
       "origin": "feet",
       "forward": "+Z",
@@ -644,7 +644,7 @@
       ]
     },
     "chris": {
-      "name": "Chris — Creator",
+      "name": "Chris \u2014 Creator",
       "kind": "chris",
       "origin": "feet",
       "forward": "+Z",
@@ -1489,7 +1489,7 @@
   },
   "weaponLooks": {
     "w-neonx": {
-      "name": "Pulse Rifle — Neon X",
+      "name": "Pulse Rifle \u2014 Neon X",
       "weaponId": "pulse-rifle",
       "finish": "neon",
       "origin": "grip",
@@ -1520,7 +1520,7 @@
       }
     },
     "w-gold": {
-      "name": "Scattergun — Gilded Dream",
+      "name": "Scattergun \u2014 Gilded Dream",
       "weaponId": "scattergun",
       "finish": "gilded",
       "origin": "grip",
@@ -1551,7 +1551,7 @@
       }
     },
     "w-keytar": {
-      "name": "Keytar Blaster — Encore",
+      "name": "Keytar Blaster \u2014 Encore",
       "weaponId": "keytar-blaster",
       "finish": "stage",
       "origin": "grip",
@@ -1582,7 +1582,7 @@
       }
     },
     "w-void": {
-      "name": "Pulse Rifle — Voidglass",
+      "name": "Pulse Rifle \u2014 Voidglass",
       "weaponId": "pulse-rifle",
       "finish": "voidglass",
       "origin": "grip",
@@ -1613,7 +1613,7 @@
       }
     },
     "w-royal": {
-      "name": "Monolith Lance — Royal Card",
+      "name": "Monolith Lance \u2014 Royal Card",
       "weaponId": "monolith-lance",
       "finish": "royal-card",
       "origin": "grip",
@@ -1644,7 +1644,7 @@
       }
     },
     "w-surfer": {
-      "name": "Keytar Blaster — Wake Rider",
+      "name": "Keytar Blaster \u2014 Wake Rider",
       "weaponId": "keytar-blaster",
       "finish": "storm-glass",
       "origin": "grip",
@@ -1675,7 +1675,7 @@
       }
     },
     "w-burrow": {
-      "name": "Scattergun — Burrow Bloom",
+      "name": "Scattergun \u2014 Burrow Bloom",
       "weaponId": "scattergun",
       "finish": "mosswood",
       "origin": "grip",
@@ -1706,7 +1706,7 @@
       }
     },
     "w-gearheart": {
-      "name": "Monolith Lance — Gearheart",
+      "name": "Monolith Lance \u2014 Gearheart",
       "weaponId": "monolith-lance",
       "finish": "brasswork",
       "origin": "grip",
@@ -1737,7 +1737,7 @@
       }
     },
     "w-glitch": {
-      "name": "Glitch SMG — Static Bloom",
+      "name": "Glitch SMG \u2014 Static Bloom",
       "weaponId": "glitch-smg",
       "finish": "neon",
       "origin": "grip",
@@ -1768,7 +1768,7 @@
       }
     },
     "w-echo": {
-      "name": "Echo Burst — Triple Moon",
+      "name": "Echo Burst \u2014 Triple Moon",
       "weaponId": "echo-burst-rifle",
       "finish": "voidglass",
       "origin": "grip",
@@ -1799,7 +1799,7 @@
       }
     },
     "w-comet": {
-      "name": "Comet Bazooka — Ember Tail",
+      "name": "Comet Bazooka \u2014 Ember Tail",
       "weaponId": "comet-bazooka",
       "finish": "gilded",
       "origin": "grip",
@@ -1830,7 +1830,7 @@
       }
     },
     "w-nightmare": {
-      "name": "Nightmare Sword — Red Queen",
+      "name": "Nightmare Sword \u2014 Red Queen",
       "weaponId": "nightmare-sword",
       "finish": "royal-card",
       "origin": "grip",
@@ -1861,7 +1861,7 @@
       }
     },
     "w-prism": {
-      "name": "Prism Beam — Aurora",
+      "name": "Prism Beam \u2014 Aurora",
       "weaponId": "prism-beam",
       "finish": "storm-glass",
       "origin": "grip",
@@ -2360,7 +2360,7 @@
   },
   "banners": {
     "bn-x": {
-      "name": "Banner — The ✕",
+      "name": "Banner \u2014 The \u2715",
       "rarity": "common",
       "origin": "base",
       "forward": "+Z",
@@ -2390,7 +2390,7 @@
       }
     },
     "bn-void": {
-      "name": "Banner — Neon Void",
+      "name": "Banner \u2014 Neon Void",
       "rarity": "rare",
       "origin": "base",
       "forward": "+Z",
@@ -2420,7 +2420,7 @@
       }
     },
     "bn-burrow": {
-      "name": "Banner — Burrow Bloom",
+      "name": "Banner \u2014 Burrow Bloom",
       "rarity": "rare",
       "origin": "base",
       "forward": "+Z",
@@ -2450,7 +2450,7 @@
       }
     },
     "bn-clock": {
-      "name": "Banner — Gearheart",
+      "name": "Banner \u2014 Gearheart",
       "rarity": "epic",
       "origin": "base",
       "forward": "+Z",
@@ -2480,7 +2480,7 @@
       }
     },
     "bn-royal": {
-      "name": "Banner — Royal Card",
+      "name": "Banner \u2014 Royal Card",
       "rarity": "legendary",
       "origin": "base",
       "forward": "+Z",
@@ -2510,7 +2510,7 @@
       }
     },
     "bn-wake": {
-      "name": "Banner — Wake Rider",
+      "name": "Banner \u2014 Wake Rider",
       "rarity": "epic",
       "origin": "base",
       "forward": "+Z",
@@ -3095,7 +3095,7 @@
         "forward": "+Z",
         "path": "enemies/neon-royal-teapot.glb",
         "url": "models/enemies/neon-royal-teapot.glb",
-        "bytes": 455252,
+        "bytes": 2614172,
         "triangles": 4082,
         "vertices": 3012,
         "parts": 52,
@@ -3203,7 +3203,7 @@
     },
     "skinOperators": {
       "card-knight-spades": {
-        "name": "Card Knight — Shadow Spade",
+        "name": "Card Knight \u2014 Shadow Spade",
         "kind": "royal",
         "origin": "feet",
         "forward": "+Z",
@@ -3241,7 +3241,7 @@
         ]
       },
       "xfactor-alt": {
-        "name": "xFactor — Alt v.03",
+        "name": "xFactor \u2014 Alt v.03",
         "kind": "xfactor-stock",
         "origin": "feet",
         "forward": "+Z",
@@ -3285,6 +3285,44 @@
           "Weapon_Fire",
           "Weapon_Idle",
           "Weapon_Reload"
+        ]
+      },
+      "card-knight-hearts": {
+        "name": "Card Knight \u2014 Crimson Heart",
+        "kind": "royal",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "operators/card-knight-hearts.glb",
+        "url": "models/operators/card-knight-hearts.glb",
+        "bytes": 2510360,
+        "triangles": 25534,
+        "vertices": 15464,
+        "parts": 8,
+        "materials": 10,
+        "bounds": {
+          "min": [
+            -0.699999988079071,
+            0.07199999690055847,
+            -0.46799999475479126
+          ],
+          "max": [
+            0.7509999871253967,
+            1.8292653560638428,
+            0.7395645380020142
+          ],
+          "size": [
+            1.4509999752044678,
+            1.7572653591632843,
+            1.2075645327568054
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Idle",
+          "Walk",
+          "Attack",
+          "Hit",
+          "Death"
         ]
       }
     },
@@ -3688,7 +3726,8 @@
     "enemy:cheshire-hq": "enemies/cheshire-hq.glb",
     "enemy:neon-royal-teapot": "enemies/neon-royal-teapot.glb",
     "enemy:phantom-trickster": "enemies/phantom-trickster.glb",
-    "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb"
+    "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb",
+    "skin:card-knight-hearts": "operators/card-knight-hearts.glb"
   },
   "counts": {
     "operators": 17,

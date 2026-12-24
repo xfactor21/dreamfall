@@ -451,7 +451,7 @@ export class Dummies{
         // 0.20: Shadow Spade sentry scaled up to match the playable
         // knight (1.76m authored -> 1.90m in game, Chris: supplied
         // models were miniature next to the procedural cast).
-        if(enemyId==='card-knight-sentry')clone.scale.setScalar(1.90/1.76);
+        if(enemyId==='card-knight-sentry')clone.scale.setScalar(2.70/1.76); // 0.24 towering knights
         visual.add(clone);
         if(WONDERLAND_RIG_IDS.has(enemyId)&&animations.length){
           // Authored Wonderland rig: generic role-based clip playback,

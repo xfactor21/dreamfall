@@ -733,3 +733,16 @@ img,canvas,video{max-width:100%}
   .play-btn{padding:9px 22px}
   .promptbar{gap:8px;padding:6px 8px}
 }
+
+/* 0.24 menu: fit screen width, always-on model viewer */
+html,body{overflow-x:hidden;max-width:100dvw}
+.shell{width:100dvw;overflow-x:hidden}
+.topbar{width:100dvw;box-sizing:border-box}
+.panel{width:100dvw;max-width:100dvw;box-sizing:border-box;margin:0 auto}
+.panel section{width:100%;box-sizing:border-box}
+.menu-viewer{float:right;width:min(340px,42vw);margin:0 0 10px 14px;
+  border:2px solid #6d28d9;background:radial-gradient(ellipse at 50% 84%,rgba(255,45,149,.22),rgba(10,4,26,.88) 70%)}
+.menu-viewer small{display:block;text-align:center;padding:6px;color:#e9ddff;font-weight:800}
+@media(max-width:640px){.menu-viewer{float:none;width:100%;margin:8px 0}}
+.detail-stage .asset-preview-wrap{height:min(68dvh,620px)!important}
+.loadout-weapon-stage .asset-preview-wrap{height:min(58dvh,520px)!important}

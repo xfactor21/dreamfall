@@ -140,8 +140,13 @@ export class WeaponView{
       clearcoat:0.7,clearcoatRoughness:0.18});
     const mirrorM=new THREE.MeshPhysicalMaterial({color:'#cfe9ff',roughness:0.06,
       metalness:1,emissive:pal.trim,emissiveIntensity:0.35,clearcoat:1});
-    const gloveM=new THREE.MeshStandardMaterial({color:'#241640',
-      roughness:0.85,metalness:0.05});
+    // 0.24 Chris: arms/hands must READ in FPS — brighter glove,
+    // pink X cuff, full forearm sleeve running back to camera.
+    const gloveM=new THREE.MeshStandardMaterial({color:'#4a2a7a',
+      roughness:0.8,metalness:0.05,emissive:'#2a1050',
+      emissiveIntensity:0.55});
+    const sleeveM=new THREE.MeshStandardMaterial({color:'#1c1030',
+      roughness:0.9,emissive:pal.glow,emissiveIntensity:0.12});
     this.melee=w.kind==='melee'; this.swingMs=-1;
 
     // ---- primitive helpers. Forward is -Z, up +Y. ----
@@ -182,8 +187,22 @@ export class WeaponView{
     };
     /** Glove hand + brass cuff toward the camera. Named for tests. */
     const glove=(x:number,y:number,z:number,sx=0.95,sy=1.15,sz=1.2,rx=0)=>{
-      const g=S(0.053,gloveM,x,y,z,sx,sy,sz); g.rotation.x=rx; g.name='glove';
-      cap(0.038,0.045,brass,x,y-0.012,z+0.068,Math.PI/2);
+      const g=S(0.06,gloveM,x,y,z,sx,sy,sz); g.rotation.x=rx; g.name='glove';
+      // fingers curled over the grip + thumb
+      for(let i=0;i<4;i++){
+        const fg=cap(0.013,0.045,gloveM,x-0.03+i*0.02,y+0.035,z-0.045,1.15);
+        fg.name='glove-finger';
+      }
+      const th=cap(0.014,0.05,gloveM,x+0.055,y+0.01,z-0.02,0.9,0.7);
+      th.name='glove-finger';
+      // wrist cuff + FOREARM sleeve back toward camera/down-out,
+      // so an arm visibly holds every weapon (0.24).
+      cap(0.045,0.05,brass,x,y-0.015,z+0.075,Math.PI/2);
+      const side=x>=0?1:-1;
+      const arm=cap(0.052,0.34,sleeveM,x+side*0.045,y-0.085,z+0.24,1.25,side*0.32);
+      arm.name='forearm';
+      const stripe=cap(0.054,0.03,glowM,x+side*0.03,y-0.055,z+0.16,1.25,side*0.32);
+      stripe.name='forearm-stripe';
       return g;
     };
     /** Pistol grip with the right glove wrapped on it. */
@@ -826,13 +845,28 @@ export class WeaponView{
       const glb=loaded.group;
       glb.name=`weapon-pack:${weaponId}`;
       // Gloves on the pack grips (view GLB ships no hands).
-      const gloveM=new THREE.MeshStandardMaterial({color:'#241640',
-        roughness:0.85,metalness:0.05});
+      const gloveM=new THREE.MeshStandardMaterial({color:'#4a2a7a',
+        roughness:0.8,emissive:'#2a1050',emissiveIntensity:0.55});
+      const sleeveM=new THREE.MeshStandardMaterial({color:'#1c1030',
+        roughness:0.9});
       for(const pos of[[0,0,0],spec.gripL] as const){
-        const hand=new THREE.Mesh(new THREE.SphereGeometry(0.053,18,14),
+        const hand=new THREE.Mesh(new THREE.SphereGeometry(0.06,18,14),
           gloveM);
         hand.name='glove'; hand.position.set(pos[0],pos[1]-0.01,pos[2]);
         hand.scale.set(0.95,1.15,1.2); glb.add(hand);
+        for(let i=0;i<4;i++){
+          const fg=new THREE.Mesh(
+            new THREE.CapsuleGeometry(0.013,0.045,4,10),gloveM);
+          fg.name='glove-finger';
+          fg.position.set(pos[0]-0.03+i*0.02,pos[1]+0.025,pos[2]-0.045);
+          fg.rotation.x=1.15; glb.add(fg);
+        }
+        const side=pos[0]>=0?1:-1;
+        const arm=new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.052,0.34,5,14),sleeveM);
+        arm.name='forearm';
+        arm.position.set(pos[0]+side*0.045,pos[1]-0.095,pos[2]+0.24);
+        arm.rotation.set(1.25,0,side*0.32); glb.add(arm);
       }
       disposeGroup(this.inner); this.inner.clear();
       this.inner.add(glb);

@@ -42,9 +42,9 @@ describe('wonderland spawns (0.15)',()=>{
     const queen=enemyTypeById('red-queen')!.health;
     for(const sp of spawns)expect(sp.health).toBeLessThan(queen);
     expect(spawns[2]!.health!/89).toBeLessThan(7);
-    expect(TEAPOT_TIERS.map(t=>t.health)).toEqual([300,420,560]);
+    expect(TEAPOT_TIERS.map(t=>t.health)).toEqual([300,420,560,640]); // tier4 occasional scaled-up
     // Out-of-range tiers clamp instead of crashing level data.
-    expect(teapotPlacement(0,0,0,99).scale).toBe(TEAPOT_TIERS[2].scale);
+    expect(teapotPlacement(0,0,0,99).scale).toBe(TEAPOT_TIERS[3].scale);
   });
   it('spawn order: knights first, teapot second, Cheshire anytime',()=>{
     const first=WONDERLAND_SPAWN_ORDER[0]!;
@@ -76,10 +76,10 @@ describe('wonderland spawns (0.15)',()=>{
     const placed=sections.flatMap(sec=>sec.placements
       .filter(p=>p.typeId==='phantom-trickster')
       .map(p=>({section:sec.id,wave:p.wave??0})));
-    expect(placed.length).toBe(2);
+    expect(placed.length).toBe(1); // 0.24 tea party thinned
     // never in the opening sections; elite waves only
     expect(placed.map(p=>p.section)).toEqual(
-      ['mad-tea-party','red-queen-castle']);
+      ['red-queen-castle']);
     for(const p of placed)expect(p.wave).toBeGreaterThanOrEqual(1);
     const order=[...WONDERLAND_SPAWN_ORDER.at(-1)!.order] as string[];
     expect(order.indexOf('phantom-trickster'))

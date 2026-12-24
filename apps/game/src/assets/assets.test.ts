@@ -95,7 +95,7 @@ describe('asset manifest', () => {
     expect(alice.authored).toBe(true);
     expect(alice.animations).toHaveLength(12);
     // Skin category resolves extras without touching canonical counts.
-    expect(assetIds('skin').sort()).toEqual(['alice-mirror','card-knight-spades','xfactor-alt']);
+    expect(assetIds('skin').sort()).toEqual(['alice-mirror','card-knight-hearts','card-knight-spades','xfactor-alt']);
     expect(assetEntry('skin','xfactor-alt')?.path)
       .toBe('operators/xfactor-alt.glb');
     const alt = assetEntry('skin','xfactor-alt') as unknown as

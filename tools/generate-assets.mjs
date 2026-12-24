@@ -2971,6 +2971,11 @@ function main() {
     emit('operators', spades.id, buildOperator(spades),
       {name: spades.name, kind: 'royal', origin: 'feet', forward: '+Z'},
       `skin:${spades.id}`);
+  // 0.24 Chris: Hearts incorporated — Crimson Heart base skin GLB.
+  const hearts = emitAuthored('operators', 'card-knight-hearts',
+    {name: 'Card Knight — Crimson Heart', kind: 'royal',
+     origin: 'feet', forward: '+Z'}, 'skin:card-knight-hearts');
+  if (hearts) manifest.extras.skinOperators['card-knight-hearts'] = hearts;
   // Dec 24 weapons pack v1 Batch A: FPS view GLBs (authored only),
   // served beside the world models; runtime via extras.weaponViews.
   for (const id of ['pulse-rifle', 'scattergun', 'monolith-lance']) {

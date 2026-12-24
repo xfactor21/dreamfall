@@ -236,6 +236,9 @@ export const TEAPOT_TIERS=[
   {tier:1,scale:1.9,health:300},
   {tier:2,scale:2.5,health:420},
   {tier:3,scale:3.2,health:560},
+  // 0.24 Chris: occasional scaled-up brute for difficulty spikes
+  // (castle courtyard only — never spammed).
+  {tier:4,scale:3.9,health:640},
 ] as const;
 export const teapotPlacement=(x:number,z:number,wave=0,tier=1,y=0):
   EnemyPlacement=>{

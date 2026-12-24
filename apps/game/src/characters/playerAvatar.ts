@@ -66,7 +66,7 @@ export const AUTHORED_HEIGHT_M:Record<string,number>={
   gremlin:1.79, // kit bbox incl. twin-tails; body ~1.52
   clock:2.04,void:1.84,'xfactor-stock':1.80,wanderer:1.88,
   mono:2.20,keytar:1.80,rookie:1.76,host:1.86,singer:1.82,surfer:1.84,
-  burrow:1.58,nightmare:1.98,'alice-b':1.68,royal:1.90,chris:1.70};
+  burrow:1.58,nightmare:1.98,'alice-b':1.68,royal:2.70,chris:1.70}; // 0.24 knights 2-3x volume, towering
 export const authoredHeightM=(operatorId:string,skinId?:string)=>
   skinId==='alice-mirror-skin'?1.68
   :skinId==='xfactor-alt-v03'?1.80 // v.03 kit-native, same as base xFactor

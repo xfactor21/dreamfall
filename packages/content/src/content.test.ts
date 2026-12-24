@@ -114,7 +114,7 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
     expect(skinModelRef(dark.id)).toEqual({category:'skin',id:'alice-mirror'});
     // Non-default versions: Dark Mirror + xFactor Alt v.03 (Dec 24).
     expect(AVATAR_SKINS.filter(s=>!s.id.endsWith('-default')).map(s=>s.id))
-      .toEqual(['alice-mirror-skin','xfactor-alt-v03']);
+      .toEqual(['royal-spade-skin','alice-mirror-skin','xfactor-alt-v03']);
     const alt=skinById('xfactor-alt-v03')!;
     expect(alt.avatarId).toBe('xfactor-stock');
     expect(alt.coins).toBe(0);
@@ -123,16 +123,19 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
       .toEqual(['xfactor-stock-default','xfactor-alt-v03']);
     const spade=skinById('royal-default')!;
     expect(spade.avatarId).toBe('royal');
-    expect(spade.name).toBe('Card Knight — Shadow Spade');
-    expect(skinModelRef(spade.id)).toEqual({category:'skin',id:'card-knight-spades'});
+    // 0.24: Hearts base, Spade alternate suit (no duplicate Spades)
+    expect(spade.name).toBe('Card Knight — Crimson Heart');
+    expect(skinModelRef(spade.id)).toEqual({category:'skin',id:'card-knight-hearts'});
+    expect(skinModelRef('royal-spade-skin')).toEqual({category:'skin',id:'card-knight-spades'});
     expect(AVATARS.find(a=>a.id==='royal')!.model)
-      .toBe('assets/models/operators/card-knight-spades.glb');
-    expect(skinsForAvatar('royal').map(s=>s.id)).toEqual(['royal-default']);
+      .toBe('assets/models/operators/card-knight-hearts.glb');
+    expect(skinsForAvatar('royal').map(s=>s.id))
+      .toEqual(['royal-default','royal-spade-skin']);
     const lance=signatureWeaponForAvatar('royal');
     // Base variant applies with the default skin AND with no skinId.
     for(const variant of [applySkinAttackModifier(lance,spade.id),
         applySkinAttackModifier(lance,undefined)]){
-      expect(variant.name).toBe('Spade Blade Lance');
+      expect(variant.name).toBe('Heart Blade Lance');
       expect(variant.dmg).toBeLessThan(lance.dmg);       // ranged weaker
       expect(variant.rateMs).toBeGreaterThan(lance.rateMs);} // ranged slower
     const spadeMelee=meleeProfileForAvatar('royal');
@@ -198,7 +201,7 @@ describe('0.19 signature powers + roster sections',()=>{
     expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','royal']);
     expect(AVATARS).toHaveLength(16);
     expect(skinsForAvatar('alice-b').some(s=>s.id==='alice-mirror-skin')).toBe(true);
-    expect(skinsForAvatar('royal').map(s=>s.id)).toEqual(['royal-default']);
-    expect(signaturePowerForAvatar('royal').name).toBe('Spade Nova');
+    expect(skinsForAvatar('royal').map(s=>s.id)).toEqual(['royal-default','royal-spade-skin']);
+    expect(signaturePowerForAvatar('royal').name).toBe('Heart Nova');
   });
 });
