@@ -2976,9 +2976,11 @@ function main() {
     {name: 'Card Knight — Crimson Heart', kind: 'royal',
      origin: 'feet', forward: '+Z'}, 'skin:card-knight-hearts');
   if (hearts) manifest.extras.skinOperators['card-knight-hearts'] = hearts;
-  // Dec 24 weapons pack v1 Batch A: FPS view GLBs (authored only),
-  // served beside the world models; runtime via extras.weaponViews.
-  for (const id of ['pulse-rifle', 'scattergun', 'monolith-lance']) {
+  // Dec 24 weapons pack v1/v2 Batches A+B: FPS view GLBs (authored
+  // only), served beside the world models; runtime via
+  // extras.weaponViews.
+  for (const id of ['pulse-rifle', 'scattergun', 'monolith-lance',
+      'glitch-smg', 'echo-burst-rifle', 'comet-bazooka']) {
     const view = emitAuthored('weapons', `${id}-view`,
       {name: `${id} viewmodel`, origin: 'grip', forward: '-Z'},
       `weaponView:${id}`);

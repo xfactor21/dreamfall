@@ -115,13 +115,14 @@ describe('weapon viewmodels (24 distinct silhouettes)',()=>{
       expect(meshes,look.id).toBeGreaterThan(12);
     }
   });
-  it('weapons pack Batch A specs: muzzle forward, sight above grip',()=>{
+  it('weapons pack Batch A+B specs: muzzle forward, sight above grip',()=>{
     expect(Object.keys(WEAPON_PACK_SPECS).sort()).toEqual(
-      ['monolith-lance','pulse-rifle','scattergun']);
+      ['comet-bazooka','echo-burst-rifle','glitch-smg',
+       'monolith-lance','pulse-rifle','scattergun']);
     for(const [id,spec] of Object.entries(WEAPON_PACK_SPECS)){
-      expect(spec.muzzle[2],id).toBeLessThan(-0.5);
+      expect(spec.muzzle[2],id).toBeLessThan(-0.35);
       expect(spec.sightY,id).toBeGreaterThan(0.15);
-      expect(spec.gripL[2],id).toBeLessThan(-0.3);
+      expect(spec.gripL[2],id).toBeLessThan(-0.2);
       expect(spec.flashMs,id).toBeGreaterThan(0);
     }
   });

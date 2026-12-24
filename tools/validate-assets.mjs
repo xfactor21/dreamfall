@@ -79,6 +79,9 @@ for (const [label, rel] of entries) {
   const compSize = {5126: 4, 5125: 4, 5123: 2, 5122: 2, 5121: 1, 5120: 1};
   const typeCount = {SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4};
   for (const [i, acc] of (gltf.accessors ?? []).entries()) {
+    // No bufferView = zero-filled accessor (glTF spec; optimizer
+    // dedupes constant-zero animation outputs this way).
+    if (acc.bufferView === undefined) continue;
     const bv = gltf.bufferViews[acc.bufferView];
     if (!bv) { fail(`accessor ${i} references missing bufferView`); continue; }
     const need = acc.count * compSize[acc.componentType] * typeCount[acc.type];

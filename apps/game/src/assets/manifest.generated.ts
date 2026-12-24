@@ -443,7 +443,7 @@ export const ASSET_MANIFEST = {
       ]
     },
     "royal": {
-      "name": "Card Knight — Shadow Spade",
+      "name": "Card Knight — Crimson Heart",
       "kind": "royal",
       "origin": "feet",
       "forward": "+Z",
@@ -701,26 +701,26 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/pulse-rifle.glb",
       "url": "models/weapons/pulse-rifle.glb",
-      "bytes": 489588,
+      "bytes": 412852,
       "triangles": 11386,
-      "vertices": 24522,
+      "vertices": 30994,
       "parts": 5,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.05611800400254131,
-          -0.1345900297164917,
-          -0.26796188950538635
+          -0.0005611800435873837,
+          -0.005859310796906738,
+          -0.0013459002366289496
         ],
         "max": [
-          0.04261552713233623,
-          0.25536186939267,
-          0.5859311039073896
+          0.00042615524851083377,
+          0.002679618773981929,
+          0.0025536185942927427
         ],
         "size": [
-          0.09873353113487754,
-          0.3899518991091617,
-          0.8538929934127759
+          0.0009873352920982174,
+          0.008538929570888667,
+          0.0038995188309216924
         ]
       },
       "authored": true,
@@ -741,26 +741,26 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/scattergun.glb",
       "url": "models/weapons/scattergun.glb",
-      "bytes": 468552,
+      "bytes": 395364,
       "triangles": 11078,
-      "vertices": 23645,
+      "vertices": 30518,
       "parts": 5,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.04378137368269208,
-          -0.0524767337156441,
-          -0.23738427460193634
+          -0.00043781372941715504,
+          -0.005894852294934376,
+          -0.00052476731386318
         ],
         "max": [
-          0.04378137368269208,
-          0.2090275471819546,
-          0.589485233214071
+          0.00043781372941715504,
+          0.002373842755332589,
+          0.0020902754508545915
         ],
         "size": [
-          0.08756274736538416,
-          0.2615042808975987,
-          0.8268695078160073
+          0.0008756274588343101,
+          0.008268695050266965,
+          0.0026150427647177715
         ]
       },
       "authored": true,
@@ -814,26 +814,26 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/monolith-lance.glb",
       "url": "models/weapons/monolith-lance.glb",
-      "bytes": 488244,
+      "bytes": 415036,
       "triangles": 11682,
-      "vertices": 25114,
+      "vertices": 31904,
       "parts": 6,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.06000000238418579,
-          -0.09878012108275089,
-          -0.353554904460907
+          -0.0006000000284984708,
+          -0.01000600309004165,
+          -0.0009878011801128645
         ],
         "max": [
-          0.050025001015906026,
-          0.2684956895060221,
-          1.0006003313605656
+          0.0005002500125744108,
+          0.003535548923537135,
+          0.0026849569435079953
         ],
         "size": [
-          0.11002500340009182,
-          0.367275810588773,
-          1.3541552358214726
+          0.0011002500410728817,
+          0.013541552013578786,
+          0.00367275812362086
         ]
       },
       "authored": true,
@@ -855,30 +855,38 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/glitch-smg.glb",
       "url": "models/weapons/glitch-smg.glb",
-      "bytes": 165944,
-      "triangles": 3968,
-      "vertices": 4211,
-      "parts": 17,
+      "bytes": 452904,
+      "triangles": 12870,
+      "vertices": 35500,
+      "parts": 5,
       "materials": 2,
       "bounds": {
         "min": [
-          -0.5462557077407837,
-          -0.38842615485191345,
-          -0.09000000357627869
+          -0.0007627857849001884,
+          -0.0039086013358893895,
+          -0.001531652330675073
         ],
         "max": [
-          0.6800000071525574,
-          0.3370000213998097,
-          0.09000000357627869
+          0.0007289851200766861,
+          0.0024385564029216766,
+          0.001964662914090551
         ],
         "size": [
-          1.226255714893341,
-          0.7254261762517231,
-          0.18000000715255737
+          0.0014917709049768746,
+          0.006347157738811066,
+          0.003496315244765624
         ]
       },
       "authored": true,
-      "animations": []
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "idle"
+      ]
     },
     "echo-burst-rifle": {
       "name": "ECHO BURST RIFLE",
@@ -887,30 +895,38 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/echo-burst-rifle.glb",
       "url": "models/weapons/echo-burst-rifle.glb",
-      "bytes": 160712,
-      "triangles": 5832,
-      "vertices": 3929,
-      "parts": 13,
-      "materials": 3,
+      "bytes": 469016,
+      "triangles": 12762,
+      "vertices": 34858,
+      "parts": 8,
+      "materials": 2,
       "bounds": {
         "min": [
-          -0.7064225077629089,
-          -0.3400000035762787,
-          -0.10044672944687177
+          -0.0006176354945637286,
+          -0.00574399034873038,
+          -0.0006605874730884983
         ],
         "max": [
-          0.8600000234668597,
-          0.3140000055318118,
-          0.10044673689745337
+          0.0006176354945637286,
+          0.002818554639816284,
+          0.0023030227383278264
         ],
         "size": [
-          1.5664225312297686,
-          0.6540000091080904,
-          0.20089346634432514
+          0.0012352709891274571,
+          0.008562544988546663,
+          0.0029636102114163248
         ]
       },
       "authored": true,
-      "animations": []
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "idle"
+      ]
     },
     "comet-bazooka": {
       "name": "COMET BAZOOKA",
@@ -919,30 +935,38 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/comet-bazooka.glb",
       "url": "models/weapons/comet-bazooka.glb",
-      "bytes": 229432,
-      "triangles": 8220,
-      "vertices": 5745,
-      "parts": 20,
-      "materials": 3,
+      "bytes": 550052,
+      "triangles": 14770,
+      "vertices": 41055,
+      "parts": 4,
+      "materials": 2,
       "bounds": {
         "min": [
-          -0.7700000404094713,
-          -0.3400000035762787,
-          -0.20000002985200394
+          -0.0013108722567236831,
+          -0.006479214011858704,
+          -0.0009722025467954408
         ],
         "max": [
-          1.0499999523162842,
-          0.5169999987500447,
-          0.20000002985200394
+          0.0013108722567236831,
+          0.00357775273732841,
+          0.003661869630014736
         ],
         "size": [
-          1.8199999927257555,
-          0.8570000023263233,
-          0.40000005970400787
+          0.0026217445134473663,
+          0.010056966749187114,
+          0.004634072176810177
         ]
       },
       "authored": true,
-      "animations": []
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "idle"
+      ]
     },
     "nightmare-sword": {
       "name": "NIGHTMARE SWORD",
@@ -3098,31 +3122,34 @@ export const ASSET_MANIFEST = {
         "path": "enemies/neon-royal-teapot.glb",
         "url": "models/enemies/neon-royal-teapot.glb",
         "bytes": 2614172,
-        "triangles": 4082,
-        "vertices": 3012,
-        "parts": 52,
-        "materials": 5,
+        "triangles": 39140,
+        "vertices": 22146,
+        "parts": 7,
+        "materials": 9,
         "bounds": {
           "min": [
-            -0.5795294642448425,
-            -0.41999998688697815,
-            -1.0537079572677612
+            -0.47375673055648804,
+            0.03400000184774399,
+            -0.47375673055648804
           ],
           "max": [
-            0.5795294642448425,
-            1.2495715618133545,
-            0.938959002494812
+            0.49314582347869873,
+            1.0458199977874756,
+            0.5067156553268433
           ],
           "size": [
-            1.159058928489685,
-            1.6695715487003326,
-            1.9926669597625732
+            0.9669025540351868,
+            1.0118199959397316,
+            0.9804723858833313
           ]
         },
         "authored": true,
         "animations": [
-          "idle",
-          "charge"
+          "Idle",
+          "Walk",
+          "Attack",
+          "Hit",
+          "Death"
         ]
       },
       "phantom-trickster": {
@@ -3335,26 +3362,26 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "weapons/pulse-rifle-view.glb",
         "url": "models/weapons/pulse-rifle-view.glb",
-        "bytes": 489588,
+        "bytes": 412852,
         "triangles": 11386,
-        "vertices": 24522,
+        "vertices": 30994,
         "parts": 5,
         "materials": 2,
         "bounds": {
           "min": [
-            -0.05611800400254131,
-            -0.1345900297164917,
-            -0.26796188950538635
+            -0.0005611800435873837,
+            -0.005859310796906738,
+            -0.0013459002366289496
           ],
           "max": [
-            0.04261552713233623,
-            0.25536186939267,
-            0.5859311039073896
+            0.00042615524851083377,
+            0.002679618773981929,
+            0.0025536185942927427
           ],
           "size": [
-            0.09873353113487754,
-            0.3899518991091617,
-            0.8538929934127759
+            0.0009873352920982174,
+            0.008538929570888667,
+            0.0038995188309216924
           ]
         },
         "authored": true,
@@ -3374,26 +3401,26 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "weapons/scattergun-view.glb",
         "url": "models/weapons/scattergun-view.glb",
-        "bytes": 468552,
+        "bytes": 395364,
         "triangles": 11078,
-        "vertices": 23645,
+        "vertices": 30518,
         "parts": 5,
         "materials": 2,
         "bounds": {
           "min": [
-            -0.04378137368269208,
-            -0.0524767337156441,
-            -0.23738427460193634
+            -0.00043781372941715504,
+            -0.005894852294934376,
+            -0.00052476731386318
           ],
           "max": [
-            0.04378137368269208,
-            0.2090275471819546,
-            0.589485233214071
+            0.00043781372941715504,
+            0.002373842755332589,
+            0.0020902754508545915
           ],
           "size": [
-            0.08756274736538416,
-            0.2615042808975987,
-            0.8268695078160073
+            0.0008756274588343101,
+            0.008268695050266965,
+            0.0026150427647177715
           ]
         },
         "authored": true,
@@ -3414,26 +3441,26 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "weapons/monolith-lance-view.glb",
         "url": "models/weapons/monolith-lance-view.glb",
-        "bytes": 488244,
+        "bytes": 415036,
         "triangles": 11682,
-        "vertices": 25114,
+        "vertices": 31904,
         "parts": 6,
         "materials": 2,
         "bounds": {
           "min": [
-            -0.06000000238418579,
-            -0.09878012108275089,
-            -0.353554904460907
+            -0.0006000000284984708,
+            -0.01000600309004165,
+            -0.0009878011801128645
           ],
           "max": [
-            0.050025001015906026,
-            0.2684956895060221,
-            1.0006003313605656
+            0.0005002500125744108,
+            0.003535548923537135,
+            0.0026849569435079953
           ],
           "size": [
-            0.11002500340009182,
-            0.367275810588773,
-            1.3541552358214726
+            0.0011002500410728817,
+            0.013541552013578786,
+            0.00367275812362086
           ]
         },
         "authored": true,
@@ -3442,6 +3469,123 @@ export const ASSET_MANIFEST = {
           "fire",
           "reload",
           "charge",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "idle"
+        ]
+      },
+      "glitch-smg": {
+        "name": "glitch-smg viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/glitch-smg-view.glb",
+        "url": "models/weapons/glitch-smg-view.glb",
+        "bytes": 452904,
+        "triangles": 12870,
+        "vertices": 35500,
+        "parts": 5,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.0007627857849001884,
+            -0.0039086013358893895,
+            -0.001531652330675073
+          ],
+          "max": [
+            0.0007289851200766861,
+            0.0024385564029216766,
+            0.001964662914090551
+          ],
+          "size": [
+            0.0014917709049768746,
+            0.006347157738811066,
+            0.003496315244765624
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "idle"
+        ]
+      },
+      "echo-burst-rifle": {
+        "name": "echo-burst-rifle viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/echo-burst-rifle-view.glb",
+        "url": "models/weapons/echo-burst-rifle-view.glb",
+        "bytes": 469016,
+        "triangles": 12762,
+        "vertices": 34858,
+        "parts": 8,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.0006176354945637286,
+            -0.00574399034873038,
+            -0.0006605874730884983
+          ],
+          "max": [
+            0.0006176354945637286,
+            0.002818554639816284,
+            0.0023030227383278264
+          ],
+          "size": [
+            0.0012352709891274571,
+            0.008562544988546663,
+            0.0029636102114163248
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "idle"
+        ]
+      },
+      "comet-bazooka": {
+        "name": "comet-bazooka viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/comet-bazooka-view.glb",
+        "url": "models/weapons/comet-bazooka-view.glb",
+        "bytes": 550052,
+        "triangles": 14770,
+        "vertices": 41055,
+        "parts": 4,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.0013108722567236831,
+            -0.006479214011858704,
+            -0.0009722025467954408
+          ],
+          "max": [
+            0.0013108722567236831,
+            0.00357775273732841,
+            0.003661869630014736
+          ],
+          "size": [
+            0.0026217445134473663,
+            0.010056966749187114,
+            0.004634072176810177
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
           "inspect",
           "ads_in",
           "ads_out",
@@ -3714,6 +3858,9 @@ export const ASSET_MANIFEST = {
     "weaponView:pulse-rifle": "weapons/pulse-rifle-view.glb",
     "weaponView:scattergun": "weapons/scattergun-view.glb",
     "weaponView:monolith-lance": "weapons/monolith-lance-view.glb",
+    "weaponView:glitch-smg": "weapons/glitch-smg-view.glb",
+    "weaponView:echo-burst-rifle": "weapons/echo-burst-rifle-view.glb",
+    "weaponView:comet-bazooka": "weapons/comet-bazooka-view.glb",
     "skin:xfactor-alt": "operators/xfactor-alt.glb",
     "terrain:wonderland-mushroom": "props/terrain/wonderland-mushroom.glb",
     "terrain:wonderland-castle": "props/terrain/wonderland-castle.glb",
@@ -3739,9 +3886,9 @@ export const ASSET_MANIFEST = {
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 20,
+    "extras": 24,
     "total": 69,
-    "grandTotal": 103
+    "grandTotal": 107
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;

@@ -3,7 +3,7 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import {WEAPONS,weaponById,weaponIndexById,weaponLookById,type WeaponLook} from '@dreamfall/content';
 import {assets} from '../assets/loader';
 
-/** Weapons pack v1 (Dec 24, Batch A): authored FPS view GLBs swap over
+/** Weapons pack v1/v2 (Dec 24, Batches A+B): authored FPS view GLBs swap over
  *  the procedural builder for these ids (stock only — a store look keeps
  *  its procedural palette build). Pack axes +Z forward are pre-rotated
  *  to game muzzle -Z in the GLB wrapper; grip origin. Specs from the
@@ -18,6 +18,12 @@ export const WEAPON_PACK_SPECS:Record<string,{
     gripL:[0,0.0181,-0.3543],flashColor:'#ff8c19',flashMs:80},
   'monolith-lance':{sightY:0.2133,muzzle:[0,0.1047,-1.0004],
     gripL:[0,0.0049,-0.3407],flashColor:'#a055ff',flashMs:120},
+  'glitch-smg':{sightY:0.1779,muzzle:[0,0.0803,-0.3907],
+    gripL:[0,0,-0.2396],flashColor:'#f028e6',flashMs:40},
+  'echo-burst-rifle':{sightY:0.187,muzzle:[0,0.1068,-0.5742],
+    gripL:[0,0.0321,-0.3071],flashColor:'#2df5d7',flashMs:60},
+  'comet-bazooka':{sightY:0.3281,muzzle:[0,0.1736,-0.6476],
+    gripL:[0,-0.0156,-0.2578],flashColor:'#d750ff',flashMs:140},
 };
 
 /** Weapon viewmodels: one procedural builder per weapon in weapons.json
