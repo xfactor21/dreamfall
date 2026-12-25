@@ -25,6 +25,7 @@ import {grenadeModById,canonicalGrenadeId} from './grenadeMods';
 import {purchaseGrenadeItem,normalizeGrenadeSave,findGrenade,GRENADES} from '../weapons/grenades';
 import {ALICE_B_SHEET,ALICE_SHADOW_SELF} from './aliceSheet';
 import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
+import {nextPauseSection,pauseBack,type PauseSection} from '../input/menuPad';
 import {linearLevelByChapter} from '../worlds/linear/levels';
 import {DEFAULT_LAYOUT,DEFAULT_SETTINGS,type ControlSettings} from '../input/controls';
 import {MpClient,defaultServerUrl,prewarmMpServer} from '../net/mp';
@@ -139,6 +140,9 @@ export function App(){
   },[wonderlandLoading,runId]);
   const [hud,setHud]=useState<HudState|null>(null);
   const [paused,setPaused]=useState(false);
+  const [pauseSection,setPauseSection]=useState<PauseSection>('main');
+  useEffect(()=>{if(paused){setPauseSection('main');requestAnimationFrame(()=>document.querySelector<HTMLElement>('.pause-panel .tile.big')?.focus())}},[paused]);
+  useEffect(()=>{if(paused)requestAnimationFrame(()=>document.querySelector<HTMLElement>('.pause-panel button')?.focus())},[pauseSection,paused]);
   const [rearrange,setRearrange]=useState(false);
   const [showControls,setShowControls]=useState(false);
   // Private-room multiplayer (website + PC exe, bots fill empty slots)
@@ -456,6 +460,8 @@ export function App(){
       if(playing&&!paused&&!rearrange&&!completion)return;
       if(showControls&&(pressed.has(1)||pressed.has(9))){setShowControls(false);return}
       if(showOnline&&(pressed.has(1)||pressed.has(9))){closeOnline();return}
+      if(paused&&(pressed.has(4)||pressed.has(5))){
+        setPauseSection(nextPauseSection(pauseSection,pressed));return}
       if(!playing&&(pressed.has(4)||pressed.has(5))){
         const i=MENU_TABS.findIndex(t=>t.id===tab);
         const n=(i+(pressed.has(5)?1:-1)+MENU_TABS.length)%MENU_TABS.length;
@@ -471,7 +477,7 @@ export function App(){
         else if(!focusables().includes(el))moveFocus(0,1)}
       if(pressed.has(1)){ // B = back everywhere
         if(rearrange)setRearrange(false);
-        else if(paused)resume();
+        else if(paused){const b=pauseBack(pauseSection);if(b==='resume')resume();else setPauseSection(b)}
         else if(!playing&&tab!=='play')selectTab('play');}
     };
     raf=requestAnimationFrame(loop);
@@ -996,7 +1002,7 @@ export function App(){
               ?'Click any type below to unlock it free —'
               :'Buy or find new types below —'}
               equipping puts it straight in your loadout. Throw with G /
-              D-pad ▼ / touch GRENADE · carry max 2.</small>
+              LB / touch GRENADE · carry max 2.</small>
           </>):storeCat==='banners'&&selBanner?(<>
             <small className="detail-kicker">
               {save.equippedBanner===selBanner.id?'✓ EQUIPPED BANNER':'PREVIEWING BANNER'}</small>
@@ -1561,9 +1567,8 @@ export function App(){
       <div className="hud-bl">
         <div className="bar shield"><span style={{width:`${hud.shield}%`}}/><b>SHIELD {hud.shield}</b></div>
         <div className="bar health"><span style={{width:`${hud.health}%`}}/><b>HP {hud.health}</b></div>
-        <div className="bar matter"><span style={{width:`${hud.matter}%`}}/><b>MATTER {hud.matter}{device==='keyboard'?' · Q/E WEAVE':device==='touch'?' · WALL/RAMP':' · D-PAD WEAVE'}</b></div>
         <div className="move-state">
-          <span className={hud.abilityReady?'ready':''}>{device==='keyboard'?'[X] ':device==='touch'?'✦ ':'Y '}{hud.abilityName} {hud.abilityReady?'● READY':'○…'}</span>
+          <span className={hud.abilityReady?'ready':''}>{device==='keyboard'?'[Q] ':device==='touch'?'✦ ':'RB '}{hud.abilityName} {hud.abilityReady?'● READY':'○…'}</span>
           <span className={hud.dashReady?'ready':''}>DASH {hud.dashReady?'●':'○'}</span>
           <span>{hud.sliding?'SLIDING':hud.sprinting?'SPRINT':`${hud.speed.toFixed(1)} m/s`}</span>
         </div>
@@ -1576,7 +1581,7 @@ export function App(){
           {equippedLook&&equippedLook.weaponId===WEAPONS[hud.weaponIndex]?.id
             ?` · ${equippedLook.name.split('—')[1]?.trim()??''}`:''}</div>
         <div className="ammo">{hud.reloading?'RELOADING…':<>{hud.ammo}<small> / {hud.mag} · {hud.reserveAmmo===null?'∞':hud.reserveAmmo} reserve</small></>}</div>
-        <div className="grenade-hud" title={hud.grenadeName}>💣 {hud.grenadeName} ×{hud.grenades}/{hud.grenadeMax} <small>[G]</small></div>
+        <div className="grenade-hud" title={hud.grenadeName}>💣 {hud.grenadeName} ×{hud.grenades}/{hud.grenadeMax} <small>{device==='gamepad'?'[LB]':'[G]'}</small></div>
       </div>
       {hud.br&&!completion&&(<>
         <div className="kill-feed">{hud.br.killFeed.map((k,i)=>
@@ -1653,11 +1658,24 @@ export function App(){
             ?'Campaign sim is frozen — nothing moves, shoots, or ticks until you resume.'
             :'The match keeps running behind this menu — bots, ring, beat and damage are live. Resume fast.'}</p>
           <button className="tile big" autoFocus onClick={()=>resume(true)}><b>▶ RESUME</b>
-            <small>{device==='gamepad'?'Start':device==='touch'?'Tap':'Esc / P'} also resumes</small></button>
+            <small>{device==='gamepad'?'Menu':device==='touch'?'Tap':'Esc / P'} also resumes</small></button>
+          {pauseSection==='main'&&(<>
           <button className="tile" onClick={()=>start(kind)}><b>↻ RESTART {kind==='campaign'?'CHAPTER':'ARENA'}</b>
             <small>{kind==='campaign'?'Back to Point A — checkpoints reset':kind==='br'?'Fresh 12-dreamer lobby, full shield':'Fresh waves, full shield'}</small></button>
-          <button className="tile" onClick={()=>setRearrange(true)}><b>✥ REARRANGE BUTTONS</b>
-            <small>Settings mode: hold any touch button 3 seconds, then drag it. In-game, holding FIRE only fires.</small></button>
+          <button className="tile" onClick={()=>setPauseSection('controls')}><b>🎮 CONTROLS</b>
+            <small>Halo layout · sensitivity · every button</small></button>
+          <button className="tile" onClick={()=>setPauseSection('settings')}><b>⚙ SETTINGS</b>
+            <small>Difficulty · audio · accessibility</small></button>
+          <button className="tile" onClick={()=>setPauseSection('save')}><b>💾 SAVE / EXIT</b>
+            <small>Export · import · bug report · exit</small></button>
+          <p className="sub">{device==='gamepad'?'D-pad / stick navigate · A select · B back · LB/RB sections · Menu resume':'Esc/P resume'}</p>
+          </>)}
+          {pauseSection!=='main'&&(
+          <button className="tile" onClick={()=>setPauseSection('main')}><b>◀ BACK</b>
+            <small>{device==='gamepad'?'B also goes back':''}</small></button>)}
+          {pauseSection==='controls'&&(<>
+          <button className="tile" onClick={()=>setRearrange(true)}><b>✥ REARRANGE TOUCH BUTTONS</b>
+            <small>Hold any touch button 3 seconds, then drag it.</small></button>
           <h3>CONTROLS</h3>
           <Slider label="Mouse sensitivity" value={settings.mouseSensitivity}
             min={0.2} max={3} step={0.05} format={v=>`${v.toFixed(2)}×`}
@@ -1677,8 +1695,14 @@ export function App(){
           <Slider label="Touch button opacity" value={settings.buttonOpacity}
             min={0.35} max={1} step={0.05} format={v=>`${Math.round(v*100)}%`}
             onChange={v=>patchSettings({buttonOpacity:v})}/>
-          <h3>CONTROLS MAP — EVERY BUTTON</h3>
+          <h3>CONTROLS MAP — HALO LAYOUT</h3>
           <ControlsMap device={device}/>
+          <div className="pause-actions">
+            <button onClick={()=>patchSettings({...DEFAULT_SETTINGS,
+              layout:structuredClone(DEFAULT_LAYOUT)})}>RESET CONTROLS</button>
+          </div>
+          </>)}
+          {pauseSection==='settings'&&(<>
           <h3>GAME / AUDIO / ACCESSIBILITY</h3>
           <label className="ctl-row"><span>Difficulty</span>
             <select value={save.difficulty} onChange={e=>setSave(s=>({...s,
@@ -1698,6 +1722,12 @@ export function App(){
           <label className="ctl-row check"><span>Reduced motion (bob)</span>
             <input type="checkbox" checked={save.reducedMotion}
               onChange={e=>setSave(s=>({...s,reducedMotion:e.target.checked}))}/></label>
+          <label className="ctl-row check"><span>Invert Y (look)</span>
+            <input type="checkbox" checked={settings.invertY}
+              onChange={e=>patchSettings({invertY:e.target.checked})}/></label>
+          </>)}
+          {pauseSection==='save'&&(<>
+          <h3>SAVE</h3>
           <div className="pause-actions">
             <button onClick={()=>{const b=new Blob([exportSave(save)],{type:'application/json'});
               const a=document.createElement('a');a.href=URL.createObjectURL(b);
@@ -1716,14 +1746,10 @@ export function App(){
           <p className="sub">Known issues: private-room multiplayer + bots, procedural art,
             synth audio, phone perf varies — quality scaler adapts resolution/shadows/bloom.
             Build {BUILD_VERSION}.</p>
-          <label className="ctl-row check"><span>Invert Y (look)</span>
-            <input type="checkbox" checked={settings.invertY}
-              onChange={e=>patchSettings({invertY:e.target.checked})}/></label>
           <div className="pause-actions">
-            <button onClick={()=>patchSettings({...DEFAULT_SETTINGS,
-              layout:structuredClone(DEFAULT_LAYOUT)})}>RESET CONTROLS</button>
             <button className="danger" onClick={exitToMenu}>EXIT TO MENU</button>
           </div>
+          </>)}
         </div>
       </div>)}
       {rearrange&&(

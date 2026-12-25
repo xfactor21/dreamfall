@@ -38,7 +38,10 @@ ok(shots.length>=10,`v5 reference screenshots copied (${shots.length})`);
 for(const f of ['apps/game/src/audio/engine.ts','apps/game/src/gameplay/beta2.ts','docs/KNOWN-ISSUES.md','vercel.json','.gitignore'])
   ok(existsSync(join(root,f)),'C1-C5 exists '+f);
 const game=readFileSync(join(root,'apps/game/src/gameplay/Game.ts'),'utf8');
-for(const t of ['chapterId','dreamweave','ability','arenaWave'])ok(game.toLowerCase().includes(t.toLowerCase()),'game: '+t);
+for(const t of ['chapterId','ability','arenaWave'])ok(game.toLowerCase().includes(t.toLowerCase()),'game: '+t);
+// 0.24.11: deployable walls/ramps removed, Halo default layout
+ok(!game.includes('spawnWeave')&&!inp.includes('dreamweave'),'no deployable weave');
+ok(inp.includes("4:'grenade'")&&inp.includes("5:'ability'")&&inp.includes("3:'weaponNext'"),'Halo LB grenade RB ability Y switch');
 for(const t of ['new BrBots','new LinearDirector','buildLinearMap','onBrComplete'])
   ok(game.includes(t),'live wiring: '+t);
 // 0.10 lighting/sound/perf pass (docs/LIGHTING-SOUND-PERF-0.10.md)

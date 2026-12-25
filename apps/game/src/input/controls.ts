@@ -5,7 +5,7 @@
  *  layout survives rotation / resize / different phones. */
 export type PadButtonId=
   |'ads'|'dash'|'fire'|'weapon'              // LT · LB · RT · RB
-  |'ability'|'reload'|'slide'|'jump'|'weaveWall'|'weaveRamp'|'grenade';
+  |'ability'|'reload'|'slide'|'jump'|'grenade'|'melee';
 export interface PadPos{x:number;y:number}
 export interface ControlSettings{
   mouseSensitivity:number;      // multiplier on raw mouse px (1 = 0.0025 rad/px in sim)
@@ -22,14 +22,14 @@ export interface ControlSettings{
  *  FIRE just fires (Chris beta requirement). */
 export const HOLD_TO_DRAG_MS=3000;
 export const PAD_BUTTON_IDS:PadButtonId[]=
-  ['ads','dash','fire','weapon','ability','reload','slide','jump','weaveWall','weaveRamp','grenade'];
+  ['ads','dash','fire','weapon','ability','reload','slide','jump','grenade','melee'];
 /** Xbox-style default: triggers/bumpers top corners, ABXY diamond bottom
  *  right (same mapping as a physical pad), stick bottom left, D-pad beside it. */
 export const DEFAULT_LAYOUT:Record<PadButtonId,PadPos>={
   fire:{x:0.86,y:0.70}, jump:{x:0.93,y:0.52}, ads:{x:0.74,y:0.56},
   reload:{x:0.70,y:0.78}, weapon:{x:0.94,y:0.34}, ability:{x:0.82,y:0.38},
   dash:{x:0.62,y:0.86}, slide:{x:0.94,y:0.86},
-  weaveWall:{x:0.60,y:0.62}, weaveRamp:{x:0.68,y:0.50}, grenade:{x:0.58,y:0.42},
+  grenade:{x:0.60,y:0.62}, melee:{x:0.68,y:0.50},
 };
 export const DEFAULT_SETTINGS:ControlSettings={
   mouseSensitivity:1,adsSensitivity:0.65,touchSensitivity:1.9,

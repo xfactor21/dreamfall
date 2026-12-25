@@ -70,7 +70,7 @@ export const ENEMY_TYPES:EnemyType[]=[
    speedMul:0.58,fireIntervalMul:1.25,damageMul:2.1,aggroMul:0.95,
    preferredRange:10,
    tell:'A walking deletion. The code rivers dim around it.',
-   counterplay:'Dreamweave a wall, shoot around it; never trade in the open.'},
+   counterplay:'Use real cover, shoot around it; never trade in the open.'},
 
   // --- Ch.3 Burrow Floor (Rootway) ----------------------------------------
   {id:'spore-runner',assetId:'firefly-wisp',name:'Spore Runner',levelId:'ch3-rootway',
@@ -163,7 +163,7 @@ export const ENEMY_TYPES:EnemyType[]=[
    speedMul:0.6,fireIntervalMul:1.3,damageMul:2.1,aggroMul:0.95,
    preferredRange:10,
    tell:'A rolling spool the size of a cart, wound with glowing thread.',
-   counterplay:'Dreamweave a wall in its lane; shoot the thread core.'},
+   counterplay:'Break its lane with cover and dash; shoot the thread core.'},
   // --- Ch.6 Nightmare Monolith (The Black Door) ---------------------------
   {id:'shard-bat',assetId:'shard-bat',name:'Shard Bat',
    levelId:'ch6-black-door',role:'rusher',operatorId:'nightmare',

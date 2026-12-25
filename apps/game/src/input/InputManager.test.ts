@@ -76,17 +76,24 @@ describe('weapon keys 1..N (0.11 Pass 7 roster)',()=>{
 import {GAMEPAD_BINDINGS} from './actions';
 import {WEAPON_PREV} from './InputManager';
 describe('external controller full mapping (0.13)',()=>{
-  it('every standard Xbox button 0-15 is bound',()=>{
-    for(let i=0;i<=15;i++)expect(GAMEPAD_BINDINGS[i],`button ${i}`).toBeTruthy();
-  });
-  it('d-pad + R3 + View cover weave/grenade/melee/weapon-prev',()=>{
-    expect(GAMEPAD_BINDINGS[12]).toBe('dreamweaveWall');
-    expect(GAMEPAD_BINDINGS[15]).toBe('dreamweaveRamp');
-    expect(GAMEPAD_BINDINGS[13]).toBe('grenade');
-    expect(GAMEPAD_BINDINGS[14]).toBe('melee');
-    expect(GAMEPAD_BINDINGS[11]).toBe('melee');
-    expect(GAMEPAD_BINDINGS[8]).toBe('weaponPrev');
+  it('Halo Infinite default layout exactly (0.24.11)',()=>{
+    expect(GAMEPAD_BINDINGS[0]).toBe('jump');      // A
+    expect(GAMEPAD_BINDINGS[1]).toBe('slide');     // B crouch/slide
+    expect(GAMEPAD_BINDINGS[2]).toBe('reload');    // X
+    expect(GAMEPAD_BINDINGS[3]).toBe('weaponNext');// Y switch weapon
+    expect(GAMEPAD_BINDINGS[4]).toBe('grenade');   // LB throw grenade
+    expect(GAMEPAD_BINDINGS[5]).toBe('ability');   // RB use equipment
+    expect(GAMEPAD_BINDINGS[6]).toBe('ads');       // LT zoom
+    expect(GAMEPAD_BINDINGS[7]).toBe('fire');      // RT
+    expect(GAMEPAD_BINDINGS[9]).toBe('pause');     // Menu
+    expect(GAMEPAD_BINDINGS[10]).toBe('sprint');   // L3
+    expect(GAMEPAD_BINDINGS[11]).toBe('melee');    // R3
+    expect(GAMEPAD_BINDINGS[12]).toBe('dash');     // D-pad up extra
     expect(WEAPON_PREV).not.toBe(WEAPON_NEXT);
+  });
+  it('no deployable wall/ramp actions remain',()=>{
+    expect(Object.values(GAMEPAD_BINDINGS)).not.toContain('dreamweaveWall');
+    expect(Object.values(GAMEPAD_BINDINGS)).not.toContain('dreamweaveRamp');
   });
 });
 

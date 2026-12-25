@@ -83,7 +83,7 @@ export function GrenadeModPicker({selectedId,onSelect,compact=false,
             <div key={k} className="stat-row"><span>{k}</span>
               <i><b style={{width:`${v}%`,background:sel.accent}}/></i></div>))}
         </div>
-        <small>Throw with <b>G</b> · gamepad <b>D-pad ▼</b> · touch <b>GRENADE</b>.
+        <small>Throw with <b>G</b> · gamepad <b>LB</b> · touch <b>GRENADE</b>.
           Carry max <b>2</b> of your equipped type — grenade pads refill
           you. {TESTING_ALL_FREE_UNLOCK
             ?'Testing: every type unlocks free — just click it.'

@@ -37,7 +37,7 @@ import {input,WEAPON_NEXT,WEAPON_PREV,type AimMode} from '../input/InputManager'
 import {objectiveProgress,yawToward,formatClock} from './campaign';
 import {MissionTracker,missionFor,secretByPickupId} from './missions';
 import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
-  arenaWave,qualityScaler,initialQualityTier,weaveCost,MATTER_MAX} from './beta2';
+  arenaWave,qualityScaler,initialQualityTier,MATTER_MAX} from './beta2';
 import {audio,adaptiveMusicState} from '../audio/engine';
 import {QueenHazards,QUEEN_CAGE_POS} from './queenHazards';
 import {PlayerAvatar,attachStockToPreview} from '../characters/playerAvatar';
@@ -358,7 +358,7 @@ export class Game{
     // --- campaign state ---
     const chapter=chapterDef;
     let objectiveIndex=0,resonantKills=0,campaignKills=0,objectiveHits=0;
-    let shardsCollected=0,weavesBuilt=0,bossKills=0,abilityCooldownMs=0;
+    let shardsCollected=0,bossKills=0,abilityCooldownMs=0;
     let dilateMs=0,echoMs=0,confusionMs=0,bossNovaMs=6000,bossEnraged=false;
     let aliceKit=createAliceKit(); // Alice B legendary kit state (0.15.4)
     let bossPrevFrac=1,bossPhaseSeen=1;
@@ -371,7 +371,6 @@ export class Game{
     // her THERE, not round 1 (Chris Dec 23 unwinnable checkpoint loop).
     let queenBestRound:1|2|3=1;
     const spentObjectives=new Set<string>();
-    const weaveMeshes:{mesh:THREE.Mesh;lifeMs:number;solid?:SolidBox}[]=[];
     const shardMeshes:THREE.Mesh[]=[];
     if(isCampaign&&chapterId===3){
       for(const sp of shardPositions()){
@@ -680,7 +679,7 @@ export class Game{
       if(!level){
         const prog=chapterGoalProgress(chapterId,{resonantKills,
           shards:shardsCollected,surviveSec:match.timeMs/1000,
-          weaves:weavesBuilt,bossKills,kills:campaignKills});
+          weaves:0,bossKills,kills:campaignKills});
         const target=chapterId===3&&shardMeshes.find(m=>m.visible)
           ?shardMeshes.find(m=>m.visible)!.position:{x:0,z:0};
         const dx=target.x-player.pos.x,dz=target.z-player.pos.z;
@@ -1840,37 +1839,6 @@ if(monumentObj==='bell'){
         startReserveFor(effWeapons[secIdx]!)??0);
     };
 
-    const spawnWeave=(kindW:'wall'|'ramp')=>{
-      // 0.18.2 audit: weave ramps stacked into a staircase (+1.4m
-      // each, matter regen) climbed every 16m divider/castle wall.
-      // Building is grounded-only and cannot stack on a weave solid,
-      // so max weave gain is one ramp/wall from real ground/deck.
-      if(!player.grounded)return;
-      if(weaveMeshes.some(wv=>wv.solid
-        &&player.pos.x>=wv.solid.minX&&player.pos.x<=wv.solid.maxX
-        &&player.pos.z>=wv.solid.minZ&&player.pos.z<=wv.solid.maxZ
-        &&Math.abs(player.pos.y-wv.solid.top)<0.35))return;
-      if(player.matter<weaveCost(kindW))return;
-      player.matter-=weaveCost(kindW); weavesBuilt++; audio.weave();
-      const fwd=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
-      const at=new THREE.Vector3(player.pos.x,player.pos.y,player.pos.z)
-        .addScaledVector(fwd,3.2);
-      const geo=kindW==='wall'?new THREE.BoxGeometry(4.4,2.6,0.35)
-        :new THREE.BoxGeometry(3.4,0.3,5.2);
-      const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({
-        color:kindW==='wall'?'#ff2d95':'#22d3ee',transparent:true,opacity:0.72,
-        emissive:kindW==='wall'?'#ff2d95':'#22d3ee',emissiveIntensity:0.55}));
-      mesh.position.set(at.x,player.pos.y+(kindW==='wall'?1.3:1.1),at.z);
-      mesh.rotation.y=player.yaw;
-      if(kindW==='ramp')mesh.rotation.x=-0.62;
-      scene.add(mesh); built.colliders.push(mesh);
-      const weaveSolid:SolidBox={minX:at.x-2.2,maxX:at.x+2.2,
-        minZ:at.z-0.6,maxZ:at.z+0.6,bottom:player.pos.y,
-        top:player.pos.y+(kindW==='wall'?2.6:1.4),kind:'cover'};
-      solids().push(weaveSolid);
-      weaveMeshes.push({mesh,lifeMs:12000,solid:weaveSolid});
-      toast=kindW==='wall'?'DREAMWALL WOVEN':'DREAM RAMP WOVEN';toastSeq++;emitHud();
-    };
     const useAbility=()=>{
       if(op.id===ALICE_OPERATOR_ID){ // legendary kit replaces [X] slot
         const cast=castAliceKit(aliceKit,match.timeMs);
@@ -1977,8 +1945,7 @@ if(monumentObj==='bell'){
           echoMesh.visible=true;decoyOwner='ability';
           dummies.setDecoy(echoMesh.position.clone());br?.setDecoy(echoMesh.position.clone());break;
         case 'matter':
-          player.matter=MATTER_MAX;spawnWeave('wall');
-          player.matter=MATTER_MAX;break;
+          player.matter=MATTER_MAX;player.shield=Math.min(100,player.shield+40);break;
       }
       toast=`${ability.name.toUpperCase()}!`;toastSeq++;emitHud();
     };
@@ -2080,7 +2047,7 @@ if(monumentObj==='bell'){
         }
         const prog=chapterGoalProgress(chapterId,{resonantKills,
           shards:shardsCollected,surviveSec:match.timeMs/1000,
-          weaves:weavesBuilt,bossKills,kills:campaignKills});
+          weaves:0,bossKills,kills:campaignKills});
         if(prog.done)finishChapter();
         return;
       }
@@ -2324,8 +2291,6 @@ if(monumentObj==='bell'){
         if(pressed.has('reload'))startReload();
         if(pressed.has('grenade')&&!this.overlay)throwGrenade();
         if(pressed.has('ability')&&!this.overlay)useAbility();
-        if(pressed.has('dreamweaveWall')&&!this.overlay)spawnWeave('wall');
-        if(pressed.has('dreamweaveRamp')&&!this.overlay)spawnWeave('ramp');
       }
       lookSmoothX+=(lookX-lookSmoothX)*0.55;
       lookSmoothY+=(lookY-lookSmoothY)*0.55;
@@ -2727,19 +2692,6 @@ if(monumentObj==='bell'){
         if(echoMs<=0){echoMesh.visible=false;
           if(decoyOwner==='ability'){decoyOwner='';
             dummies.setDecoy(null);br?.setDecoy(null)}}}
-      for(let i=weaveMeshes.length-1;i>=0;i--){
-        const wv=weaveMeshes[i]!;wv.lifeMs-=frameMs;
-        (wv.mesh.material as THREE.MeshStandardMaterial).opacity=
-          Math.min(0.72,wv.lifeMs/3000*0.72);
-        if(wv.lifeMs<=0){scene.remove(wv.mesh);
-          const ci=built.colliders.indexOf(wv.mesh);
-          if(ci>=0)built.colliders.splice(ci,1);
-          if(wv.solid){const si=solids().indexOf(wv.solid);
-            if(si>=0)solids().splice(si,1)}
-          wv.mesh.geometry.dispose();
-          (wv.mesh.material as THREE.Material).dispose();
-          weaveMeshes.splice(i,1);}
-      }
       shardMeshes.forEach((m,shardIdx)=>{
         if(!m.visible)return;
         m.rotation.y+=dt*2.4;
@@ -3032,8 +2984,6 @@ if(monumentObj==='bell'){
       if(mp){mp.onSnapshot=null;mp.onEvent=null;mp.onCoop=null}
       for(const av of remotes.values())disposeObject(av.group);
       remotes.clear();
-      for(const wv of weaveMeshes){wv.mesh.geometry.dispose();
-        (wv.mesh.material as THREE.Material).dispose()}
       for(const lg of liveGrenades){disposeGrenadeMesh(lg.mesh);
         if(lg.fxMesh)disposeGrenadeMesh(lg.fxMesh)}
       for(const z of burnZones)disposeGrenadeMesh(z.mesh);

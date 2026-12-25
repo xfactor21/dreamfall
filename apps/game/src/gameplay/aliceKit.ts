@@ -1,7 +1,7 @@
 /** Alice B legendary kit (0.15.4) — pure state machine, no Three/DOM.
- *  Equipping Alice replaces the single [X] ability slot with her kit,
+ *  Equipping Alice replaces the single [Q/RB] ability slot with her kit,
  *  cycling in sheet order so every ability is reachable on one button
- *  (keyboard X / gamepad Y / touch ability):
+ *  (keyboard Q / gamepad RB / touch ability):
  *    Mirror Step → Shard Fan → Key Turn → Split Heart → (ult) Both of Her
  *  Each cast has its own cooldown; the ult only enters the cycle after
  *  the four basics have been cast once (charge), then the cycle resets.

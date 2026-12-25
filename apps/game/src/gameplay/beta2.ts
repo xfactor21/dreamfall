@@ -14,7 +14,7 @@ import {ABILITIES,CAMPAIGN,OPERATORS,TUNING,chapterById,signaturePowerById} from
 
 /** Player-facing build stamp for the menu footer + bug reports (C5).
  *  Bump the beta counter per shipped beta; the hash is a deploy concern. */
-export const BUILD_VERSION='0.24.10';
+export const BUILD_VERSION='0.24.11';
 export const BUILD_LABEL=`DREAMFALL ${BUILD_VERSION}`;
 
 /** Finite, non-negative number or 0 — live stats can be NaN before first tick. */
@@ -173,8 +173,7 @@ export interface AbilityEffect{
   shieldAmount?:number;
   /** nova/beat-blast only: effect radius in metres. */
   radius?:number;
-  /** matter only: also drops a free dream-wall ahead. */
-  freeWall?:boolean;
+  /** matter only: shield restore on cast. */
   /** beat-blast only: passive Resonance window/multiplier while equipped. */
   resonanceWindowMs?:number; resonanceMultiplier?:number;
 }
@@ -183,7 +182,7 @@ const EFFECTS:Record<string,Omit<AbilityEffect,'id'|'name'|'cooldownMs'>>={
   'ab-bloom':{kind:'heal',amount:45,durationMs:0,shieldAmount:30},
   'ab-dilate':{kind:'slow',amount:0.45,durationMs:4000},
   'ab-echo':{kind:'decoy',amount:1,durationMs:6000},
-  'ab-matter':{kind:'matter',amount:100,durationMs:0,freeWall:true},
+  'ab-matter':{kind:'matter',amount:100,durationMs:0},
   'ab-resonance':{kind:'beat-blast',amount:60,durationMs:0,radius:8,
     resonanceWindowMs:TUNING.resonanceAmpWindowMs,
     resonanceMultiplier:TUNING.resonanceAmpMultiplier},
@@ -194,7 +193,7 @@ export function abilityEffect(abilityId:string):AbilityEffect|undefined{
   const power=signaturePowerById(abilityId);
   if(power)return{id:power.id,name:power.name,cooldownMs:power.cooldownMs,
     kind:power.kind,amount:power.amount,durationMs:power.durationMs,
-    shieldAmount:power.shieldAmount,radius:power.radius,freeWall:power.freeWall,
+    shieldAmount:power.shieldAmount,radius:power.radius,
     ...(power.kind==='beat-blast'?{resonanceWindowMs:TUNING.resonanceAmpWindowMs,
       resonanceMultiplier:TUNING.resonanceAmpMultiplier}:{})};
   const ability=ABILITIES.find(a=>a.id===abilityId);

@@ -1,6 +1,6 @@
 {
   "name": "@dreamfall/mobile",
-  "version": "0.24.4",
+  "version": "0.24.11",
   "private": true,
   "description": "DREAMFALL ARENA Android (Capacitor) tablet build",
   "scripts": {

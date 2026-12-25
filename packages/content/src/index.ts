@@ -645,7 +645,7 @@ export type SignaturePowerKind='nova'|'heal'|'slow'|'decoy'|'matter'|'beat-blast
 export interface SignaturePower{id:string;avatarId:string;name:string;
   icon:string;accent:string;desc:string;cooldownMs:number;
   kind:SignaturePowerKind;amount:number;durationMs:number;
-  shieldAmount?:number;radius?:number;freeWall?:boolean}
+  shieldAmount?:number;radius?:number}
 const PWR=(avatarId:string,name:string,icon:string,kind:SignaturePowerKind,
   amount:number,cooldownMs:number,desc:string,extra:Partial<SignaturePower>={}):
   SignaturePower=>({id:`power-${avatarId}`,avatarId,name,icon,kind,amount,
@@ -659,7 +659,7 @@ export const SIGNATURE_POWERS:SignaturePower[]=[
   PWR('keytar','Encore Echo','🎹','decoy',1,12000,'NeonKeys encore clone performs; bots chase the encore.',{durationMs:6500}),
   PWR('singer','Starlight Aria','🎤','heal',42,14000,'Aria restores health + a bigger shield of starlight.',{shieldAmount:45}),
   PWR('surfer','Riptide','🌊','slow',0.45,17000,'Wake riptide drags enemies to 45% speed for 4.5s.',{durationMs:4500}),
-  PWR('burrow','Spore Bloom','🍄','matter',100,11000,'Refill Dream Matter + drop a free dream-wall ahead.',{freeWall:true}),
+  PWR('burrow','Spore Bloom','🍄','matter',100,11000,'Refill Dream Matter + restore shield.'),
   PWR('void','Void Mirage','🕳️','decoy',1,14000,'Hex leaves a mirage; enemies hunt the wrong assassin.',{durationMs:7000}),
   PWR('clock','Time Dilate','⏳','slow',0.4,18000,'Gearbound slows enemies to 40% for 4.5s. You do not slow.',{durationMs:4500}),
   PWR('mono','Rockfall Slam','🗿','nova',72,12000,'Rockfall shockwave: biggest radius, longest wind-up cooldown.',{radius:9}),

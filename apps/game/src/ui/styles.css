@@ -746,3 +746,7 @@ html,body{overflow-x:hidden;max-width:100dvw}
 @media(max-width:640px){.menu-viewer{float:none;width:100%;margin:8px 0}}
 .detail-stage .asset-preview-wrap{height:min(68dvh,620px)!important}
 .loadout-weapon-stage .asset-preview-wrap{height:min(58dvh,520px)!important}
+
+/* 0.24.11 pad focus: programmatic focus may not match :focus-visible */
+.pause-panel button:focus,.pause-panel input:focus,.pause-panel select:focus,.online-panel button:focus{outline:3px solid #22d3ee!important;outline-offset:2px;box-shadow:0 0 0 5px rgba(255,45,149,.45)}
+.pause-panel .tile:focus{background:rgba(34,211,238,.22)}

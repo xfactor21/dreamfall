@@ -203,7 +203,7 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
     </div>
     {panel!=='weapons'&&<div className="loadout-row">
       <div className="loadout-row-head"><b>GRENADE MOD [G] — PICK YOUR BOOM</b>
-        <small>throw: G · D-pad ▼ · touch GRENADE · carry max 2</small></div>
+        <small>throw: G · LB · touch GRENADE · carry max 2</small></div>
       <p className="sub">One type equipped at a time. It changes what your
         grenade <i>does</i> — split, bounce, pull, freeze — not just how
         hard it hits. Tap an owned card to equip it, or {TESTING_ALL_FREE_UNLOCK

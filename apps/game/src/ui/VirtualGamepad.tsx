@@ -20,8 +20,7 @@ const UNITS:Unit[]=[
  {id:'ability',glyph:'✦',label:'ABILITY',action:'ability',kind:'small'},
  {id:'dash',glyph:'»',label:'DASH',action:'dash',kind:'small'},
  {id:'slide',glyph:'▼',label:'SLIDE',action:'slide',kind:'small'},
- {id:'weaveWall',glyph:'▦',label:'WALL',action:'dreamweaveWall',kind:'small'},
- {id:'weaveRamp',glyph:'◢',label:'RAMP',action:'dreamweaveRamp',kind:'small'},
+ {id:'melee',glyph:'✕',label:'MELEE',action:'melee',kind:'small'},
  {id:'grenade',glyph:'●',label:'GRENADE',action:'grenade',kind:'small'},
 ];
 const buzz=(ms:number)=>{try{navigator.vibrate?.(ms)}catch{}};

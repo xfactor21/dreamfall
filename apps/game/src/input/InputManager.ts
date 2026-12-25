@@ -30,7 +30,7 @@ const clampDelta=(v:number)=>Math.max(-260,Math.min(260,v)); // anti-spike on lo
 
 /** poll().weapon contract (0.11 Pass 7): -1 = no request, 0..N-1 =
  *  direct slot (keys 1..N, N = roster size, max 9), WEAPON_NEXT =
- *  cycle (gamepad RB / touch WEAPON). The old sentinel was 4, which is
+ *  cycle (gamepad Y / touch WEAPON). The old sentinel was 4, which is
  *  now a real slot (glitch-smg) — Game.ts must compare against
  *  WEAPON_NEXT, not 4, or key 5 cycles instead of equipping. */
 export const WEAPON_NEXT=99;
@@ -363,18 +363,14 @@ export class InputManager{
     b.dash=k.has('AltLeft')||k.has('AltRight');
     b.slide=k.has('ControlLeft')||k.has('ControlRight')||k.has('KeyC');
     b.fire=this.mouse.fire; b.ads=this.mouse.ads;
-    b.dreamweaveWall=k.has('KeyQ'); b.dreamweaveRamp=k.has('KeyE'); b.grenade=k.has('KeyG');
-    b.melee=k.has('KeyF'); b.ability=k.has('KeyX'); b.reload=k.has('KeyR');
+    b.grenade=k.has('KeyG');
+    b.melee=k.has('KeyF'); b.ability=k.has('KeyQ')||k.has('KeyX'); b.reload=k.has('KeyR');
     for(const code of k)if(!this.prevKeys.has(code)){
       if(code==='KeyR')pressed.add('reload');
       if(code==='KeyF')pressed.add('melee');
-      if(code==='KeyX')pressed.add('ability');
+      if(code==='KeyQ'||code==='KeyX')pressed.add('ability');
       if(code==='Space')pressed.add('jump');
-      // 0.17: G/Q/E set held buttons but never entered `pressed`, so
-      // keyboard grenade + dreamweave were dead (pad/touch worked).
       if(code==='KeyG')pressed.add('grenade');
-      if(code==='KeyQ')pressed.add('dreamweaveWall');
-      if(code==='KeyE')pressed.add('dreamweaveRamp');
     }
     this.prevKeys=new Set(k);
     for(const a of this.touch.buttons){

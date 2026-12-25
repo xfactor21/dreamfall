@@ -11,7 +11,7 @@ import {
 
 describe('BUILD_VERSION (C1/C5)',()=>{
   it('is the 0.24.7 release stamp with a player-facing label',()=>{
-    expect(BUILD_VERSION).toBe('0.24.10');
+    expect(BUILD_VERSION).toBe('0.24.11');
     expect(BUILD_LABEL).toBe(`DREAMFALL ${BUILD_VERSION}`);
   });
 });
@@ -138,7 +138,7 @@ describe('abilityEffect (C3)',()=>{
     expect(abilityEffect('ab-echo')!.kind).toBe('decoy');
     expect(abilityEffect('ab-echo')!.durationMs).toBeGreaterThan(0);
     expect(abilityEffect('ab-matter'))
-      .toMatchObject({kind:'matter',amount:MATTER_MAX,freeWall:true});
+      .toMatchObject({kind:'matter',amount:MATTER_MAX});
     expect(abilityEffect('ab-resonance')).toMatchObject({kind:'beat-blast',
       resonanceWindowMs:TUNING.resonanceAmpWindowMs,
       resonanceMultiplier:TUNING.resonanceAmpMultiplier});

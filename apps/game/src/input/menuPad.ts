@@ -24,3 +24,16 @@ export const adjustRange=(value:number,min:number,max:number,step:number,dx:numb
 export function padEdges(prev:ReadonlySet<number>,now:ReadonlySet<number>){
   return new Set([...now].filter(i=>!prev.has(i)));
 }
+
+/** Pause menu sections (0.24.11): main list only; LB/RB cycle,
+ *  B backs to main before it resumes. */
+export const PAUSE_SECTIONS=['main','controls','settings','save'] as const;
+export type PauseSection=typeof PAUSE_SECTIONS[number];
+export function nextPauseSection(cur:PauseSection,pressed:ReadonlySet<number>):PauseSection{
+  const i=PAUSE_SECTIONS.indexOf(cur);
+  if(pressed.has(PAD.RB))return PAUSE_SECTIONS[(i+1)%PAUSE_SECTIONS.length]!;
+  if(pressed.has(PAD.LB))return PAUSE_SECTIONS[(i-1+PAUSE_SECTIONS.length)%PAUSE_SECTIONS.length]!;
+  return cur;
+}
+export const pauseBack=(cur:PauseSection):PauseSection|'resume'=>
+  cur==='main'?'resume':'main';
