@@ -225,11 +225,13 @@ export const PACK_AUDIO_CUES:Record<string,readonly string[]>={
     'launch','tentacle'],
   'crown-of-teeth':[...PACK_BASE_CUES,'swing1','swing2','swing3',
     'royal_drop','execute','bell','chain'],
+  // xFactor B2 0.04 (0.24.9): launcher synth SFX, default set only.
+  'x-shuriken-launcher':PACK_BASE_CUES,
 };
 /** Limited weapons ship only a default cue set (pack v4, no skins):
  *  every finish resolves to weapons/audio/<id>/default/. */
 export const PACK_DEFAULT_ONLY:ReadonlySet<string>=new Set([
-  'chrono-loom','void-aquarium','crown-of-teeth']);
+  'chrono-loom','void-aquarium','crown-of-teeth','x-shuriken-launcher']);
 export const isPackAudioWeapon=(weaponId?:string):boolean=>
   !!weaponId&&weaponId in PACK_AUDIO_CUES;
 export function packAudioCuePath(weaponId:string,

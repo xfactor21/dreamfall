@@ -1,6 +1,6 @@
 {
   "name": "dreamfall",
-  "version": "0.24.8",
+  "version": "0.24.9",
   "private": true,
   "scripts": {
     "dev": "pnpm --filter @dreamfall/game dev",

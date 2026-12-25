@@ -59,10 +59,11 @@ describe('asset manifest', () => {
         animations?: readonly string[]} | undefined;
     expect(stock?.path).toBe('operators/xfactor-stock.glb');
     expect(stock?.authored).toBe(true);
-    // 0.22 xFactor kit v0.02: Death + Unsorted fallback clips only.
+    // 0.24.9 xFactor B2 0.04: full 16-clip suite.
+    expect(stock?.animations).toHaveLength(16);
     expect(stock?.animations).toEqual(expect.arrayContaining(
-      ['Death_Fall', 'Death_Kneel', 'Unsorted_Gesture',
-       'Unsorted_Move', 'Unsorted_Step']));
+      ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
+       'Weapon_Reload', 'Death', 'WallLean', 'RooftopCrouch']));
     const chris = assetEntry('operator', 'chris') as unknown as
       {authored?: boolean; animations?: readonly string[]} | undefined;
     expect(chris?.authored).toBe(true);

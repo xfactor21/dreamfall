@@ -61,35 +61,46 @@ export const ASSET_MANIFEST = {
       "forward": "+Z",
       "path": "operators/xfactor-stock.glb",
       "url": "models/operators/xfactor-stock.glb",
-      "bytes": 789164,
-      "triangles": 23820,
-      "vertices": 22515,
-      "parts": 2,
-      "materials": 4,
+      "bytes": 1292080,
+      "triangles": 45540,
+      "vertices": 35621,
+      "parts": 4,
+      "materials": 3,
       "bounds": {
         "min": [
-          -0.7949156163212988,
-          -1,
-          -1
+          -0.686,
+          0,
+          -0.2
         ],
         "max": [
-          0.7949156163212988,
-          1,
-          1
+          0.686,
+          1.8,
+          0.2
         ],
         "size": [
-          1.5898312326425976,
-          2,
-          2
+          1.372,
+          1.8,
+          0.4
         ]
       },
       "authored": true,
       "animations": [
-        "Death_Fall",
-        "Death_Kneel",
-        "Unsorted_Gesture",
-        "Unsorted_Move",
-        "Unsorted_Step"
+        "Crouch_Slide",
+        "Death",
+        "Hurt",
+        "Idle",
+        "Jump_Fall",
+        "Jump_Start",
+        "Land",
+        "Melee_Punch",
+        "RooftopCrouch",
+        "Run",
+        "Victory",
+        "WallLean",
+        "Weapon_Aim",
+        "Weapon_Fire",
+        "Weapon_Idle",
+        "Weapon_Reload"
       ]
     },
     "ego": {
@@ -652,26 +663,26 @@ export const ASSET_MANIFEST = {
       "forward": "+Z",
       "path": "operators/chris.glb",
       "url": "models/operators/chris.glb",
-      "bytes": 1030096,
-      "triangles": 22105,
-      "vertices": 18379,
-      "parts": 6,
-      "materials": 2,
+      "bytes": 1270524,
+      "triangles": 48944,
+      "vertices": 35540,
+      "parts": 9,
+      "materials": 6,
       "bounds": {
         "min": [
-          -1,
-          -0.8814661091952269,
-          -1
+          -0.917,
+          0,
+          -0.203
         ],
         "max": [
-          1,
-          0.8814661091952269,
-          1
+          0.917,
+          1.7,
+          0.202
         ],
         "size": [
-          2,
-          1.7629322183904539,
-          2
+          1.834,
+          1.7,
+          0.405
         ]
       },
       "authored": true,
@@ -1092,26 +1103,26 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/x-shuriken-launcher.glb",
       "url": "models/weapons/x-shuriken-launcher.glb",
-      "bytes": 98000,
-      "triangles": 5924,
-      "vertices": 11460,
+      "bytes": 107384,
+      "triangles": 6580,
+      "vertices": 12708,
       "parts": 1,
       "materials": 5,
       "bounds": {
         "min": [
-          -0.11098444281737063,
-          -0.11911744216023451,
-          -0.3586336374282837
+          -0.08548493883796915,
+          -0.08933807789488558,
+          -0.26897522807121277
         ],
         "max": [
-          0.11098444281737063,
-          0.2060228023820973,
-          0.5460000038146973
+          0.08548493883796915,
+          0.15451710551186326,
+          0.40950000286102295
         ],
         "size": [
-          0.22196888563474126,
-          0.3251402445423318,
-          0.904633641242981
+          0.1709698776759383,
+          0.24385518340674883,
+          0.6784752309322357
         ]
       },
       "authored": true,

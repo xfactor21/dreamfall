@@ -2888,13 +2888,13 @@ function main() {
     // measured through the runtime three.js loader (Dec 24 kits).
     const MEASURED_BOUNDS = {
       chris: {min: [-0.917, 0, -0.203], max: [0.917, 1.70, 0.202]},
-      'xfactor-stock': {min: [-0.616, 0, -0.193], max: [0.618, 1.80, 0.194]},
+      'xfactor-stock': {min: [-0.686, 0, -0.20], max: [0.686, 1.80, 0.20]}, // B2 0.04
       'xfactor-alt': {min: [-0.620, 0, -0.238], max: [0.621, 1.80, 0.181]},
       'red-queen': {min: [-0.901, 0.25, -0.841], max: [0.901, 2.138, 0.841]},
     };
     const absurd = !Number.isFinite(min[0])
       || max.some((v, i) => v - min[i] > 50)
-      || (min.every((v) => v === -1) && max.every((v) => v === 1));
+      || min.some((v, i) => v === -1 && max[i] === 1); // quantized axis
     const bounds = absurd && MEASURED_BOUNDS[id]
       ? {...MEASURED_BOUNDS[id],
         size: MEASURED_BOUNDS[id].max.map(

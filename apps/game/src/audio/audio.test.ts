@@ -308,11 +308,11 @@ describe('bouncy SFX variants + catchphrases (Chris standard)',()=>{
 import {packAudioCuePath,isPackAudioWeapon,PACK_AUDIO_CUES,
   PACK_DEFAULT_AUDIO_SKIN} from './engine';
 describe('weapons pack v3 sampled cues',()=>{
-  it('eleven pack weapons; v3 default->nightmare, limited v4 default set',()=>{
+  it('twelve pack weapons; v3 default->nightmare, limited v4 default set',()=>{
     expect(Object.keys(PACK_AUDIO_CUES).sort()).toEqual(
       ['chrono-loom','comet-bazooka','crown-of-teeth','echo-burst-rifle',
        'glitch-smg','monolith-lance','nightmare-sword','prism-beam',
-       'pulse-rifle','scattergun','void-aquarium']);
+       'pulse-rifle','scattergun','void-aquarium','x-shuriken-launcher']);
     expect(PACK_DEFAULT_AUDIO_SKIN).toBe('nightmare');
     expect(packAudioCuePath('pulse-rifle','default','fire'))
       .toBe('weapons/audio/pulse-rifle/nightmare/fire.mp3');
@@ -328,6 +328,8 @@ describe('weapons pack v3 sampled cues',()=>{
       .toBe('weapons/audio/void-aquarium/default/bloom.mp3');
     expect(packAudioCuePath('crown-of-teeth','default','execute'))
       .toBe('weapons/audio/crown-of-teeth/default/execute.mp3');
+    expect(packAudioCuePath('x-shuriken-launcher','nightmare','fire'))
+      .toBe('weapons/audio/x-shuriken-launcher/default/fire.mp3');
   });
   it('unknown weapon/cue resolves null; skin state is safe pre-start',()=>{
     expect(isPackAudioWeapon('keytar-blaster')).toBe(false);
