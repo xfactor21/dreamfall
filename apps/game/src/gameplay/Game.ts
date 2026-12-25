@@ -9,6 +9,7 @@ import {buildWorld} from '../worlds/buildWorld';
 import {createOperatorPreview,setOperatorSkin,updateOperatorPreview,
   operatorMesh,animateOperator,disposeObject} from '../characters/operatorMesh';
 import type {MpClient} from '../net/mp';
+import type {CoopPayload} from '@dreamfall/protocol';
 import type {MpPlayerState} from '@dreamfall/protocol';
 import {WeaponView,createWeaponPreview,setWeaponPreview,updateWeaponPreview}
   from '../weapons/viewmodel';
@@ -137,7 +138,8 @@ export interface GameOptions{
   onCampaignComplete?:(r:CampaignResult)=>void;
   onWaveClear?:(wave:number,rewardCoins:number)=>void;
   onBrComplete?:(r:BrResult)=>void;
-  /** Private-room multiplayer client (kind 'mp'): server bots fill. */
+  /** Private-room multiplayer client: kind 'mp' arena (server bots
+   *  fill) or kind 'campaign' with a campaign-mode room = co-op. */
   mp?:MpClient;
 }
 const STEP_MS=1000/60; // client steps sim at 60 Hz; server authority 30 Hz (P4)
@@ -187,7 +189,13 @@ export class Game{
     const isBr=kind==='br'||kind==='arena';
     const isPractice=kind==='practice';
     const isMp=kind==='mp'&&!!opts.mp;
-    const mp=isMp?opts.mp!:null;
+    // Campaign co-op: same invite room, mode 'campaign'. Host client
+    // runs director+enemy AI; guests replicate (see coop block below).
+    const coop=isCampaign&&!!opts.mp
+      &&opts.mp.session?.mode==='campaign';
+    const mp=(isMp||coop)?opts.mp!:null;
+    let coopHost=coop&&!!opts.mp?.session?.host;
+    const coopGuest=()=>coop&&!coopHost;
     const chapterId=opts.chapterId??1;
     const chapterDef=CAMPAIGN.find(c=>c.id===chapterId)??CAMPAIGN[0]!;
     audio.setChapter(chapterId);
@@ -221,9 +229,12 @@ export class Game{
       groundHeightAt(x,z,feetY,solids(),terrainFn);
     const losBlocked=(a:{x:number;y:number;z:number},
       b:{x:number;y:number;z:number})=>segmentBlocked(a,b,solids());
-    const makeDummies=(spawns:DummySpawn[],o:DummiesOptions={})=>
-      new Dummies(spawns,{...o,solids,ground:linear?groundFn:undefined,
-        losBlocked});
+    const makeDummies=(spawns:DummySpawn[],o:DummiesOptions={})=>{
+      const d=new Dummies(spawns,{...o,solids,
+        ground:linear?groundFn:undefined,losBlocked});
+      if(coopGuest())d.remoteMode=true;
+      return d;
+    };
     const camera=new THREE.PerspectiveCamera(78,innerWidth/innerHeight,0.05,420);
     scene.add(camera);
     const post=createPost(renderer,scene,camera);
@@ -297,8 +308,17 @@ export class Game{
     const enemyHitMeshes=()=>br?br.hitMeshes:dummies.hitMeshes;
     const enemyAlive=(h:THREE.Object3D)=>br?br.isAlive(h):dummies.isAlive(h);
     const enemyPositions=()=>br?br.positions():dummies.positions();
+    let coopResonantNext=false;
     const damageEnemy=(h:THREE.Object3D,amt:number,head:boolean)=>{
       if(op.id===ALICE_OPERATOR_ID)amt*=aliceDamageMul(aliceKit);
+      if(coopGuest()&&mp){
+        // Host owns enemy health: send intent, snapshot confirms.
+        const idx=dummies.enemyIndex(h);
+        if(idx>=0)mp.sendCoop({kind:'damage',enemy:idx,amount:amt,
+          headshot:head,resonant:coopResonantNext});
+        coopResonantNext=false;
+        return false;
+      }
       if(br){const killed=br.damage(h,amt,head,WEAPONS[weaponIndex]?.id);
         if(killed)brKills++; return killed}
       return dummies.damage(h,amt,head)};
@@ -372,6 +392,77 @@ export class Game{
     let toast='',toastSeq=0;
     let commsOverride='';
     const director=linear?new LinearDirector(linear):null;
+    // --- campaign co-op state (host-authoritative replication) ---
+    let coopEpoch=0,coopWorldMs=0,coopTeleportNext=false;
+    let coopWavesKey='',coopSyncedOnce=false,coopSeekQuiet=false;
+    const coopGuests=()=>mp?mp.players.filter(pl=>!pl.bot&&pl.connected
+      &&pl.id!==mp.session?.playerId):[];
+    function sendCoopWorld(){
+      if(!coop||!coopHost||!mp||!director)return;
+      mp.sendCoop({kind:'world',chapterId,epoch:coopEpoch,
+        sectionIndex:director.sectionIndex,
+        phaseIndex:director.monumentPhaseIndex,
+        triggered:director.ambushTriggered,
+        wavesSpawned:director.wavesSpawned,finished,
+        checkpoint:{...checkpoint},alive:dummies.aliveCount,
+        totalSpawned:sectionSpawned,shardsCollected,
+        shardVisible:shardMeshes.map(m=>m.visible),
+        objectiveHits,resonantKills,holdSec:director.holdProgressSec,
+        elapsedSec:director.elapsedSec,kills:campaignKills,
+        enemies:dummies.states().map((st,i)=>({i,
+          x:st.position.x,y:st.position.y,z:st.position.z,yaw:st.yaw,
+          health:st.health,maxHealth:st.maxHealth,dead:st.dead,
+          enemyId:st.enemyId,scale:st.scale,boss:st.boss,
+          queenRound:st.queenRound}))});
+    }
+    function applyCoopWorld(w:Extract<CoopPayload,{kind:'world'}>){
+      if(!director||w.chapterId!==chapterId)return;
+      const wavesKey=w.wavesSpawned.join(',');
+      const needSeek=!coopSyncedOnce||w.epoch!==coopEpoch
+        ||w.sectionIndex!==director.sectionIndex
+        ||w.phaseIndex!==director.monumentPhaseIndex
+        ||wavesKey!==coopWavesKey;
+      if(needSeek){
+        const sectionChanged=!coopSyncedOnce
+          ||w.sectionIndex!==director.sectionIndex||w.epoch!==coopEpoch;
+        coopEpoch=w.epoch;coopWavesKey=wavesKey;
+        coopSeekQuiet=coopSyncedOnce&&!sectionChanged;
+        applyDirector(director.seek(w.sectionIndex,w.phaseIndex,{
+          triggered:w.triggered,wavesSpawned:w.wavesSpawned,
+          holdSec:w.holdSec,elapsedSec:w.elapsedSec}));
+        coopSeekQuiet=false;
+        if(sectionChanged){
+          // Drop in at the shared checkpoint (offset so partners
+          // don't stack in one capsule).
+          player.pos={x:w.checkpoint.x+1.6,y:w.checkpoint.y,
+            z:w.checkpoint.z};
+          player.pos.y=groundFn(player.pos.x,player.pos.z,
+            player.pos.y+2);
+          player.vel={x:0,y:0,z:0};coopTeleportNext=true;
+          toast=coopSyncedOnce?toast
+            :'🤝 JOINED CO-OP — HOST LEADS THE CHAPTER';
+          toastSeq++;
+        }
+        coopSyncedOnce=true;
+      }
+      checkpoint={...w.checkpoint};
+      sectionSpawned=w.totalSpawned;shardsCollected=w.shardsCollected;
+      objectiveHits=w.objectiveHits;resonantKills=w.resonantKills;
+      campaignKills=w.kills;
+      director.syncTimers(w.holdSec,w.elapsedSec);
+      w.shardVisible.forEach((vis,i)=>{
+        if(shardMeshes[i])shardMeshes[i]!.visible=vis});
+      // Host summons (Queen/Hatter/boss adds) materialize on guests.
+      if(w.enemies.length>dummies.totalCount){
+        const missing=w.enemies.slice(dummies.totalCount);
+        dummies.addSpawns(missing.map(e=>({x:e.x,z:e.z,y:e.y,patrol:2,
+          health:e.maxHealth,enemyId:e.enemyId,boss:e.boss,
+          scale:e.scale})));
+      }
+      dummies.applyRemote(w.enemies);
+      if(w.finished)finishChapter();
+      emitHud();
+    }
     const missionTracker=new MissionTracker(); // 0.17 puzzle targets
     // 0.17: assigned once the grenade/pad system exists (below);
     // section-enters restock + move checkpoint pads through this.
@@ -396,6 +487,7 @@ export class Game{
     const applyDirector=(events:DirectorEvent[])=>{
       for(const ev of events){
         if(ev.type==='section-enter'){
+          if(coop&&coopHost)coopEpoch++;
           objectiveIndex=ev.sectionIndex; resonantKills=0; objectiveHits=0;
           shardsCollected=0; sectionSpawned=ev.placements.length;
           bossPrevFrac=1;bossPhaseSeen=1;bossEnraged=false;
@@ -419,7 +511,9 @@ export class Game{
           spawnShards(sec.pickups??[]);
           if(ev.beats[0])commsOverride=
             `${ev.beats[0].speaker}: “${ev.beats[0].line}”`;
-          toast=`CHECKPOINT — ${sec.title.toUpperCase()}`; toastSeq++;
+          if(!coopSeekQuiet){
+            toast=`CHECKPOINT — ${sec.title.toUpperCase()}`; toastSeq++;
+          }
           // Castle arrival: zoom + Queen/Alice dialogue placeholder,
           // then control returns (skippable, input locked meanwhile).
           if(chapterId===4){ // Wonderland voices/SFX per section (0.23)
@@ -437,10 +531,10 @@ export class Game{
               audio.wonderlandSfx('cage');
               audio.wonderlandVoice('alice-help')}
           }
-          if(chapterId===4&&sec.id==='mad-tea-party')
+          if(chapterId===4&&sec.id==='mad-tea-party'&&!coopSeekQuiet)
             cine.play(teaPartyArrivalShot({player:{...player.pos},
               yaw:player.yaw,reducedMotion:opts.reducedMotion}));
-          if(chapterId===4&&sec.id==='red-queen-castle')
+          if(chapterId===4&&sec.id==='red-queen-castle'&&!coopSeekQuiet)
             cine.play(castleDialogueShot({
               player:{...player.pos},yaw:player.yaw,
               castle:{x:0,y:0,z:-40},
@@ -497,7 +591,7 @@ export class Game{
           finishChapter();
         }
       }
-      if(events.length)emitHud();
+      if(events.length){emitHud();sendCoopWorld()}
     };
     const activateObjective=(i:number,announce=true)=>{
       if(!level)return;
@@ -784,6 +878,7 @@ export class Game{
       const seen=new Set<string>();
       for(const st of players){
         if(st.id===mp.session.playerId){
+          if(coop)continue; // co-op vitals are client-owned
           // own authoritative health/respawn from server
           player.health=st.health;player.shield=st.shield;
           if(st.alive&&!mpWasAlive){
@@ -845,10 +940,68 @@ export class Game{
           emitHud();
         }
       };
+      if(coop){
+        mp.onCoop=(fromId,payload)=>{
+          if(coopHost){
+            switch(payload.kind){
+              case 'hello':sendCoopWorld();break;
+              case 'damage':{
+                const killed=dummies.damageByIndex(payload.enemy,
+                  Math.min(400,Math.max(0,payload.amount)),
+                  payload.headshot);
+                if(killed){campaignKills++;
+                  if(payload.resonant)resonantKills++;
+                  if(chapterId===6)bossKills++;
+                  audio.kill();emitHud()}
+                sendCoopWorld();break}
+              case 'aoe':{
+                const felled=dummies.damageAt(payload.x,payload.z,
+                  Math.min(12,payload.radius),
+                  ()=>Math.min(400,Math.max(0,payload.amount)));
+                if(felled){campaignKills+=felled;emitHud()}
+                sendCoopWorld();break}
+              case 'objective-hit':
+                countObjectiveHit(payload.target,payload.key,payload.onBeat,
+                  payload.inChamber,true);
+                sendCoopWorld();break;
+              case 'shard':{
+                const m=shardMeshes[payload.index];
+                if(m&&m.visible){m.visible=false;shardsCollected++;
+                  emitHud()}
+                sendCoopWorld();break}
+              default:break;
+            }
+          }else{
+            switch(payload.kind){
+              case 'world':applyCoopWorld(payload);break;
+              case 'hurt':
+                if(payload.toId===mp.session?.playerId
+                    &&!player.dead&&!finished){
+                  const dmg=payload.amount*envDamageMul();
+                  const ab=Math.min(player.shield,dmg);
+                  player.shield-=ab;player.health-=dmg-ab;
+                  lastHurtMs=match.timeMs;
+                  hud.hurtAngle=Math.atan2(payload.from.x-player.pos.x,
+                    payload.from.z-player.pos.z)-(player.yaw+Math.PI);
+                  hud.hurtSeq++;emitHud();
+                  if(player.health<=0)respawnPlayer();
+                }
+                break;
+              case 'finish':
+                if(payload.chapterId===chapterId)finishChapter();
+                break;
+              default:break;
+            }
+          }
+          void fromId;
+        };
+        if(coopGuest())mp.sendCoop({kind:'hello'});
+      }
       syncRemotes(mp.players);
-      // spawn at own server slot
+      // spawn at own server slot (arena only; co-op spawns at the
+      // chapter start / host checkpoint)
       const me=mp.players.find(p=>p.id===mp.session?.playerId);
-      if(me){player.pos={x:me.x,y:me.y,z:me.z};
+      if(me&&!coop){player.pos={x:me.x,y:me.y,z:me.z};
         player.yaw=Math.atan2(-me.x,-me.z)}
     }
     const updateRemotes=(dt:number)=>{
@@ -884,8 +1037,92 @@ export class Game{
     const envDamageMul=()=>envSubmerged?0.15
       :envInCover&&envInRiver?0.2
       :envInCover?0.3:envCovert?0.4:envInRiver?0.55:1;
+    /** Shootable-objective hit (bell/mission/seal/statue/leaf).
+     *  Co-op guest: relay intent to host, optimistic local spend;
+     *  host (or solo) counts it for real. */
+    const countObjectiveHit=(monumentObj:string,keyIn:string,
+        onBeat:boolean,inChamber:boolean,remote=false)=>{
+      if(coopGuest()&&mp&&!remote){
+        if(monumentObj!=='bell'){
+          const key=keyIn||monumentObj;
+          if(spentObjectives.has(key))return;
+          spentObjectives.add(key);
+          built.objectiveHit?.(monumentObj,onBeat,key);
+        }else built.objectiveHit?.('bell',onBeat&&inChamber);
+        mp.sendCoop({kind:'objective-hit',target:monumentObj,
+          key:keyIn,onBeat,inChamber});
+        toast='◆ OBJECTIVE HIT — host confirms';toastSeq++;emitHud();
+        return;
+      }
+if(monumentObj==='bell'){
+  // 0.18.2 audit: early bell strikes (weave/bounce into the
+  // chamber during gear-hall) opened the exit gate and
+  // skipped the monument; hits count only in bell phase.
+  if(director?.monumentPhase?.id!=='bell-chamber'){
+    toast='🔔 THE BELL WINDS ONLY IN ITS OWN TRIAL';
+    toastSeq++;emitHud();
+  }else{
+  
+  built.objectiveHit?.('bell',onBeat&&inChamber);
+  if(!inChamber){
+    toast='🔔 THE BELL ONLY WINDS FROM THE BELL CHAMBER';
+  }else if(onBeat){
+    objectiveHits++;
+    toast=`🔔 BELL STRUCK ON THE BEAT — ${Math.min(objectiveHits,3)} / 3`;
+    audio.checkpoint();
+  }else{
+    toast='🔔 CLANG — OFF BEAT. STRIKE WHEN THE RING TURNS GOLD';
+  }
+  toastSeq++;emitHud();
+  }
+}else if(monumentObj==='mission-target'){
+  // 0.17 sequence/destroy puzzle: only valid (in-order for
+  // sequence) hits count or spend the target — wrong order
+  // is rejected with the next target named, never soft-locks.
+
+  const key=keyIn; const res=missionTracker.recordHit(key);
+  if(res.accepted&&!spentObjectives.has(key)){
+    spentObjectives.add(key);
+    built.objectiveHit?.(monumentObj,onBeat,key);
+    objectiveHits++;
+    toast=`◆ ${missionTracker.progressLabel()}`;
+    audio.checkpoint();
+  }else if(!res.accepted&&res.nextLabel){
+    toast=`◆ WRONG ORDER — NEXT: ${res.nextLabel}`;
+  }
+  toastSeq++;emitHud();
+}else if(monumentObj==='seal-crystal'
+  ||monumentObj==='echo-statue'||monumentObj==='leaf-cover'){
+  const key=keyIn||monumentObj;
+  // Seal crystals / echo statues shot before their phase
+  // used to spend the target while objectiveHits reset on
+  // phase advance — need 3 with 0 left = soft-lock.
+  const phaseId=director?.monumentPhase?.id;
+  const inPhase=monumentObj==='leaf-cover'
+    ||(monumentObj==='seal-crystal'&&phaseId==='seal-crystals')
+    ||(monumentObj==='echo-statue'&&phaseId==='echo-statues');
+  if(!inPhase){
+    toast='◆ SEALED — ITS TRIAL HAS NOT BEGUN';
+    toastSeq++;emitHud();
+  }else if(!spentObjectives.has(key)){
+    spentObjectives.add(key);
+    built.objectiveHit?.(monumentObj,onBeat,key);
+    if(monumentObj==='leaf-cover'){
+      toast='🍃 LEAF COVER SHREDDED';audio.checkpoint();
+    }else{
+      objectiveHits++;
+      const need=director?.monumentPhase?.need??3;
+      toast=monumentObj==='seal-crystal'
+        ?`◆ SEAL CRYSTAL SHATTERED — ${Math.min(objectiveHits,need)} / ${need}`
+        :`◆ ECHO STATUE SILENCED — ${Math.min(objectiveHits,need)} / ${need}`;
+      audio.checkpoint();
+    }
+    toastSeq++;emitHud();
+  }
+}
+    };
     const shoot=(burstRound=false)=>{
-      if(mp&&!mpWasAlive)return; // dead: server respawn pending
+      if(mp&&!coop&&!mpWasAlive)return; // dead: server respawn pending
       const w=effWeapons[weaponIndex]!;
       if(w.kind!=='melee'&&ammo[weaponIndex]!<=0){
         if(hasUnlimitedAmmo(w)||reserve[weaponIndex]!>0)startReload();
@@ -1017,7 +1254,7 @@ export class Game{
           }
           if(best)dir.lerp(best,0.65).normalize();
         }
-        if(mp&&pellet===0){
+        if(mp&&!coop&&pellet===0){
           // Server resolves the shot vs players+bots; local ray is visual.
           mp.sendShot({x:camera.position.x,y:camera.position.y,
             z:camera.position.z},{x:dir.x,y:dir.y,z:dir.z},
@@ -1026,7 +1263,7 @@ export class Game{
         raycaster.far=w.maxRangeM;
         raycaster.set(camera.position,dir);
         const hits=raycaster.intersectObjects(
-          [...(mp?[]:enemyHitMeshes()),...built.colliders],false);
+          [...(mp&&!coop?[]:enemyHitMeshes()),...built.colliders],false);
         // Corpses don't eat shots: first living enemy or world hit wins.
         const hit=hits.find(h=>(!h.object.userData.dummy&&!h.object.userData.brId)
           ||enemyAlive(h.object));
@@ -1042,74 +1279,9 @@ export class Game{
             spawnSpark(hit.point,'#ffffff',0.8);}
           const monumentObj=hit.object.userData.monumentObjective as
             string|undefined;
-          if(monumentObj==='bell'){
-            // 0.18.2 audit: early bell strikes (weave/bounce into the
-            // chamber during gear-hall) opened the exit gate and
-            // skipped the monument; hits count only in bell phase.
-            if(director?.monumentPhase?.id!=='bell-chamber'){
-              toast='🔔 THE BELL WINDS ONLY IN ITS OWN TRIAL';
-              toastSeq++;emitHud();
-            }else{
-            const inChamber=player.pos.y>7;
-            built.objectiveHit?.('bell',resonance.onBeat&&inChamber);
-            if(!inChamber){
-              toast='🔔 THE BELL ONLY WINDS FROM THE BELL CHAMBER';
-            }else if(resonance.onBeat){
-              objectiveHits++;
-              toast=`🔔 BELL STRUCK ON THE BEAT — ${Math.min(objectiveHits,3)} / 3`;
-              audio.checkpoint();
-            }else{
-              toast='🔔 CLANG — OFF BEAT. STRIKE WHEN THE RING TURNS GOLD';
-            }
-            toastSeq++;emitHud();
-            }
-          }else if(monumentObj==='mission-target'){
-            // 0.17 sequence/destroy puzzle: only valid (in-order for
-            // sequence) hits count or spend the target — wrong order
-            // is rejected with the next target named, never soft-locks.
-            const key=(hit.object.userData.objectiveKey as string|undefined)
-              ??'';
-            const res=missionTracker.recordHit(key);
-            if(res.accepted&&!spentObjectives.has(key)){
-              spentObjectives.add(key);
-              built.objectiveHit?.(monumentObj,resonance.onBeat,key);
-              objectiveHits++;
-              toast=`◆ ${missionTracker.progressLabel()}`;
-              audio.checkpoint();
-            }else if(!res.accepted&&res.nextLabel){
-              toast=`◆ WRONG ORDER — NEXT: ${res.nextLabel}`;
-            }
-            toastSeq++;emitHud();
-          }else if(monumentObj==='seal-crystal'
-            ||monumentObj==='echo-statue'||monumentObj==='leaf-cover'){
-            const key=(hit.object.userData.objectiveKey as string|undefined)
-              ??monumentObj;
-            // Seal crystals / echo statues shot before their phase
-            // used to spend the target while objectiveHits reset on
-            // phase advance — need 3 with 0 left = soft-lock.
-            const phaseId=director?.monumentPhase?.id;
-            const inPhase=monumentObj==='leaf-cover'
-              ||(monumentObj==='seal-crystal'&&phaseId==='seal-crystals')
-              ||(monumentObj==='echo-statue'&&phaseId==='echo-statues');
-            if(!inPhase){
-              toast='◆ SEALED — ITS TRIAL HAS NOT BEGUN';
-              toastSeq++;emitHud();
-            }else if(!spentObjectives.has(key)){
-              spentObjectives.add(key);
-              built.objectiveHit?.(monumentObj,resonance.onBeat,key);
-              if(monumentObj==='leaf-cover'){
-                toast='🍃 LEAF COVER SHREDDED';audio.checkpoint();
-              }else{
-                objectiveHits++;
-                const need=director?.monumentPhase?.need??3;
-                toast=monumentObj==='seal-crystal'
-                  ?`◆ SEAL CRYSTAL SHATTERED — ${Math.min(objectiveHits,need)} / ${need}`
-                  :`◆ ECHO STATUE SILENCED — ${Math.min(objectiveHits,need)} / ${need}`;
-                audio.checkpoint();
-              }
-              toastSeq++;emitHud();
-            }
-          }
+          if(monumentObj)countObjectiveHit(monumentObj,
+            (hit.object.userData.objectiveKey as string|undefined)??'',
+            resonance.onBeat,player.pos.y>7);
           const destId=hit.object.userData.destructibleId as string|undefined;
           if(destId&&built.damageDestructible){
             const res=built.damageDestructible(destId,
@@ -1127,6 +1299,8 @@ export class Game{
                     m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
                   if(mesh&&damageEnemy(mesh,fn(dist),false))n++}
                   return n}
+                if(coopGuest()&&mp){mp.sendCoop({kind:'aoe',x,z,
+                  radius:r,amount:fn(0)});return 0}
                 return dummies.damageAt(x,z,r,fn)};
               if(state)felled+=aoe(res.x,res.z,state.fallRadius,
                 dist=>fallDamageAt(state,dist));
@@ -1174,6 +1348,7 @@ export class Game{
             const dmgAmt=w.dmg*resonance.multiplier*beamMul*
               weaponDamageMulAtRange(w,hit.distance)*
               (headshot?w.headshotMul/2:1);
+            coopResonantNext=resonance.onBeat;
             let killed=damageEnemy(hit.object,dmgAmt,headshot);
             if(w.id==='chrono-loom'&&!killed){
               const thread=chronoThreads.get(hit.object);
@@ -1366,7 +1541,7 @@ export class Game{
         trailMs:0});
     };
     const throwGrenade=()=>{
-      if(mp){ // not in the wire protocol yet — never fake it
+      if(mp&&!coop){ // arena: not in the wire protocol — never fake it
         if(!mpGrenadeToastShown){mpGrenadeToastShown=true;
           toast='GRENADES OFFLINE IN PRIVATE ROOM — not synced yet';
           toastSeq++;emitHud();}
@@ -1578,7 +1753,7 @@ export class Game{
     const cachePad=makePad('cache',cacheGrenadeId);
     const arenaGrenadePadB=makePad('grenade',grenadeCarry.typeId);
     const layoutPads=(anchor:{x:number;y:number;z:number})=>{
-      if(mp){for(const p of grenadePads)p.mesh.visible=false;return}
+      if(mp&&!coop){for(const p of grenadePads)p.mesh.visible=false;return}
       if(isCampaign){
         placePad(checkpointGrenadePad,
           padSpot(anchor.x,anchor.z,anchor.y,Math.PI*0.75));
@@ -1593,7 +1768,7 @@ export class Game{
     };
     // Cache stays where it was first placed (chapter start / arena
     // centre) so it can be backtracked to; respawns after 60s.
-    if(!mp)placePad(cachePad,isCampaign
+    if(!mp||coop)placePad(cachePad,isCampaign
       ?padSpot(checkpoint.x,checkpoint.z,checkpoint.y,Math.PI)
       :padSpot(0,-6,0,-Math.PI/2));
     else cachePad.mesh.visible=false;
@@ -1638,7 +1813,7 @@ export class Game{
       toastSeq++;audio.checkpoint();emitHud();
     };
     const updateGrenadePads=(dt:number)=>{
-      if(mp||player.dead||this.overlay)return;
+      if((mp&&!coop)||player.dead||this.overlay)return;
       for(const pad of grenadePads){
         if(pad.respawnAtMs>0){
           if(match.timeMs>=pad.respawnAtMs){
@@ -1823,7 +1998,18 @@ export class Game{
     const menuLook=new THREE.Vector3(0,4.6,0);
 
     const respawnPlayer=()=>{
-      if(mp){ // server respawns in 3s; snapshot teleports us back
+      if(coopGuest()){
+        // Guest death: back to shared checkpoint, section does NOT
+        // reset (host keeps the run alive for the party).
+        deaths++;hud.deaths=deaths;refillOnRespawn();
+        player.health=100;player.shield=100;player.vel={x:0,y:0,z:0};
+        player.pos={x:checkpoint.x+1.6,y:checkpoint.y,z:checkpoint.z};
+        player.pos.y=groundFn(player.pos.x,player.pos.z,player.pos.y+2);
+        coopTeleportNext=true;
+        toast='DOWN — BACK TO CHECKPOINT (party holds the section)';
+        toastSeq++;emitHud();return;
+      }
+      if(mp&&!coop){ // server respawns in 3s; snapshot teleports us back
         toast='☠ DOWN — respawning…';toastSeq++;emitHud();return;
       }
       deaths++; hud.deaths=deaths;
@@ -1876,6 +2062,7 @@ export class Game{
 
     const finishChapter=()=>{
       if(finished)return; finished=true;
+      if(coop&&coopHost&&mp)mp.sendCoop({kind:'finish',chapterId});
       toast=`${chapter.title.toUpperCase()} COMPLETE`;toastSeq++;
       audio.checkpoint();emitHud();
       if(!finishFired){finishFired=true;
@@ -2287,7 +2474,25 @@ export class Game{
           mpStateMs=66;
           mp.sendState({type:'state',x:player.pos.x,y:player.pos.y,
             z:player.pos.z,yaw:player.yaw,pitch:player.pitch,
-            weaponIndex,firing:lastButtons.fire});
+            weaponIndex,firing:lastButtons.fire,
+            ...(coop?{health:player.health,shield:player.shield,
+              alive:player.health>0,teleport:coopTeleportNext}:{})});
+          coopTeleportNext=false;
+        }
+        if(coop&&mp.connected){
+          // Host migration: first connected human is host (server
+          // hostId rule). Guest promoted if host leaves/disconnects.
+          const humans=mp.players.filter(pl=>!pl.bot&&pl.connected);
+          const shouldHost=humans[0]?.id===mp.session?.playerId;
+          if(shouldHost&&!coopHost){
+            coopHost=true;dummies.remoteMode=false;coopEpoch++;
+            toast='🤝 HOST MIGRATED — you lead the chapter now';
+            toastSeq++;emitHud();sendCoopWorld();
+          }
+          if(coopHost){
+            coopWorldMs-=frameMs;
+            if(coopWorldMs<=0){coopWorldMs=100;sendCoopWorld()}
+          }
         }
       }
       // enemies + return fire
@@ -2458,8 +2663,19 @@ export class Game{
         if(br.lastEvents.length)emitHud();
       }
       for(const shot of awaitingClick||br?[]:dummies.update(dt,elapsed,
-          envCovert?lastKnownPos:playerEye,camera)){
+          envCovert?lastKnownPos:playerEye,camera,
+          coop&&coopHost?coopGuests().filter(g=>g.alive).map(g=>({
+            id:g.id,pos:new THREE.Vector3(g.x,g.y+1.45,g.z)})):[])){
         spawnTracer(shot.from,shot.to,'#22d3ee');
+        if(coop&&coopHost&&shot.target&&shot.target!=='player'
+            &&shot.target!=='decoy'){
+          // Enemy shot aimed at a guest: relay damage (guest applies
+          // own cover/env multipliers). LOS from host view approx.
+          if(shot.damage>0&&mp)mp.sendCoop({kind:'hurt',
+            toId:shot.target,amount:shot.damage,
+            from:{x:shot.from.x,y:shot.from.y,z:shot.from.z}});
+          continue;
+        }
         // Cover matters: world geometry blocks return fire (no wall-hacks).
         let blocked=false;
         if(shot.damage>0){
@@ -2524,19 +2740,26 @@ export class Game{
           (wv.mesh.material as THREE.Material).dispose();
           weaveMeshes.splice(i,1);}
       }
-      for(const m of shardMeshes){
-        if(!m.visible)continue;
+      shardMeshes.forEach((m,shardIdx)=>{
+        if(!m.visible)return;
         m.rotation.y+=dt*2.4;
         m.position.y=(m.userData.baseY??1.4)+Math.sin(elapsed*2.6+m.position.x)*0.25;
         if(Math.hypot(m.position.x-player.pos.x,m.position.z-player.pos.z)<2.1
           &&Math.abs(player.pos.y-m.position.y)<2.6){
-          m.visible=false;shardsCollected++;audio.checkpoint();
-          toast=`DREAM SHARD ${shardsCollected} / ${director?.monumentPhase?.need??director?.section.need??8}`;toastSeq++;emitHud();
+          m.visible=false;audio.checkpoint();
+          if(coopGuest()&&mp){
+            mp.sendCoop({kind:'shard',index:shardIdx});
+            toast=`DREAM SHARD ${shardsCollected+1} / ${director?.monumentPhase?.need??director?.section.need??8} (party)`;
+          }else{
+            shardsCollected++;
+            toast=`DREAM SHARD ${shardsCollected} / ${director?.monumentPhase?.need??director?.section.need??8}`;
+          }
+          toastSeq++;emitHud();
         }
-      }
+      });
       // Red Queen 3-round boss (Dec 16): bar empties -> refill +
       // stronger attacks; brain owns rounds/summons, Game spawns/toasts.
-      for(const ev of dummies.queenEvents.splice(0)){
+      for(const ev of coopGuest()?[]:dummies.queenEvents.splice(0)){
         const queenCtx={playerPos:new THREE.Vector3(
             player.pos.x,player.pos.y,player.pos.z),
           queenPos:dummies.bossPosition()};
@@ -2599,7 +2822,7 @@ export class Game{
         }
       }
       // Queen hazards tick with gameplay (never pre-click / in menu).
-      if(queenArena&&!awaitingClick)queenArena.update(frameMs,{
+      if(queenArena&&!awaitingClick&&!coopGuest())queenArena.update(frameMs,{
         playerPos:new THREE.Vector3(player.pos.x,player.pos.y,player.pos.z),
         queenPos:dummies.bossPosition()});
       // Boss phases (0.9): Warden summon ranks at 66%/33% (Queen uses
@@ -2669,9 +2892,12 @@ export class Game{
         dummies=makeDummies(arenaSpawns(),{respawn:false,difficulty});
         scene.add(dummies.group);emitHud();
       }
-      if(!awaitingClick){
+      if(!awaitingClick&&!coopGuest()){
         if(director&&!finished)applyDirector(director.update({
-          dtSec:dt,playerPos:player.pos,alive:dummies.aliveCount,
+          dtSec:dt,playerPos:player.pos,
+          extraPlayerPositions:coop?coopGuests().filter(g=>g.alive)
+            .map(g=>({x:g.x,y:g.y,z:g.z})):undefined,
+          alive:dummies.aliveCount,
           totalSpawned:sectionSpawned,resonantKills,shardsCollected,
           objectiveHits,bossAlive:dummies.bossAlive()}));
         else checkCampaign();
@@ -2764,7 +2990,8 @@ export class Game{
             ?`${aliceNextAbility(aliceKit).name} · ${aliceKit.stance}`
             :ability.name,
           matter:Math.round(player.matter),
-          goalLabel:mp?`🌐 ROOM ${mp.session?.code??''} · ${mp.players.filter(p=>p.alive).length} ALIVE · ${mp.players.filter(p=>!p.bot).length} HUMANS + BOTS`
+          goalLabel:coop?`🤝 CO-OP ${mp?.session?.code??''} · CH.${chapterId} · ${mp?.players.filter(p=>!p.bot&&p.connected).length??1} HUMANS · ${coopHost?'HOST':'GUEST'}`
+            :mp?`🌐 ROOM ${mp.session?.code??''} · ${mp.players.filter(p=>p.alive).length} ALIVE · ${mp.players.filter(p=>!p.bot).length} HUMANS + BOTS`
             :isCampaign?(linear?linear.sub:chapter.goal.label)
             :br?`BR · ${br.match.aliveCount} ALIVE · RING ${Math.round(br.match.zone.radius)}m`
             :`PRACTICE WAVE ${wave} · ${dummies.aliveCount} LEFT`,
@@ -2802,7 +3029,7 @@ export class Game{
       removeEventListener('resize',onResize);
       input.setOverlayOpen(false);input.setGameplayActive(false);
       dummies.dispose(); br?.dispose(); queenArena?.dispose();
-      if(mp){mp.onSnapshot=null;mp.onEvent=null}
+      if(mp){mp.onSnapshot=null;mp.onEvent=null;mp.onCoop=null}
       for(const av of remotes.values())disposeObject(av.group);
       remotes.clear();
       for(const wv of weaveMeshes){wv.mesh.geometry.dispose();

@@ -1,4 +1,4 @@
-import type {MpPlayerState} from '@dreamfall/protocol';
+import type {MpPlayerState,MpRoomMode} from '@dreamfall/protocol';
 
 /** Private-room match logic (pure, unit-tested; transport in index.ts).
  *  Bots fill empty slots to the room target. Server owns health, shield,
@@ -28,13 +28,21 @@ export class Room{
   readonly code:string;
   readonly worldId:string;
   readonly target:number;
+  /** arena = server bots + friendly fire; campaign = co-op relay,
+   *  no bots, no friendly fire, host client authoritative. */
+  readonly mode:MpRoomMode;
+  readonly chapterId:number;
   players:RoomPlayer[]=[];
   tick=0;
   private seq=0;
   private rand:()=>number;
-  constructor(code:string,worldId='clock',target=8,rand=Math.random){
-    this.code=code;this.worldId=worldId;
-    this.target=clamp(Math.floor(target)||8,2,12);
+  constructor(code:string,worldId='clock',target=8,rand=Math.random,
+      mode:MpRoomMode='arena',chapterId=1){
+    this.code=code;this.worldId=worldId;this.mode=mode;
+    this.chapterId=clamp(Math.floor(chapterId)||1,1,6);
+    this.target=mode==='campaign'
+      ?clamp(Math.floor(target)||4,2,4)
+      :clamp(Math.floor(target)||8,2,12);
     this.rand=rand;
   }
   private spawnPoint(i:number){
@@ -58,6 +66,7 @@ export class Room{
   get hostId(){return this.humans.find(p=>p.connected)?.id??null}
   /** Bots fill to target; extra bots leave when humans join. */
   private fillBots(){
+    if(this.mode==='campaign')return; // co-op: humans only, no fill
     const humans=this.humans.length;
     const wantBots=Math.max(0,this.target-humans);
     let bots=this.players.filter(p=>p.bot);
@@ -73,7 +82,9 @@ export class Room{
     }
   }
   join(name:string,operatorId:string):RoomPlayer{
-    if(this.humans.length>=12)throw new Error('Room is full (12 dreamers)');
+    const cap=this.mode==='campaign'?4:12;
+    if(this.humans.length>=cap)
+      throw new Error(`Room is full (${cap} dreamers)`);
     const player=this.newPlayer(name,operatorId,false);
     this.players.push(player);
     this.fillBots();
@@ -103,18 +114,31 @@ export class Room{
   }
   /** Client movement state with sanity clamps (speed/teleport guard). */
   applyState(playerId:string,s:{x:number;y:number;z:number;yaw:number;
-      pitch:number;weaponIndex:number;firing:boolean},dtSec=0.1){
+      pitch:number;weaponIndex:number;firing:boolean;
+      health?:number;shield?:number;alive?:boolean;teleport?:boolean},
+      dtSec=0.1){
     const p=this.players.find(x=>x.id===playerId&&!x.bot);
-    if(!p||!p.alive)return;
-    const nx=clamp(finite(s.x,p.x),-44,44),nz=clamp(finite(s.z,p.z),-44,44);
+    if(!p)return;
+    if(this.mode==='campaign'){
+      // Client-owned vitals (local checkpoint respawn); mirror for
+      // remote nameplates only.
+      if(s.health!==undefined)p.health=clamp(finite(s.health,100),0,100);
+      if(s.shield!==undefined)p.shield=clamp(finite(s.shield,100),0,100);
+      if(s.alive!==undefined)p.alive=!!s.alive;
+    }else if(!p.alive)return;
+    // Campaign maps run z +65..-76 (Wonderland), wider than the arena.
+    const bx=this.mode==='campaign'?52:44,bzLo=this.mode==='campaign'?-92:-44,
+      bzHi=this.mode==='campaign'?82:44;
+    const nx=clamp(finite(s.x,p.x),-bx,bx),nz=clamp(finite(s.z,p.z),bzLo,bzHi);
     const dist=Math.hypot(nx-p.x,nz-p.z);
     const maxStep=22*Math.max(dtSec,0.05)+1.5; // sprint/dash headroom
-    if(dist>maxStep&&dist>0){
+    if(s.teleport&&this.mode==='campaign'){p.x=nx;p.z=nz}
+    else if(dist>maxStep&&dist>0){
       p.x+=(nx-p.x)/dist*maxStep;p.z+=(nz-p.z)/dist*maxStep;
     }else{p.x=nx;p.z=nz}
     p.y=clamp(finite(s.y,0),-2,16);
     p.yaw=finite(s.yaw,p.yaw);p.pitch=clamp(finite(s.pitch,0),-1.5,1.5);
-    p.weaponIndex=clamp(Math.floor(s.weaponIndex)||0,0,3);
+    p.weaponIndex=clamp(Math.floor(s.weaponIndex)||0,0,31);
     p.firing=!!s.firing;p.lastSeenMs=Date.now();
   }
   private damage(victim:RoomPlayer,amount:number,attacker:RoomPlayer|null,
@@ -135,6 +159,7 @@ export class Room{
    *  chest/head). Returns events; damage capped per shot. */
   applyShot(shooterId:string,from:{x:number;y:number;z:number},
       dir:{x:number;y:number;z:number},damage:number,nowMs=Date.now()):RoomEvent[]{
+    if(this.mode==='campaign')return[]; // co-op: no friendly fire
     const shooter=this.players.find(p=>p.id===shooterId);
     if(!shooter||!shooter.alive)return[];
     const len=Math.hypot(dir.x,dir.y,dir.z)||1;
@@ -164,6 +189,7 @@ export class Room{
   step(dtSec:number,nowMs=Date.now()):RoomEvent[]{
     this.tick++;
     const events:RoomEvent[]=[];
+    if(this.mode==='campaign')return events; // host client simulates
     for(const p of this.players){
       if(!p.alive&&nowMs>=p.respawnAtMs){
         const sp=this.spawnPoint(this.seq++);
@@ -219,10 +245,13 @@ export class Room{
 }
 export class RoomRegistry{
   rooms=new Map<string,Room>();
-  create(worldId:string,target:number):Room{
-    let code=makeRoomCode();
+  create(worldId:string,target:number,desiredCode?:string,
+      mode:MpRoomMode='arena',chapterId=1):Room{
+    const want=(desiredCode??'').trim().toUpperCase();
+    let code=/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(want)
+      &&!this.rooms.has(want)?want:makeRoomCode();
     while(this.rooms.has(code))code=makeRoomCode();
-    const room=new Room(code,worldId,target);
+    const room=new Room(code,worldId,target,Math.random,mode,chapterId);
     this.rooms.set(code,room);
     return room;
   }

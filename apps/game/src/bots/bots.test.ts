@@ -241,3 +241,30 @@ describe('0.18 authored clip mapping',()=>{
     expect(roles.hurt).toEqual(['Hurt']);
   });
 });
+
+describe('campaign co-op enemies',()=>{
+  it('remote mode replicates host state without AI/fire',()=>{
+    const d=new Dummies([{x:0,z:0,y:0,patrol:2,health:100}],
+      {respawn:false});
+    d.remoteMode=true;
+    d.applyRemote([{i:0,x:5,y:0,z:-5,yaw:1,health:40,maxHealth:100,
+      dead:false}]);
+    const cam=new THREE.PerspectiveCamera();
+    for(let t=0;t<30;t++)
+      expect(d.update(1/30,t,new THREE.Vector3(0,1.4,20),cam))
+        .toEqual([]);
+    const st=d.states()[0]!;
+    expect(st.health).toBe(40);
+    expect(st.position.x).toBeGreaterThan(4);
+    d.applyRemote([{i:0,x:5,y:0,z:-5,yaw:1,health:0,maxHealth:100,
+      dead:true}]);
+    expect(d.aliveCount).toBe(0);
+  });
+  it('damageByIndex + enemyIndex round-trip (guest intent)',()=>{
+    const d=new Dummies([{x:0,z:0,y:0,patrol:2,health:50}],
+      {respawn:false});
+    expect(d.enemyIndex(d.hitMeshes[0]!)).toBe(0);
+    expect(d.damageByIndex(0,60,false)).toBe(true);
+    expect(d.aliveCount).toBe(0);
+  });
+});

@@ -29,8 +29,9 @@ import {collectEnemyParts,animateEnemyParts,resetEnemyParts,
  *  navmesh: a bot whose target is sealed behind geometry will work
  *  the wall line, not solve a maze. */
 export interface DummyShot{from:THREE.Vector3;to:THREE.Vector3;damage:number;
-  /** Who the shot was aimed at; decoy shots always carry damage 0. */
-  target?:'player'|'decoy'}
+  /** Who the shot was aimed at: 'player' (local), 'decoy', or a co-op
+   *  guest player id (host relays the damage). Decoy damage is 0. */
+  target?:string}
 /** Spawn spec; health/operatorId optional so campaign encounter data
  *  (content CampaignSpawn) drops straight in: new Dummies(obj.spawns,{respawn:false}) */
 export interface DummySpawn{x:number;z:number;y:number;patrol:number;
@@ -153,6 +154,8 @@ interface Dummy{
     decoys:{group:THREE.Group;ms:number;shotDone:boolean}[]};
   /** Authored Wonderland rig playback (card/cheshire/queen/alice GLBs). */
   rig?:RigPlayback;
+  /** Co-op guest replication target (host snapshot). */
+  remote?:{x:number;y:number;z:number;yaw:number};
   hatter?:{brain:HatterBrain;mixer:THREE.AnimationMixer;
     actions:Map<string,THREE.AnimationAction>;current:string;
     hatMeshes:THREE.Object3D[];hareMeshes:THREE.Object3D[];
@@ -338,6 +341,9 @@ export class Dummies{
   private groundFn?:(x:number,z:number,feetY:number)=>number;
   private losFn?:DummiesOptions['losBlocked'];
   private disposed=false;
+  /** Campaign co-op guest: enemies are host-replicated puppets —
+   *  update() only interpolates/animates, never AI/fire. */
+  remoteMode=false;
   constructor(spawns:DummySpawn[],opts:DummiesOptions={}){
     this.respawn=opts.respawn??true;
     this.difficulty=opts.difficulty??'standard';
@@ -754,8 +760,8 @@ export class Dummies{
   states(){return this.list.map(d=>({state:d.dead?'dead' as BotState:d.state,
     health:Math.max(0,d.health),maxHealth:d.maxHealth,
     healthFrac:clamp(d.health/d.maxHealth,0,1),boss:d.boss,queenRound:d.queen?.brain.round,
-    enemyId:d.enemyId,label:d.spawn.label,motion:d.spec.motion,glb:d.glb,rigClip:d.rig?.current,
-    position:d.group.position.clone()}))}
+    enemyId:d.enemyId,label:d.spawn.label,motion:d.spec.motion,glb:d.glb,rigClip:d.rig?.current,yaw:d.group.rotation.y,dead:d.dead,
+    scale:d.scale,position:d.group.position.clone()}))}
   // ---- combat ----------------------------------------------------------
   /** Apply damage; returns true on kill. headshot = hit above shoulders. */
   damage(hitMesh:THREE.Object3D,amount:number,headshot:boolean):boolean{
@@ -799,6 +805,40 @@ export class Dummies{
     }
     return false;
   }
+  /** Co-op: stable enemy index (spawn order matches on host/guest). */
+  enemyIndex(hitMesh:THREE.Object3D):number{
+    return this.list.findIndex(d=>d.hit===hitMesh);
+  }
+  damageByIndex(i:number,amount:number,headshot:boolean):boolean{
+    const d=this.list[i]; if(!d)return false;
+    return this.damage(d.hit,amount,headshot);
+  }
+  /** Co-op guest: apply a host enemy snapshot by index. Health/death
+   *  are host truth; position/yaw become interpolation targets. */
+  applyRemote(enemies:{i:number;x:number;y:number;z:number;yaw:number;
+      health:number;maxHealth:number;dead:boolean;queenRound?:number}[]){
+    for(const e of enemies){
+      const d=this.list[e.i]; if(!d)continue;
+      d.remote={x:e.x,y:e.y,z:e.z,yaw:e.yaw};
+      d.maxHealth=e.maxHealth; d.health=e.health;
+      if(e.queenRound&&d.queen)
+        (d.queen.brain as {round:number}).round=e.queenRound;
+      if(e.dead&&!d.dead){
+        d.dead=true;d.deadMs=2600;d.state='dead';d.stateMs=0;
+        d.bar.visible=d.barBg.visible=false;d.telegraph.visible=false;
+        if(d.rig){d.rig.holdSec=0;this.playRigRole(d,'death')}
+      }else if(!e.dead&&d.dead){
+        d.dead=false;d.deadMs=0;d.state='engage';d.stateMs=0;
+        d.group.rotation.x=0;d.group.visible=true;
+        d.group.scale.set(d.scale,d.scale,d.scale);
+        for(const rec of d.mats){rec.m.emissive.copy(rec.e);
+          rec.m.emissiveIntensity=rec.i;rec.m.opacity=1;
+          rec.m.transparent=false}
+        d.bar.visible=d.barBg.visible=true;
+        if(d.rig){d.rig.current='';this.playRigRole(d,'idle')}
+      }
+    }
+  }
   /** Living bots — campaign objective clear check (need<=0 when 0). */
   get aliveCount(){return this.list.filter(d=>!d.dead).length}
   get totalCount(){return this.list.length}
@@ -836,11 +876,52 @@ export class Dummies{
     }
     return kills;
   }
-  update(dt:number,t:number,playerPos:THREE.Vector3,camera:THREE.Camera):DummyShot[]{
+  update(dt:number,t:number,playerPos:THREE.Vector3,camera:THREE.Camera,
+      extraTargets:{id:string;pos:THREE.Vector3}[]=[]):DummyShot[]{
     const shots:DummyShot[]=[];
     const tune=BOT_DIFFICULTY[this.difficulty];
     const sdt=dt*this.slowFactor; // dilated clock for living bots
-    const target=this.decoy??playerPos;
+    if(this.remoteMode){
+      // Guest puppets: interpolate to host transforms, animate, bars.
+      const k=1-Math.exp(-dt*12);
+      for(const d of this.list){
+        const pos=d.group.position;
+        if(d.remote){
+          const px=pos.x,pz=pos.z;
+          pos.x+=(d.remote.x-pos.x)*k;
+          pos.y+=(d.remote.y-pos.y)*k;
+          pos.z+=(d.remote.z-pos.z)*k;
+          let dy=d.remote.yaw-d.group.rotation.y;
+          while(dy>Math.PI)dy-=Math.PI*2;
+          while(dy<-Math.PI)dy+=Math.PI*2;
+          d.group.rotation.y+=dy*k;
+          const spd=dt>0?Math.hypot(pos.x-px,pos.z-pz)/dt:0;
+          d.gaitPhase+=sdt*(2.2+spd*1.9);
+          d.visual.position.y=d.spec.hover+
+            Math.abs(Math.sin(d.gaitPhase))*d.spec.bobAmp*
+            Math.min(1,spd/2.5);
+          if(d.dead){
+            d.deadMs-=dt*1000;
+            if(d.rig)d.rig.mixer.update(dt);
+            else d.group.rotation.x=
+              Math.max(-Math.PI/2,d.group.rotation.x-dt*5);
+            if(d.deadMs<=0)d.group.visible=false;
+          }else{
+            if(d.rig)this.updateRig(d,sdt,spd);
+            if(d.hatter){this.playHatterClip(d,'hop');
+              d.hatter.mixer.update(sdt)}
+            animateEnemyParts(d.anim,{speed:spd,phase:d.gaitPhase,t,
+              dt:sdt,state:spd>0.4?'engage':'patrol',aiming:false,
+              hit:0,fire:0});
+            const frac=clamp(d.health/d.maxHealth,0,1);
+            d.bar.scale.x=Math.max(0.001,frac);
+            d.bar.position.x=-(1-frac)*0.45;
+            d.barBg.lookAt(camera.position);d.bar.lookAt(camera.position);
+          }
+        }
+      }
+      return shots;
+    }
     for(const d of this.list){
       if(d.dead){
         d.deadMs-=dt*1000;
@@ -899,6 +980,16 @@ export class Dummies{
         continue;
       }
       const pos=d.group.position;
+      // Co-op: each enemy hunts the nearest human (host or guest).
+      let target=this.decoy??playerPos;
+      let targetId=this.decoy?'decoy':'player';
+      if(!this.decoy&&extraTargets.length){
+        let bestD=Math.hypot(playerPos.x-pos.x,playerPos.z-pos.z);
+        for(const et of extraTargets){
+          const dd=Math.hypot(et.pos.x-pos.x,et.pos.z-pos.z);
+          if(dd<bestD){bestD=dd;target=et.pos;targetId=et.id}
+        }
+      }
       const dx=target.x-pos.x, dz=target.z-pos.z;
       const dist=Math.hypot(dx,dz);
       const ux=dist>0.001?dx/dist:0, uz=dist>0.001?dz/dist:1;
@@ -1086,7 +1177,7 @@ export class Dummies{
             decoy.shotDone=true;
             shots.push({from:decoy.group.position.clone()
               .add(new THREE.Vector3(0,1.8*d.scale,0)),
-              to:target.clone(),damage:0,target:'player'});
+              to:target.clone(),damage:0,target:targetId});
           }
           if(decoy.ms<=0){this.group.remove(decoy.group);
             d.trickster.decoys.splice(d.trickster.decoys.indexOf(decoy),1)}
@@ -1106,7 +1197,7 @@ export class Dummies{
             const hitTarget=Math.random()<0.55;
             shots.push({from,to:target.clone(),
               damage:this.decoy?0:hitTarget?tune.damage*0.8:0,
-              target:this.decoy?'decoy':'player'});
+              target:targetId});
           }
         }
         this.playHatterClip(d,h.brain.clip);
@@ -1123,7 +1214,7 @@ export class Dummies{
             pr.hitDone=true;
             shots.push({from:pr.mesh.position.clone(),to:target.clone(),
               damage:this.decoy?0:tune.damage*1.6,
-              target:this.decoy?'decoy':'player'});
+              target:targetId});
           }
           if(pr.t>=1){
             if(pr.leg==='out'){pr.leg='back';pr.t=0;pr.hitDone=false;
@@ -1181,7 +1272,7 @@ export class Dummies{
           shots.push({from:from.clone(),to:hitTarget?target.clone():to,
             damage:this.decoy?0:hitTarget?tune.damage*d.mul.damage
               *(trick?.damageMul??1)*(0.75+Math.random()*0.5):0,
-            target:this.decoy?'decoy':'player'});
+            target:targetId});
         }
       }
     }

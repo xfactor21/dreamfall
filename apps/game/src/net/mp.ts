@@ -1,4 +1,4 @@
-import type {MpClientMessage,MpPlayerState,MpServerMessage}
+import type {CoopPayload,MpClientMessage,MpPlayerState,MpRoomMode,MpServerMessage}
   from '@dreamfall/protocol';
 
 /** Private-room multiplayer client (web + Electron exe, same protocol).
@@ -24,6 +24,7 @@ import type {MpClientMessage,MpPlayerState,MpServerMessage}
 export interface MpSession{
   code:string;playerId:string;token:string;worldId:string;
   host:boolean;target:number;serverUrl:string;
+  mode?:MpRoomMode;chapterId?:number;
   /** True when this lobby exists only on this device (no room server
    *  reachable): the code is real and shown, but nobody can join it
    *  until the server app is deployed/reachable. Never claim otherwise. */
@@ -86,6 +87,7 @@ export class MpClient{
   pingMs=0;
   onSnapshot:((players:MpPlayerState[])=>void)|null=null;
   onEvent:((ev:Extract<MpServerMessage,{type:'event'}>)=>void)|null=null;
+  onCoop:((fromId:string,payload:CoopPayload)=>void)|null=null;
   onStatus:((status:MpStatus,session:MpSession|null)=>void)|null=null;
   private ws:WebSocket|null=null;
   private intent:MpClientMessage|null=null;
@@ -110,9 +112,14 @@ export class MpClient{
         ?this.session.code:makeLocalRoomCode();
       this.session={code:keep,playerId:'local-you',token:'',
         worldId:intent.worldId,host:true,target:intent.target,
-        serverUrl:this.serverUrl,local:true};
-      this.players=localLobbyPlayers(intent.name,intent.operatorId,
-        intent.target);
+        serverUrl:this.serverUrl,local:true,
+        mode:intent.mode??'arena',chapterId:intent.chapterId??1};
+      this.players=intent.mode==='campaign'
+        ?localLobbyPlayers(intent.name,intent.operatorId,1)
+        :localLobbyPlayers(intent.name,intent.operatorId,intent.target);
+      // Ask the server for the code already on screen, so sharing it
+      // during the (possibly ~1min) wake doesn't hand out a dead code.
+      this.intent={...intent,code:keep};
     }else{
       this.session=null;this.players=[];
     }
@@ -161,7 +168,8 @@ export class MpClient{
         this.welcomed=true;
         this.session={code:msg.code,playerId:msg.playerId,token:msg.token,
           worldId:msg.worldId,host:msg.host,target:msg.target,
-          serverUrl:this.serverUrl};
+          serverUrl:this.serverUrl,mode:msg.mode??'arena',
+          chapterId:msg.chapterId??1};
         this.players=msg.players;
         try{localStorage.setItem('dreamfall-mp-session',
           JSON.stringify(this.session))}catch{/* private mode */}
@@ -171,6 +179,8 @@ export class MpClient{
         this.players=msg.players;this.onSnapshot?.(msg.players);
       }else if(msg.type==='event'){
         this.onEvent?.(msg);
+      }else if(msg.type==='coop'){
+        this.onCoop?.(msg.fromId,msg.payload);
       }else if(msg.type==='pong'){
         this.pingMs=Math.round(performance.now()-msg.t);
       }else if(msg.type==='error'){
@@ -221,6 +231,7 @@ export class MpClient{
       this.ws.send(JSON.stringify(msg));
   }
   sendState(s:Extract<MpClientMessage,{type:'state'}>){this.sendRaw(s)}
+  sendCoop(payload:CoopPayload){this.sendRaw({type:'coop',payload})}
   sendShot(from:{x:number;y:number;z:number},
       dir:{x:number;y:number;z:number},weaponIndex:number,damage:number){
     this.sendRaw({type:'shot',from,dir,weaponIndex,damage});

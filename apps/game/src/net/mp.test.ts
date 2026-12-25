@@ -99,8 +99,11 @@ describe('MpClient create',()=>{
     mp.connect('http://localhost:8932',
       {type:'create',name:'xFactor',operatorId:'ego',
        worldId:'clock',target:8});
+    const shown=mp.session!.code;
     last().open();
     expect(JSON.parse(last().sent[0]!).type).toBe('create');
+    // server is asked for the code already on screen (no dead-code share)
+    expect(JSON.parse(last().sent[0]!).code).toBe(shown);
     last().message(welcome());
     expect(mp.status).toBe('connected');
     expect(mp.session?.code).toBe('SRVR42');

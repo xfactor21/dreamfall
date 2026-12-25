@@ -27,6 +27,14 @@ describe('private room logic',()=>{
     expect(reg.get(` ${a.code.toLowerCase()} `)).toBe(a);
     expect(reg.get('ZZZZZZ')).toBeUndefined();
   });
+  it('registry honors a valid free desired code, else assigns its own',()=>{
+    const reg=new RoomRegistry();
+    expect(reg.create('clock',8,'abc234').code).toBe('ABC234');
+    // taken / invalid (ambiguous glyphs) -> fresh valid code
+    expect(reg.create('clock',8,'ABC234').code).not.toBe('ABC234');
+    expect(reg.create('clock',8,'IO01LL').code)
+      .toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
+  });
   it('server resolves shots: damage, headshot, kill, respawn',()=>{
     const room=new Room('ABC234','clock',2,seeded());
     const a=room.join('Chris','ego');
@@ -69,7 +77,7 @@ describe('private room logic',()=>{
       weaponIndex:99,firing:true},0.1);
     expect(a.y).toBeLessThanOrEqual(16);
     expect(a.pitch).toBeLessThanOrEqual(1.5);
-    expect(a.weaponIndex).toBeLessThanOrEqual(3);
+    expect(a.weaponIndex).toBeLessThanOrEqual(31); // 24-weapon roster
   });
   it('disconnect slot held, rejoin token restores score, prune refills bot',()=>{
     const room=new Room('ABC234','clock',4,seeded());
@@ -98,5 +106,25 @@ describe('private room logic',()=>{
       p.z-before[i]!.z)>1);
     expect(moved).toBe(true);
     expect(events).toBeGreaterThan(0); // bot tracers/hits happened
+  });
+});
+
+describe('campaign co-op room',()=>{
+  it('no bots, cap 4, no friendly fire, campaign bounds/teleport',()=>{
+    const room=new Room('COOP23','wonderland',8,seeded(),'campaign',4);
+    expect(room.target).toBe(4);
+    const a=room.join('Chris','ego');const b=room.join('Friend','void');
+    expect(room.players.filter(p=>p.bot)).toHaveLength(0);
+    expect(room.step(0.1)).toEqual([]);
+    a.x=0;a.z=60;b.x=0;b.z=50;
+    expect(room.applyShot(a.id,{x:0,y:1.4,z:60},{x:0,y:0,z:-1},50))
+      .toEqual([]);
+    expect(b.health).toBe(100);
+    // linear-map z=-70 accepted; teleport jump not smeared
+    room.applyState(a.id,{x:4,y:0,z:-70,yaw:0,pitch:0,weaponIndex:0,
+      firing:false,health:55,shield:20,alive:true,teleport:true},0.1);
+    expect(a.z).toBe(-70);expect(a.health).toBe(55);
+    room.join('P3','clock');room.join('P4','mono');
+    expect(()=>room.join('P5','ego')).toThrow(/full/);
   });
 });

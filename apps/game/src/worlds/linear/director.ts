@@ -27,6 +27,9 @@ import type {LinearLevel,LinearSection,MonumentPhase,StoryBeat,Vec} from './leve
 export interface DirectorInput{
   dtSec:number;
   playerPos:{x:number;z:number;y?:number};
+  /** Campaign co-op guests: reach/trigger/hold objectives count ANY
+   *  human standing in the ring (host runs the director). */
+  extraPlayerPositions?:{x:number;z:number;y?:number}[];
   /** Living enemies of the current section (Game's Dummies.aliveCount). */
   alive:number;
   /** Enemies spawned so far this section (for "x / y DOWN" labels). */
@@ -147,6 +150,53 @@ export class LinearDirector{
     return this.enterEvents();
   }
 
+  /** Campaign co-op guest: jump straight to the host's section/phase
+   *  (join mid-chapter, or host death reset). Emits the same enter +
+   *  wave/phase spawn events Game already applies, so enemy indices
+   *  line up with the host's for snapshot replication. */
+  seek(sectionIndex:number,phaseIndex=0,opts:{triggered?:boolean;
+      wavesSpawned?:number[];holdSec?:number;elapsedSec?:number}={}):
+      DirectorEvent[]{
+    this.started=true;this.finishedFlag=false;
+    this.index=Math.max(0,Math.min(sectionIndex,
+      this.level.sections.length-1));
+    const events=this.enterEvents();
+    const s=this.section;
+    const waves=new Set(opts.wavesSpawned??[]);
+    if(s.trigger&&(opts.triggered||waves.has(0))){
+      this.triggered=true;this.spawnedWaves.add(0);
+      events.push({type:'triggered',sectionIndex:this.index,
+        sectionId:s.id,placements:this.wavePlacements(s,0)});
+    }
+    if(s.kind==='monument'){
+      const targetPhase=Math.max(0,Math.min(phaseIndex,
+        (s.phases?.length??1)-1));
+      for(let ph=1;ph<=targetPhase;ph++){
+        this.phaseIdx=ph;this.spawnedWaves.add(ph);
+        const phase=s.phases![ph]!;
+        events.push({type:'monument-phase',sectionIndex:this.index,
+          sectionId:s.id,phaseIndex:ph,phaseId:phase.id,
+          label:phase.label,checkpoint:{...phase.checkpoint},
+          placements:this.wavePlacements(s,ph)});
+      }
+    }else{
+      for(const w of[...waves].sort((a,b)=>a-b)){
+        if(w<=0)continue;
+        this.spawnedWaves.add(w);
+        events.push({type:'reinforcements',sectionIndex:this.index,
+          sectionId:s.id,wave:w,placements:this.wavePlacements(s,w)});
+      }
+    }
+    this.holdSec=opts.holdSec??0;
+    if(opts.elapsedSec!==undefined)this.totalElapsed=opts.elapsedSec;
+    return events;
+  }
+  /** Guest HUD timers follow the host snapshot (guest never ticks
+   *  its own director). */
+  syncTimers(holdSec:number,elapsedSec:number){
+    this.holdSec=holdSec;this.totalElapsed=elapsedSec;
+  }
+
   /** Is the current objective (section, or monument phase) complete?
    *  Monument phases reuse the section rules; reach phases also require
    *  the player's height to match the waypoint, so walking the hall
@@ -167,9 +217,10 @@ export class LinearDirector{
           return (input.objectiveHits??0)>=(obj.need??1);
         return input.resonantKills>=(obj.need??1)||input.alive<=0;
       case 'reach':{
-        if(dist>obj.waypoint.radius)return false;
-        const py=input.playerPos.y;
-        return py===undefined||Math.abs(py-obj.waypoint.y)<=2.4;
+        const all=[input.playerPos,...(input.extraPlayerPositions??[])];
+        return all.some(pp=>Math.hypot(obj.waypoint.x-pp.x,
+          obj.waypoint.z-pp.z)<=obj.waypoint.radius
+          &&(pp.y===undefined||Math.abs(pp.y-obj.waypoint.y)<=2.4));
       }
       case 'collect':
         return input.shardsCollected>=(obj.need??1);
@@ -220,9 +271,11 @@ export class LinearDirector{
       case 'resonant':
         return input.resonantKills>=(s.need??1)||input.alive<=0;
       case 'reach':{
-        if(distToWaypoint>s.waypoint.radius)return false;
-        const py=input.playerPos.y;
-        return py===undefined||Math.abs(py-s.waypoint.y)<=2.4;
+        void distToWaypoint;
+        const all=[input.playerPos,...(input.extraPlayerPositions??[])];
+        return all.some(pp=>Math.hypot(s.waypoint.x-pp.x,
+          s.waypoint.z-pp.z)<=s.waypoint.radius
+          &&(pp.y===undefined||Math.abs(pp.y-s.waypoint.y)<=2.4));
       }
       case 'collect':
         return input.shardsCollected>=(s.need??1);
@@ -262,7 +315,9 @@ export class LinearDirector{
     // actually in so its enemies/objective always spawn.
     while(this.index<this.level.sections.length-1){
       const next=this.level.sections[this.index+1]!;
-      if(input.playerPos.z>=gateZBetween(this.section,next)-1)break;
+      const gateZ=gateZBetween(this.section,next)-1;
+      const allPos=[input.playerPos,...(input.extraPlayerPositions??[])];
+      if(allPos.every(pp=>pp.z>=gateZ))break;
       events.push({type:'section-complete',sectionIndex:this.index,
         sectionId:this.section.id,beats:this.section.beats.complete??[],
         sectionTimeSec:this.sectionElapsed});
@@ -278,8 +333,9 @@ export class LinearDirector{
 
     // Ambush trigger: spawn wave 0 only once the player crosses the line.
     if(s.trigger&&!this.triggered){
-      const td=Math.hypot(s.trigger.x-input.playerPos.x,
-        s.trigger.z-input.playerPos.z);
+      const td=Math.min(...[input.playerPos,
+        ...(input.extraPlayerPositions??[])].map(pp=>
+        Math.hypot(s.trigger!.x-pp.x,s.trigger!.z-pp.z)));
       if(td<=s.trigger.radius){
         this.triggered=true; this.spawnedWaves.add(0);
         events.push({type:'triggered',sectionIndex:this.index,
@@ -304,8 +360,9 @@ export class LinearDirector{
     // Hold timer: only runs while the player stands in the ring
     // (section ring, or the current monument phase ring).
     const holdObj=this.monumentPhase??s;
-    const holdDist=Math.hypot(holdObj.waypoint.x-input.playerPos.x,
-      holdObj.waypoint.z-input.playerPos.z);
+    const holdDist=Math.min(...[input.playerPos,
+      ...(input.extraPlayerPositions??[])].map(pp=>
+      Math.hypot(holdObj.waypoint.x-pp.x,holdObj.waypoint.z-pp.z)));
     // Boss-gated charge (Alice's cage) only winds once the boss is
     // dead — pre-charging during the fight contradicted the hint
     // and let the finale end the frame the Queen fell (0.18.2).
@@ -314,8 +371,10 @@ export class LinearDirector{
     if((holdObj.kind==='defend'||holdObj.kind==='charge')
       &&bossGateOpen
       &&holdDist<=holdObj.waypoint.radius
-      &&(input.playerPos.y===undefined
-        ||Math.abs(input.playerPos.y-holdObj.waypoint.y)<=2.4))
+      &&[input.playerPos,...(input.extraPlayerPositions??[])].some(pp=>
+        Math.hypot(holdObj.waypoint.x-pp.x,holdObj.waypoint.z-pp.z)
+          <=holdObj.waypoint.radius
+        &&(pp.y===undefined||Math.abs(pp.y-holdObj.waypoint.y)<=2.4)))
       this.holdSec+=dt;
 
     // Monument phase advance: composite gate, ordered sub-objectives.

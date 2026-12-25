@@ -11,7 +11,9 @@
  * resources/game-dist via extraResources. In dev we read ../../game/dist.
  * Overrides: DREAMFALL_GAME_DIST=<path>, DREAMFALL_DEV_URL=<vite dev url>.
  */
-const { app, BrowserWindow, protocol, shell } = require('electron');
+const { app, BrowserWindow, protocol, shell, ipcMain } = require('electron');
+const dgram = require('node:dgram');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -101,6 +103,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
 
@@ -136,6 +139,110 @@ function createWindow() {
   });
 }
 
+/** LAN multiplayer (0.24.7): discovery scan + embedded room server.
+ *  Protocol mirror of apps/server/src/discovery.ts — keep in sync. */
+const LAN_DISCOVERY_PORT = 8933;
+const LAN_DISCOVERY_MAGIC = 'DREAMFALL_DISCOVER v1';
+
+function lanBroadcastTargets() {
+  const targets = new Set(['255.255.255.255']);
+  for (const ifaces of Object.values(os.networkInterfaces())) {
+    for (const iface of ifaces || []) {
+      if (iface.family !== 'IPv4' || iface.internal) continue;
+      const ip = iface.address.split('.').map(Number);
+      const mask = iface.netmask.split('.').map(Number);
+      if (ip.length !== 4 || mask.length !== 4) continue;
+      targets.add(ip.map((octet, i) => (octet & mask[i]) | (~mask[i] & 255)).join('.'));
+    }
+  }
+  return [...targets];
+}
+function lanAddresses() {
+  const out = [];
+  for (const ifaces of Object.values(os.networkInterfaces())) {
+    for (const iface of ifaces || []) {
+      if (iface.family === 'IPv4' && !iface.internal) out.push(iface.address);
+    }
+  }
+  return out;
+}
+function scanLanGames(timeoutMs = 1600) {
+  return new Promise((resolve) => {
+    const found = new Map();
+    let socket;
+    try {
+      socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+    } catch {
+      resolve([]);
+      return;
+    }
+    const done = () => {
+      try { socket.close(); } catch { /* already closed */ }
+      resolve([...found.values()].sort((a, b) => a.name.localeCompare(b.name)));
+    };
+    const timer = setTimeout(done, timeoutMs);
+    socket.on('error', () => { clearTimeout(timer); done(); });
+    socket.on('message', (data, rinfo) => {
+      let reply;
+      try { reply = JSON.parse(data.toString('utf8')); } catch { return; }
+      if (!reply || reply.service !== 'dreamfall-mp') return;
+      const port = Number(reply.port);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return;
+      // Address comes from the packet source, never the payload.
+      if (!/^[0-9.]+$/.test(rinfo.address)) return;
+      found.set(rinfo.address + ':' + port, {
+        name: String(reply.name || 'DREAMFALL host').slice(0, 48),
+        address: rinfo.address,
+        port,
+        url: 'ws://' + rinfo.address + ':' + port,
+        rooms: Math.max(0, Math.floor(Number(reply.rooms) || 0)),
+        players: Math.max(0, Math.floor(Number(reply.players) || 0)),
+        version: String(reply.version || '').slice(0, 24),
+      });
+    });
+    socket.bind(0, () => {
+      try { socket.setBroadcast(true); } catch { /* best effort */ }
+      for (const target of lanBroadcastTargets()) {
+        try {
+          socket.send(LAN_DISCOVERY_MAGIC, LAN_DISCOVERY_PORT, target);
+        } catch { /* one dead interface must not kill the scan */ }
+      }
+    });
+  });
+}
+
+let lanHost = null;
+async function hostLanGame() {
+  if (lanHost) return lanHost.info;
+  // Embedded room server bundle (tools/build-desktop-server.mjs).
+  process.env.DREAMFALL_MP_EMBED = '1';
+  const { startMpServer } = require('./mp-server.cjs');
+  const start = (port) => startMpServer({
+    port,
+    dist: gameDistDir(),
+    hostName: os.hostname(),
+    version: app.getVersion(),
+  });
+  let running = start(8932);
+  let port;
+  try {
+    port = await running.ready;
+  } catch {
+    // 8932 taken (another host/server on this PC): ephemeral port,
+    // discovery still advertises the real one.
+    running = start(0);
+    port = await running.ready;
+  }
+  const info = {
+    port,
+    url: 'ws://127.0.0.1:' + port,
+    lanUrls: lanAddresses().map((ip) => 'ws://' + ip + ':' + port),
+    webUrls: lanAddresses().map((ip) => 'http://' + ip + ':' + port),
+  };
+  lanHost = { running, info };
+  return info;
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -147,6 +254,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    ipcMain.handle('dreamfall:lan-scan', () => scanLanGames());
+    ipcMain.handle('dreamfall:lan-host', () => hostLanGame());
     registerGameProtocol();
     createWindow();
     app.on('activate', () => {
@@ -154,6 +263,9 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
+  app.on('before-quit', () => {
+    if (lanHost) void lanHost.running.close().catch(() => {});
+  });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });

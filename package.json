@@ -1,6 +1,6 @@
 {
   "name": "dreamfall",
-  "version": "0.24.6",
+  "version": "0.24.7",
   "private": true,
   "scripts": {
     "dev": "pnpm --filter @dreamfall/game dev",
@@ -13,10 +13,11 @@
     "assets:generate": "node tools/generate-assets.mjs",
     "assets:validate": "node tools/validate-assets.mjs",
     "desktop:dev": "pnpm --filter @dreamfall/desktop dev",
-    "desktop:pack": "pnpm --filter @dreamfall/game build && pnpm --filter @dreamfall/desktop pack",
-    "desktop:portable": "pnpm --filter @dreamfall/game build && pnpm --filter @dreamfall/desktop dist:portable",
-    "desktop:build": "pnpm --filter @dreamfall/game build && pnpm --filter @dreamfall/desktop dist:win",
-    "mp:server": "pnpm --filter @dreamfall/server start"
+    "desktop:pack": "node tools/build-desktop-server.mjs && pnpm --filter @dreamfall/game build && pnpm --filter @dreamfall/desktop pack",
+    "desktop:portable": "node tools/build-desktop-server.mjs && pnpm --filter @dreamfall/game build && pnpm --filter @dreamfall/desktop dist:portable",
+    "desktop:build": "node tools/build-desktop-server.mjs && pnpm --filter @dreamfall/game build && pnpm --filter @dreamfall/desktop dist:win",
+    "mp:server": "pnpm --filter @dreamfall/server start",
+    "desktop:server": "node tools/build-desktop-server.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

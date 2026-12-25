@@ -28,6 +28,7 @@ import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
 import {linearLevelByChapter} from '../worlds/linear/levels';
 import {DEFAULT_LAYOUT,DEFAULT_SETTINGS,type ControlSettings} from '../input/controls';
 import {MpClient,defaultServerUrl,prewarmMpServer} from '../net/mp';
+import {lanBridge,lanGameLabel,type LanGame,type LanHostInfo} from '../net/lan';
 function Slider({label,value,min,max,step,format,onChange}:{
   label:string;value:number;min:number;max:number;step:number;
   format:(v:number)=>string;onChange:(v:number)=>void}){
@@ -153,6 +154,37 @@ export function App(){
   const [mpWorld,setMpWorld]=useState('clock');
   // Campaign co-op rooms: host leads the chapter, up to 4 humans.
   const [mpMode,setMpMode]=useState<'arena'|'campaign'>('arena');
+  // LAN discovery/hosting: Electron exe only (browsers have no UDP).
+  const [lanGames,setLanGames]=useState<LanGame[]|null>(null);
+  const [lanBusy,setLanBusy]=useState(false);
+  const [lanNote,setLanNote]=useState('');
+  const [lanHostInfo,setLanHostInfo]=useState<LanHostInfo|null>(null);
+  const lanScan=async()=>{
+    const bridge=lanBridge();if(!bridge)return;
+    setLanBusy(true);setLanNote('Scanning this network…');
+    try{
+      const games=await bridge.scan();
+      setLanGames(games);
+      setLanNote(games.length
+        ?'Tap a host to use it, then JOIN with their room code.'
+        :'No LAN hosts found. Friend taps HOST ON LAN in their exe '+
+         '(same Wi-Fi; Windows may ask to allow DREAMFALL through '+
+         'the firewall — allow Private networks).');
+    }catch{setLanNote('LAN scan failed on this device.')}
+    setLanBusy(false);
+  };
+  const lanHost=async()=>{
+    const bridge=lanBridge();if(!bridge)return;
+    setLanBusy(true);
+    try{
+      const info=await bridge.host();
+      setLanHostInfo(info);setMpServer(info.url);
+      setLanNote('LAN host running on this PC. CREATE ROOM, then '+
+        'friends on this Wi-Fi tap FIND LAN GAMES in their exe and '+
+        'join with your code — no internet server needed.');
+    }catch{setLanNote('Could not start the LAN host on this PC.')}
+    setLanBusy(false);
+  };
   const [mpChapter,setMpChapter]=useState(4);
   // Local-lobby drop-in (no room server reachable): BR bot match in
   // the arena picked in the lobby, instead of the saved arena.
@@ -1312,6 +1344,30 @@ export function App(){
                 onChange={e=>setMpServer(e.target.value)}
                 placeholder="Server: https://dreamfall-mp.onrender.com"/>
             </div>
+            {lanBridge()?(<>
+            <div className="mp-row">
+              <button className="ghost" disabled={lanBusy}
+                onClick={()=>void lanScan()}>📡 FIND LAN GAMES</button>
+              <button className="ghost" disabled={lanBusy}
+                onClick={()=>void lanHost()}>
+                🏠 {lanHostInfo?'LAN HOST RUNNING':'HOST ON LAN'}</button>
+            </div>
+            {lanGames?.map(g=>(
+              <div className="mp-row" key={g.url}>
+                <button className={mpServer===g.url?'':'ghost'}
+                  onClick={()=>{setMpServer(g.url);
+                    setLanNote(`Using ${g.name} — now JOIN with `+
+                      'their room code.')}}>
+                  {lanGameLabel(g)}</button>
+              </div>))}
+            {lanHostInfo&&lanHostInfo.webUrls.length>0&&(
+              <p className="sub">Browser friends on this Wi-Fi can open{' '}
+                {lanHostInfo.webUrls[0]} and join with the code.</p>)}
+            {lanNote&&<p className="sub">{lanNote}</p>}
+            </>):(
+            <p className="sub">📡 Same-Wi-Fi play: the PC exe can FIND LAN
+              GAMES / HOST ON LAN with no internet server. In a browser,
+              join a LAN host by typing its address above.</p>)}
             {mp.session&&(mp.status==='connected'||mp.status==='local'
               ||mp.status==='connecting')?(<>
               <div>ROOM CODE <span className="mp-code">{mp.session.code}</span>

@@ -993,3 +993,24 @@ describe('0.18.2 internal monument containment (phase 0)',()=>{
     expect(n1.filter(n=>n.z<-27).map(n=>`${n.x},${n.z}`)).toEqual([]);
   });
 });
+
+describe('campaign co-op director',()=>{
+  it('seek jumps to host section/phase with spawn events',()=>{
+    const d=new LinearDirector(linearLevelByChapter(4)!);
+    const events=d.seek(3,1,{wavesSpawned:[0,1],holdSec:5,elapsedSec:120});
+    expect(d.sectionIndex).toBe(3);
+    expect(d.monumentPhaseIndex).toBe(1);
+    expect(events.map(e=>e.type)).toContain('section-enter');
+    expect(events.map(e=>e.type)).toContain('monument-phase');
+    expect(d.holdProgressSec).toBe(5);
+    expect(d.elapsedSec).toBe(120);
+  });
+  it('any human in the ring holds a defend objective',()=>{
+    const d=new LinearDirector(CH1_GEARHEART_RUN);
+    d.start();advanceTo(d,'defend');
+    const ring={x:d.section.waypoint.x,z:d.section.waypoint.z};
+    d.update(input({dtSec:10,playerPos:{x:0,z:55},alive:2,
+      extraPlayerPositions:[ring]}));
+    expect(d.holdProgressSec).toBeGreaterThan(0);
+  });
+});
