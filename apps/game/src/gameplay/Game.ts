@@ -539,6 +539,11 @@ export class Game{
       travelled:number;resMul:number;weaponId:string}[]=[];
     let burstQueue:{atMs:number}[]=[];
     let beamOnTargetMs=0,lungeReadyMs=0;
+    // Limited v4 (0.24.4): Chrono thread anchors per enemy mesh +
+    // Crown connected-swing counter (third swing = full bite).
+    const chronoThreads=new Map<THREE.Object3D,
+      {pos:THREE.Vector3;untilMs:number}>();
+    let crownHits=0;
     let lastHurtMs=-99999,deaths=0;
     const hud:HudState={health:100,shield:100,ammo:ammo[weaponIndex]!,
       mag:effWeapons[weaponIndex]!.mag,weaponName:effWeapons[weaponIndex]!.name,
@@ -921,6 +926,7 @@ export class Game{
           player.vel.z+=fwd.z*w.melee.lungeM*2.6;
         }
         const cosArc=Math.cos(w.melee.arcDeg*Math.PI/360);
+        const crownBite=w.id==='crown-of-teeth'&&(crownHits+1)%3===0;
         for(const pos of enemyPositions()){
           const to=pos.clone().add(new THREE.Vector3(0,1.1,0))
             .sub(camera.position);const dist=to.length();
@@ -929,10 +935,23 @@ export class Game{
             m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
           if(!mesh)continue;
           anyHit=true;
-          const dealt=w.dmg*meleeProfileForAvatar(opts.operatorId,opts.skinId).dmgMul*resonance.multiplier;
+          const dealt=(w.dmg+(crownBite?34:0))
+            *meleeProfileForAvatar(opts.operatorId,opts.skinId).dmgMul
+            *resonance.multiplier;
           if(damageEnemy(mesh,dealt,false)){anyKill=true;campaignKills++}
           player.health=Math.min(100,player.health+dealt*w.melee.lifestealMul);
           audio.meleeHit(pos);spawnBurst(pos.clone().add(new THREE.Vector3(0,1.2,0)),'#ff2d95',10,4);
+        }
+        if(w.id==='crown-of-teeth'){
+          if(anyHit){crownHits=crownBite?0:crownHits+1;
+            if(crownBite){ // full bite: shockwave + execute/bell cues
+              spawnBurst(camera.position.clone()
+                .add(fwd.clone().multiplyScalar(2.2)),
+                '#28ebff',22,6);
+              audio.weaponCue('crown-of-teeth','execute');
+              audio.weaponCue('crown-of-teeth','bell');
+              toast='👑 FULL BITE — the crown closes';toastSeq++;}}
+          else crownHits=0; // whiff resets the bite count
         }
         if(anyHit){audio.hit();hud.hitSeq++;hud.hitKill=anyKill;
           hud.hitResonance=resonance.onBeat;hud.hitHeadshot=false;
@@ -963,6 +982,19 @@ export class Game{
           mesh=new THREE.Mesh(new THREE.OctahedronGeometry(0.22),
             new THREE.MeshBasicMaterial({color:'#ff2d5e'}));
           mesh.scale.set(1,1.35,0.55);
+        }else if(w.id==='void-aquarium'){ // living jellyfish pod
+          mesh=new THREE.Group();
+          const bell=new THREE.Mesh(
+            new THREE.SphereGeometry(0.17,14,10,0,Math.PI*2,0,Math.PI/2),
+            new THREE.MeshBasicMaterial({color:'#ff2d95',
+              transparent:true,opacity:0.85}));
+          mesh.add(bell);
+          for(let i=0;i<5;i++){const a=i/5*Math.PI*2;
+            const t=new THREE.Mesh(
+              new THREE.CapsuleGeometry(0.018,0.22,3,6),
+              new THREE.MeshBasicMaterial({color:'#b65cff'}));
+            t.position.set(Math.cos(a)*0.09,-0.16,Math.sin(a)*0.09);
+            mesh.add(t);}
         }else mesh=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,10),
           new THREE.MeshBasicMaterial({color:w.design.glow}));
         mesh.position.copy(muzzleWorld);scene.add(mesh);
@@ -1142,7 +1174,30 @@ export class Game{
             const dmgAmt=w.dmg*resonance.multiplier*beamMul*
               weaponDamageMulAtRange(w,hit.distance)*
               (headshot?w.headshotMul/2:1);
-            const killed=damageEnemy(hit.object,dmgAmt,headshot);
+            let killed=damageEnemy(hit.object,dmgAmt,headshot);
+            if(w.id==='chrono-loom'&&!killed){
+              const thread=chronoThreads.get(hit.object);
+              if(thread&&match.timeMs<thread.untilMs){
+                // Second hit snaps the thread: crossing damage +
+                // slow, tracer sewn back to the anchor point. (Bot
+                // sim owns positions, so no teleport desync.)
+                chronoThreads.delete(hit.object);
+                spawnTracer(thread.pos,hit.point,'#57e8ff');
+                spawnBurst(hit.point,'#dfafff',16,5);
+                audio.weaponCue('chrono-loom','rewind',hit.point);
+                grenadeSlowFactor=0.65;
+                grenadeSlowUntilMs=match.timeMs+900;applySlow();
+                if(damageEnemy(hit.object,30*resonance.multiplier,
+                    false))killed=true;
+                toast='⏳ THREAD SNAPPED — time bites back';
+                toastSeq++;
+              }else{
+                chronoThreads.set(hit.object,
+                  {pos:hit.point.clone(),
+                   untilMs:match.timeMs+4000});
+                audio.weaponCue('chrono-loom','stitch',hit.point);
+              }
+            }
             if(w.pierce)for(const h2 of hits){
               if(h2.object===hit.object||!enemyAlive(h2.object))continue;
               if(damageEnemy(h2.object,w.dmg*resonance.multiplier*
@@ -1183,6 +1238,7 @@ export class Game{
       weaponIndex=idx; reloadMs=-1; burstQueue=[]; beamOnTargetMs=0;
       fireCooldownMs=Math.max(fireCooldownMs,220);
       weaponView.setWeapon(idx); player.weaponIndex=idx;
+      audio.weaponCue(effWeapons[idx]!.id,'equip');
       if(ammo[weaponIndex]!<=0)startReload();
       emitHud();
     };
@@ -1195,7 +1251,9 @@ export class Game{
       fxMesh:THREE.Object3D|null;trailMs:number}
     const liveGrenades:LiveGrenade[]=[];
     interface BurnZone{pos:THREE.Vector3;radiusM:number;dps:number;
-      untilMs:number;mesh:THREE.Mesh}
+      untilMs:number;mesh:THREE.Mesh;
+      /** Void Aquarium sting field: no self-damage, slows enemies. */
+      sting?:boolean}
     const burnZones:BurnZone[]=[];
     const grenadeMesh=(def:GrenadeDef):THREE.Group=>{
       const g=new THREE.Group();
@@ -1446,8 +1504,10 @@ export class Game{
             m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
           if(mesh&&damageEnemy(mesh,z.dps*dt,false)){
             campaignKills++;audio.kill();}
+          if(z.sting&&mesh){grenadeSlowFactor=0.75;
+            grenadeSlowUntilMs=match.timeMs+300;applySlow();}
         }
-        if(!player.dead&&Math.hypot(player.pos.x-z.pos.x,
+        if(!z.sting&&!player.dead&&Math.hypot(player.pos.x-z.pos.x,
             player.pos.z-z.pos.z)<=z.radiusM
             &&Math.abs(player.pos.y-z.pos.y)<2){
           const dmg=z.dps*0.5*dt;
@@ -2142,6 +2202,26 @@ export class Game{
           }
           const destId=hit?.object.userData.destructibleId as string|undefined;
           if(destId)built.damageDestructible?.(destId,wp.dmg);
+          if(wp.id==='void-aquarium'){
+            // Sting field: 18 dps / 4 m / 5 s, max 2 active (sheet).
+            audio.weaponCue('void-aquarium','bloom',at);
+            audio.weaponCue('void-aquarium','tentacle',at);
+            const stingZones=burnZones.filter(z=>z.sting);
+            if(stingZones.length>=2){
+              const old=stingZones[0]!;
+              disposeGrenadeMesh(old.mesh);
+              burnZones.splice(burnZones.indexOf(old),1);}
+            const gy=groundFn(at.x,at.z,at.y+1);
+            const mesh=new THREE.Mesh(
+              new THREE.CircleGeometry(4,30),
+              new THREE.MeshBasicMaterial({color:'#b65cff',
+                transparent:true,opacity:0.38,depthWrite:false}));
+            mesh.rotation.x=-Math.PI/2;
+            mesh.position.set(at.x,gy+0.07,at.z);scene.add(mesh);
+            burnZones.push({pos:new THREE.Vector3(at.x,gy,at.z),
+              radiusM:4,dps:18,untilMs:match.timeMs+5000,mesh,
+              sting:true});
+          }
           scene.remove(r.mesh);
           r.mesh.traverse(o=>{if(o instanceof THREE.Mesh){
             o.geometry.dispose();

@@ -224,9 +224,11 @@ describe('ammo economy: signature unlimited, secondary finite',()=>{
     const sword=WEAPONS.find(w=>w.id==='nightmare-sword')!;
     expect(hasUnlimitedAmmo(sword)).toBe(true);
   });
-  it('every secondary has a finite reserve, start and pickup',()=>{
+  it('every gun secondary has a finite reserve, start and pickup',()=>{
     for(const id of SECONDARY_POOL){
       const w=WEAPONS.find(x=>x.id===id)!;
+      if(w.kind==='melee'){ // Crown of Teeth: limited melee, unlimited
+        expect(hasUnlimitedAmmo(w),id).toBe(true);continue}
       expect(hasUnlimitedAmmo(w),id).toBe(false);
       expect(AMMO_ECONOMY[id],id).toBeDefined();
       expect(reserveCapFor(w),id).toBeGreaterThan(startReserveFor(w)!);

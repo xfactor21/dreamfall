@@ -5,7 +5,7 @@
  *  - JSON/BIN chunk types, lengths, 4-byte alignment, JSON parses
  *  - buffer/bufferView/accessor bounds, POSITION min/max present
  *  - mesh/material/node references in range, scene root present
- *  - manifest completeness: 17 operators, 24 weapons, 13 looks,
+ *  - manifest completeness: 17 operators, 27 weapons, 16 looks,
  *    9 enemies (3 per level), 6 props; every manifest path exists
  *  - real parse through three.js GLTFLoader (the runtime loader)
  * Exit code 1 on any failure. Usage: node tools/validate-assets.mjs
@@ -20,7 +20,7 @@ const manifest = JSON.parse(readFileSync(join(MODELS, 'manifest.json'), 'utf8'))
 const failures = [];
 const check = (ok, msg) => { if (!ok) failures.push(msg); };
 
-const expect = {operators: 17, weapons: 24, weaponLooks: 13, enemies: 9, props: 6}; // 0.15: counts match 0.11+ roster (validator was stale)
+const expect = {operators: 17, weapons: 27, weaponLooks: 16, enemies: 9, props: 6}; // 0.24.4: +3 limited weapons/looks
 for (const [k, n] of Object.entries(expect))
   check(Object.keys(manifest[k]).length === n,
     `manifest.${k}: expected ${n}, got ${Object.keys(manifest[k]).length}`);
@@ -32,12 +32,12 @@ for (const level of ['clock', 'burrow', 'void']) {
 const entries = [];
 for (const cat of Object.keys(expect))
   for (const [id, e] of Object.entries(manifest[cat])) entries.push([`${cat}/${id}`, e.path]);
-// Weapons pack v3: nine FPS view GLBs + Chrono Loom world GLB.
+// Weapons pack v3 nine + limited v4 three FPS view GLBs.
 for (const table of ['weaponViews', 'packWeapons'])
   for (const [id, e] of Object.entries(manifest.extras?.[table] ?? {}))
     entries.push([`extras.${table}/${id}`, e.path]);
-check(Object.keys(manifest.extras?.weaponViews ?? {}).length === 9,
-  `manifest.extras.weaponViews: expected 9, got ${Object.keys(manifest.extras?.weaponViews ?? {}).length}`);
+check(Object.keys(manifest.extras?.weaponViews ?? {}).length === 11,
+  `manifest.extras.weaponViews: expected 11, got ${Object.keys(manifest.extras?.weaponViews ?? {}).length}`);
 
 globalThis.self ??= globalThis; // three GLTFLoader texture path expects browser `self` in Node
 let GLTFLoader = null, MeshoptDecoder = null;
@@ -146,4 +146,4 @@ if (failures.length) {
 }
 console.log(`✓ ${entries.length} GLBs valid (magic/version/chunks/accessors` +
   `${GLTFLoader ? ' + three GLTFLoader parse' : ''}); manifest complete ` +
-  `(17 operators, 24 weapons, 13 looks, 9 enemies 3/level, 6 props)`);
+  `(17 operators, 27 weapons, 16 looks, 9 enemies 3/level, 6 props)`);

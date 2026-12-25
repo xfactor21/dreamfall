@@ -1,5 +1,5 @@
 import {WEAPONS,weaponIndexById,signatureWeaponIdForAvatar,
-  isSignatureWeapon} from '@dreamfall/content';
+  isSignatureWeapon,limitedWeaponUnlocked} from '@dreamfall/content';
 import {DEFAULT_GRENADE_ID,resolveGrenadeId} from './grenades';
 
 /** 0.16 signature loadout (Chris): slot [1] is your AVATAR's unique
@@ -20,7 +20,8 @@ export interface Loadout{primaryId:string;secondaryId:string;
   grenadeId?:string}
 export const MELEE_ID='nightmare-sword';
 export const SECONDARY_POOL:readonly string[]=WEAPONS
-  .filter(w=>w.kind!=='melee'&&!w.signatureFor).map(w=>w.id);
+  .filter(w=>(w.kind!=='melee'||w.limited)&&!w.signatureFor)
+  .map(w=>w.id);
 /** Legacy export: primaries are no longer a pickable pool. */
 export const PRIMARY_POOL:readonly string[]=[];
 export const DEFAULT_AVATAR_ID='xfactor-stock';
@@ -36,13 +37,18 @@ const inPool=(pool:readonly string[],id:unknown):id is string=>
  *  secondary must be a shared-pool gun different from the signature. */
 export function normalizeLoadout(raw:unknown,
     avatarId:string=DEFAULT_AVATAR_ID,
-    ownedGrenadeIds?:readonly string[]):Loadout{
+    ownedGrenadeIds?:readonly string[],
+    ownedIds?:readonly string[]):Loadout{
   const primaryId=signatureWeaponIdForAvatar(avatarId);
   const r=(raw&&typeof raw==='object')?raw as Partial<Loadout>:{};
   let secondaryId=inPool(SECONDARY_POOL,r.secondaryId)
     ?r.secondaryId:DEFAULT_LOADOUT.secondaryId;
   if(secondaryId===primaryId||isSignatureWeapon(secondaryId))
     secondaryId=SECONDARY_POOL.find(id=>id!==primaryId)!;
+  // Limited weapons stay locked until unlocked (STORE -> LIMITED);
+  // a locked pick (stale save / unowned) falls back to the default.
+  if(ownedIds&&!limitedWeaponUnlocked(secondaryId,ownedIds))
+    secondaryId=DEFAULT_LOADOUT.secondaryId;
   // Grenade: valid type, and owned when the caller knows ownership
   // (save merge passes save.grenades.owned; in-game equip is trusted).
   const picked=resolveGrenadeId(r.grenadeId);
@@ -71,8 +77,10 @@ export function resolveWeaponRequest(l:Loadout,currentIndex:number,
   if(request>=0&&request<slots.length)return slots[request]!;
   return null;
 }
-/** Shared guns not reachable as a secondary (should be none). */
+/** Shared guns not reachable as a secondary (should be none).
+ *  Limited melee (Crown of Teeth) rides slot [2]; the always-carried
+ *  Nightmare Sword stays slot [3]. */
 export const unreachableGuns=()=>WEAPONS
-  .filter(w=>w.kind!=='melee'&&!w.signatureFor
+  .filter(w=>(w.kind!=='melee'||w.limited)&&!w.signatureFor
     &&!SECONDARY_POOL.includes(w.id))
   .map(w=>w.id);

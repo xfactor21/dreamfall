@@ -259,6 +259,66 @@
         "glow": "#a78bfa"
       },
       "preview": "weapon"
+    },
+    {
+      "id": "w-chrono",
+      "name": "Chrono Loom — Limited",
+      "rarity": "legendary",
+      "desc": "LIMITED TIME weapon: time-stitch thread rifle. Equip as second weapon [2].",
+      "coins": 2400,
+      "shards": 1200,
+      "usd": "$12.99",
+      "icon": "⏳",
+      "accent": "#57e8ff",
+      "weaponId": "chrono-loom",
+      "finish": "limited",
+      "pattern": "thread",
+      "palette": {
+        "body": "#1a2438",
+        "trim": "#dfafff",
+        "glow": "#57e8ff"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-aquarium",
+      "name": "Void Aquarium — Limited",
+      "rarity": "legendary",
+      "desc": "LIMITED TIME weapon: jellyfish sting-field launcher. Equip as second weapon [2].",
+      "coins": 2400,
+      "shards": 1200,
+      "usd": "$12.99",
+      "icon": "🪼",
+      "accent": "#ff2d95",
+      "weaponId": "void-aquarium",
+      "finish": "limited",
+      "pattern": "jellyfish",
+      "palette": {
+        "body": "#14082e",
+        "trim": "#b65cff",
+        "glow": "#ff2d95"
+      },
+      "preview": "weapon"
+    },
+    {
+      "id": "w-crown",
+      "name": "Crown of Teeth — Limited",
+      "rarity": "legendary",
+      "desc": "LIMITED TIME weapon: royal jaw blade, third swing bites. Equip as second weapon [2].",
+      "coins": 2400,
+      "shards": 1200,
+      "usd": "$12.99",
+      "icon": "👑",
+      "accent": "#ffb83f",
+      "weaponId": "crown-of-teeth",
+      "finish": "limited",
+      "pattern": "teeth",
+      "palette": {
+        "body": "#2a1408",
+        "trim": "#ffb83f",
+        "glow": "#ff2d95"
+      },
+      "preview": "weapon"
     }
   ],
   "banners": [

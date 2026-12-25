@@ -1530,6 +1530,133 @@
       },
       "authored": true,
       "animations": []
+    },
+    "chrono-loom": {
+      "name": "CHRONO LOOM",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/chrono-loom.glb",
+      "url": "models/weapons/chrono-loom.glb",
+      "bytes": 791848,
+      "triangles": 19361,
+      "vertices": 45492,
+      "parts": 11,
+      "materials": 2,
+      "bounds": {
+        "min": [
+          -0.05442644515029797,
+          -0.04695576252857178,
+          -0.24984657764434814
+        ],
+        "max": [
+          0.05442643397442708,
+          0.21836872123546539,
+          0.5983358437641095
+        ],
+        "size": [
+          0.10885287912472505,
+          0.26532448376403717,
+          0.8481824214084577
+        ]
+      },
+      "authored": true,
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "idle",
+        "rewind"
+      ]
+    },
+    "void-aquarium": {
+      "name": "VOID AQUARIUM",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/void-aquarium.glb",
+      "url": "models/weapons/void-aquarium.glb",
+      "bytes": 848972,
+      "triangles": 20274,
+      "vertices": 49020,
+      "parts": 13,
+      "materials": 3,
+      "bounds": {
+        "min": [
+          -0.13500000536441803,
+          -0.08810473642689642,
+          -0.18971149623394012
+        ],
+        "max": [
+          0.1307952778261149,
+          0.24836379631982697,
+          0.8534132838249207
+        ],
+        "size": [
+          0.2657952831905329,
+          0.3364685327467234,
+          1.0431247800588608
+        ]
+      },
+      "authored": true,
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "alt_fire",
+        "idle"
+      ]
+    },
+    "crown-of-teeth": {
+      "name": "CROWN OF TEETH",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/crown-of-teeth.glb",
+      "url": "models/weapons/crown-of-teeth.glb",
+      "bytes": 862100,
+      "triangles": 19572,
+      "vertices": 50336,
+      "parts": 13,
+      "materials": 2,
+      "bounds": {
+        "min": [
+          -0.1201202761918824,
+          -0.15769241535979572,
+          -0.17219579219818115
+        ],
+        "max": [
+          0.1201202761918824,
+          0.3309618826111633,
+          1.029025971154887
+        ],
+        "size": [
+          0.2402405523837648,
+          0.48865429797095905,
+          1.2012217633530682
+        ]
+      },
+      "authored": true,
+      "animations": [
+        "equip",
+        "fire",
+        "reload",
+        "inspect",
+        "ads_in",
+        "ads_out",
+        "swing1",
+        "swing2",
+        "swing3",
+        "royal_drop",
+        "idle",
+        "execute"
+      ]
     }
   },
   "weaponLooks": {
@@ -1933,6 +2060,99 @@
           0.296,
           0.425,
           1.365
+        ]
+      }
+    },
+    "w-chrono": {
+      "name": "Chrono Loom — Limited",
+      "weaponId": "chrono-loom",
+      "finish": "limited",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/w-chrono.glb",
+      "url": "models/weapons/w-chrono.glb",
+      "bytes": 85284,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "w-aquarium": {
+      "name": "Void Aquarium — Limited",
+      "weaponId": "void-aquarium",
+      "finish": "limited",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/w-aquarium.glb",
+      "url": "models/weapons/w-aquarium.glb",
+      "bytes": 85292,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
+        ]
+      }
+    },
+    "w-crown": {
+      "name": "Crown of Teeth — Limited",
+      "weaponId": "crown-of-teeth",
+      "finish": "limited",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/w-crown.glb",
+      "url": "models/weapons/w-crown.glb",
+      "bytes": 85284,
+      "triangles": 2552,
+      "vertices": 2311,
+      "parts": 17,
+      "materials": 8,
+      "bounds": {
+        "min": [
+          -0.084,
+          -0.235,
+          -0.525
+        ],
+        "max": [
+          0.139,
+          0.126,
+          0.228
+        ],
+        "size": [
+          0.223,
+          0.361,
+          0.753
         ]
       }
     }
@@ -3700,9 +3920,9 @@
         "forward": "-Z",
         "path": "weapons/chrono-loom-view.glb",
         "url": "models/weapons/chrono-loom-view.glb",
-        "bytes": 569316,
-        "triangles": 14642,
-        "vertices": 30278,
+        "bytes": 611480,
+        "triangles": 13886,
+        "vertices": 29153,
         "parts": 9,
         "materials": 2,
         "bounds": {
@@ -3733,36 +3953,33 @@
           "idle",
           "rewind"
         ]
-      }
-    },
-    "packWeapons": {
-      "chrono-loom": {
-        "name": "CHRONO LOOM",
-        "finish": "standard",
+      },
+      "void-aquarium": {
+        "name": "void-aquarium viewmodel",
         "origin": "grip",
         "forward": "-Z",
-        "path": "weapons/chrono-loom.glb",
-        "url": "models/weapons/chrono-loom.glb",
-        "bytes": 749224,
-        "triangles": 20137,
-        "vertices": 46605,
+        "path": "weapons/void-aquarium-view.glb",
+        "url": "models/weapons/void-aquarium-view.glb",
+        "bytes": 660892,
+        "triangles": 14774,
+        "vertices": 32522,
         "parts": 11,
-        "materials": 2,
+        "materials": 3,
         "bounds": {
           "min": [
-            -0.05330311736606932,
-            -0.04688434290568094,
-            -0.24984657764434814
+            -0.13500000536441803,
+            -0.08781376079160977,
+            -0.18971149623394012
           ],
           "max": [
-            0.05317215851091719,
-            0.21836872123546539,
-            0.5983358437641095
+            0.12960000336170197,
+            0.24724554613668728,
+            0.8534132838249207
           ],
           "size": [
-            0.1064752758769865,
-            0.26525306414114636,
-            0.8481824214084577
+            0.26460000872612,
+            0.33505930692829705,
+            1.0431247800588608
           ]
         },
         "authored": true,
@@ -3773,11 +3990,56 @@
           "inspect",
           "ads_in",
           "ads_out",
+          "alt_fire",
+          "idle"
+        ]
+      },
+      "crown-of-teeth": {
+        "name": "crown-of-teeth viewmodel",
+        "origin": "grip",
+        "forward": "-Z",
+        "path": "weapons/crown-of-teeth-view.glb",
+        "url": "models/weapons/crown-of-teeth-view.glb",
+        "bytes": 682088,
+        "triangles": 14082,
+        "vertices": 33874,
+        "parts": 11,
+        "materials": 2,
+        "bounds": {
+          "min": [
+            -0.1201202761918824,
+            -0.15769241535979572,
+            -0.17207463085651398
+          ],
+          "max": [
+            0.1201202761918824,
+            0.27222389727830887,
+            1.029025971154887
+          ],
+          "size": [
+            0.2402405523837648,
+            0.4299163126381046,
+            1.201100602011401
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "equip",
+          "fire",
+          "reload",
+          "inspect",
+          "ads_in",
+          "ads_out",
+          "swing1",
+          "swing2",
+          "swing3",
+          "royal_drop",
           "idle",
-          "rewind"
+          "execute"
         ]
       }
     },
+    "packWeapons": {},
     "wonderlandProps": {
       "wonderland-mushroom": {
         "name": "wonderland-mushroom",
@@ -4064,6 +4326,9 @@
     "weapon:mirror-shard-fan": "weapons/mirror-shard-fan.glb",
     "weapon:x-mic-cannon": "weapons/x-mic-cannon.glb",
     "weapon:throwable-axes": "weapons/throwable-axes.glb",
+    "weapon:chrono-loom": "weapons/chrono-loom.glb",
+    "weapon:void-aquarium": "weapons/void-aquarium.glb",
+    "weapon:crown-of-teeth": "weapons/crown-of-teeth.glb",
     "weaponLook:w-neonx": "weapons/w-neonx.glb",
     "weaponLook:w-gold": "weapons/w-gold.glb",
     "weaponLook:w-keytar": "weapons/w-keytar.glb",
@@ -4077,6 +4342,9 @@
     "weaponLook:w-comet": "weapons/w-comet.glb",
     "weaponLook:w-nightmare": "weapons/w-nightmare.glb",
     "weaponLook:w-prism": "weapons/w-prism.glb",
+    "weaponLook:w-chrono": "weapons/w-chrono.glb",
+    "weaponLook:w-aquarium": "weapons/w-aquarium.glb",
+    "weaponLook:w-crown": "weapons/w-crown.glb",
     "enemy:cog-sentry": "enemies/cog-sentry.glb",
     "enemy:pendulum-brute": "enemies/pendulum-brute.glb",
     "enemy:tick-drone": "enemies/tick-drone.glb",
@@ -4117,7 +4385,8 @@
     "weaponView:prism-beam": "weapons/prism-beam-view.glb",
     "weaponView:nightmare-sword": "weapons/nightmare-sword-view.glb",
     "weaponView:chrono-loom": "weapons/chrono-loom-view.glb",
-    "packWeapon:chrono-loom": "weapons/chrono-loom.glb",
+    "weaponView:void-aquarium": "weapons/void-aquarium-view.glb",
+    "weaponView:crown-of-teeth": "weapons/crown-of-teeth-view.glb",
     "skin:xfactor-alt": "operators/xfactor-alt.glb",
     "terrain:wonderland-mushroom": "props/terrain/wonderland-mushroom.glb",
     "terrain:wonderland-castle": "props/terrain/wonderland-castle.glb",
@@ -4139,14 +4408,14 @@
   },
   "counts": {
     "operators": 17,
-    "weapons": 24,
-    "weaponLooks": 13,
+    "weapons": 27,
+    "weaponLooks": 16,
     "enemies": 9,
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 30,
-    "total": 69,
-    "grandTotal": 113
+    "extras": 31,
+    "total": 75,
+    "grandTotal": 120
   }
 }

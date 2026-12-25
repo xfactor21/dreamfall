@@ -24,6 +24,10 @@ export interface Weapon{
   id:string;name:string;kind:WeaponKind;
   /** Avatar id this weapon is the SIGNATURE (locked primary) for. */
   signatureFor?:string;
+  /** Limited-time purchasable weapon (0.24.4: Chrono Loom, Void
+   *  Aquarium, Crown of Teeth). Equippable as second weapon [2]
+   *  even when melee; store look carries the limited listing. */
+  limited?:boolean;
   /** One-line identity + the tradeoff that keeps it from dominating. */
   role:string;weakness:string;rangeClass:WeaponRangeClass;
   /** Damage per pellet/round/tick/swing. Direct-hit total for projectile
@@ -292,6 +296,16 @@ export const defaultSkinId=(avatarId:string)=>`${avatarId}-default`;
 export const weaponById=(id:string)=>WEAPONS.find(w=>w.id===id)??WEAPONS[0]!;
 export const weaponIndexById=(id:string)=>Math.max(0,WEAPONS.findIndex(w=>w.id===id));
 export const weaponLookById=(id:string)=>WEAPON_LOOKS.find(l=>l.id===id);
+/** Limited-time weapons (0.24.4): locked in loadout until unlocked
+ *  in STORE -> LIMITED. Unlock record = weapon id (or its limited
+ *  look id, for saves that claimed the look) in save.owned. */
+export const LIMITED_WEAPONS=WEAPONS.filter(w=>w.limited);
+export const limitedWeaponUnlocked=(id:string,
+    owned:readonly string[]|undefined):boolean=>{
+  const w=weaponById(id);if(!w.limited)return true;
+  if(!owned)return false;
+  return owned.includes(id)
+    ||WEAPON_LOOKS.some(l=>l.weaponId===id&&owned.includes(l.id));};
 export const looksForWeapon=(weaponId:string)=>WEAPON_LOOKS.filter(l=>l.weaponId===weaponId);
 export const chapterById=(id:number)=>CAMPAIGN.find(c=>c.id===id);
 

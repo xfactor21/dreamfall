@@ -308,11 +308,11 @@ describe('bouncy SFX variants + catchphrases (Chris standard)',()=>{
 import {packAudioCuePath,isPackAudioWeapon,PACK_AUDIO_CUES,
   PACK_DEFAULT_AUDIO_SKIN} from './engine';
 describe('weapons pack v3 sampled cues',()=>{
-  it('nine pack weapons, default finish maps to nightmare set',()=>{
+  it('eleven pack weapons; v3 default->nightmare, limited v4 default set',()=>{
     expect(Object.keys(PACK_AUDIO_CUES).sort()).toEqual(
-      ['chrono-loom','comet-bazooka','echo-burst-rifle','glitch-smg',
-       'monolith-lance','nightmare-sword','prism-beam','pulse-rifle',
-       'scattergun']);
+      ['chrono-loom','comet-bazooka','crown-of-teeth','echo-burst-rifle',
+       'glitch-smg','monolith-lance','nightmare-sword','prism-beam',
+       'pulse-rifle','scattergun','void-aquarium']);
     expect(PACK_DEFAULT_AUDIO_SKIN).toBe('nightmare');
     expect(packAudioCuePath('pulse-rifle','default','fire'))
       .toBe('weapons/audio/pulse-rifle/nightmare/fire.mp3');
@@ -323,7 +323,11 @@ describe('weapons pack v3 sampled cues',()=>{
     expect(packAudioCuePath('nightmare-sword','default','swing2'))
       .toBe('weapons/audio/nightmare-sword/nightmare/swing2.mp3');
     expect(packAudioCuePath('chrono-loom','default','rewind'))
-      .toBe('weapons/audio/chrono-loom/nightmare/rewind.mp3');
+      .toBe('weapons/audio/chrono-loom/default/rewind.mp3');
+    expect(packAudioCuePath('void-aquarium','nightmare','bloom'))
+      .toBe('weapons/audio/void-aquarium/default/bloom.mp3');
+    expect(packAudioCuePath('crown-of-teeth','default','execute'))
+      .toBe('weapons/audio/crown-of-teeth/default/execute.mp3');
   });
   it('unknown weapon/cue resolves null; skin state is safe pre-start',()=>{
     expect(isPackAudioWeapon('keytar-blaster')).toBe(false);
@@ -337,7 +341,8 @@ describe('weapons pack v3 sampled cues',()=>{
     expect(a.weaponCue('pulse-rifle','equip')).toBe(false); // no ctx
     expect(()=>{a.fire({weapon:'prism-beam'});
       a.fire({weapon:'nightmare-sword'});
-      a.fire({weapon:'chrono-loom'});a.reload('comet-bazooka')})
+      a.fire({weapon:'chrono-loom'});a.fire({weapon:'void-aquarium'});
+      a.fire({weapon:'crown-of-teeth'});a.reload('comet-bazooka')})
       .not.toThrow();
   });
 });

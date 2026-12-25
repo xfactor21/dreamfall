@@ -22,10 +22,11 @@ const EXPECTED_IDS=[
   'spore-burster','obsidian-shardcaster','dread-talon','dream-popper',
   'heart-lance','starlight-aria','wake-cannon','channel-zapper',
   'mirror-shard-fan','x-mic-cannon','throwable-axes',
+  'chrono-loom','void-aquarium','crown-of-teeth',
 ];
 // Props held in the hand have no sight; everything else gets an open ring.
 const NO_SIGHT=new Set(['nightmare-sword','dread-talon','starlight-aria',
-  'throwable-axes']);
+  'throwable-axes','crown-of-teeth']);
 
 function meshesOf(v:WeaponView):THREE.Mesh[]{
   const out:THREE.Mesh[]=[];
@@ -45,11 +46,11 @@ function fingerprint(v:WeaponView):string{
     +[...kinds].sort().map(([k,n])=>`${k}:${n}`).join(',');
 }
 
-describe('weapon viewmodels (24 distinct silhouettes)',()=>{
+describe('weapon viewmodels (27 distinct silhouettes)',()=>{
   it('weapons.json roster matches the builder roster',()=>{
     expect(WEAPONS.map(w=>w.id)).toEqual(EXPECTED_IDS);
   });
-  it('all 24 build a genuinely distinct mesh, kick, update, preview',()=>{
+  it('all 27 build a genuinely distinct mesh, kick, update, preview',()=>{
     const st={speed:3,grounded:true,ads:false,sprinting:false,
       sliding:false,reloading:-1,lookX:0,lookY:0};
     const prints=new Map<string,string>();
@@ -116,16 +117,16 @@ describe('weapon viewmodels (24 distinct silhouettes)',()=>{
       expect(meshes,look.id).toBeGreaterThan(12);
     }
   });
-  it('weapons pack v3 specs (all nine): muzzle forward, sight above grip',()=>{
+  it('weapons pack specs (v3 nine + limited v4 three): muzzle forward, sight above grip',()=>{
     expect(Object.keys(WEAPON_PACK_SPECS).sort()).toEqual(
-      ['chrono-loom','comet-bazooka','echo-burst-rifle','glitch-smg',
-       'monolith-lance','nightmare-sword','prism-beam','pulse-rifle',
-       'scattergun']);
+      ['chrono-loom','comet-bazooka','crown-of-teeth','echo-burst-rifle',
+       'glitch-smg','monolith-lance','nightmare-sword','prism-beam',
+       'pulse-rifle','scattergun','void-aquarium']);
     for(const [id,spec] of Object.entries(WEAPON_PACK_SPECS)){
       expect(spec.muzzle[2],id).toBeLessThan(-0.35);
       // Sword sight socket is a compatibility anchor, not an optic.
       expect(spec.sightY,id).toBeGreaterThan(
-        id==='nightmare-sword'?0:0.14);
+        id==='nightmare-sword'||id==='crown-of-teeth'?0:0.14);
       expect(spec.gripL[2],id).toBeLessThan(
         id==='nightmare-sword'?-0.05:-0.18);
       expect(spec.flashMs,id).toBeGreaterThan(0);

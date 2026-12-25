@@ -98,7 +98,7 @@ export function mergeSave(raw:unknown):Save{
     ?r.loadout as Partial<Loadout>:{};
   s.loadout=normalizeLoadout(
     {...rawLoadout,grenadeId:rawLoadout.grenadeId??s.grenades.equipped},
-    s.equippedSkin,s.grenades.owned);
+    s.equippedSkin,s.grenades.owned,s.owned);
   s.grenades.equipped=s.loadout.grenadeId!;
   s.grenadeMod=s.grenades.equipped;
   if(r.signatureUpgrades&&typeof r.signatureUpgrades==='object')

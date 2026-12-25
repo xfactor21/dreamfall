@@ -51,6 +51,9 @@ describe('0.16 signature loadout: signature [1] + second [2] + melee [3]',()=>{
       expect(WEAPONS.some(w=>w.id===id),id).toBe(true);
     }
     expect(SECONDARY_POOL).toContain('pulse-rifle');
+    // Limited v4 ride slot [2], Crown melee included.
+    for(const id of['chrono-loom','void-aquarium','crown-of-teeth'])
+      expect(SECONDARY_POOL).toContain(id);
     expect(SECONDARY_POOL).not.toContain('keytar-blaster');
   });
   it('normalize forces signature primary, repairs secondary',()=>{
@@ -71,6 +74,22 @@ describe('0.16 signature loadout: signature [1] + second [2] + melee [3]',()=>{
         [signatureWeaponIdForAvatar(a.id),s,MELEE_ID]);
       expect(new Set(loadoutIndices(lo)).size).toBe(3);
     }
+  });
+  it('limited weapons locked until unlocked (owned gate)',()=>{
+    for(const id of['chrono-loom','void-aquarium','crown-of-teeth']){
+      // Locked: owned list without the unlock falls back to default.
+      expect(normalizeLoadout({secondaryId:id},'xfactor-stock',
+        undefined,[]).secondaryId).toBe('glitch-smg');
+      // Unlocked by weapon id or by its limited look id.
+      expect(normalizeLoadout({secondaryId:id},'xfactor-stock',
+        undefined,[id]).secondaryId).toBe(id);
+    }
+    expect(normalizeLoadout({secondaryId:'crown-of-teeth'},
+      'xfactor-stock',undefined,['w-crown']).secondaryId)
+      .toBe('crown-of-teeth');
+    // Non-limited secondaries never gated.
+    expect(normalizeLoadout({secondaryId:'scattergun'},
+      'xfactor-stock',undefined,[]).secondaryId).toBe('scattergun');
   });
   it('keys 1/2/3 equip signature/second/melee only',()=>{
     const l=normalizeLoadout({secondaryId:'glitch-smg'},'royal');

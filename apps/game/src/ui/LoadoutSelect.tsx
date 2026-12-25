@@ -1,4 +1,5 @@
 import {weaponById,weaponDamagePerTrigger,weaponTtkMs,
+  limitedWeaponUnlocked,
   SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,signatureTierOwned,
   applySkinAttackModifier,
   type Weapon}
@@ -42,22 +43,25 @@ function WeaponFacts({w}:{w:Weapon}){
     {w.weakness&&<small className="weapon-weak">Tradeoff: {w.weakness}</small>}
   </>);
 }
-function WeaponRow({label,keyHint,pool,selected,disabledId,onPick}:{
-  label:string;keyHint:string;pool:readonly string[];
-  selected:string;disabledId:string;onPick:(id:string)=>void}){
+function WeaponRow({label,keyHint,pool,selected,disabledId,onPick,
+  lockedIds=[]}:{label:string;keyHint:string;pool:readonly string[];
+  selected:string;disabledId:string;onPick:(id:string)=>void;
+  lockedIds?:readonly string[]}){
   return(<div className="loadout-row">
     <div className="loadout-row-head"><b>{label}</b>
       <small>key {keyHint} in game · tap a card to equip it in this slot</small></div>
     <div className="loadout-opts">{pool.map(id=>{
       const w=weaponById(id);
-      const disabled=id===disabledId&&id!==selected;
+      const locked=lockedIds.includes(id);
+      const disabled=locked||(id===disabledId&&id!==selected);
       return(<button key={id} disabled={disabled}
         className={`loadout-opt${id===selected?' sel':''}`}
         style={{borderColor:w.design.glow}}
         aria-pressed={id===selected}
         onClick={()=>onPick(id)}>
         <CardThumb category="weapon" id={w.id} accent={w.design.glow} label={w.name}/>
-        <b>{w.name}{id===selected?' ✓':''}</b>
+        <b>{locked?'🔒 ':''}{w.name}{id===selected?' ✓':''}</b>
+        {locked&&<span className="card-badge">🔒 LOCKED — unlock in STORE → ⏳ LIMITED</span>}
         {id===selected&&<span className="card-badge">EQUIPPED · [{keyHint}]</span>}
         <WeaponFacts w={w}/>
         <StatBars w={w}/>
@@ -70,7 +74,7 @@ function WeaponRow({label,keyHint,pool,selected,disabledId,onPick}:{
 export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
   skinId,coins=0,signatureChoices=[null,null,null],onSignatureMod,
   grenadeMod=DEFAULT_GRENADE_MOD,onGrenadeMod,grenadeOwned,grenadeFound=[],
-  grenadePicker=true,panel='all'}:{
+  grenadePicker=true,panel='all',ownedIds=[]}:{
   loadout:Loadout;onChange:(l:Loadout)=>void;avatarId?:string;
   /** Equipped skin (0.18 attack variant shows real stats). */
   skinId?:string;
@@ -79,8 +83,10 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
   grenadeMod?:string;onGrenadeMod?:(id:string)=>void;
   grenadeOwned?:readonly string[];grenadeFound?:readonly string[];
   /** Play tab passes false: summary line only, full picker in Loadout. */
-  grenadePicker?:boolean;panel?:'all'|'weapons'|'grenades'}){
-  const l=normalizeLoadout(loadout,avatarId);
+  grenadePicker?:boolean;panel?:'all'|'weapons'|'grenades';
+  /** save.owned — gates limited weapons (locked until unlocked). */
+  ownedIds?:readonly string[]}){
+  const l=normalizeLoadout(loadout,avatarId,undefined,ownedIds);
   const melee=weaponById(MELEE_ID);
   const sigBase=weaponById(l.primaryId);
   const sig=applySkinAttackModifier(
@@ -155,9 +161,18 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
         Enhancements belong to this avatar's signature and stay equipped
         between matches.</p>
     </div>
-    <WeaponRow label="SECOND WEAPON" keyHint="2" pool={SECONDARY_POOL}
+    <WeaponRow label="SECOND WEAPON" keyHint="2"
+      pool={SECONDARY_POOL.filter(id=>!weaponById(id).limited)}
       selected={l.secondaryId} disabledId={l.primaryId}
-      onPick={id=>onChange(normalizeLoadout({...l,secondaryId:id},avatarId))}/>
+      onPick={id=>onChange(normalizeLoadout({...l,secondaryId:id},
+        avatarId,undefined,ownedIds))}/>
+    <WeaponRow label="⏳ LIMITED WEAPONS — LIMITED TIME" keyHint="2"
+      pool={SECONDARY_POOL.filter(id=>weaponById(id).limited)}
+      selected={l.secondaryId} disabledId={l.primaryId}
+      lockedIds={SECONDARY_POOL.filter(id=>weaponById(id).limited
+        &&!limitedWeaponUnlocked(id,ownedIds))}
+      onPick={id=>onChange(normalizeLoadout({...l,secondaryId:id},
+        avatarId,undefined,ownedIds))}/>
     <div className="loadout-row">
       <div className="loadout-row-head"><b>MELEE — ALWAYS CARRIED</b>
         <small>key 3 in game</small></div>

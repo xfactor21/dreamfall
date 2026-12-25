@@ -17,7 +17,7 @@ for(const p of ['package.json','pnpm-workspace.yaml','tsconfig.base.json','READM
 const data=n=>JSON.parse(readFileSync(join(root,'packages/content/src/data',n),'utf8'));
 ok(data('operators.json').length===17,'17 operators (incl. Wanderer + Alice B + Chris limited)');
 ok(data('worlds.json').length===6,'6 worlds');
-ok(data('weapons.json').length===24,'24 weapons (9 shared + 15 signatures)');
+ok(data('weapons.json').length===27,'27 weapons (9 shared + 15 signatures + 3 limited)');
 ok(data('abilities.json').length===6,'6 abilities');
 ok(data('campaign.json').length===6,'6 campaign chapters');
 const sim=readFileSync(join(root,'packages/sim/src/index.ts'),'utf8');

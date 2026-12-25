@@ -15,15 +15,15 @@ const meshCount = (g: THREE.Object3D) => {
 };
 
 describe('asset manifest', () => {
-  it('covers 13 operators, 9 weapons, 13 looks, 9 enemies, 6 props', () => {
+  it('covers 17 operators, 27 weapons, 16 looks, 9 enemies, 6 props', () => {
     expect(assetIds('operator')).toHaveLength(17);
-    expect(assetIds('weapon')).toHaveLength(24);
-    expect(assetIds('weaponLook')).toHaveLength(13);
+    expect(assetIds('weapon')).toHaveLength(27);
+    expect(assetIds('weaponLook')).toHaveLength(16);
     expect(assetIds('enemy')).toHaveLength(9);
     expect(assetIds('prop')).toHaveLength(6);
     expect(assetIds('banner')).toHaveLength(6);
     expect(assetIds('terrain')).toHaveLength(14); // + wonderland-tea-cups 0.24.3
-    expect(ASSET_MANIFEST.counts.total).toBe(69);
+    expect(ASSET_MANIFEST.counts.total).toBe(75);
   });
   it('matches content ids (operators, weapons, looks)', () => {
     expect(assetIds('operator').sort()).toEqual(OPERATORS.map((o) => o.id).sort());
@@ -70,7 +70,7 @@ describe('asset manifest', () => {
     expect(chris?.animations).toEqual(expect.arrayContaining(
       ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
        'Weapon_Reload', 'Death']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(30); // + Alt skin + 9 weapon views + Chrono world + Hearts skin + 3 Wonderland props Dec 24 + tea-cups + clock-preview 0.24.3
+    expect(ASSET_MANIFEST.counts.extras).toBe(31); // 0.24.4: +2 limited views, Chrono world now roster (no packWeapon)
     // 0.24.3 tea table (4 clips) + split cover cups + Gearbound
     // draft1 preview (playable clock.glb untouched).
     const props = ASSET_MANIFEST.extras.wonderlandProps as unknown as
@@ -90,14 +90,14 @@ describe('asset manifest', () => {
     expect(meshCount(proceduralFallback(
       {category:'operatorPreview',id:'clock-preview'})))
       .toBeGreaterThan(0);
-    // Weapons pack v3: nine view GLBs + Chrono Loom world (non-roster).
+    // Weapons pack v3 nine + limited v4 three view GLBs.
     const views = ASSET_MANIFEST.extras.weaponViews as unknown as
       Record<string, {path: string; authored?: boolean;
         animations?: readonly string[]}>;
     expect(Object.keys(views).sort()).toEqual(
-      ['chrono-loom','comet-bazooka','echo-burst-rifle','glitch-smg',
-       'monolith-lance','nightmare-sword','prism-beam','pulse-rifle',
-       'scattergun']);
+      ['chrono-loom','comet-bazooka','crown-of-teeth','echo-burst-rifle',
+       'glitch-smg','monolith-lance','nightmare-sword','prism-beam',
+       'pulse-rifle','scattergun','void-aquarium']);
     for (const [id, e] of Object.entries(views)) {
       expect(e.path, id).toBe(`weapons/${id}-view.glb`);
       expect(e.authored, id).toBe(true);
@@ -108,9 +108,14 @@ describe('asset manifest', () => {
       expect.arrayContaining(['swing1','swing2','swing3','lunge']));
     expect(views['chrono-loom']?.animations).toEqual(
       expect.arrayContaining(['rewind']));
-    expect(assetEntry('packWeapon', 'chrono-loom')?.path)
-      .toBe('weapons/chrono-loom.glb');
-    expect(assetIds('weaponView')).toHaveLength(9);
+    expect(views['void-aquarium']?.animations).toEqual(
+      expect.arrayContaining(['alt_fire']));
+    expect(views['crown-of-teeth']?.animations).toEqual(
+      expect.arrayContaining(['swing1','swing2','swing3','royal_drop']));
+    // Limited world GLBs ride the roster weapons table now.
+    for (const id of ['chrono-loom','void-aquarium','crown-of-teeth'])
+      expect(assetEntry('weapon', id)?.path).toBe(`weapons/${id}.glb`);
+    expect(assetIds('weaponView')).toHaveLength(11);
     // Chris models: Shadow Spade Knight (0.20, supplied zip), Trickster
     for (const id of ['card-knight-sentry','phantom-trickster']) {
       expect(extras[id]?.path).toBe(`enemies/${id}.glb`);
@@ -154,7 +159,7 @@ describe('asset manifest', () => {
     expect(resolveAssetUrl({category:'skin',id:'alice-mirror'},'/models/'))
       .toBe('/models/enemies/alice-mirror.glb');
     expect(extraAssetEntry('red-queen')?.path).toBe('enemies/red-queen.glb');
-    expect(ASSET_MANIFEST.counts.total).toBe(69);
+    expect(ASSET_MANIFEST.counts.total).toBe(75);
   });
   it('parses asset ids and resolves urls', () => {
     expect(parseAssetId('operator:ego')).toEqual({category: 'operator', id: 'ego'});
@@ -284,7 +289,7 @@ describe('weapons pack LOD switching (v3)', () => {
     expect(loaded.group.userData.weaponLod).toBe(true);
     const view = await loader.loadWeaponView('chrono-loom');
     expect(view.source).toBe('glb');
-    const world = await loader.loadPackWeapon('chrono-loom');
+    const world = await loader.loadWeapon('chrono-loom');
     expect(world.source).toBe('glb');
   });
 });
@@ -300,6 +305,6 @@ describe('sculta props (0.10)', () => {
     expect(scultaPropUrl('dream-crate', '/models/'))
       .toBe('/models/props/sculta/dream-crate.glb');
     expect(scultaPropUrl('nope')).toBeUndefined();
-    expect(ASSET_MANIFEST.counts.total).toBe(69); // canonical untouched
+    expect(ASSET_MANIFEST.counts.total).toBe(75); // canonical untouched
   });
 });

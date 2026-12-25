@@ -24,12 +24,14 @@ const median=(xs:number[])=>{
 };
 
 describe('weapon roster (0.11 Pass 7)',()=>{
-  it('24 weapons: 9 shared originals first, then 15 signatures',()=>{
+  it('27 weapons: 9 shared, 15 signatures, 3 limited',()=>{
     expect(WEAPONS.slice(0,9).map(w=>w.id)).toEqual([
       'pulse-rifle','scattergun','keytar-blaster','monolith-lance',
       'glitch-smg','echo-burst-rifle','comet-bazooka',
       'nightmare-sword','prism-beam']);
-    expect(WEAPONS.length).toBe(24);
+    expect(WEAPONS.length).toBe(27);
+    expect(WEAPONS.filter(w=>w.limited).map(w=>w.id)).toEqual(
+      ['chrono-loom','void-aquarium','crown-of-teeth']);
     expect(new Set(WEAPONS.map(w=>w.design.silhouette)).size)
       .toBe(WEAPONS.length);
     // 16 signature weapons (keytar-blaster is NeonKeys'),

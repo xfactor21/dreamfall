@@ -17,6 +17,12 @@ import {audio} from '../audio/engine';
 export const WEAPON_PACK_SPECS:Record<string,{
   sightY:number; muzzle:[number,number,number];
   gripL:[number,number,number]; flashColor:string; flashMs:number;
+  /** Limited v4 weapons: no skins — authored GLB shows for stock
+   *  AND its store look (default finish), unlike pack v3 looks. */
+  defaultOnly?:boolean;
+  /** Fire-clip playback speed so the authored cycle matches the
+   *  balance rateMs (sheet cycles were slower than game TTK bands). */
+  fireClipRate?:number;
 }> = {
   'pulse-rifle':{sightY:0.2119,muzzle:[0,0.0966,-0.5858],
     gripL:[0,0.053,-0.3365],flashColor:'#28ebff',flashMs:50},
@@ -36,8 +42,16 @@ export const WEAPON_PACK_SPECS:Record<string,{
   // sightY is the pack anchor (melee ADS blend is partial anyway).
   'nightmare-sword':{sightY:0.0369,muzzle:[0,0.0878,-0.9656],
     gripL:[0,-0.0298,-0.072],flashColor:'#994bff',flashMs:120},
+  // Limited v4 (0.24.4, Chris): bespoke default finish, no skins.
   'chrono-loom':{sightY:0.1916,muzzle:[0,0.1132,-0.5982],
-    gripL:[0,0.0356,-0.3005],flashColor:'#57e8ff',flashMs:140},
+    gripL:[0,0.0356,-0.3005],flashColor:'#57e8ff',flashMs:140,
+    defaultOnly:true,fireClipRate:1.86},
+  'void-aquarium':{sightY:0.214,muzzle:[0,0.1113,-0.7665],
+    gripL:[0,0.0232,-0.4598],flashColor:'#ff2d95',flashMs:180,
+    defaultOnly:true,fireClipRate:2.6},
+  'crown-of-teeth':{sightY:0.1011,muzzle:[0,0.0847,-1.0288],
+    gripL:[0,-0.0064,-0.2331],flashColor:'#ffb83f',flashMs:160,
+    defaultOnly:true},
 };
 
 /** Pack v3 runtime-swappable finishes. Texture sets ship as WebP in
@@ -899,6 +913,64 @@ export class WeaponView{
         star(ox,oy,oz,0.024,cyan); // motion sparkles
       return{m:[0.16,0.12,-0.34],len:0.5};
     },
+    /** LIMITED Chrono Loom: hourglass frame, thread spool, stitch needle. */
+    'chrono-loom':()=>{
+      B(0.09,0.16,0.4,dark,0,0,-0.08);
+      for(const sx of[-1,1]){ // hourglass side frames
+        cap(0.011,0.34,brass,sx*0.055,0.02,-0.2,Math.PI/2-0.5,sx*0.2);
+        cap(0.011,0.34,brass,sx*0.055,0.02,-0.2,Math.PI/2+0.5,sx*0.2);
+        ring(0.05,0.009,cyan,sx*0.058,0.02,-0.2).rotation.y=Math.PI/2;
+      }
+      octa(0.055,glowM,0,0.09,-0.2,0.7,1.3,0.7); // upper bulb
+      octa(0.04,cyan,0,-0.05,-0.2,0.7,1.2,0.7); // lower bulb
+      cylY(0.055,0.09,brass,0,-0.14,-0.08,Math.PI/2); // thread spool
+      for(let i=0;i<3;i++)ring(0.057,0.006,glowM,0,-0.14,-0.11+i*0.03);
+      tube(0.013,0.42,steel,0,0.045,-0.52);
+      coneF(0.02,0.14,glowM,0,0.045,-0.78); // stitch needle
+      ring(0.042,0.008,cyan,0,0.045,-0.66);
+      scope(0.185,-0.06,0.2,0.03);
+      grip(); foreGlove(0,-0.08,-0.34);
+      stockRails(0,0.14,0.18);
+      return{m:[0,0.045,-0.86],len:0.72};
+    },
+    /** LIMITED Void Aquarium: glass tank, jellyfish, tentacle hoses. */
+    'void-aquarium':()=>{
+      const tank=S(0.14,mirrorM,0,0.03,-0.18,0.85,1,1.5); tank.name='tank';
+      S(0.075,glowM,0,0.08,-0.2,1,0.75,1); // jelly bell
+      for(let i=0;i<5;i++){const a=i/5*Math.PI*2; // tentacles in tank
+        cap(0.008,0.14,cyan,Math.cos(a)*0.04,-0.02,-0.2+Math.sin(a)*0.04,
+          0.3,Math.cos(a)*0.4);}
+      for(const z of[-0.36,0])ring(0.125,0.014,brass,0,0.03,z);
+      tube(0.045,0.3,dark,0,0.03,-0.52,0.065,true); // launch bell
+      ring(0.068,0.011,glowM,0,0.03,-0.68);
+      for(const sx of[-1,1]) // side hoses
+        cap(0.014,0.34,violet,sx*0.11,-0.06,-0.16,Math.PI/2-0.25,sx*0.3);
+      B(0.07,0.05,0.2,brass,0,-0.13,-0.16); // tank cradle
+      sight(0.2,-0.3,0.03);
+      grip(0,-0.15,0.08); foreGlove(0,-0.12,-0.36,1.15);
+      B(0.08,0.14,0.2,violet,0,-0.02,0.22);
+      return{m:[0,0.03,-0.72],len:0.66};
+    },
+    /** LIMITED Crown of Teeth: crowned jaw blade, teeth, bell pommel. */
+    'crown-of-teeth':()=>{
+      for(let i=0;i<4;i++){ // heavy jaw blade segments
+        const seg=coneF(0.075-i*0.011,0.34,i%2?steel:dark,
+          0,0.03+i*0.018,-0.32-i*0.2);
+        seg.scale.x=0.34; seg.rotation.x=-Math.PI/2+i*0.05;
+      }
+      for(let i=0;i<6;i++) // teeth under the edge
+        coneU(0.02,0.085,pale,0,-0.045+i*0.014,-0.34-i*0.13,0,Math.PI-0.25);
+      for(let i=0;i<5;i++){const a=(i/4-0.5)*1.5; // crown spikes at guard
+        coneU(0.022,0.13,brass,Math.sin(a)*0.09,0.1,-0.1,Math.sin(a)*0.5);}
+      ring(0.085,0.018,brass,0,0.03,-0.1); // crown band
+      octa(0.035,glowM,0,0.03,-0.1,1,1,0.6); // crown jewel
+      cap(0.03,0.15,dark,0,0,0.05,Math.PI/2);
+      for(let i=0;i<3;i++)ring(0.035,0.007,cyan,0,0,i*0.05);
+      S(0.045,brass,0,0,0.18,1,1.15,1); // bell pommel
+      glove(0.01,-0.01,0.06,0.95,1.15,1.35);
+      glove(-0.11,-0.13,-0.04,1,0.7,1.15);
+      return{m:[0,0.09,-1.12],len:0.95};
+    },
     };
     /** Future weapons without a builder yet: plain carbine, never a crash. */
     const fallback=():Built=>{
@@ -917,7 +989,8 @@ export class WeaponView{
     this.packSkin=packSkinForLook(look?.id);
     // Pack GLB for stock + looks mapped to a pack skin; unmapped
     // looks keep the procedural palette build below.
-    const packSpec=(!look||this.packSkin!=='default')
+    const packSpec=(!look||this.packSkin!=='default'
+        ||WEAPON_PACK_SPECS[w.id]?.defaultOnly)
       ?WEAPON_PACK_SPECS[w.id]:undefined;
     if(packSpec)audio.setWeaponSkin(w.id,this.packSkin);
     const built=(builders[w.id]??fallback)();
@@ -990,9 +1063,9 @@ export class WeaponView{
       }
     }).catch(()=>{/* procedural viewmodel stays */});
   }
-  private playPackClip(name:string,loop=false){
+  private playPackClip(name:string,loop=false,rate=1){
     const a=this.packActions.get(name); if(!a)return;
-    a.reset().setEffectiveWeight(1);
+    a.reset().setEffectiveWeight(1); a.timeScale=rate;
     a.setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce,Infinity);
     a.clampWhenFinished=!loop; a.play();
   }
@@ -1080,7 +1153,9 @@ export class WeaponView{
     this.flashLight.intensity=26*strength;
     const spec=WEAPON_PACK_SPECS[WEAPONS[this.weaponIndex]?.id??''];
     this.flashMs=spec&&this.flashColor?spec.flashMs:42;
-    if(this.packMixer)this.playPackClip('fire');
+    if(this.packMixer)this.playPackClip('fire',false,
+      WEAPON_PACK_SPECS[WEAPONS[this.weaponIndex]?.id??'']
+        ?.fireClipRate??1);
     if(this.packFlashNode)
       this.packFlashNode.scale.setScalar(this.packFlashBase*1000);
   }

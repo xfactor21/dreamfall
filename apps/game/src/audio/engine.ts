@@ -165,12 +165,13 @@ export type SfxKind='fire'|'hit'|'kill'|'checkpoint'|'ability'|'weave'|
  *  the sword voice is the swing whoosh (no gun transient), the bazooka
  *  voice is the launch; detonation is audio.explosion(pos). */
 export type WeaponVoiceId='pulse'|'scatter'|'keytar'|'lance'|'smg'|
-  'burst'|'bazooka'|'sword'|'beam'|'sparkler'|'xshuriken'|'needle'|'gear'|'spore'|'shard'|'talon'|'popper'|'heart'|'aria'|'wake'|'zapper'|'mirror'|'mic'|'axe';
+  'burst'|'bazooka'|'sword'|'beam'|'sparkler'|'xshuriken'|'needle'|'gear'|'spore'|'shard'|'talon'|'popper'|'heart'|'aria'|'wake'|'zapper'|'mirror'|'mic'|'axe'|'chrono'|'aquarium'|'crown';
 export const WEAPON_VOICES:Record<string,WeaponVoiceId>={
   'pulse-rifle':'pulse','scattergun':'scatter','keytar-blaster':'keytar',
   'monolith-lance':'lance','glitch-smg':'smg','echo-burst-rifle':'burst',
   'comet-bazooka':'bazooka','nightmare-sword':'sword','prism-beam':'beam',
-  'chaos-sparkler':'sparkler', 'x-shuriken-launcher':'xshuriken', 'void-needle':'needle', 'gear-repeater':'gear', 'spore-burster':'spore', 'obsidian-shardcaster':'shard', 'dread-talon':'talon', 'dream-popper':'popper', 'heart-lance':'heart', 'starlight-aria':'aria', 'wake-cannon':'wake', 'channel-zapper':'zapper', 'mirror-shard-fan':'mirror', 'x-mic-cannon':'mic','throwable-axes':'axe',
+  'chaos-sparkler':'sparkler', 'x-shuriken-launcher':'xshuriken', 'void-needle':'needle', 'gear-repeater':'gear', 'spore-burster':'spore', 'obsidian-shardcaster':'shard', 'dread-talon':'talon', 'dream-popper':'popper', 'heart-lance':'heart', 'starlight-aria':'aria', 'wake-cannon':'wake', 'channel-zapper':'zapper', 'mirror-shard-fan':'mirror', 'x-mic-cannon':'mic','throwable-axes':'axe','chrono-loom':'chrono',
+  'void-aquarium':'aquarium','crown-of-teeth':'crown',
 };
 export function weaponVoiceFor(weaponId?:string):WeaponVoiceId{
   if(!weaponId)return'pulse';
@@ -218,15 +219,25 @@ export const PACK_AUDIO_CUES:Record<string,readonly string[]>={
     'beam_loop','beam_stop'],
   'nightmare-sword':[...PACK_BASE_CUES,'swing1','swing2','swing3',
     'lunge'],
-  'chrono-loom':[...PACK_BASE_CUES,'rewind'],
+  // Limited v4 (0.24.4): single bespoke default set, no skins.
+  'chrono-loom':[...PACK_BASE_CUES,'rewind','snip','stitch'],
+  'void-aquarium':[...PACK_BASE_CUES,'alt_fire','bloom','kill',
+    'launch','tentacle'],
+  'crown-of-teeth':[...PACK_BASE_CUES,'swing1','swing2','swing3',
+    'royal_drop','execute','bell','chain'],
 };
+/** Limited weapons ship only a default cue set (pack v4, no skins):
+ *  every finish resolves to weapons/audio/<id>/default/. */
+export const PACK_DEFAULT_ONLY:ReadonlySet<string>=new Set([
+  'chrono-loom','void-aquarium','crown-of-teeth']);
 export const isPackAudioWeapon=(weaponId?:string):boolean=>
   !!weaponId&&weaponId in PACK_AUDIO_CUES;
 export function packAudioCuePath(weaponId:string,
     skin:WeaponPackSkinId,cue:string):string|null{
   if(!isPackAudioWeapon(weaponId)||
       !PACK_AUDIO_CUES[weaponId]!.includes(cue))return null;
-  const set=skin==='default'?PACK_DEFAULT_AUDIO_SKIN:skin;
+  const set=PACK_DEFAULT_ONLY.has(weaponId)?'default'
+    :skin==='default'?PACK_DEFAULT_AUDIO_SKIN:skin;
   return `weapons/audio/${weaponId}/${set}/${cue}.mp3`;
 }
 
@@ -1228,12 +1239,13 @@ export class AudioEngine{
     this.weaponSkins.set(weaponId,skin);
     this.preloadPackCue(weaponId,'fire');
     this.preloadPackCue(weaponId,'reload');
+    this.preloadPackCue(weaponId,'equip');
     if(weaponId==='prism-beam'){
       this.preloadPackCue(weaponId,'beam_loop');
       this.preloadPackCue(weaponId,'beam_start');
       this.preloadPackCue(weaponId,'beam_stop');
     }
-    if(weaponId==='nightmare-sword')
+    if(weaponId==='nightmare-sword'||weaponId==='crown-of-teeth')
       for(const c of['swing1','swing2','swing3'])
         this.preloadPackCue(weaponId,c);
   }
@@ -1321,7 +1333,8 @@ export class AudioEngine{
     if(opts?.weapon&&isPackAudioWeapon(opts.weapon)){
       if(opts.weapon==='prism-beam'){
         if(this.packBeamTick(pan,gain))return;
-      }else if(opts.weapon==='nightmare-sword'){
+      }else if(opts.weapon==='nightmare-sword'
+          ||opts.weapon==='crown-of-teeth'){
         const cue=`swing${(this.packSwingIndex++%3)+1}`;
         if(this.playPackCue(opts.weapon,cue,{pan,gain:0.5*gain}))return;
       }else if(this.playPackCue(opts.weapon,'fire',
@@ -1412,6 +1425,12 @@ export class AudioEngine{
         for(const f of[2637,3520])this.tone({type:'sine',freq:f*detune,dur:0.14,gain:0.03*gain,pan,reverb:0.45}); break;
       case 'axe': this.noise({dur:0.3,gain:0.18*gain,filterType:'bandpass',freq:700,freqEnd:2800,q:2.6,pan,reverb:0.3});
         this.tone({type:'sine',freq:1568,freqEnd:784,dur:0.16,gain:0.04*gain,pan,reverb:0.35}); break;
+      case 'chrono': gun(620,90,0.18,0.22,0.1,1900,80);
+        this.tone({type:'sine',freq:1760,freqEnd:440,dur:0.28,gain:0.06*gain,pan,reverb:0.45}); break;
+      case 'aquarium': gun(360,80,0.16,0.2,0.12,900,70);
+        this.noise({dur:0.3,gain:0.12*gain,filterType:'bandpass',freq:600,freqEnd:1600,q:2,pan,reverb:0.35}); break;
+      case 'crown': this.noise({dur:0.26,gain:0.24*gain,filterType:'bandpass',freq:1800,freqEnd:500,q:2.2,pan,reverb:0.3});
+        this.tone({type:'sine',freq:1175,dur:0.3,gain:0.05*gain,pan,reverb:0.5}); break;
       case 'mic': gun(700,120,0.13,0.22,0.1,1600,95);
         this.tone({type:'square',freq:220,freqEnd:110,dur:0.14,gain:0.08*gain,filterFreq:900,pan,reverb:0.3}); break;
     }

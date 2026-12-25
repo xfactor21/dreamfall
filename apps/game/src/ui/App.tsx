@@ -3,7 +3,7 @@ import {MENU_TABS,WORLDS,OPERATORS,AVATARS,LIMITED_AVATARS,AVATAR_SKINS,
   AVATAR_SECTIONS,SIGNATURE_UPGRADE_TIERS,signatureTierOwned,
   featuredLimitedAvatar,skinsForAvatar,skinById,defaultSkinId,skinModelRef,
   ABILITIES,CAMPAIGN,STORE,WEAPONS,
-  WEAPON_LOOKS,ARENA_UNLOCKS,ALL_MAPS_UNLOCKED_FREE,isArenaUnlocked,
+  WEAPON_LOOKS,LIMITED_WEAPONS,limitedWeaponUnlocked,ARENA_UNLOCKS,ALL_MAPS_UNLOCKED_FREE,isArenaUnlocked,
   isChapterUnlocked,unlockedArenas,completeChapter,
   operatorById,avatarById,weaponLookById,weaponById,worldById,signaturePowerForAvatar,brPowerChoices,resolveSignaturePower,applySkinAttackModifier,type MenuTab} from '@dreamfall/content';
 import {Game,type HudState,type SessionKind,type CampaignResult}
@@ -448,7 +448,7 @@ export function App(){
   const patchSettings=(patch:Partial<ControlSettings>)=>input.updateSettings(patch);
   const claim=(id:string)=>setSave(s=>({...s,owned:[...new Set([...s.owned,id])]}));
   const equipSkin=(id:string)=>{ // equip AVATAR (legacy name)
-    setSave(s=>({...s,equippedSkin:id,loadout:normalizeLoadout(s.loadout,id),owned:[...new Set([...s.owned,id])]}));
+    setSave(s=>({...s,equippedSkin:id,loadout:normalizeLoadout(s.loadout,id,undefined,s.owned),owned:[...new Set([...s.owned,id])]}));
     setPreviewOp(id);
     gameRef.current?.setOperator(id,
       saveRef.current.equippedAvatarSkin[id]??defaultSkinId(id));
@@ -462,7 +462,7 @@ export function App(){
     // One atomic update: purchase + equip can never overwrite each other.
     setSave(s=>({...s,coins:owned?s.coins:s.coins-a.coins,
       owned:[...new Set([...s.owned,id])],equippedSkin:id,
-      loadout:normalizeLoadout(s.loadout,id)}));
+      loadout:normalizeLoadout(s.loadout,id,undefined,s.owned)}));
     setPreviewOp(id);setEquipNotice(`✓ EQUIPPED — ${a.name}. This is who you will play.`);
     gameRef.current?.setOperator(id,cur.equippedAvatarSkin[id]??defaultSkinId(id));
     return true;
@@ -500,10 +500,34 @@ export function App(){
   const equippedSkinOf=(avatarId:string)=>
     skinById(save.equippedAvatarSkin[avatarId]??defaultSkinId(avatarId));
   const equipLook=(id:string|null)=>{
+    const lk=id?weaponLookById(id):undefined;
+    if(lk&&weaponById(lk.weaponId).limited
+      &&!limitedWeaponUnlocked(lk.weaponId,saveRef.current.owned)){
+      unlockLimitedWeapon(lk.weaponId);return;}
     setSave(s=>({...s,equippedWeaponLook:id,
       owned:id?[...new Set([...s.owned,id])]:s.owned}));
     setPreviewLook(id);gameRef.current?.setWeaponLook(id);
   };
+  /** Limited weapons: locked in loadout until unlocked here
+   *  (STORE -> LIMITED). Unlock costs the look's coin price and
+   *  records weapon id + look id in owned; then equip [2]. */
+  const unlockLimitedWeapon=(weaponId:string,equip=false)=>{
+    const look=WEAPON_LOOKS.find(l=>l.weaponId===weaponId);
+    const cost=look?.coins??2400,cur=saveRef.current;
+    if(limitedWeaponUnlocked(weaponId,cur.owned)){
+      if(equip)setSave(s=>({...s,loadout:normalizeLoadout(
+        {...s.loadout,secondaryId:weaponId},s.equippedSkin,
+        undefined,s.owned)}));
+      return;}
+    if(cur.coins<cost)return;
+    setSave(s=>{const owned=[...new Set([...s.owned,weaponId,
+      ...(look?[look.id]:[])])];
+      return{...s,coins:s.coins-cost,owned,
+        loadout:equip?normalizeLoadout(
+          {...s.loadout,secondaryId:weaponId},s.equippedSkin,
+          undefined,owned):s.loadout};});
+    setEquipNotice(`⏳ UNLOCKED — ${weaponById(weaponId).name}`
+      +(equip?' equipped as second weapon [2].':'. Equip it in LOADOUT.'));};
   /** Equip an owned grenade type, or buy+equip it with coins
    *  (purchaseGrenadeItem is the pure helper from weapons/grenades). */
   const equipGrenadeMod=(rawId:string)=>setSave(s=>{
@@ -512,15 +536,15 @@ export function App(){
     if(grenades.owned.includes(id))
       return{...s,grenadeMod:id,grenades:{...grenades,equipped:id},
         loadout:normalizeLoadout({...s.loadout,grenadeId:id},
-          s.equippedSkin,grenades.owned)};
+          s.equippedSkin,grenades.owned,s.owned)};
     const r=purchaseGrenadeItem(s.coins,grenades,id);
     return r.ok?{...s,coins:r.coins,grenades:r.save,
       grenadeMod:r.save.equipped,
       loadout:normalizeLoadout({...s.loadout,grenadeId:r.save.equipped},
-        s.equippedSkin,r.save.owned)}:s;});
+        s.equippedSkin,r.save.owned,s.owned)}:s;});
   const claimEverything=()=>setSave(s=>({...s,pass:true,owned:[...new Set([
     ...s.owned,...AVATARS.map(o=>o.id),...AVATAR_SKINS.map(x=>x.id),...ABILITIES.map(a=>a.id),
-    ...WEAPON_LOOKS.map(l=>l.id),...STORE.banners.map(i=>i.id),
+    ...WEAPON_LOOKS.map(l=>l.id),...LIMITED_WEAPONS.map(w=>w.id),...STORE.banners.map(i=>i.id),
     ...STORE.bundles.map(i=>i.id),...STORE.shardPacks.map(i=>i.id)])]}));
   const selectTab=(t:MenuTab)=>{
     setTab(t);
@@ -863,6 +887,7 @@ export function App(){
           onSignatureMod={signatureMod}
           grenadeMod={save.grenadeMod} onGrenadeMod={equipGrenadeMod}
           grenadeOwned={save.grenades.owned} grenadeFound={save.grenades.found}
+          ownedIds={save.owned}
           onChange={l=>setSave(s=>({...s,loadout:l}))}/></>)}
         {loadoutPanel==='grenades'&&(<><h3>GRENADE MOD [G] — {grenadeModById(save.grenadeMod).name} EQUIPPED</h3>
           <GrenadeModPicker selectedId={save.grenadeMod}
@@ -949,13 +974,21 @@ export function App(){
               ['Control',Math.max(5,100-selWeapon.spread*900)]].map(([k,v])=>(
               <div key={k as string} className="stat-row"><span>{k}</span>
                 <i><b style={{width:`${v}%`,background:selWeapon.design.glow}}/></i></div>))}
-            {!selWeapon.signatureFor&&selWeapon.kind!=='melee'&&(
+            {!selWeapon.signatureFor
+              &&(selWeapon.kind!=='melee'||selWeapon.limited)&&(
               <button className="play-btn detail-cta"
-                disabled={save.loadout.secondaryId===selWeapon.id}
-                onClick={()=>setSave(prev=>({...prev,
-                  loadout:normalizeLoadout({...prev.loadout,secondaryId:selWeapon.id},
-                    prev.equippedSkin)}))}>
-                {save.loadout.secondaryId===selWeapon.id?'✓ EQUIPPED [2]':'EQUIP AS SECOND WEAPON [2]'}</button>)}
+                disabled={save.loadout.secondaryId===selWeapon.id
+                  ||(selWeapon.limited&&!limitedWeaponUnlocked(selWeapon.id,save.owned)
+                    &&save.coins<(WEAPON_LOOKS.find(l=>l.weaponId===selWeapon.id)?.coins??2400))}
+                onClick={()=>selWeapon.limited
+                  ?unlockLimitedWeapon(selWeapon.id,true)
+                  :setSave(prev=>({...prev,
+                    loadout:normalizeLoadout({...prev.loadout,secondaryId:selWeapon.id},
+                      prev.equippedSkin,undefined,prev.owned)}))}>
+                {save.loadout.secondaryId===selWeapon.id?'✓ EQUIPPED [2]'
+                  :selWeapon.limited&&!limitedWeaponUnlocked(selWeapon.id,save.owned)
+                    ?`🔒 UNLOCK ● ${WEAPON_LOOKS.find(l=>l.weaponId===selWeapon.id)?.coins??2400} + EQUIP [2]`
+                    :'EQUIP AS SECOND WEAPON [2]'}</button>)}
             <small className="detail-hint">Drag to rotate fully · scroll to
               zoom · double-click resets. Signature enhancements live in
               LOADOUT.</small>
@@ -1062,9 +1095,35 @@ export function App(){
                 :sk.coins?`BUY ● ${sk.coins} + EQUIP`:'CLAIM + EQUIP FREE'}</button></div>))}
         </div>
 </>)}
-        {storeCat==='weapons'&&(<><h3>WEAPON LOOKS</h3>
+        {storeCat==='weapons'&&(<>
+        <h3>⏳ LIMITED WEAPONS — LIMITED TIME</h3>
+        <p className="sub">Locked in your loadout until unlocked here.
+          Unlock once, equip as second weapon [2] in LOADOUT.</p>
+        <div className="grid">{LIMITED_WEAPONS.map(w=>{
+          const look=WEAPON_LOOKS.find(l=>l.weaponId===w.id);
+          const unlocked=limitedWeaponUnlocked(w.id,save.owned);
+          const cost=look?.coins??2400;
+          return(<div key={w.id} className={`card selectable${previewWeapon===w.id?' sel':''}${save.loadout.secondaryId===w.id?' equipped':''}`}
+            style={{borderColor:w.design.glow}}
+            onMouseEnter={()=>{setPreviewWeapon(w.id);setPreviewLook(null)}}
+            onClick={()=>{setPreviewWeapon(w.id);setPreviewLook(null)}}>
+            <CardThumb category="weapon" id={w.id} accent={w.design.glow} label={w.name}/>
+            <b>{unlocked?'⏳':'🔒'} {w.name}</b>
+            <small>⏳ LIMITED TIME · {w.rangeClass.toUpperCase()} · {w.dmg} dmg · MAG {w.mag}</small>
+            <small>{w.role}</small>
+            {save.loadout.secondaryId===w.id
+              ?<span className="card-badge">✓ EQUIPPED [2]</span>
+              :unlocked
+                ?<button onClick={()=>unlockLimitedWeapon(w.id,true)}>EQUIP AS SECOND [2]</button>
+                :<button disabled={save.coins<cost}
+                  onClick={()=>unlockLimitedWeapon(w.id,true)}>
+                  {save.coins<cost?`🔒 LOCKED — need ● ${cost} (you have ● ${save.coins})`
+                    :`🔒 UNLOCK ● ${cost} + EQUIP [2]`}</button>}
+          </div>)})}
+        </div>
+        <h3>WEAPON LOOKS</h3>
         <div className="grid">
-          {WEAPON_LOOKS.map(l=>(
+          {WEAPON_LOOKS.filter(l=>!weaponById(l.weaponId).limited).map(l=>(
           <div key={l.id} className={`card selectable${previewLook===l.id&&!previewWeapon?' sel':''}${save.equippedWeaponLook===l.id?' equipped':''}`}
             style={{borderColor:l.accent}}
             onMouseEnter={()=>{setPreviewLook(l.id);setPreviewWeapon(null)}}
@@ -1092,7 +1151,7 @@ export function App(){
             onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setPreviewWeapon(w.id)}}}>
             <CardThumb category="weapon" id={w.id} accent={w.design.glow} label={w.name}/>
             <b>{w.name}</b>
-            <small>DMG {w.dmg}{w.pellets>1?`×${w.pellets}`:''} · MAG {w.mag} · {w.auto?'AUTO':'SEMI'}</small>
+            <small>DMG {w.dmg}{w.pellets>1?`×${w.pellets}`:''} · MAG {w.mag} · {w.auto?'AUTO':'SEMI'}{w.limited?' · ⏳ LIMITED TIME':''}</small>
             {[['Damage',Math.min(100,w.dmg*w.pellets)],['Fire rate',Math.min(100,13000/w.rateMs)],
               ['Magazine',Math.min(100,w.mag*2.6)],['Control',Math.max(5,100-w.spread*900)]].map(([k,v])=>(
               <div key={k as string} className="stat-row"><span>{k}</span>
@@ -1102,10 +1161,16 @@ export function App(){
               :save.loadout.secondaryId===w.id
               ?<span className="card-badge">✓ EQUIPPED [2]</span>
               :w.signatureFor?<small>signature — equip its avatar to use it</small>
-              :w.kind==='melee'?<span className="card-badge">✓ MELEE [3]</span>
+              :w.kind==='melee'&&!w.limited
+              ?<span className="card-badge">✓ MELEE [3]</span>
+              :w.limited&&!limitedWeaponUnlocked(w.id,save.owned)
+              ?<button disabled={save.coins<(WEAPON_LOOKS.find(l=>l.weaponId===w.id)?.coins??2400)}
+                  onClick={e=>{e.stopPropagation();unlockLimitedWeapon(w.id,true)}}>
+                  🔒 UNLOCK ● {WEAPON_LOOKS.find(l=>l.weaponId===w.id)?.coins??2400} + EQUIP [2]</button>
               :<button onClick={e=>{e.stopPropagation();
                   setSave(prev=>({...prev,loadout:normalizeLoadout(
-                    {...prev.loadout,secondaryId:w.id},prev.equippedSkin)}))}}>
+                    {...prev.loadout,secondaryId:w.id},prev.equippedSkin,
+                    undefined,prev.owned)}))}}>
                   EQUIP AS SECOND [2]</button>}
           </div>))}</div>
         <h3>ENHANCEMENTS — MAKE YOUR KIT YOURS</h3>
@@ -1212,9 +1277,10 @@ export function App(){
                   className={`${pl.bot?'bot':''} ${pl.id===mp.session!.playerId?'me':''}`}>
                   {pl.bot?'🤖 ':''}{pl.name}{pl.connected?'':' (away)'}
                   {' · '}{pl.kills}K</span>))}</div>
-              {mp.status==='connecting'&&<p className="sub">Your code is
-                ready above — now reaching the room server so a friend can
-                join with it…</p>}
+              {mp.status==='connecting'&&<p className="sub">Reaching the
+                room server (first wake can take up to a minute) — share
+                the code once it says READY above, in case the server
+                has to change it.</p>}
               {mp.status==='local'&&<p className="sub">⚠ {mp.lastError}.
                 Your code <b>{mp.session.code}</b> was generated on this
                 device and bots fill the lobby, but a friend can't join

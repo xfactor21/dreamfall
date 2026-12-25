@@ -507,6 +507,9 @@ export const AMMO_ECONOMY:Record<string,{reserveCapMags:number;
   'echo-burst-rifle':{reserveCapMags:6,startReserveMags:2,pickupMags:2},
   'comet-bazooka':{reserveCapMags:4,startReserveMags:1,pickupMags:1},
   'prism-beam':{reserveCapMags:5,startReserveMags:2,pickupMags:2},
+  // Limited (0.24.4): heavy single-shot economy like the lance.
+  'chrono-loom':{reserveCapMags:4,startReserveMags:2,pickupMags:1},
+  'void-aquarium':{reserveCapMags:4,startReserveMags:2,pickupMags:1},
 };
 const DEFAULT_ECONOMY={reserveCapMags:5,startReserveMags:2,pickupMags:2};
 export const ammoEconomyFor=(weaponId:string)=>
