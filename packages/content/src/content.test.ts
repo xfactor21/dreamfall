@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {OPERATORS,WORLDS,WEAPONS,WEAPON_LOOKS,CAMPAIGN,BETA_LEVEL_1,
-  ALL_MAPS_UNLOCKED_FREE,ARENA_UNLOCKS,isArenaUnlocked,unlockedArenas,
+  ALL_MAPS_UNLOCKED_FREE,TESTING_ALL_FREE_UNLOCK,effectiveCoinCost,LIMITED_WEAPONS,limitedWeaponUnlocked,ARENA_UNLOCKS,isArenaUnlocked,unlockedArenas,
   isArenaUnlockedByProgress,isChapterUnlocked,isChapterUnlockedByProgress,
   nextChapter,completeChapter,looksForWeapon,MENU_TABS,AVATARS,BASE_AVATARS,LIMITED_AVATARS,CORE_AVATARS,UNLOCKABLE_AVATARS,AVATAR_SECTIONS,AVATAR_SKINS,skinsForAvatar,featuredLimitedAvatar,SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,normalizeSignatureChoices,signatureWeaponForAvatar,weaponById,skinById,skinModelRef,applySkinAttackModifier,meleeProfileForAvatar} from './index';
 
@@ -59,6 +59,19 @@ describe('beta content data',()=>{
     // Unknown ids stay locked even while free.
     expect(isArenaUnlocked('mars',[])).toBe(false);
     expect(isChapterUnlocked(99,1)).toBe(false);
+  });
+  it('0.24.5 testing: everything free by clicking, prices dormant',()=>{
+    expect(TESTING_ALL_FREE_UNLOCK).toBe(true);
+    expect(effectiveCoinCost(2400)).toBe(0);
+    expect(effectiveCoinCost(0)).toBe(0);
+    // End-state pricing data intact for when the flag flips off.
+    expect(UNLOCKABLE_AVATARS.every(a=>a.coins>0)).toBe(true);
+    expect(SIGNATURE_UPGRADE_TIERS.map(t=>t.costCoins))
+      .toEqual([400,900,1800]);
+    // Limited still locked until the unlock click records ownership.
+    for(const w of LIMITED_WEAPONS){
+      expect(limitedWeaponUnlocked(w.id,[]),w.id).toBe(false);
+      expect(limitedWeaponUnlocked(w.id,[w.id]),w.id).toBe(true);}
   });
   it('completeChapter pays + unlocks once; replay is free of both',()=>{
     const fresh={unlocked:1,completed:[],stars:{}};

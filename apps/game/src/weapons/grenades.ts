@@ -1,4 +1,4 @@
-import type {Weapon} from '@dreamfall/content';
+import {effectiveCoinCost,type Weapon} from '@dreamfall/content';
 
 /** 0.17 GRENADES + AMMO ECONOMY (Task B). Pure data + physics — no
  *  THREE, no DOM — so balance and the throw/bounce/fuse state machine
@@ -240,10 +240,11 @@ export function purchaseGrenadeItem(coins:number,save:GrenadeSave,
   if(!item||!id)return{ok:false,coins,save:s,reason:'unknown-item'};
   if(s.owned.includes(id))
     return{ok:false,coins,save:s,reason:'already-owned'};
-  if(coins<item.coins)
+  const cost=effectiveCoinCost(item.coins); // 0 while testing-free
+  if(coins<cost)
     return{ok:false,coins,save:s,reason:'insufficient'};
   s.owned.push(id);s.equipped=id; // buy = equip, like avatars
-  return{ok:true,coins:coins-item.coins,save:s,reason:'bought'};
+  return{ok:true,coins:coins-cost,save:s,reason:'bought'};
 }
 /** First world find: permanent unlock + equip. Returns changed flag. */
 export function findGrenade(save:GrenadeSave,grenadeId:string):

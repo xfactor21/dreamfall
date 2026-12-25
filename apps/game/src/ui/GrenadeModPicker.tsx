@@ -1,4 +1,5 @@
 import {GRENADE_MODS,grenadeModById,type GrenadeMod} from './grenadeMods';
+import {TESTING_ALL_FREE_UNLOCK} from '@dreamfall/content';
 
 /** Grenade mod slot UI, shared by Loadout (equip) and Store (browse +
  *  equip). Every card answers three questions at a glance: what does it
@@ -49,7 +50,7 @@ export function GrenadeModPicker({selectedId,onSelect,compact=false,
       {GRENADE_MODS.map(m=>{
         const on=m.id===selectedId;
         const owned=!ownedIds||ownedIds.includes(m.id);
-        const afford=coins>=m.coins;
+        const afford=TESTING_ALL_FREE_UNLOCK||coins>=m.coins;
         return(<button key={m.id} type="button" role="radio" aria-checked={on}
           className={`grenade-card${on?' sel':''}`}
           style={{'--gr-accent':m.accent} as React.CSSProperties}
@@ -63,9 +64,10 @@ export function GrenadeModPicker({selectedId,onSelect,compact=false,
             :owned?<span className="card-badge owned">
               {foundIds.includes(m.id)?'FOUND IN WORLD · ':'OWNED · '}tap to equip</span>
             :<span className={`card-badge buy${afford?'':' cant'}`}>
-              {afford?`BUY ● ${m.coins.toLocaleString()} + EQUIP`
+              {TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP'
+                :afford?`BUY ● ${m.coins.toLocaleString()} + EQUIP`
                 :`NEED ● ${m.coins.toLocaleString()}`}
-              {m.findChapter?` · or find in Ch.${m.findChapter}`:''}</span>}
+              {!TESTING_ALL_FREE_UNLOCK&&m.findChapter?` · or find in Ch.${m.findChapter}`:''}</span>}
         </button>)})}
     </div>
     <div className="grenade-detail" style={{borderColor:sel.accent}}
@@ -83,8 +85,9 @@ export function GrenadeModPicker({selectedId,onSelect,compact=false,
         </div>
         <small>Throw with <b>G</b> · gamepad <b>D-pad ▼</b> · touch <b>GRENADE</b>.
           Carry max <b>2</b> of your equipped type — grenade pads refill
-          you. New types: buy with coins or find the cache in its chapter
-          (first find unlocks it permanently).</small>
+          you. {TESTING_ALL_FREE_UNLOCK
+            ?'Testing: every type unlocks free — just click it.'
+            :'New types: buy with coins or find the cache in its chapter (first find unlocks it permanently).'}</small>
       </div>
     </div>
   </div>);

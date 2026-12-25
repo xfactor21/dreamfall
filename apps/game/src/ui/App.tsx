@@ -3,7 +3,7 @@ import {MENU_TABS,WORLDS,OPERATORS,AVATARS,LIMITED_AVATARS,AVATAR_SKINS,
   AVATAR_SECTIONS,SIGNATURE_UPGRADE_TIERS,signatureTierOwned,
   featuredLimitedAvatar,skinsForAvatar,skinById,defaultSkinId,skinModelRef,
   ABILITIES,CAMPAIGN,STORE,WEAPONS,
-  WEAPON_LOOKS,LIMITED_WEAPONS,limitedWeaponUnlocked,ARENA_UNLOCKS,ALL_MAPS_UNLOCKED_FREE,isArenaUnlocked,
+  WEAPON_LOOKS,LIMITED_WEAPONS,limitedWeaponUnlocked,TESTING_ALL_FREE_UNLOCK,effectiveCoinCost,ARENA_UNLOCKS,ALL_MAPS_UNLOCKED_FREE,isArenaUnlocked,
   isChapterUnlocked,unlockedArenas,completeChapter,
   operatorById,avatarById,weaponLookById,weaponById,worldById,signaturePowerForAvatar,brPowerChoices,resolveSignaturePower,applySkinAttackModifier,type MenuTab} from '@dreamfall/content';
 import {Game,type HudState,type SessionKind,type CampaignResult}
@@ -22,7 +22,7 @@ import {CardThumb} from './CardThumb';
 import {MapCard,MapGrid} from './LevelSelect';
 import {GrenadeModPicker,GrenadeArt} from './GrenadeModPicker';
 import {grenadeModById,canonicalGrenadeId} from './grenadeMods';
-import {purchaseGrenadeItem,normalizeGrenadeSave,findGrenade} from '../weapons/grenades';
+import {purchaseGrenadeItem,normalizeGrenadeSave,findGrenade,GRENADES} from '../weapons/grenades';
 import {ALICE_B_SHEET,ALICE_SHADOW_SELF} from './aliceSheet';
 import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
 import {linearLevelByChapter} from '../worlds/linear/levels';
@@ -151,6 +151,9 @@ export function App(){
   const [mpCode,setMpCode]=useState(
     ()=>(PARAMS.get('mp')??'').toUpperCase());
   const [mpWorld,setMpWorld]=useState('clock');
+  // Campaign co-op rooms: host leads the chapter, up to 4 humans.
+  const [mpMode,setMpMode]=useState<'arena'|'campaign'>('arena');
+  const [mpChapter,setMpChapter]=useState(4);
   // Local-lobby drop-in (no room server reachable): BR bot match in
   // the arena picked in the lobby, instead of the saved arena.
   const [localArena,setLocalArena]=useState<string|null>(null);
@@ -166,7 +169,10 @@ export function App(){
     localStorage.setItem('dreamfall-mp-server',mpServer);
     mp.connect(mpServer,create
       ?{type:'create',name:mpName,operatorId:saveRef.current.equippedSkin,
-        worldId:mpWorld,target:8}
+        worldId:mpMode==='campaign'
+          ?(CAMPAIGN.find(c=>c.id===mpChapter)?.arena??'clock'):mpWorld,
+        target:mpMode==='campaign'?4:8,mode:mpMode,
+        chapterId:mpMode==='campaign'?mpChapter:undefined}
       :{type:'join',code:mpCode.trim().toUpperCase(),name:mpName,
         operatorId:saveRef.current.equippedSkin});
     setMpTick(t=>t+1);
@@ -264,7 +270,9 @@ export function App(){
         coins:prev.coins+reward,bestWave:Math.max(prev.bestWave,wave)})),
       onBrComplete:r=>setSave(prev=>({...prev,coins:prev.coins+r.coins,
         totalKills:prev.totalKills+r.kills})),
-      mp:st.kind==='mp'?mpRef.current??undefined:undefined});
+      mp:st.kind==='mp'||(st.kind==='campaign'
+        &&mpRef.current?.session?.mode==='campaign')
+        ?mpRef.current??undefined:undefined});
     gameRef.current=game;
     game.setMode(st.playing?'play':'menu',st.kind);
     game.previewOperator(st.previewOp,
@@ -458,9 +466,10 @@ export function App(){
   const buyOrEquipAvatar=(id:string)=>{
     const a=avatarById(id),cur=saveRef.current;
     const owned=cur.owned.includes(id)||a.availability!=='unlockable';
-    if(!owned&&cur.coins<a.coins)return false;
+    const cost=effectiveCoinCost(a.coins); // 0 while testing-free
+    if(!owned&&cur.coins<cost)return false;
     // One atomic update: purchase + equip can never overwrite each other.
-    setSave(s=>({...s,coins:owned?s.coins:s.coins-a.coins,
+    setSave(s=>({...s,coins:owned?s.coins:s.coins-cost,
       owned:[...new Set([...s.owned,id])],equippedSkin:id,
       loadout:normalizeLoadout(s.loadout,id,undefined,s.owned)}));
     setPreviewOp(id);setEquipNotice(`✓ EQUIPPED — ${a.name}. This is who you will play.`);
@@ -474,7 +483,7 @@ export function App(){
     if(tier<=owned){ // switch owned mod free
       const next=[...cur];next[tier-1]=modId;
       return{...s,signatureUpgrades:{...s.signatureUpgrades,[av]:next}};}
-    const cost=SIGNATURE_UPGRADE_TIERS[tier-1]!.costCoins;
+    const cost=effectiveCoinCost(SIGNATURE_UPGRADE_TIERS[tier-1]!.costCoins);
     if(tier!==owned+1||s.coins<cost)return s;
     const next=[...cur];next[tier-1]=modId;
     return{...s,coins:s.coins-cost,
@@ -485,11 +494,12 @@ export function App(){
   const equipAvatarSkin=(avatarId:string,skinId:string)=>{
     const sk=skinById(skinId);if(!sk||sk.avatarId!==avatarId)return;
     const cur=saveRef.current;
-    if(!cur.owned.includes(skinId)&&sk.coins>0&&cur.coins<sk.coins)return;
+    const cost=effectiveCoinCost(sk.coins); // 0 while testing-free
+    if(!cur.owned.includes(skinId)&&cost>0&&cur.coins<cost)return;
     setSave(s=>{
       const owned=s.owned.includes(skinId);
-      if(!owned&&sk.coins>0&&s.coins<sk.coins)return s;
-      return{...s,coins:owned?s.coins:s.coins-sk.coins,
+      if(!owned&&cost>0&&s.coins<cost)return s;
+      return{...s,coins:owned?s.coins:s.coins-cost,
         owned:owned?s.owned:[...s.owned,skinId],
         equippedAvatarSkin:{...s.equippedAvatarSkin,[avatarId]:skinId}};});
     setPreviewOp(avatarId);setEquipNotice(`✓ SKIN EQUIPPED — ${sk.name} on ${avatarById(avatarId).name}.`);
@@ -513,7 +523,7 @@ export function App(){
    *  records weapon id + look id in owned; then equip [2]. */
   const unlockLimitedWeapon=(weaponId:string,equip=false)=>{
     const look=WEAPON_LOOKS.find(l=>l.weaponId===weaponId);
-    const cost=look?.coins??2400,cur=saveRef.current;
+    const cost=effectiveCoinCost(look?.coins??2400),cur=saveRef.current;
     if(limitedWeaponUnlocked(weaponId,cur.owned)){
       if(equip)setSave(s=>({...s,loadout:normalizeLoadout(
         {...s.loadout,secondaryId:weaponId},s.equippedSkin,
@@ -542,7 +552,10 @@ export function App(){
       grenadeMod:r.save.equipped,
       loadout:normalizeLoadout({...s.loadout,grenadeId:r.save.equipped},
         s.equippedSkin,r.save.owned,s.owned)}:s;});
-  const claimEverything=()=>setSave(s=>({...s,pass:true,owned:[...new Set([
+  const claimEverything=()=>setSave(s=>({...s,pass:true,
+    grenades:{...normalizeGrenadeSave(s.grenades),
+      owned:GRENADES.map(g=>g.id)},
+    owned:[...new Set([
     ...s.owned,...AVATARS.map(o=>o.id),...AVATAR_SKINS.map(x=>x.id),...ABILITIES.map(a=>a.id),
     ...WEAPON_LOOKS.map(l=>l.id),...LIMITED_WEAPONS.map(w=>w.id),...STORE.banners.map(i=>i.id),
     ...STORE.bundles.map(i=>i.id),...STORE.shardPacks.map(i=>i.id)])]}));
@@ -735,8 +748,8 @@ export function App(){
       {tab==='loadout'&&(<section><h2>LOADOUT — EVERYTHING YOU OWN + EQUIP</h2>
         <p className="sub">Avatar ≠ skin. Three sections: BASE FREE (the
           promo top 7 — Mischief, Gearbound, Hex, xFactor, Wanderer,
-          Rockfall, NeonKeys — owned from the start), UNLOCKABLE /
-          PURCHASABLE (in-game coins), LIMITED TIME (Alice, Card Knight
+          Rockfall, NeonKeys — owned from the start), UNLOCKABLE
+          ({TESTING_ALL_FREE_UNLOCK?'free for testing — click to unlock':'in-game coins'}), LIMITED TIME (Alice, Card Knight
           — Shadow Spade, Chris). Skins belong to one avatar and change
           its look; Alice's Dark Mirror is the only extra version.</p>
         <div className="loadout-slots">
@@ -784,6 +797,7 @@ export function App(){
               {previewOp===save.equippedSkin?'✓ EQUIPPED AVATAR':'PREVIEWING AVATAR'}
               {avatarById(previewOp).availability==='limited'?' · ⏳ LIMITED TIME'
                 :avatarById(previewOp).availability==='core'?' · BASE FREE'
+                :TESTING_ALL_FREE_UNLOCK?' · UNLOCKABLE — FREE (testing)'
                 :` · UNLOCKABLE ● ${avatarById(previewOp).coins}`}</small>
             <b className="detail-title">{previewOpData.name}</b>
             <span className="chip-row">
@@ -803,14 +817,15 @@ export function App(){
             </div>
             <button className="play-btn detail-cta"
               disabled={previewOp===save.equippedSkin||
-                (avatarById(previewOp).availability==='unlockable'&&
+                (!TESTING_ALL_FREE_UNLOCK&&avatarById(previewOp).availability==='unlockable'&&
                  !save.owned.includes(previewOp)&&
                  save.coins<avatarById(previewOp).coins)}
               onClick={()=>buyOrEquipAvatar(previewOp)}>
               {previewOp===save.equippedSkin?'✓ EQUIPPED'
                 :save.owned.includes(previewOp)?'✓ CONFIRM EQUIP — PLAY AS THIS CHARACTER'
                 :avatarById(previewOp).availability==='unlockable'
-                  ?(save.coins>=avatarById(previewOp).coins
+                  ?(TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP'
+                    :save.coins>=avatarById(previewOp).coins
                     ?`BUY ● ${avatarById(previewOp).coins} + EQUIP`
                     :`NEED ● ${avatarById(previewOp).coins} — earn coins`)
                    :'CLAIM FREE + CONFIRM EQUIP'}</button>
@@ -832,14 +847,15 @@ export function App(){
             onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setPreviewOp(o.id)}}}>
             <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
             <b>{o.name}</b><small>{o.rarity.toUpperCase()}
-              {o.availability==='limited'?' · ⏳ LIMITED TIME':o.availability==='core'?' · BASE FREE':` · ● ${o.coins}`} · {save.equippedSkin===o.id?'EQUIPPED':save.owned.includes(o.id)?'OWNED':o.availability==='unlockable'?(save.coins>=o.coins?'TAP TO BUY + EQUIP':'LOCKED — earn coins'):'CLAIM FREE'}</small>
+              {o.availability==='limited'?' · ⏳ LIMITED TIME':o.availability==='core'?' · BASE FREE':TESTING_ALL_FREE_UNLOCK?' · FREE (testing)':` · ● ${o.coins}`} · {save.equippedSkin===o.id?'EQUIPPED':save.owned.includes(o.id)?'OWNED':o.availability==='unlockable'?(TESTING_ALL_FREE_UNLOCK?'TAP TO UNLOCK FREE + EQUIP':save.coins>=o.coins?'TAP TO BUY + EQUIP':'LOCKED — earn coins'):'CLAIM FREE'}</small>
             <small>{o.desc}</small>
             {save.equippedSkin===o.id
               ?<span className="card-badge">✓ EQUIPPED</span>
               :<button onClick={e=>{e.stopPropagation();buyOrEquipAvatar(o.id)}}>
                 {save.owned.includes(o.id)?'EQUIP'
                   :o.availability==='unlockable'
-                    ?(save.coins>=o.coins?`BUY ● ${o.coins} + EQUIP`:`NEED ● ${o.coins}`)
+                    ?(TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP'
+                      :save.coins>=o.coins?`BUY ● ${o.coins} + EQUIP`:`NEED ● ${o.coins}`)
                     :'CLAIM + EQUIP FREE'}</button>}
             </div>))}
         </div></div>))}
@@ -856,15 +872,16 @@ export function App(){
               ?<CardThumb category="skin" id={ref.id} accent={sk.accent} label={sk.name}/>
               :<CardThumb category="operator" id={previewOp} accent={sk.accent} label={sk.name}/>})()}
             <b>{sk.name}</b>
-            <small>{sk.rarity.toUpperCase()} · {sk.coins?`● ${sk.coins}`:'FREE'}
+            <small>{sk.rarity.toUpperCase()} · {TESTING_ALL_FREE_UNLOCK||!sk.coins?'FREE':`● ${sk.coins}`}
               {' · '}{(save.equippedAvatarSkin[previewOp]??defaultSkinId(previewOp))===sk.id
-                ?'EQUIPPED':save.owned.includes(sk.id)||sk.coins===0?'OWNED / FREE':'LOCKED'}</small>
+                ?'EQUIPPED':save.owned.includes(sk.id)||sk.coins===0||TESTING_ALL_FREE_UNLOCK?'OWNED / FREE':'LOCKED'}</small>
             <small>{sk.desc}</small>
             {sk.attack&&<small>⚔ {sk.attack.label}</small>}
-            <button disabled={!save.owned.includes(sk.id)&&sk.coins>save.coins}
+            <button disabled={!TESTING_ALL_FREE_UNLOCK&&!save.owned.includes(sk.id)&&sk.coins>save.coins}
               onClick={()=>equipAvatarSkin(previewOp,sk.id)}>
               {(save.equippedAvatarSkin[previewOp]??defaultSkinId(previewOp))===sk.id
                 ?'EQUIPPED':save.owned.includes(sk.id)?'EQUIP SKIN'
+                :TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP'
                 :sk.coins?`BUY ● ${sk.coins} + EQUIP`:'CLAIM + EQUIP FREE'}</button></div>))}
         </div></>):<p className="sub">🔒 Skins/versions unlock in this panel after you CONFIRM EQUIP {previewOpData.name}.</p>}
         </>)}
@@ -888,6 +905,7 @@ export function App(){
           grenadeMod={save.grenadeMod} onGrenadeMod={equipGrenadeMod}
           grenadeOwned={save.grenades.owned} grenadeFound={save.grenades.found}
           ownedIds={save.owned}
+          onUnlockLimited={id=>unlockLimitedWeapon(id,true)}
           onChange={l=>setSave(s=>({...s,loadout:l}))}/></>)}
         {loadoutPanel==='grenades'&&(<><h3>GRENADE MOD [G] — {grenadeModById(save.grenadeMod).name} EQUIPPED</h3>
           <GrenadeModPicker selectedId={save.grenadeMod}
@@ -909,7 +927,9 @@ export function App(){
           </div></>)}
         </section>)}
       {tab==='store'&&(<section><h2>STORE — FREE</h2>
-        <p className="sub">Everything free · planned prices struck through · no card, no payment, ever.
+        <p className="sub">{TESTING_ALL_FREE_UNLOCK
+          ?'Testing: everything unlocks FREE — just click it. Planned end-state prices stay dormant.'
+          :'Everything free · planned prices struck through · no card, no payment, ever.'}
           Hover any avatar or weapon look to preview it live on the turntable.</p>
         {(()=>{const selWeapon=previewWeapon?weaponById(previewWeapon):null;
           const selBanner=STORE.banners.find(b=>b.id===previewBanner);
@@ -940,7 +960,9 @@ export function App(){
               <i key={p2.k}>{p2.k} {p2.v}</i>))}</span>
             <p>{grenade.desc}</p>
             <p><b>Best for:</b> {grenade.bestFor}</p>
-            <small className="detail-hint">Buy or find new types below —
+            <small className="detail-hint">{TESTING_ALL_FREE_UNLOCK
+              ?'Click any type below to unlock it free —'
+              :'Buy or find new types below —'}
               equipping puts it straight in your loadout. Throw with G /
               D-pad ▼ / touch GRENADE · carry max 2.</small>
           </>):storeCat==='banners'&&selBanner?(<>
@@ -978,7 +1000,7 @@ export function App(){
               &&(selWeapon.kind!=='melee'||selWeapon.limited)&&(
               <button className="play-btn detail-cta"
                 disabled={save.loadout.secondaryId===selWeapon.id
-                  ||(selWeapon.limited&&!limitedWeaponUnlocked(selWeapon.id,save.owned)
+                  ||(!TESTING_ALL_FREE_UNLOCK&&selWeapon.limited&&!limitedWeaponUnlocked(selWeapon.id,save.owned)
                     &&save.coins<(WEAPON_LOOKS.find(l=>l.weaponId===selWeapon.id)?.coins??2400))}
                 onClick={()=>selWeapon.limited
                   ?unlockLimitedWeapon(selWeapon.id,true)
@@ -987,7 +1009,8 @@ export function App(){
                       prev.equippedSkin,undefined,prev.owned)}))}>
                 {save.loadout.secondaryId===selWeapon.id?'✓ EQUIPPED [2]'
                   :selWeapon.limited&&!limitedWeaponUnlocked(selWeapon.id,save.owned)
-                    ?`🔒 UNLOCK ● ${WEAPON_LOOKS.find(l=>l.weaponId===selWeapon.id)?.coins??2400} + EQUIP [2]`
+                    ?(TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP [2]'
+                      :`🔒 UNLOCK ● ${WEAPON_LOOKS.find(l=>l.weaponId===selWeapon.id)?.coins??2400} + EQUIP [2]`)
                     :'EQUIP AS SECOND WEAPON [2]'}</button>)}
             <small className="detail-hint">Drag to rotate fully · scroll to
               zoom · double-click resets. Signature enhancements live in
@@ -1019,7 +1042,8 @@ export function App(){
               {previewOp===save.equippedSkin?'✓ EQUIPPED'
                 :save.owned.includes(previewOp)?'✓ CONFIRM EQUIP — PLAY AS THIS CHARACTER'
                 :avatarById(previewOp).availability==='unlockable'
-                  ?`BUY ● ${avatarById(previewOp).coins} + EQUIP`:'CLAIM + EQUIP FREE'}</button>
+                  ?(TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP'
+                    :`BUY ● ${avatarById(previewOp).coins} + EQUIP`):'CLAIM + EQUIP FREE'}</button>
             <small className="detail-hint">Tap any card below to preview it
               here in full 3D — drag to rotate, scroll to zoom.</small>
           </>)}
@@ -1062,14 +1086,15 @@ export function App(){
             onMouseEnter={()=>setPreviewOp(o.id)} onClick={()=>setPreviewOp(o.id)}>
             <CardThumb category="operator" id={o.id} accent={o.accent} label={o.name}/>
             <b>{o.name}</b>
-            <small>{o.availability==='unlockable'&&!save.owned.includes(o.id)
+            <small>{o.availability==='unlockable'&&!save.owned.includes(o.id)&&!TESTING_ALL_FREE_UNLOCK
               ?<>● {o.coins.toLocaleString()} coins · no real money</>
               :<><s>{o.usd}</s> <b className="free">FREE</b></>}
               {o.availability==='limited'?' · ⏳ LIMITED TIME':o.availability==='core'?' · BASE FREE':' · UNLOCKABLE'}</small>
-            <button disabled={o.availability==='unlockable'&&!save.owned.includes(o.id)&&save.coins<o.coins}
+            <button disabled={!TESTING_ALL_FREE_UNLOCK&&o.availability==='unlockable'&&!save.owned.includes(o.id)&&save.coins<o.coins}
               onClick={()=>buyOrEquipAvatar(o.id)}>
               {save.equippedSkin===o.id?'EQUIPPED':save.owned.includes(o.id)?'EQUIP'
-                :o.availability==='unlockable'?(save.coins>=o.coins?`BUY ● ${o.coins} + EQUIP`:`NEED ● ${o.coins}`):'CLAIM + EQUIP FREE'}</button></div>))}
+                :o.availability==='unlockable'?(TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP'
+                  :save.coins>=o.coins?`BUY ● ${o.coins} + EQUIP`:`NEED ● ${o.coins}`):'CLAIM + EQUIP FREE'}</button></div>))}
         </div></div>))}
 </>)}
         {storeCat==='skins'&&(<><h3>SKINS — PER AVATAR</h3>
@@ -1088,17 +1113,19 @@ export function App(){
               {' · '}<b className="free">FREE</b></small>
             <small>{sk.desc}</small>
             {sk.attack&&<small>⚔ {sk.attack.label}</small>}
-            <button disabled={!save.owned.includes(sk.id)&&sk.coins>save.coins}
+            <button disabled={!TESTING_ALL_FREE_UNLOCK&&!save.owned.includes(sk.id)&&sk.coins>save.coins}
               onClick={()=>equipAvatarSkin(sk.avatarId,sk.id)}>
               {(save.equippedAvatarSkin[sk.avatarId]??defaultSkinId(sk.avatarId))===sk.id
                 ?'EQUIPPED':save.owned.includes(sk.id)?'EQUIP SKIN'
+                :TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP'
                 :sk.coins?`BUY ● ${sk.coins} + EQUIP`:'CLAIM + EQUIP FREE'}</button></div>))}
         </div>
 </>)}
         {storeCat==='weapons'&&(<>
         <h3>⏳ LIMITED WEAPONS — LIMITED TIME</h3>
-        <p className="sub">Locked in your loadout until unlocked here.
-          Unlock once, equip as second weapon [2] in LOADOUT.</p>
+        <p className="sub">{TESTING_ALL_FREE_UNLOCK
+          ?'Testing: click to unlock FREE + equip as second weapon [2]. Also clickable in LOADOUT.'
+          :'Locked in your loadout until unlocked here. Unlock once, equip as second weapon [2] in LOADOUT.'}</p>
         <div className="grid">{LIMITED_WEAPONS.map(w=>{
           const look=WEAPON_LOOKS.find(l=>l.weaponId===w.id);
           const unlocked=limitedWeaponUnlocked(w.id,save.owned);
@@ -1115,9 +1142,10 @@ export function App(){
               ?<span className="card-badge">✓ EQUIPPED [2]</span>
               :unlocked
                 ?<button onClick={()=>unlockLimitedWeapon(w.id,true)}>EQUIP AS SECOND [2]</button>
-                :<button disabled={save.coins<cost}
+                :<button disabled={!TESTING_ALL_FREE_UNLOCK&&save.coins<cost}
                   onClick={()=>unlockLimitedWeapon(w.id,true)}>
-                  {save.coins<cost?`🔒 LOCKED — need ● ${cost} (you have ● ${save.coins})`
+                  {TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP [2]'
+                    :save.coins<cost?`🔒 LOCKED — need ● ${cost} (you have ● ${save.coins})`
                     :`🔒 UNLOCK ● ${cost} + EQUIP [2]`}</button>}
           </div>)})}
         </div>
@@ -1164,9 +1192,10 @@ export function App(){
               :w.kind==='melee'&&!w.limited
               ?<span className="card-badge">✓ MELEE [3]</span>
               :w.limited&&!limitedWeaponUnlocked(w.id,save.owned)
-              ?<button disabled={save.coins<(WEAPON_LOOKS.find(l=>l.weaponId===w.id)?.coins??2400)}
+              ?<button disabled={!TESTING_ALL_FREE_UNLOCK&&save.coins<(WEAPON_LOOKS.find(l=>l.weaponId===w.id)?.coins??2400)}
                   onClick={e=>{e.stopPropagation();unlockLimitedWeapon(w.id,true)}}>
-                  🔒 UNLOCK ● {WEAPON_LOOKS.find(l=>l.weaponId===w.id)?.coins??2400} + EQUIP [2]</button>
+                  {TESTING_ALL_FREE_UNLOCK?'🔓 UNLOCK FREE + EQUIP [2]'
+                    :`🔒 UNLOCK ● ${WEAPON_LOOKS.find(l=>l.weaponId===w.id)?.coins??2400} + EQUIP [2]`}</button>
               :<button onClick={e=>{e.stopPropagation();
                   setSave(prev=>({...prev,loadout:normalizeLoadout(
                     {...prev.loadout,secondaryId:w.id},prev.equippedSkin,
@@ -1178,15 +1207,17 @@ export function App(){
           <div className="card" style={{borderColor:'#ff2d95'}}>
             <b>✦ SIGNATURE ENHANCEMENTS</b>
             <small>3 tiers per avatar signature — damage, magazine, handling.
-              Tiers unlock in order with coins; switch owned mods free.
+              {TESTING_ALL_FREE_UNLOCK?'Testing: tiers unlock free in order':'Tiers unlock in order with coins'}; switch owned mods free.
               Your equipped build shows its exact stat change in LOADOUT.</small>
-            <span className="chip-row"><i>T1 ● 400</i><i>T2 ● 900</i><i>T3 ● 1800</i></span>
+            <span className="chip-row">{TESTING_ALL_FREE_UNLOCK
+              ?<><i>T1 FREE</i><i>T2 FREE</i><i>T3 FREE</i></>
+              :<><i>T1 ● 400</i><i>T2 ● 900</i><i>T3 ● 1800</i></>}</span>
             <button onClick={()=>selectTab('loadout')}>OPEN IN LOADOUT →</button>
           </div>
           <div className="card" style={{borderColor:grenadeModById(save.grenadeMod).accent}}>
             <b>{grenadeModById(save.grenadeMod).icon} GRENADE MODS [G]</b>
             <small>Encore triple-boom, Ricochet bounce, Event Horizon gravity,
-              Brainfreeze, Ember Bloom + more — buy or find. Currently: {grenadeModById(save.grenadeMod).name}.</small>
+              Brainfreeze, Ember Bloom + more — {TESTING_ALL_FREE_UNLOCK?'unlock free by clicking':'buy or find'}. Currently: {grenadeModById(save.grenadeMod).name}.</small>
             <span className="chip-row"><i>×3 blasts</i><i>bounce</i><i>pull</i><i>freeze</i></span>
             <button onClick={()=>setStoreCat('grenades')}>BROWSE GRENADE MODS →</button>
           </div>
@@ -1194,9 +1225,9 @@ export function App(){
 </>)}
         {storeCat==='grenades'&&(<><h3>GRENADE MODS [G] — PICK YOUR BOOM</h3>
         <p className="sub">One type equipped at a time; it changes what your
-          grenade does — split, bounce, pull, freeze, burn, hunt. Buy with
-          in-game coins or find the cache in its chapter (first find
-          unlocks it permanently). Carry max 2; pads refill you.</p>
+          grenade does — split, bounce, pull, freeze, burn, hunt. {TESTING_ALL_FREE_UNLOCK
+            ?'Testing: click any type to unlock it free.'
+            :'Buy with in-game coins or find the cache in its chapter (first find unlocks it permanently).'} Carry max 2; pads refill you.</p>
         <GrenadeModPicker selectedId={save.grenadeMod}
           onSelect={equipGrenadeMod} ownedIds={save.grenades.owned}
           foundIds={save.grenades.found} coins={save.coins}/>
@@ -1251,8 +1282,23 @@ export function App(){
           </div>
           <div className="mp-panel">
               <p className="sub">Create a room, share the 6-letter code, friend joins
-              from the website or the PC exe. Bots fill empty slots (8 combatants).
-              Private test only — no public matchmaking, no account.</p>
+              from the website or the PC exe. Arena: bots fill empty slots
+              (8 combatants). Campaign co-op: up to 4 humans run a chapter
+              together — host leads, enemies/objectives shared, drop in at
+              the party checkpoint. Private test only — no public
+              matchmaking, no account.</p>
+            <div className="mp-row" role="group" aria-label="Room mode">
+              <button className={mpMode==='arena'?'':'ghost'}
+                onClick={()=>setMpMode('arena')}>⚔ ARENA ROOM</button>
+              <button className={mpMode==='campaign'?'':'ghost'}
+                onClick={()=>setMpMode('campaign')}>🤝 CAMPAIGN CO-OP</button>
+              {mpMode==='campaign'&&(
+              <select aria-label="Co-op chapter" value={mpChapter}
+                onChange={e=>setMpChapter(Number(e.target.value))}>
+                {CAMPAIGN.map(c=><option key={c.id} value={c.id}>
+                  Ch.{c.id} {c.title}</option>)}
+              </select>)}
+            </div>
             <div className="mp-row">
               <input aria-label="Your name" value={mpName} maxLength={18}
                 onChange={e=>setMpName(e.target.value)} placeholder="Your name"/>
@@ -1269,6 +1315,8 @@ export function App(){
             {mp.session&&(mp.status==='connected'||mp.status==='local'
               ||mp.status==='connecting')?(<>
               <div>ROOM CODE <span className="mp-code">{mp.session.code}</span>
+                {mp.session.mode==='campaign'
+                  ?` · 🤝 CO-OP CH.${mp.session.chapterId??1}`:' · ⚔ ARENA'}
                 {mp.session.host?' · you host':''}
                 {mp.status==='connected'?` · ${mp.pingMs}ms`
                   :mp.status==='local'?' · LOCAL ONLY':' · connecting…'}</div>
@@ -1291,10 +1339,18 @@ export function App(){
                 vs bots now, or fix the address and retry.</p>}
               <div className="mp-row">
                 {mp.status==='connected'
-                  ?<button onClick={()=>start('mp')}>▶ DROP IN — ROOM {mp.session.code}</button>
-                  :<button disabled={mp.status==='connecting'}
-                    onClick={()=>start('br',chapterId,mp.session!.worldId)}>
-                    ▶ DROP IN vs BOTS — {mp.session.code} (LOCAL)</button>}
+                  ?mp.session.mode==='campaign'
+                    ?<button onClick={()=>start('campaign',
+                        mp.session!.chapterId??1)}>
+                      ▶ DROP IN CO-OP CH.{mp.session.chapterId??1} — {mp.session.code}</button>
+                    :<button onClick={()=>start('mp')}>▶ DROP IN — ROOM {mp.session.code}</button>
+                  :mp.session.mode==='campaign'
+                    ?<button disabled={mp.status==='connecting'}
+                      onClick={()=>start('campaign',mp.session!.chapterId??1)}>
+                      ▶ START CH.{mp.session.chapterId??1} SOLO — {mp.session.code} (LOCAL)</button>
+                    :<button disabled={mp.status==='connecting'}
+                      onClick={()=>start('br',chapterId,mp.session!.worldId)}>
+                      ▶ DROP IN vs BOTS — {mp.session.code} (LOCAL)</button>}
                 {mp.status==='local'&&<button className="ghost"
                   onClick={()=>{mp.retry();setMpTick(t=>t+1)}}>
                   ↻ RETRY SERVER</button>}
@@ -1426,7 +1482,9 @@ export function App(){
         {hud.mp.status!=='connected'&&<div>⚠ {hud.mp.status}…</div>}
         {[...hud.mp.players].sort((x,y)=>y.kills-x.kills).slice(0,8).map(pl=>(
           <div key={pl.id}>{pl.alive?'●':'☠'} {pl.bot?'🤖 ':''}{pl.name}
-            {' — '}{pl.kills}K / {pl.deaths}D</div>))}
+            {kind==='campaign'
+              ?` — ♥${Math.round(pl.health)} ⛨${Math.round(pl.shield)}`
+              :` — ${pl.kills}K / ${pl.deaths}D`}</div>))}
         {hud.mp.feed.slice(0,3).map((f,i)=><div key={i} style={{opacity:0.75}}>{f}</div>)}
       </div>)}
       {hud.envPrompt&&!paused&&!completion&&(

@@ -95,13 +95,16 @@ describe('carry max 2 + store/save data hooks',()=>{
     expect(normalizeGrenadeSave({owned:[],equipped:'event-horizon'})
       .equipped).toBe('dream-pop');
   });
-  it('purchase: buy=equip, insufficient/already-owned are safe',()=>{
+  it('purchase: testing-free unlock by clicking, price dormant',()=>{
     const s=normalizeGrenadeSave(null);
-    const poor=purchaseGrenadeItem(100,s,'ricochet-rave');
-    expect(poor).toMatchObject({ok:false,reason:'insufficient',coins:100});
+    // Planned price stays in data; charged cost is 0 while testing.
+    expect(GRENADE_STORE_ITEMS.find(i=>i.id==='ricochet-rave')?.coins)
+      .toBe(600);
+    const poor=purchaseGrenadeItem(0,s,'ricochet-rave');
+    expect(poor).toMatchObject({ok:true,reason:'bought',coins:0});
     const bought=purchaseGrenadeItem(1000,s,'bounce'); // alias ok
     expect(bought.ok).toBe(true);
-    expect(bought.coins).toBe(400);
+    expect(bought.coins).toBe(1000); // nothing deducted
     expect(bought.save.equipped).toBe('ricochet-rave');
     expect(purchaseGrenadeItem(9999,bought.save,'ricochet-rave').reason)
       .toBe('already-owned');

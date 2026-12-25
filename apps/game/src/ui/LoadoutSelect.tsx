@@ -1,5 +1,5 @@
 import {weaponById,weaponDamagePerTrigger,weaponTtkMs,
-  limitedWeaponUnlocked,
+  limitedWeaponUnlocked,TESTING_ALL_FREE_UNLOCK,
   SIGNATURE_UPGRADE_TIERS,applySignatureUpgrades,signatureTierOwned,
   applySkinAttackModifier,
   type Weapon}
@@ -44,24 +44,29 @@ function WeaponFacts({w}:{w:Weapon}){
   </>);
 }
 function WeaponRow({label,keyHint,pool,selected,disabledId,onPick,
-  lockedIds=[]}:{label:string;keyHint:string;pool:readonly string[];
+  lockedIds=[],onUnlockLocked}:{label:string;keyHint:string;pool:readonly string[];
   selected:string;disabledId:string;onPick:(id:string)=>void;
-  lockedIds?:readonly string[]}){
+  lockedIds?:readonly string[];
+  /** Testing-free: clicking a locked card unlocks it free + equips. */
+  onUnlockLocked?:(id:string)=>void}){
   return(<div className="loadout-row">
     <div className="loadout-row-head"><b>{label}</b>
       <small>key {keyHint} in game · tap a card to equip it in this slot</small></div>
     <div className="loadout-opts">{pool.map(id=>{
       const w=weaponById(id);
       const locked=lockedIds.includes(id);
-      const disabled=locked||(id===disabledId&&id!==selected);
+      const clickUnlock=locked&&TESTING_ALL_FREE_UNLOCK&&!!onUnlockLocked;
+      const disabled=(locked&&!clickUnlock)||(id===disabledId&&id!==selected);
       return(<button key={id} disabled={disabled}
         className={`loadout-opt${id===selected?' sel':''}`}
         style={{borderColor:w.design.glow}}
         aria-pressed={id===selected}
-        onClick={()=>onPick(id)}>
+        onClick={()=>clickUnlock?onUnlockLocked!(id):onPick(id)}>
         <CardThumb category="weapon" id={w.id} accent={w.design.glow} label={w.name}/>
         <b>{locked?'🔒 ':''}{w.name}{id===selected?' ✓':''}</b>
-        {locked&&<span className="card-badge">🔒 LOCKED — unlock in STORE → ⏳ LIMITED</span>}
+        {locked&&<span className="card-badge">{clickUnlock
+          ?'🔓 UNLOCK FREE + EQUIP [2] — testing'
+          :'🔒 LOCKED — unlock in STORE → ⏳ LIMITED'}</span>}
         {id===selected&&<span className="card-badge">EQUIPPED · [{keyHint}]</span>}
         <WeaponFacts w={w}/>
         <StatBars w={w}/>
@@ -74,7 +79,7 @@ function WeaponRow({label,keyHint,pool,selected,disabledId,onPick,
 export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
   skinId,coins=0,signatureChoices=[null,null,null],onSignatureMod,
   grenadeMod=DEFAULT_GRENADE_MOD,onGrenadeMod,grenadeOwned,grenadeFound=[],
-  grenadePicker=true,panel='all',ownedIds=[]}:{
+  grenadePicker=true,panel='all',ownedIds=[],onUnlockLimited}:{
   loadout:Loadout;onChange:(l:Loadout)=>void;avatarId?:string;
   /** Equipped skin (0.18 attack variant shows real stats). */
   skinId?:string;
@@ -85,7 +90,9 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
   /** Play tab passes false: summary line only, full picker in Loadout. */
   grenadePicker?:boolean;panel?:'all'|'weapons'|'grenades';
   /** save.owned — gates limited weapons (locked until unlocked). */
-  ownedIds?:readonly string[]}){
+  ownedIds?:readonly string[];
+  /** Unlock a limited weapon (free while testing) + equip [2]. */
+  onUnlockLimited?:(id:string)=>void}){
   const l=normalizeLoadout(loadout,avatarId,undefined,ownedIds);
   const melee=weaponById(MELEE_ID);
   const sigBase=weaponById(l.primaryId);
@@ -130,12 +137,15 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
     </div>
     <div className="loadout-row">
       <div className="loadout-row-head"><b>SIGNATURE ENHANCEMENTS — MAKE IT YOURS</b>
-        <small>● {coins.toLocaleString()} coins · tiers unlock in order · switch owned mods free</small></div>
+        <small>{TESTING_ALL_FREE_UNLOCK
+          ?'Testing: every tier unlocks free — click in order · switch owned mods free'
+          :`● ${coins.toLocaleString()} coins · tiers unlock in order · switch owned mods free`}</small></div>
       <div className="tier-track" aria-label={`Enhancement progress: tier ${ownedTier} of 3 owned`}>
         {SIGNATURE_UPGRADE_TIERS.map((t,i)=>(
           <span key={t.tier} className={i<ownedTier?'done':i===ownedTier?'next':'locked'}>
             {i<ownedTier?'✓':i===ownedTier?'▶':'🔒'} TIER {t.tier}
-            <small>{i<ownedTier?'owned':i===ownedTier?`● ${t.costCoins}`:'locked'}</small>
+            <small>{i<ownedTier?'owned':i===ownedTier
+              ?(TESTING_ALL_FREE_UNLOCK?'FREE':`● ${t.costCoins}`):'locked'}</small>
           </span>))}
       </div>
       {SIGNATURE_UPGRADE_TIERS.map((t,i)=>{
@@ -143,7 +153,7 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
         return(<div key={t.tier} className="loadout-opts" aria-label={`Upgrade tier ${t.tier}`}>
           {t.mods.map(m=>{
             const sel=signatureChoices[i]===m.id;
-            const afford=coins>=t.costCoins;
+            const afford=TESTING_ALL_FREE_UNLOCK||coins>=t.costCoins;
             return(<button key={m.id} disabled={!owned&&(!next||!afford)}
               className={`loadout-opt${sel?' sel':''}`}
               style={{borderColor:sig.design.glow}} aria-pressed={sel}
@@ -152,7 +162,8 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
               {sel&&<span className="card-badge">EQUIPPED</span>}
               <small>{m.desc}</small>
               <small>{owned?(sel?'equipped on your signature':'owned — tap to switch free')
-                :next?(afford?`▶ buy tier ${t.tier} — ● ${t.costCoins}`:`need ● ${t.costCoins} (you have ● ${coins.toLocaleString()})`)
+                :next?(TESTING_ALL_FREE_UNLOCK?`▶ unlock tier ${t.tier} FREE`
+                  :afford?`▶ buy tier ${t.tier} — ● ${t.costCoins}`:`need ● ${t.costCoins} (you have ● ${coins.toLocaleString()})`)
                 :`🔒 unlock tier ${t.tier-1} first`}</small>
             </button>)})}
         </div>)})}
@@ -171,6 +182,7 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
       selected={l.secondaryId} disabledId={l.primaryId}
       lockedIds={SECONDARY_POOL.filter(id=>weaponById(id).limited
         &&!limitedWeaponUnlocked(id,ownedIds))}
+      onUnlockLocked={onUnlockLimited}
       onPick={id=>onChange(normalizeLoadout({...l,secondaryId:id},
         avatarId,undefined,ownedIds))}/>
     <div className="loadout-row">
@@ -194,13 +206,16 @@ export function LoadoutSelect({loadout,onChange,avatarId='xfactor-stock',
         <small>throw: G · D-pad ▼ · touch GRENADE · carry max 2</small></div>
       <p className="sub">One type equipped at a time. It changes what your
         grenade <i>does</i> — split, bounce, pull, freeze — not just how
-        hard it hits. Tap an owned card to equip it, or buy/find a new
-        type; the detail strip explains exactly what you are bringing.</p>
+        hard it hits. Tap an owned card to equip it, or {TESTING_ALL_FREE_UNLOCK
+          ?'click any new type to unlock it free'
+          :'buy/find a new type'}; the detail strip explains exactly
+        what you are bringing.</p>
       {grenadePicker?<GrenadeModPicker selectedId={grenade.id}
         onSelect={id=>onGrenadeMod?.(id)} ownedIds={grenadeOwned}
         foundIds={grenadeFound} coins={coins}/>
         :<p className="sub">Equipped: <b>{grenade.icon} {grenade.name}</b> — {grenade.tagline}
-          {' '}Change it in the LOADOUT tab (buy/find new types there or in STORE → GRENADES).</p>}
+          {' '}Change it in the LOADOUT tab ({TESTING_ALL_FREE_UNLOCK
+            ?'unlock new types free there':'buy/find new types there'} or in STORE → GRENADES).</p>}
     </div>}
     <p className="sub">Every avatar brings their own signature — switch
       avatar above and slot [1] changes with them. Your second weapon,

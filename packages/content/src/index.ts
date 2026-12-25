@@ -300,6 +300,17 @@ export const weaponLookById=(id:string)=>WEAPON_LOOKS.find(l=>l.id===id);
  *  in STORE -> LIMITED. Unlock record = weapon id (or its limited
  *  look id, for saves that claimed the look) in save.owned. */
 export const LIMITED_WEAPONS=WEAPONS.filter(w=>w.limited);
+/** TESTING: EVERYTHING FREE, UNLOCK BY CLICKING (0.24.5, Chris Dec 24):
+ *  end-state pricing stays in the data (avatar/skin/look/grenade/tier
+ *  coin prices, limited ●2400) but is dormant — every unlock click
+ *  costs 0 while this is on. Flip to false and pricing/gating return
+ *  exactly as designed, no other code change. Unlocks still record
+ *  in save.owned on click (not pre-owned), so the click flow itself
+ *  is what gets tested. */
+export const TESTING_ALL_FREE_UNLOCK=true;
+/** Coin cost actually charged today for a planned price. */
+export const effectiveCoinCost=(plannedCoins:number)=>
+  TESTING_ALL_FREE_UNLOCK?0:plannedCoins;
 export const limitedWeaponUnlocked=(id:string,
     owned:readonly string[]|undefined):boolean=>{
   const w=weaponById(id);if(!w.limited)return true;
