@@ -22,7 +22,7 @@ describe('asset manifest', () => {
     expect(assetIds('enemy')).toHaveLength(9);
     expect(assetIds('prop')).toHaveLength(6);
     expect(assetIds('banner')).toHaveLength(6);
-    expect(assetIds('terrain')).toHaveLength(14); // + wonderland-tea-cups 0.24.3
+    expect(assetIds('terrain')).toHaveLength(22); // + 8 castle shell LODs 0.24.12
     expect(ASSET_MANIFEST.counts.total).toBe(75);
   });
   it('matches content ids (operators, weapons, looks)', () => {
@@ -71,7 +71,7 @@ describe('asset manifest', () => {
     expect(chris?.animations).toEqual(expect.arrayContaining(
       ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
        'Weapon_Reload', 'Death']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(30); // 0.24.10: Gearbound draft1 preview retired (v3 playable)
+    expect(ASSET_MANIFEST.counts.extras).toBe(38); // 0.24.12: +8 castle shell LODs
     // 0.24.3 tea table (4 clips) + split cover cups.
     const props = ASSET_MANIFEST.extras.wonderlandProps as unknown as
       Record<string, {path: string; authored?: boolean;

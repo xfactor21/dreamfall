@@ -1,0 +1,759 @@
+{
+  "blender_version": "5.3.1",
+  "files": {
+    "wonderland_exterior.glb": {
+      "glb": {
+        "bytes": 6191092,
+        "triangle_count": 61106,
+        "mesh_count": 17,
+        "node_count": 53,
+        "node_names": [
+          "exterior_LOD0_static",
+          "gate_bars",
+          "hall_entry_courtyard",
+          "heart_crest",
+          "part_gate_bar_1",
+          "part_gate_bar_2",
+          "part_gate_bar_3",
+          "part_gate_bar_4",
+          "part_gate_bar_5",
+          "part_gate_bars_group",
+          "heart_crest_blood_inlay",
+          "heart_crest_iron",
+          "part_heart_crest",
+          "rampart_knight_L",
+          "rampart_knight_R",
+          "rose_window",
+          "suit_spire_club",
+          "suit_spire_diamond",
+          "suit_spire_heart",
+          "suit_spire_spade",
+          "suit_window_L_1",
+          "suit_window_L_2",
+          "suit_window_L_3",
+          "suit_window_L_4",
+          "suit_window_L_5",
+          "suit_window_R_1",
+          "suit_window_R_2",
+          "suit_window_R_3",
+          "suit_window_R_4",
+          "suit_window_R_5",
+          "turret_orb_1",
+          "turret_orb_2",
+          "turret_orb_3",
+          "turret_orb_4",
+          "tower_front_left_crest_crest_pin",
+          "tower_front_left_crest_emissive_inlay",
+          "tower_front_left_crest_iron_frame",
+          "part_suit_heart",
+          "spire_1",
+          "tower_front_right_crest_emissive_inlay",
+          "tower_front_right_crest_iron_frame",
+          "part_suit_spade",
+          "spire_2",
+          "tower_rear_left_crest_emissive_inlay",
+          "tower_rear_left_crest_iron_frame",
+          "part_suit_diamond",
+          "spire_3",
+          "tower_rear_right_crest_emissive_inlay",
+          "tower_rear_right_crest_iron_frame",
+          "part_suit_club",
+          "spire_4",
+          "WONDERLAND_Suit_Spire_Rig",
+          "Wonderland_Card_Castle_Exterior"
+        ],
+        "animations": [
+          {
+            "name": "gate_bars_retract",
+            "duration_seconds": 1.0
+          },
+          {
+            "name": "gate_bars_drop",
+            "duration_seconds": 1.0
+          },
+          {
+            "name": "suit_spire_rotate",
+            "duration_seconds": 1.0
+          }
+        ],
+        "images": [
+          {
+            "name": "wonderland_stone_emissive",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_normal",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_basecolor",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_metallic_roughness",
+            "embedded": true
+          }
+        ],
+        "material_count": 10
+      },
+      "round_trip": {
+        "imported_mesh_objects": 18,
+        "imported_triangles": 61186,
+        "imported_bounds_xyz": [
+          [
+            -16.182,
+            16.182
+          ],
+          [
+            -19.346,
+            17.315
+          ],
+          [
+            -1.0,
+            17.213
+          ]
+        ],
+        "socket_names": [
+          "gate_bars",
+          "hall_entry_courtyard",
+          "heart_crest",
+          "rampart_knight_L",
+          "rampart_knight_R",
+          "rose_window",
+          "suit_spire_club",
+          "suit_spire_diamond",
+          "suit_spire_heart",
+          "suit_spire_spade",
+          "suit_window_L_1",
+          "suit_window_L_2",
+          "suit_window_L_3",
+          "suit_window_L_4",
+          "suit_window_L_5",
+          "suit_window_R_1",
+          "suit_window_R_2",
+          "suit_window_R_3",
+          "suit_window_R_4",
+          "suit_window_R_5",
+          "turret_orb_1",
+          "turret_orb_2",
+          "turret_orb_3",
+          "turret_orb_4"
+        ]
+      }
+    },
+    "wonderland_great_hall.glb": {
+      "glb": {
+        "bytes": 4081860,
+        "triangle_count": 17788,
+        "mesh_count": 1,
+        "node_count": 15,
+        "node_names": [
+          "chandelier_1",
+          "chandelier_2",
+          "chandelier_3",
+          "chandelier_4",
+          "hall_entry",
+          "hall_LOD0_static",
+          "queen_spawn",
+          "suit_window_hall_1_1",
+          "suit_window_hall_1_2",
+          "suit_window_hall_1_3",
+          "suit_window_hall_-1_1",
+          "suit_window_hall_-1_2",
+          "suit_window_hall_-1_3",
+          "throne_dais",
+          "Wonderland_Great_Hall"
+        ],
+        "animations": [],
+        "images": [
+          {
+            "name": "wonderland_stone_emissive",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_normal",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_basecolor",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_metallic_roughness",
+            "embedded": true
+          }
+        ],
+        "material_count": 8
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 17788,
+        "imported_bounds_xyz": [
+          [
+            -14.643,
+            14.643
+          ],
+          [
+            1.55,
+            18.683
+          ],
+          [
+            -0.44,
+            14.598
+          ]
+        ],
+        "socket_names": [
+          "chandelier_1",
+          "chandelier_2",
+          "chandelier_3",
+          "chandelier_4",
+          "hall_entry",
+          "queen_spawn",
+          "throne_dais"
+        ]
+      }
+    },
+    "wonderland_causeway.glb": {
+      "glb": {
+        "bytes": 3761532,
+        "triangle_count": 6964,
+        "mesh_count": 2,
+        "node_count": 7,
+        "node_names": [
+          "drawbridge_moving_mesh",
+          "bridge_pivot",
+          "causeway_center",
+          "causeway_LOD0_static",
+          "chain_anchor_L",
+          "chain_anchor_R",
+          "Wonderland_Drawbridge_Causeway"
+        ],
+        "animations": [
+          {
+            "name": "drawbridge_raise",
+            "duration_seconds": 1.0
+          },
+          {
+            "name": "drawbridge_lower",
+            "duration_seconds": 1.0
+          }
+        ],
+        "images": [
+          {
+            "name": "wonderland_stone_emissive",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_normal",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_basecolor",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_metallic_roughness",
+            "embedded": true
+          }
+        ],
+        "material_count": 6
+      },
+      "round_trip": {
+        "imported_mesh_objects": 2,
+        "imported_triangles": 6964,
+        "imported_bounds_xyz": [
+          [
+            -4.998,
+            4.997
+          ],
+          [
+            -28.001,
+            -15.6
+          ],
+          [
+            -0.427,
+            5.69
+          ]
+        ],
+        "socket_names": [
+          "bridge_pivot",
+          "causeway_center",
+          "chain_anchor_L",
+          "chain_anchor_R"
+        ]
+      }
+    },
+    "wonderland_exterior_COL.glb": {
+      "glb": {
+        "bytes": 5604,
+        "triangle_count": 60,
+        "mesh_count": 1,
+        "node_count": 2,
+        "node_names": [
+          "castle_col_LOD0_static",
+          "CASTLE_COL_COL"
+        ],
+        "animations": [],
+        "images": [],
+        "material_count": 1
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 60,
+        "imported_bounds_xyz": [
+          [
+            -14.0,
+            14.0
+          ],
+          [
+            -16.6,
+            16.6
+          ],
+          [
+            -0.15,
+            11.6
+          ]
+        ],
+        "socket_names": []
+      }
+    },
+    "wonderland_hall_COL.glb": {
+      "glb": {
+        "bytes": 4708,
+        "triangle_count": 48,
+        "mesh_count": 1,
+        "node_count": 2,
+        "node_names": [
+          "hall_col_LOD0_static",
+          "HALL_COL_COL"
+        ],
+        "animations": [],
+        "images": [],
+        "material_count": 1
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 48,
+        "imported_bounds_xyz": [
+          [
+            -9.9,
+            9.9
+          ],
+          [
+            2.0,
+            16.0
+          ],
+          [
+            -0.125,
+            12.0
+          ]
+        ],
+        "socket_names": []
+      }
+    },
+    "wonderland_causeway_COL.glb": {
+      "glb": {
+        "bytes": 3104,
+        "triangle_count": 24,
+        "mesh_count": 1,
+        "node_count": 2,
+        "node_names": [
+          "causeway_col_LOD0_static",
+          "CAUSEWAY_COL_COL"
+        ],
+        "animations": [],
+        "images": [],
+        "material_count": 1
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 24,
+        "imported_bounds_xyz": [
+          [
+            -3.5,
+            3.5
+          ],
+          [
+            -28.0,
+            -15.6
+          ],
+          [
+            -0.4,
+            0.2
+          ]
+        ],
+        "socket_names": []
+      }
+    },
+    "lods/exterior_LOD1.glb": {
+      "glb": {
+        "bytes": 5401440,
+        "triangle_count": 30552,
+        "mesh_count": 1,
+        "node_count": 2,
+        "node_names": [
+          "exterior_LOD1_mesh",
+          "Wonderland_exterior_LOD1"
+        ],
+        "animations": [],
+        "images": [
+          {
+            "name": "wonderland_stone_emissive",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_normal",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_basecolor",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_metallic_roughness",
+            "embedded": true
+          }
+        ],
+        "material_count": 10,
+        "ratio_to_lod0": 0.5
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 30552,
+        "imported_bounds_xyz": [
+          [
+            -16.182,
+            16.182
+          ],
+          [
+            -19.347,
+            17.315
+          ],
+          [
+            -0.745,
+            17.213
+          ]
+        ],
+        "socket_names": []
+      }
+    },
+    "lods/exterior_LOD2.glb": {
+      "glb": {
+        "bytes": 3797108,
+        "triangle_count": 9164,
+        "mesh_count": 1,
+        "node_count": 2,
+        "node_names": [
+          "exterior_LOD2_mesh",
+          "Wonderland_exterior_LOD2"
+        ],
+        "animations": [],
+        "images": [
+          {
+            "name": "wonderland_stone_emissive",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_normal",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_basecolor",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_metallic_roughness",
+            "embedded": true
+          }
+        ],
+        "material_count": 10,
+        "ratio_to_lod0": 0.15
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 9164,
+        "imported_bounds_xyz": [
+          [
+            -16.186,
+            16.175
+          ],
+          [
+            -19.345,
+            17.32
+          ],
+          [
+            -0.735,
+            17.21
+          ]
+        ],
+        "socket_names": []
+      }
+    },
+    "lods/hall_LOD1.glb": {
+      "glb": {
+        "bytes": 3752656,
+        "triangle_count": 8894,
+        "mesh_count": 1,
+        "node_count": 2,
+        "node_names": [
+          "hall_LOD1_mesh",
+          "Wonderland_hall_LOD1"
+        ],
+        "animations": [],
+        "images": [
+          {
+            "name": "wonderland_stone_emissive",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_normal",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_basecolor",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_metallic_roughness",
+            "embedded": true
+          }
+        ],
+        "material_count": 8,
+        "ratio_to_lod0": 0.5
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 8894,
+        "imported_bounds_xyz": [
+          [
+            -14.643,
+            14.643
+          ],
+          [
+            1.55,
+            18.683
+          ],
+          [
+            -0.436,
+            14.598
+          ]
+        ],
+        "socket_names": []
+      }
+    },
+    "lods/hall_LOD2.glb": {
+      "glb": {
+        "bytes": 3432372,
+        "triangle_count": 2642,
+        "mesh_count": 1,
+        "node_count": 2,
+        "node_names": [
+          "hall_LOD2_mesh",
+          "Wonderland_hall_LOD2"
+        ],
+        "animations": [],
+        "images": [
+          {
+            "name": "wonderland_stone_emissive",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_normal",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_basecolor",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_metallic_roughness",
+            "embedded": true
+          }
+        ],
+        "material_count": 8,
+        "ratio_to_lod0": 0.1485
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 2642,
+        "imported_bounds_xyz": [
+          [
+            -14.637,
+            14.637
+          ],
+          [
+            1.55,
+            18.676
+          ],
+          [
+            -0.414,
+            14.598
+          ]
+        ],
+        "socket_names": []
+      }
+    },
+    "lods/causeway_LOD1.glb": {
+      "glb": {
+        "bytes": 3485744,
+        "triangle_count": 3482,
+        "mesh_count": 1,
+        "node_count": 2,
+        "node_names": [
+          "causeway_LOD1_mesh",
+          "Wonderland_causeway_LOD1"
+        ],
+        "animations": [],
+        "images": [
+          {
+            "name": "wonderland_stone_emissive",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_normal",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_basecolor",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_metallic_roughness",
+            "embedded": true
+          }
+        ],
+        "material_count": 6,
+        "ratio_to_lod0": 0.5
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 3482,
+        "imported_bounds_xyz": [
+          [
+            -4.996,
+            4.995
+          ],
+          [
+            -27.997,
+            -15.6
+          ],
+          [
+            -0.425,
+            5.69
+          ]
+        ],
+        "socket_names": []
+      }
+    },
+    "lods/causeway_LOD2.glb": {
+      "glb": {
+        "bytes": 3325168,
+        "triangle_count": 1002,
+        "mesh_count": 1,
+        "node_count": 2,
+        "node_names": [
+          "causeway_LOD2_mesh",
+          "Wonderland_causeway_LOD2"
+        ],
+        "animations": [],
+        "images": [
+          {
+            "name": "wonderland_stone_emissive",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_normal",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_basecolor",
+            "embedded": true
+          },
+          {
+            "name": "wonderland_stone_metallic_roughness",
+            "embedded": true
+          }
+        ],
+        "material_count": 6,
+        "ratio_to_lod0": 0.1439
+      },
+      "round_trip": {
+        "imported_mesh_objects": 1,
+        "imported_triangles": 1002,
+        "imported_bounds_xyz": [
+          [
+            -4.996,
+            4.995
+          ],
+          [
+            -27.982,
+            -15.624
+          ],
+          [
+            -0.425,
+            5.686
+          ]
+        ],
+        "socket_names": []
+      }
+    }
+  },
+  "socket_checks": {
+    "wonderland_exterior.glb": {
+      "expected": [
+        "gate_bars",
+        "hall_entry_courtyard",
+        "heart_crest",
+        "rampart_knight_L",
+        "rampart_knight_R",
+        "rose_window",
+        "suit_spire_club",
+        "suit_spire_diamond",
+        "suit_spire_heart",
+        "suit_spire_spade",
+        "suit_window_L_1",
+        "suit_window_L_2",
+        "suit_window_L_3",
+        "suit_window_L_4",
+        "suit_window_L_5",
+        "suit_window_R_1",
+        "suit_window_R_2",
+        "suit_window_R_3",
+        "suit_window_R_4",
+        "suit_window_R_5",
+        "turret_orb_1",
+        "turret_orb_2",
+        "turret_orb_3",
+        "turret_orb_4"
+      ],
+      "missing": []
+    },
+    "wonderland_great_hall.glb": {
+      "expected": [
+        "chandelier_1",
+        "chandelier_2",
+        "chandelier_3",
+        "chandelier_4",
+        "hall_entry",
+        "queen_spawn",
+        "suit_window_hall_-1_1",
+        "suit_window_hall_-1_2",
+        "suit_window_hall_-1_3",
+        "suit_window_hall_1_1",
+        "suit_window_hall_1_2",
+        "suit_window_hall_1_3",
+        "throne_dais"
+      ],
+      "missing": []
+    },
+    "wonderland_causeway.glb": {
+      "expected": [
+        "bridge_pivot",
+        "causeway_center",
+        "chain_anchor_L",
+        "chain_anchor_R"
+      ],
+      "missing": []
+    }
+  }
+}

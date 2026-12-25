@@ -3000,7 +3000,14 @@ function main() {
   // LOD1 authored props, runtime via terrain table (manifest.ts).
   for (const id of ['wonderland-mushroom', 'wonderland-castle',
       'wonderland-cage', 'wonderland-gate',
-      'wonderland-tea-party', 'wonderland-tea-cups']) {
+      'wonderland-tea-party', 'wonderland-tea-cups',
+      // 0.24.12 dark-gothic castle shell (Chris Dec 25): exterior/
+      // hall LOD1+LOD2 fused static, causeway LOD0 (drawbridge
+      // clips) + LOD2; anchor (0,0,-56), +Z front.
+      'wonderland-castle-exterior-lod0', 'wonderland-castle-exterior',
+      'wonderland-castle-exterior-lod2', 'wonderland-castle-hall-lod0',
+      'wonderland-castle-hall', 'wonderland-castle-hall-lod2',
+      'wonderland-castle-causeway', 'wonderland-castle-causeway-lod2']) {
     const prop = emitAuthored('props/terrain', id,
       {name: id, origin: 'base', forward: '-Z'}, `terrain:${id}`);
     if (prop) manifest.extras.wonderlandProps[id] = prop;

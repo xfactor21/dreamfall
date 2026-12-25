@@ -1,0 +1,450 @@
+{
+  "pack": "Wonderland Red Queen Card Castle",
+  "version": "ch4-v1-review",
+  "provenance": "Rebuilt from the attached Dark Castle Agent notes. The referenced original SPECS 05/05b and v3 prompt were not available; derived documents are explicitly marked.",
+  "coordinate_system": {
+    "up": "+Y",
+    "front": "+Z",
+    "placement_anchor_world_m": [
+      0,
+      0,
+      -56
+    ],
+    "root_local_origin": "placement anchor"
+  },
+  "reference_layout_world": {
+    "south_wall_z": -40,
+    "north_wall_z": -72,
+    "tower_centers_xz": [
+      [
+        -13,
+        -40
+      ],
+      [
+        13,
+        -40
+      ],
+      [
+        -13,
+        -70
+      ],
+      [
+        13,
+        -70
+      ]
+    ],
+    "tower_radius_m": 3.25,
+    "tower_height_m": 16,
+    "curtain_wall_height_m": 12,
+    "courtyard_m": [
+      25,
+      19
+    ],
+    "rampart_top_y": 4.8,
+    "great_hall_front_wall_z": -58,
+    "queen_spawn_world_xz": [
+      0,
+      -70
+    ],
+    "drawbridge_world_z": [
+      -36,
+      -28
+    ],
+    "moat_world_z": [
+      -34,
+      -30
+    ],
+    "causeway_world_z": [
+      -40.4,
+      -35.5
+    ],
+    "causeway_top_y": 0.2
+  },
+  "assets": {
+    "exterior": {
+      "file": "wonderland_exterior.glb",
+      "mesh_objects": 17,
+      "triangles": 61106,
+      "bounds_blender_xyz": [
+        [
+          -16.182,
+          16.182
+        ],
+        [
+          -19.346,
+          17.182
+        ],
+        [
+          -0.75,
+          17.213
+        ]
+      ],
+      "file_size_bytes": 6191092,
+      "round_trip_bounds_blender_xyz": [
+        [
+          -16.182,
+          16.182
+        ],
+        [
+          -19.346,
+          17.315
+        ],
+        [
+          -1.0,
+          17.213
+        ]
+      ],
+      "round_trip_mesh_objects": 18
+    },
+    "hall": {
+      "file": "wonderland_great_hall.glb",
+      "mesh_objects": 1,
+      "triangles": 17788,
+      "bounds_blender_xyz": [
+        [
+          -14.643,
+          14.643
+        ],
+        [
+          1.55,
+          18.683
+        ],
+        [
+          -0.44,
+          14.598
+        ]
+      ],
+      "file_size_bytes": 4081860,
+      "round_trip_bounds_blender_xyz": [
+        [
+          -14.643,
+          14.643
+        ],
+        [
+          1.55,
+          18.683
+        ],
+        [
+          -0.44,
+          14.598
+        ]
+      ],
+      "round_trip_mesh_objects": 1
+    },
+    "causeway": {
+      "file": "wonderland_causeway.glb",
+      "mesh_objects": 2,
+      "triangles": 6964,
+      "bounds_blender_xyz": [
+        [
+          -4.998,
+          4.997
+        ],
+        [
+          -28.0,
+          -15.6
+        ],
+        [
+          -0.427,
+          5.69
+        ]
+      ],
+      "file_size_bytes": 3761532,
+      "round_trip_bounds_blender_xyz": [
+        [
+          -4.998,
+          4.997
+        ],
+        [
+          -28.001,
+          -15.6
+        ],
+        [
+          -0.427,
+          5.69
+        ]
+      ],
+      "round_trip_mesh_objects": 2
+    }
+  },
+  "lods": {
+    "exterior_LOD1": {
+      "ratio": 0.5,
+      "file": "lods/exterior_LOD1.glb",
+      "triangles": 30552,
+      "ratio_to_lod0": 0.5,
+      "file_size_bytes": 5401440
+    },
+    "exterior_LOD2": {
+      "ratio": 0.15,
+      "file": "lods/exterior_LOD2.glb",
+      "triangles": 9164,
+      "ratio_to_lod0": 0.15,
+      "file_size_bytes": 3797108
+    },
+    "hall_LOD1": {
+      "ratio": 0.5,
+      "file": "lods/hall_LOD1.glb",
+      "triangles": 8894,
+      "ratio_to_lod0": 0.5,
+      "file_size_bytes": 3752656
+    },
+    "hall_LOD2": {
+      "ratio": 0.15,
+      "file": "lods/hall_LOD2.glb",
+      "triangles": 2642,
+      "ratio_to_lod0": 0.1485,
+      "file_size_bytes": 3432372
+    },
+    "causeway_LOD1": {
+      "ratio": 0.5,
+      "file": "lods/causeway_LOD1.glb",
+      "triangles": 3482,
+      "ratio_to_lod0": 0.5,
+      "file_size_bytes": 3485744
+    },
+    "causeway_LOD2": {
+      "ratio": 0.15,
+      "file": "lods/causeway_LOD2.glb",
+      "triangles": 1002,
+      "ratio_to_lod0": 0.1439,
+      "file_size_bytes": 3325168
+    }
+  },
+  "socket_names": [
+    "turret_orb_1",
+    "turret_orb_2",
+    "turret_orb_3",
+    "turret_orb_4",
+    "rampart_knight_L",
+    "rampart_knight_R",
+    "gate_bars",
+    "heart_crest",
+    "hall_entry",
+    "suit_window_L_1..5",
+    "suit_window_R_1..5",
+    "suit_spire_heart",
+    "suit_spire_spade",
+    "suit_spire_diamond",
+    "suit_spire_club",
+    "rose_window",
+    "throne_dais",
+    "queen_spawn",
+    "chandelier_1..4",
+    "causeway_center",
+    "chain_anchor_L",
+    "chain_anchor_R",
+    "bridge_pivot"
+  ],
+  "animation_clips": {
+    "wonderland_exterior.glb": [
+      {
+        "name": "gate_bars_retract",
+        "duration_seconds": 1.0
+      },
+      {
+        "name": "gate_bars_drop",
+        "duration_seconds": 1.0
+      },
+      {
+        "name": "suit_spire_rotate",
+        "duration_seconds": 1.0
+      }
+    ],
+    "wonderland_causeway.glb": [
+      {
+        "name": "drawbridge_raise",
+        "duration_seconds": 1.0
+      },
+      {
+        "name": "drawbridge_lower",
+        "duration_seconds": 1.0
+      }
+    ]
+  },
+  "pbr_textures": [
+    "wonderland_stone_basecolor.png",
+    "wonderland_stone_metallic_roughness.png",
+    "wonderland_stone_normal.png",
+    "wonderland_stone_emissive.png"
+  ],
+  "audio": "Custom 48 kHz mono WAV variants are listed in audio/events.json; peaks target -3 dBFS. Voice slots are labels only.",
+  "qa_status": [
+    "Blender 5.3.1 imported and round-trip checked all 12 GLBs.",
+    "Main GLB budgets pass: exterior <=80k tris, hall <=40k, causeway <=8k, and all GLB mesh counts <=35.",
+    "Measured LOD1 and LOD2 triangle ratios are recorded per asset and pass <=50% / <=15%.",
+    "The four stone PBR maps are embedded in textured GLBs; exporter emitted a multi-image sampler warning, so target-engine channel fidelity remains unverified.",
+    "Transparent-front PNG has verified alpha; neutral-front PNG is fully opaque.",
+    "Three.js and Godot runtime imports, clip playback, collision behavior, and gameplay were not tested.",
+    "Visual/playtest approval remains with Chris; this is a review pack."
+  ],
+  "texture_validation": {
+    "wonderland_exterior.glb": [
+      {
+        "name": "wonderland_stone_emissive",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_normal",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_basecolor",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_metallic_roughness",
+        "embedded": true
+      }
+    ],
+    "wonderland_great_hall.glb": [
+      {
+        "name": "wonderland_stone_emissive",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_normal",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_basecolor",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_metallic_roughness",
+        "embedded": true
+      }
+    ],
+    "wonderland_causeway.glb": [
+      {
+        "name": "wonderland_stone_emissive",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_normal",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_basecolor",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_metallic_roughness",
+        "embedded": true
+      }
+    ],
+    "lods/exterior_LOD1.glb": [
+      {
+        "name": "wonderland_stone_emissive",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_normal",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_basecolor",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_metallic_roughness",
+        "embedded": true
+      }
+    ],
+    "lods/exterior_LOD2.glb": [
+      {
+        "name": "wonderland_stone_emissive",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_normal",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_basecolor",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_metallic_roughness",
+        "embedded": true
+      }
+    ],
+    "lods/hall_LOD1.glb": [
+      {
+        "name": "wonderland_stone_emissive",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_normal",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_basecolor",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_metallic_roughness",
+        "embedded": true
+      }
+    ],
+    "lods/hall_LOD2.glb": [
+      {
+        "name": "wonderland_stone_emissive",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_normal",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_basecolor",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_metallic_roughness",
+        "embedded": true
+      }
+    ],
+    "lods/causeway_LOD1.glb": [
+      {
+        "name": "wonderland_stone_emissive",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_normal",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_basecolor",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_metallic_roughness",
+        "embedded": true
+      }
+    ],
+    "lods/causeway_LOD2.glb": [
+      {
+        "name": "wonderland_stone_emissive",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_normal",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_basecolor",
+        "embedded": true
+      },
+      {
+        "name": "wonderland_stone_metallic_roughness",
+        "embedded": true
+      }
+    ]
+  },
+  "known_issues": [
+    "Blender's glTF exporter warns that multiple image nodes feed the textured stone material; all four maps are embedded, but independent PBR channel fidelity in Three.js/Godot is not yet verified.",
+    "The referenced original SPECS 05/05b and v3 prompt were unavailable; the included replacements are labeled as derived from the attached agent notes.",
+    "No target-game import, runtime animation playback, collision validation, or playtest was performed."
+  ]
+}

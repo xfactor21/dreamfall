@@ -14,7 +14,7 @@ import {ABILITIES,CAMPAIGN,OPERATORS,TUNING,chapterById,signaturePowerById} from
 
 /** Player-facing build stamp for the menu footer + bug reports (C5).
  *  Bump the beta counter per shipped beta; the hash is a deploy concern. */
-export const BUILD_VERSION='0.24.11';
+export const BUILD_VERSION='0.24.12';
 export const BUILD_LABEL=`DREAMFALL ${BUILD_VERSION}`;
 
 /** Finite, non-negative number or 0 — live stats can be NaN before first tick. */

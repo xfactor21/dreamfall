@@ -42,6 +42,14 @@ for(const t of ['chapterId','ability','arenaWave'])ok(game.toLowerCase().include
 // 0.24.11: deployable walls/ramps removed, Halo default layout
 ok(!game.includes('spawnWeave')&&!inp.includes('dreamweave'),'no deployable weave');
 ok(inp.includes("4:'grenade'")&&inp.includes("5:'ability'")&&inp.includes("3:'weaponNext'"),'Halo LB grenade RB ability Y switch');
+// 0.24.12 dark-gothic castle shell over procedural collision/gate
+const linMap=readFileSync(join(root,'apps/game/src/worlds/linear/map.ts'),'utf8');
+for(const t of ['wonderland-castle-exterior','wonderland-castle-hall',
+  'wonderland-castle-causeway','castleGateBars','bridgeProcedural'])
+  ok(linMap.includes(t),'castle shell: '+t);
+for(const id of ['exterior-lod0','exterior','exterior-lod2','hall-lod0','hall','hall-lod2','causeway','causeway-lod2'])
+  ok(existsSync(join(root,`assets/authored/wonderland-castle-${id}.glb.gz.b64`)),
+    'castle authored encoded: '+id);
 for(const t of ['new BrBots','new LinearDirector','buildLinearMap','onBrComplete'])
   ok(game.includes(t),'live wiring: '+t);
 // 0.10 lighting/sound/perf pass (docs/LIGHTING-SOUND-PERF-0.10.md)

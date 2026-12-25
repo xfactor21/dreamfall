@@ -961,6 +961,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   // --- 0.9 Ch.4: Red Queen's Castle (final 40%) ---
   const castleGateBars:THREE.Mesh[]=[];
   const castleProcedural:THREE.Object3D[]=[];
+  const bridgeProcedural:THREE.Object3D[]=[];
   const buildCastleMonument=()=>{
     const castleM=std({color:'#6e3a6e',...barkPbr(3),roughness:0.72,
       metalness:0.15,envMapIntensity:0.7});
@@ -983,6 +984,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     }
     // drawbridge + winch ring (south bank)
     // GIANT drawbridge (0.24): 7m wide, chains to the gate towers.
+    const bridgeHideFrom=scene.children.length;
     box(7,0.4,8,std({color:'#8a6a3f',roughness:0.85}),0,0,-32,
       {solid:'platform'});
     for(const px of[-2.3,0,2.3])
@@ -994,6 +996,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       chain.position.set(sx,4.4,-34.5);chain.rotation.x=0.72;
       scene.add(chain);
     }
+    bridgeProcedural.push(...scene.children.slice(bridgeHideFrom));
     for(const sx of[-2.6,2.6])cyl(0.22,0.3,3.4,matDark,sx,1.7,-28.5,10,'prop');
     const wheel=new THREE.Mesh(new THREE.TorusGeometry(1.05,0.14,10,26),
       glow(GOLD,1.2));
@@ -1959,12 +1962,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         {solid:'prop'});
     box(0.55,0.45,3.3,glow(GOLD,1.6),-26,terrain(-26,32)+3.05,32,
       {solid:false,collide:false});
-    // 0.24 Chris castle redesign: elaborate gothic playing-card
-    // castle (procedural, below) is authoritative — the 0.23 asset-
-    // pack castle GLB no longer replaces it. GLB kept on disk for
-    // the asset sheet; front-only access, giant drawbridge + moat,
-    // indoor great-hall mini-level inside.
-    void castleProcedural;
+    // Castle: procedural build (buildCastleMonument) carries all
+    // collision/gate logic; 0.24.12 dark-gothic modeled shell
+    // replaces its visuals when loaded (loader below).
     // Hall of Doors gate at Chris v4 exact (-26,37), w9: the west
     // passage into the Mushroom wing (divider gate gapX -24,z36).
     // Flank solids + gate solid until hall clears, then open clip.
@@ -1996,6 +1996,63 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         }
       });
     }).catch(()=>{/* divider gate still carries progression */});
+    // 0.24.12 dark-gothic castle shell (Chris Dec 25): modeled
+    // exterior/hall LOD1+LOD2 + causeway LOD0/LOD2 at the pack
+    // anchor (0,0,-56), +Z front, dropped 0.2 so its courtyard/
+    // hall floors sit on the physics ground. Visual shell only —
+    // procedural collision, gate solid and the retracting gold
+    // gate bars stay authoritative underneath (LOD1/2 ship no
+    // bars, doorway is open in the geometry). Procedural castle
+    // hides only once exterior+hall both load; bridge dressing
+    // hides when the causeway loads; any failure keeps the
+    // procedural castle exactly as before.
+    {
+      const shellPiece=(ids:string[],dists:number[])=>
+        Promise.all(ids.map(id=>assets.loadTerrain(id)))
+        .then(loaded=>{
+          if(loaded.some(l=>l.source!=='glb'))return null;
+          const lod=new THREE.LOD();
+          loaded.forEach((l,i)=>{
+            l.group.traverse(o=>{
+              if(o instanceof THREE.Mesh){
+                o.castShadow=true;o.receiveShadow=true;
+              }
+              // LOD0 gate bars duplicate the procedural retracting
+              // bars (and LOD1/2 have none) — procedural wins.
+              if(o.name==='part_gate_bars_group')o.visible=false;
+            });
+            lod.addLevel(l.group,dists[i]??55);
+          });
+          lod.position.set(0,-0.2,-56);
+          scene.add(lod);
+          const spin=loaded[0]?.animations
+            ?.find(a=>a.name==='suit_spire_rotate');
+          if(spin&&loaded[0]){
+            const mixer=new THREE.AnimationMixer(loaded[0].group);
+            mixer.clipAction(spin).play();
+            monumentAnims.push(dt=>mixer.update(dt));
+          }
+          return lod;
+        }).catch(()=>null);
+      void Promise.all([
+        shellPiece(['wonderland-castle-exterior-lod0',
+          'wonderland-castle-exterior',
+          'wonderland-castle-exterior-lod2'],[0,45,85]),
+        shellPiece(['wonderland-castle-hall-lod0',
+          'wonderland-castle-hall',
+          'wonderland-castle-hall-lod2'],[0,45,85]),
+      ]).then(([ext,hall])=>{
+        if(!ext||!hall)return;
+        for(const o of castleProcedural)
+          if(!(castleGateBars as THREE.Object3D[]).includes(o))
+            o.visible=false;
+      });
+      void shellPiece(['wonderland-castle-causeway',
+        'wonderland-castle-causeway-lod2'],[0,55]).then(causeway=>{
+        if(!causeway)return;
+        for(const o of bridgeProcedural)o.visible=false;
+      });
+    }
     // Chris v4 special assets: giant playing cards at exact
     // centres/rotations (footprint 3x9 in editor; built on as
     // 4.5 x 6.75 standing cards, cover solids).
