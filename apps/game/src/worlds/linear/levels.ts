@@ -347,10 +347,17 @@ export const CH4_WONDERLAND:LinearLevel={
   id:'ch4-wonderland',chapter:4,title:'Down the Rabbit Hole',theme:'wonderland',
   sub:'Wonderland · linear A → B · rescue Alice from the Red Queen',
   worldId:'wonderland',parTimeSec:390,
-  // Chris blockout export Dec 24 (ch4-wonderland-placement.json):
-  // start offset east, Hall shifted south/east, Mushroom Forest moved
-  // into a NEW west wing (x -35..-21) behind still-guard knights,
-  // Tea Party pulled north to z7 with a giant teapot, castle as-is.
+  // Chris blockout export Dec 24 evening v4
+  // (ch4-wonderland-placement.json, editorVersion 4, exact copy in
+  // ch4-wonderland-placement.json beside this file): start offset
+  // east, Hall gate moved to the west passage (-26,37), Mushroom
+  // Forest west wing (new section -27,30 14x54) behind still-guard
+  // knights, medium teapot at the wing's south entry (-29,63),
+  // mushrooms (-3,50)/(-25,42)/(4,58), tea table now a long
+  // north-south banquet (-3,5) 4x36.5 rot180 along the tea river,
+  // giant cards/cutscene anchors/March Hare special assets, castle
+  // as-is. Editor bounds (-20..20) are stale vs its own west items;
+  // game bounds below are the built-on playable extent.
   bounds:{minX:-32,maxX:20,minZ:-74,maxZ:65},
   start:{label:'Rabbit Hole — Point A',x:6,z:62,y:0,yaw:0,spawn:{x:6,z:59,y:0}},
   finish:{label:'Alice\'s Cage — Point B',x:0,z:-68,y:0.8,radius:4.5},
@@ -390,7 +397,7 @@ export const CH4_WONDERLAND:LinearLevel={
      // the west-wing lane (patrol 0 via health/scale defaults; they
      // hold position until aggro), grins on the deck, grenade-mod
      // secret cache at (-26,32) between the guards (map.ts).
-     placements:[{...teapotPlacement(-25,42,0,2)},
+     placements:[{...teapotPlacement(-29,63,0,2)}, // Chris v4: medium teapot, south entry
        p('card-knight',-28,36),p('card-knight',-22,36),
        cheshirePlacement(-28,31,0,1,3),cheshirePlacement(-15,33,0,1,4),
        p('card-knight',-24,18,0,2),cheshirePlacement(-22,24,2.6,2,5),

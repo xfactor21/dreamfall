@@ -6,6 +6,7 @@ import {LINEAR_LEVELS,CH1_GEARHEART_RUN,CH4_WONDERLAND,validateLinearLevel,
   toCampaignLevel,linearLevelByChapter} from './levels';
 import {LinearDirector} from './director';
 import {WAVE_MODE,MODE_TAXONOMY,arenaWave} from '../../gameplay/beta2';
+import ch4Placement from './ch4-wonderland-placement.json';
 
 describe('linear level data (mega upgrade A2/A3)',()=>{
   it('all six chapters validate (0.9 monumental redesign)',()=>{
@@ -134,6 +135,36 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
     const sp=placementToSpawn(hatter!);
     expect(sp.enemyId).toBe('mad-hatter-brute'); // HatterBrain rig id
     expect(sp.health).toBeGreaterThan(300);
+  });
+  it('Chris v4 placement exact: gate/teapot/table/cards (0.24.8)',()=>{
+    const items=new Map(ch4Placement.items.map(i=>[i.id,i]));
+    expect(ch4Placement.editorVersion).toBe(4);
+    expect(ch4Placement.items).toHaveLength(59);
+    expect(items.get('door-gate')).toMatchObject({x:-26,z:37,w:9});
+    expect(items.get('tea-table')).toMatchObject(
+      {x:-3,z:5,w:4,d:36.5,rotDeg:180});
+    expect(items.get('mushroom1')).toMatchObject({x:-3,z:50});
+    expect(items.get('mushroom2')).toMatchObject({x:-25,z:42});
+    expect(items.get('enemy-nuxwt9')).toMatchObject({x:-29,z:63});
+    // medium teapot integrated at exact south-entry coords, tier 2
+    const mush=CH4_WONDERLAND.sections[1]!;
+    const teapot=mush.placements.find(pl=>
+      pl.typeId==='neon-royal-teapot'&&pl.x===-29&&pl.z===63);
+    expect(teapot).toBeTruthy();
+    expect(placementToSpawn(teapot!).health).toBe(420);
+    // special assets: 4 giant cards + hare + 2 cutscene anchors
+    const cards=ch4Placement.items.filter(i=>
+      i.subtype==='giant-playing-card');
+    expect(cards.map(c=>[c.x,c.z,c.rotDeg])).toEqual(
+      [[-15,20,-12],[15,-4,10],[-15,-42,8],[15,-60,-8]]);
+    expect(items.get('special-march-hare')).toMatchObject(
+      {x:3,z:-17.5,wave:1});
+    expect(items.get('special-cutscene-tea')).toMatchObject({x:7,z:-14});
+    expect(items.get('special-cutscene-castle')).toMatchObject({x:0,z:-28});
+    const west=ch4Placement.barriers.find(b=>b.id==='barrier-west');
+    expect(west).toMatchObject({x:-34,z:73,w:1,d:136});
+    const wing=ch4Placement.sections.find(sec=>sec.id==='sec-68etir');
+    expect(wing).toMatchObject({x:-27,z:30,w:14,d:54});
   });
   it('toCampaignLevel adapter: gates/beacons shape, wave-0 spawns only',()=>{
     for(const level of LINEAR_LEVELS){

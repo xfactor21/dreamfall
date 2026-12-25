@@ -1656,8 +1656,8 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
           const py=terrain(px,z);
           const buried=solids.some(b=>b.bottom<1&&b.top>py+0.9
             &&px>b.minX&&px<b.maxX&&z>b.minZ&&z<b.maxZ)
-            // tea table solid is authored after section pickups
-            ||(level.id==='ch4-wonderland'&&px>0&&px<14&&z>5.5&&z<8.5);
+            // tea banquet solid (Chris v4 -3,5 4x36.5) authored later
+            ||(level.id==='ch4-wonderland'&&px>-5&&px<-1&&z>-13.25&&z<23.25);
           if(!buried)break;
           px+=2.5;
         }
@@ -1850,25 +1850,30 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   // coords, tea table + teacup cover, tea-river covert strip, and the
   // random-grenade-mod secret cache between the still guards.
   if(level.id==='ch4-wonderland'){
-    addDestructible(-12,43,0);addDestructible(-26,55,1);
-    addDestructible(4,58,0);
+    addDestructible(-3,50,0);addDestructible(-25,42,1);
+    addDestructible(4,58,0); // Chris v4 exact mushroom coords
     // Procedural tea set = fallback. 0.24.3: new tea-table GLB
     // (Chris pack Dec 24, LOD1 table-only: chairs/candelabra/place
     // settings, idle flame flicker + cups_rattle/table_shake/
     // chair_tip) replaces the table; the giant cover cups split out
     // of the previous GLB into wonderland-tea-cups (same transforms,
     // cup cover solids below stay authoritative).
+    // Chris v4 exact: long north-south banquet (-3,5), footprint
+    // 4 x 36.5, rot180, along the tea river's west bank. Built on
+    // as three GLB table segments end-to-end (no grotesque stretch);
+    // procedural fallback is the full exact footprint.
     const teaTableProcedural:THREE.Object3D[]=[];
-    teaTableProcedural.push(box(14,1.1,2.5,matCover,7,
-      terrain(7,7)+0.55,7,{solid:false}));
-    teaTableProcedural.push(box(14.4,0.22,2.9,matTrimA,7,
-      terrain(7,7)+1.2,7,{solid:false,collide:false}));
-    // Table solid (0.24.3 spec): cover height 1.1 under the 1.54 m
-    // tabletop+candelabra read; chairs at the ends/sides are visual.
-    solids.push(solid(7,7,14.1,2.35,0,1.1,'cover'));
+    teaTableProcedural.push(box(4,1.1,36.5,matCover,-3,
+      terrain(-3,5)+0.55,5,{solid:false}));
+    teaTableProcedural.push(box(4.4,0.22,36.9,matTrimA,-3,
+      terrain(-3,5)+1.2,5,{solid:false,collide:false}));
+    // Table solid: exact footprint, cover height 1.1 under the
+    // 1.54 m tabletop+candelabra read. Giant teapot (-2,-3) hovers
+    // over the banquet's north stretch; defend ring stays east bank.
+    solids.push(solid(-3,5,4,36.5,0,1.1,'cover'));
     const teaCupProcedural:THREE.Object3D[]=[];
-    for(const [cx,cz] of [[15.2,9.4],[15,4.5],[-1.1,9.5],
-        [-1.4,4.7]] as const){
+    for(const [cx,cz] of [[2,10],[12,4],[2,-2],
+        [2,16]] as const){ // Chris v4 teacup cover (2,10)/(12,4) + east-bank pair
       teaCupProcedural.push(cyl(1.05,0.8,1.5,
         std({color:'#fdf6ec',roughness:0.35}),cx,
         terrain(cx,cz)+0.75,cz,20,'cover'));
@@ -1896,8 +1901,20 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       .then(({group,source,animations})=>{
       if(source!=='glb')return;
       for(const o of teaTableProcedural)o.visible=false;
-      // Chris table runs east-west; model table runs north-south.
-      group.position.set(7,0.14,7);group.rotation.y=Math.PI/2;
+      // Model table runs north-south = Chris v4 banquet axis.
+      // Three segments fill the exact 36.5 m footprint; centre
+      // segment carries the mixer/idle/mad-turn clips, flanks are
+      // static clones (shared geometry, no extra draw setup).
+      group.position.set(-3,0.14,5);group.rotation.y=Math.PI;
+      for(const dz of[-12.17,12.17]){
+        const seg=group.clone(true);
+        seg.position.set(-3,0.14,5+dz);seg.rotation.y=Math.PI;
+        seg.traverse(o=>{if(o instanceof THREE.Mesh){
+          o.receiveShadow=true;
+          o.castShadow=!/flame|setcup|plate|spare|stack|centre/
+            .test(o.name);}});
+        scene.add(seg);
+      }
       group.traverse(o=>{
         if(o instanceof THREE.Mesh){
           o.receiveShadow=true;
@@ -1920,7 +1937,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       .then(({group,source})=>{
       if(source!=='glb')return;
       for(const o of teaCupProcedural)o.visible=false;
-      group.position.set(7,0,7);group.rotation.y=Math.PI/2;
+      group.position.set(-3,0,5);group.rotation.y=Math.PI;
       group.traverse(o=>{
         if(o instanceof THREE.Mesh){
           o.castShadow=true;o.receiveShadow=true;
@@ -1948,15 +1965,16 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     // the asset sheet; front-only access, giant drawbridge + moat,
     // indoor great-hall mini-level inside.
     void castleProcedural;
-    // Asset pack 0.1.4 Hall of Doors gate at Chris placement (12,40):
-    // wall solids + gate solid until hall clears, then open clip.
-    solids.push(solid(7.9,40,3.8,1,0,7,'wall'));
-    solids.push(solid(16.1,40,3.8,1,0,7,'wall'));
-    const doorGateSolid=solid(12,40,4.4,1,0,5,'gate');
+    // Hall of Doors gate at Chris v4 exact (-26,37), w9: the west
+    // passage into the Mushroom wing (divider gate gapX -24,z36).
+    // Flank solids + gate solid until hall clears, then open clip.
+    solids.push(solid(-29.2,37,2.6,1,0,7,'wall'));
+    solids.push(solid(-22.8,37,2.6,1,0,7,'wall'));
+    const doorGateSolid=solid(-26,37,4.4,1,0,5,'gate');
     solids.push(doorGateSolid);
     void assets.loadTerrain('wonderland-gate').then(({group,source,animations})=>{
       if(source!=='glb')return;
-      group.position.set(12,0,40);
+      group.position.set(-26,0,37);group.rotation.y=0;
       group.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
       scene.add(group);
       const mixer=new THREE.AnimationMixer(group);
@@ -1978,6 +1996,30 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         }
       });
     }).catch(()=>{/* divider gate still carries progression */});
+    // Chris v4 special assets: giant playing cards at exact
+    // centres/rotations (footprint 3x9 in editor; built on as
+    // 4.5 x 6.75 standing cards, cover solids).
+    for(const [suit,col,cx,cz,deg] of [
+        ['♠','#1c1030',-15,20,-12],['♥',RED,15,-4,10],
+        ['♦',RED,-15,-42,8],['♣','#14532d',15,-60,-8]] as const){
+      const card=box(4.5,6.75,0.3,std({map:cardTex(suit,col),
+        roughness:0.55,emissive:'#ffffff',
+        emissiveMap:cardTex(suit,col),emissiveIntensity:0.22}),
+        cx,terrain(cx,cz)+3.38,cz,
+        {solid:'cover',ry:deg*Math.PI/180});
+      card.name='giant-playing-card-chris-v4';
+    }
+    // Chris v4 west barrier exact (-34,73) 1x136 + new west-wing
+    // section (-27,30) 14x54: authored outer wall segment and zone
+    // tint. Built on: bounds perimeter stays, so the segment's
+    // northward offset never opens a hole out of the level.
+    box(1,16,136,matWall,-34,8,73);
+    box(1.2,0.4,136,matTrimA,-34,15.8,73,{solid:false,collide:false});
+    const wing=new THREE.Mesh(new THREE.PlaneGeometry(14,54),
+      new THREE.MeshBasicMaterial({color:'#1e3a5f',transparent:true,
+        opacity:0.18,depthWrite:false}));
+    wing.rotation.x=-Math.PI/2;wing.position.set(-27,0.06,30);
+    scene.add(wing);
     const cache=makePickup('ch4-grenade-mod-cache','ammo',-26,
       terrain(-26,32),32);
     cache.amount=2;cache.respawnSec=99999;pickupStates.push(cache);
