@@ -4,6 +4,7 @@ import {normalizeLoadout,DEFAULT_LOADOUT,type Loadout}
 import {normalizeGrenadeSave,DEFAULT_GRENADE_SAVE,type GrenadeSave}
   from '../weapons/grenades';
 import {DEFAULT_GRENADE_MOD} from './grenadeMods';
+import {ownedRelics} from '../worlds/linear/schematic';
 
 /** Player save (localStorage `dreamfall-demo-v2`, v5-compatible key).
  *  Arena unlocks are NOT stored separately: they derive from
@@ -39,6 +40,9 @@ export interface Save{
   difficulty:'rookie'|'standard'|'nightmare';
   audioVolume:number; muted:boolean; reducedFlash:boolean; reducedMotion:boolean;
   campaign:{unlocked:number;completed:number[];stars:Record<string,number>};
+  /** 0.24.14 schematic unlockable relics (one per chapter). Derived
+   *  from campaign.completed on merge, so old saves migrate. */
+  relics:string[];
 }
 export const SAVE_KEY='dreamfall-demo-v2';
 export const DEFAULT_SAVE:Save={
@@ -50,7 +54,7 @@ export const DEFAULT_SAVE:Save={
   arena:'clock',pass:false,totalKills:0,bestWave:0,
   equippedBanner:'bn-x',passTiersClaimed:[],difficulty:'standard',
   audioVolume:0.8,muted:false,reducedFlash:false,reducedMotion:false,
-  campaign:{unlocked:1,completed:[],stars:{}},
+  campaign:{unlocked:1,completed:[],stars:{}},relics:[],
 };
 /** Defensive merge: unknown/corrupt fields fall back, nested campaign is
  *  merged (not replaced), ids are validated against content so a stale save
@@ -130,6 +134,8 @@ export function mergeSave(raw:unknown):Save{
     for(const done of s.campaign.completed)
       s.campaign.unlocked=Math.max(s.campaign.unlocked,Math.min(6,done+1));
   }
+  s.relics=ownedRelics(Array.isArray(r.relics)?r.relics.filter(
+    (x):x is string=>typeof x==='string'):undefined,s.campaign.completed);
   if(typeof r.equippedBanner==='string'&&STORE.banners.some(b=>b.id===r.equippedBanner))s.equippedBanner=r.equippedBanner;
   if(Array.isArray(r.passTiersClaimed))s.passTiersClaimed=[...new Set(r.passTiersClaimed.filter((x):x is number=>typeof x==='number'&&x>=1&&x<=20))];
   if(r.difficulty==='rookie'||r.difficulty==='standard'||r.difficulty==='nightmare')s.difficulty=r.difficulty;

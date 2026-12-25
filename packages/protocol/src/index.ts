@@ -35,7 +35,25 @@ export type CoopPayload=
      holdSec:number;elapsedSec:number;kills:number;enemies:CoopEnemyState[]}
   |{kind:'damage';enemy:number;amount:number;headshot:boolean;
      resonant?:boolean}
-  |{kind:'aoe';x:number;z:number;radius:number;amount:number}
+  /** Guest destructible/grenade AoE intent: host applies real
+   *  falloff (peak at centre -> minAmount at rim), never flat. */
+  |{kind:'aoe';x:number;z:number;radius:number;amount:number;
+     minAmount?:number}
+  /** Guest shot a destructible: host owns its state, broadcasts
+   *  destructible-down so every client drops the same prop. */
+  |{kind:'destructible';id:string;amount:number}
+  |{kind:'destructible-down';id:string}
+  /** 0.24.15 SEC-2 relic shrine: guest claim -> host party grant. */
+  |{kind:'relic-claim';relicId:string}
+  |{kind:'relic';relicId:string}
+  /** Queen hazards are host-simulated; attack + state relay so
+   *  guests see/dodge/take the same hazards locally. */
+  |{kind:'queen-attack';attackId:string;round:number;damage:number;
+     queen:{x:number;y:number;z:number}}
+  |{kind:'queen-state';state:'stagger'|'cage-notch'|'clear'|'cage-open';
+     notches?:number}
+  /** Cinematic sync: host play/skip drives guests (no fall-behind). */
+  |{kind:'cinematic';shot:string;action:'play'|'skip'}
   |{kind:'objective-hit';target:string;key:string;onBeat:boolean;inChamber:boolean}
   |{kind:'shard';index:number}
   |{kind:'hurt';toId:string;amount:number;

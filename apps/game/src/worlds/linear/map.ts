@@ -12,7 +12,7 @@ import {terrainHeight,RIVER_Z,RIVER_HALF,WATER_Y,solid,makeDestructible,
 import {buildSky} from '../sky';
 import {applyEnvironment,softParticles,createWater,platePbr,barkPbr,
   codePbr,brushedMetalPbr,roundedBoxGeo,cylinderGeo,glowMaterial,
-  createMovingPlatforms,lightShaft,batchStaticMeshes,dedupeMaterials,
+  createMovingPlatforms,lightShaft,batchStaticMeshes,dedupeMaterials,mergeAnimatedChildren,
   makeDistanceCuller,instancedScatter,scatterPoints,interactableProp,
   bouncePadVisual,makeBlastFx,makePickupRig,placeScultaProps,
   type WaterRig,type PropPalette,type ScultaPlacement} from '../fx';
@@ -24,6 +24,7 @@ import {CH1_MONUMENT_PLATFORMS,CH2_MONUMENT_PLATFORMS,CH2_FALL_STATICS,
 import {assets,normalizeToHeight} from '../../assets/loader';
 import {missionFor,secretForSection,secretPickupId,
   type SecretPath} from '../../gameplay/missions';
+import {relicAnchorsForChapter} from './schematic';
 
 /** TRUE linear campaign maps (Mega Upgrade A2/B1-B4): ~135 m winding A→B
  *  routes on their own themed maps — S-curve divider walls with offset
@@ -1597,6 +1598,50 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       glow(i===level.sections.length-1?PINK:CYAN,2.0));
     beacon.position.set(wp.x,wp.y+4.6,wp.z);
     scene.add(beacon);beacons.push(beacon);spinners.push(beacon);
+    // 0.24.14 schematic landmark signposts: every SEC-1..4 that maps
+    // to this director section gets a glowing in-world sign naming
+    // the sheet section + its landmarks, at the phase waypoint when
+    // the SEC is a monument phase. Visual only (no solid/collider),
+    // offset off the route spine so it never blocks a fight lane.
+    level.schematic.sections
+      .filter(ss=>ss.mapsTo.sectionId===s.id)
+      .forEach((ss,k)=>{
+        const phase=ss.mapsTo.phaseId
+          ?s.phases?.find(ph=>ph.id===ss.mapsTo.phaseId):undefined;
+        const anchor=phase?.waypoint??wp;
+        const side=(i+k)%2?1:-1;
+        const sx=Math.max(B.minX+2,Math.min(B.maxX-2,anchor.x+side*6.5));
+        const sz=anchor.z+4.5+k*1.5;
+        const sy=Math.max(terrain(sx,sz),anchor.y);
+        const grp=new THREE.Group();
+        grp.name=`schematic-landmark-${ss.id}`;
+        const post=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.13,2.6,8),
+          matDark);
+        post.position.set(0,1.3,0);grp.add(post);
+        const gem=new THREE.Mesh(new THREE.OctahedronGeometry(0.3),
+          glow(ss.id==='SEC-4'?PINK:GOLD,1.9));
+        gem.position.set(0,2.85,0);grp.add(gem);spinners.push(gem);
+        const cv=document.createElement('canvas');
+        cv.width=512;cv.height=128;
+        const c=cv.getContext('2d')!;
+        c.fillStyle='rgba(7,3,18,0.82)';
+        c.beginPath();c.roundRect(6,6,500,116,18);c.fill();
+        c.strokeStyle=ss.id==='SEC-4'?'#ff2d95':'#ffc440';
+        c.lineWidth=4;c.stroke();
+        c.textAlign='center';
+        c.fillStyle='#ffffff';c.font='900 40px system-ui,sans-serif';
+        c.fillText(`${ss.id} · ${ss.name.toUpperCase()}`,256,56,480);
+        c.fillStyle='#a5f3fc';c.font='600 25px system-ui,sans-serif';
+        c.fillText(ss.landmarks.join(' · '),256,96,480);
+        const tex=new THREE.CanvasTexture(cv);
+        tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+        const label=new THREE.Sprite(new THREE.SpriteMaterial(
+          {map:tex,transparent:true,depthWrite:false}));
+        label.scale.set(7.2,1.8,1);label.position.set(0,3.9,0);
+        grp.add(label);
+        grp.position.set(sx,sy,sz);
+        scene.add(grp);
+      });
     const isMonument=s.kind==='monument';
     // elevated deck + stairs + ramp (the "no stairs" fix, every chapter)
     // Monument sections bring their own bespoke geometry (above).
@@ -1651,8 +1696,23 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         addInteractable('switch',clampX(cx-away*4.6),wp.z+5,
           {linkedId:crystal.id});
       }else{
-        addInteractable('cover',clampX(wp.x+away*6.5),wp.z+6,
-          {ry:away*0.3});
+        // Keep destructible cover off the route spine (Ch.1 authored
+        // route bends through the generic offset — audit caught it).
+        let coverX=clampX(wp.x+away*6.5);const coverZ=wp.z+6;
+        const routeDist=(x:number,z:number)=>{
+          let best=Infinity;
+          for(let ri=0;ri<level.route.length-1;ri++){
+            const ra=level.route[ri]!,rb=level.route[ri+1]!;
+            const dx=rb.x-ra.x,dz=rb.z-ra.z;
+            const t=Math.max(0,Math.min(1,
+              ((x-ra.x)*dx+(z-ra.z)*dz)/(dx*dx+dz*dz||1)));
+            best=Math.min(best,Math.hypot(x-(ra.x+dx*t),z-(ra.z+dz*t)));
+          }
+          return best;
+        };
+        for(let k=0;k<6&&routeDist(coverX,coverZ)<3.2;k++)
+          coverX=clampX(coverX+away*1.8);
+        addInteractable('cover',coverX,coverZ,{ry:away*0.3});
       }
       // pickups: health at the checkpoint, ammo/coin in the fight
       // health at the section's south entrance (checkpoint offsets
@@ -2276,7 +2336,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     };
     addBounce(-84,-52);addBounce(-89,-82);
     const mushStem=cyl(0.7,1.0,1.6,std({color:'#e8dcc8',roughness:0.85}),
-      -89,terrain(-89,-82)+0.8,-82,18,'prop');
+      -89,terrain(-89,-82)+0.8,-82,18,false); // bounce mushroom: pad center must be standable
     void mushStem;
     const mushCap=new THREE.Mesh(
       new THREE.SphereGeometry(1.75,22,13,0,Math.PI*2,0,Math.PI/2),
@@ -2562,7 +2622,6 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     scene.add(instancedScatter(skyGeo,skyMat,skyline,'skyline'));
     skylineCount=skyline.length;
   }
-  const pickupRig=makePickupRig(scene,pickupStates);
   const scultaIds=placeScultaProps(scene,scultaPlacements,palette);
 
   // --- finale landmark (small original the BR arena enlarges) ---
@@ -2810,17 +2869,144 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     }
     return{result,x:state.x,z:state.z,kind:state.kind,chained};
   };
+  // --- 0.24.15 schematic recreation layer: SEC-2 relic shrine,
+  // traversal anchors, bespoke landmark meshes. Shared geometries +
+  // theme materials; static parts batch below, rings spin. No solids
+  // on shrine/anchors (walk-over grant, dash-through verbs). ---
+  {
+    const grant=level.schematic.unlockable.grant;
+    const shrineGeo=new THREE.CylinderGeometry(0.32,0.48,2.3,10);
+    const ringGeo=new THREE.TorusGeometry(0.85,0.09,8,28);
+    const gemGeo=new THREE.OctahedronGeometry(0.42);
+    const sy=Math.max(terrain(grant.shrine.x,grant.shrine.z),
+      grant.shrine.y);
+    const shrine=new THREE.Group();
+    shrine.name=`relic-shrine-${level.schematic.unlockable.id}`;
+    const post=new THREE.Mesh(shrineGeo,matDark);
+    post.position.y=1.15;post.castShadow=true;shrine.add(post);
+    const sring=new THREE.Mesh(ringGeo,matTrimA);
+    sring.rotation.x=Math.PI/2;sring.position.y=0.16;shrine.add(sring);
+    spinners.push(sring);
+    const sgem=new THREE.Mesh(gemGeo,glow(kit.trimA,2.4));
+    sgem.position.y=2.75;shrine.add(sgem);spinners.push(sgem);
+    for(const sx of[-1,1]){
+      const wing=new THREE.Mesh(new THREE.BoxGeometry(0.16,1.7,0.5),
+        matTrimB);
+      wing.position.set(sx*0.75,1.5,0);wing.rotation.z=sx*-0.35;
+      shrine.add(wing);
+    }
+    shrine.position.set(grant.shrine.x,sy,grant.shrine.z);
+    scene.add(shrine);
+    // Traversal anchors: glowing ring + core, labelled by kind colour.
+    const anchorRingGeo=new THREE.TorusGeometry(0.95,0.1,8,30);
+    const anchorCoreGeo=new THREE.OctahedronGeometry(0.3);
+    for(const a of relicAnchorsForChapter(level.chapter)){
+      const g=new THREE.Group();g.name=`relic-anchor-${a.id}`;
+      const col=a.kind==='updraft'?GREEN:a.kind==='flicker-gate'?CYAN
+        :a.kind==='wallrun'?RED:PINK;
+      const ring=new THREE.Mesh(anchorRingGeo,glow(col,2.2));
+      g.add(ring);spinners.push(ring);
+      const core=new THREE.Mesh(anchorCoreGeo,glow('#ffffff',1.8));
+      g.add(core);
+      if(a.kind==='updraft'||a.kind==='flicker-gate'){
+        const col2=new THREE.Mesh(
+          new THREE.CylinderGeometry(1.5,1.9,Math.max(2,a.y),14,1,true),
+          new THREE.MeshBasicMaterial({color:col,transparent:true,
+            opacity:0.14,side:THREE.DoubleSide,depthWrite:false}));
+        col2.position.y=-a.y/2+0.4;g.add(col2);
+      }
+      if(a.kind==='wallrun'){
+        const panel=new THREE.Mesh(new THREE.BoxGeometry(3.4,4.6,0.3),
+          std({color:'#2c1c4d',roughness:0.5,metalness:0.4,
+            emissive:RED,emissiveIntensity:0.35}));
+        panel.position.set(0,-0.6,-1.1);g.add(panel);
+      }
+      g.position.set(a.x,a.y,a.z);scene.add(g);
+    }
+    // Bespoke landmarks the sheets name (were signpost-only).
+    if(level.chapter===1){
+      // Werdalrien Stairs: brass stair flight beside the lift shaft.
+      for(let i=0;i<6;i++)
+        box(2.6,0.32,1.1,matBrass,-4.6,0.35+i*0.62,6-i*1.15,
+          {solid:'platform'});
+      // Gearheart Key: floating key at the Warden stairs deck.
+      const key=new THREE.Group();key.name='gearheart-key';
+      const bow=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.11,8,22),
+        glow(GOLD,2.2));key.add(bow);
+      const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,1.5,8),
+        glow(GOLD,2.2));shaft.position.y=-0.95;key.add(shaft);
+      for(const dy of[-1.35,-1.65]){
+        const tooth=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.14,0.14),
+          glow(GOLD,2.2));tooth.position.set(0.24,dy,0);key.add(tooth);
+      }
+      key.position.set(9,5.2,-40);scene.add(key);spinners.push(key);
+    }
+    if(level.chapter===3){
+      // Mother Grove: ring of giant mushrooms around the boss deck.
+      for(let i=0;i<7;i++){
+        const a=i/7*Math.PI*2,x=Math.cos(a)*11,z=-64+Math.sin(a)*9;
+        cyl(0.5,0.8,3.4,matCover,x,terrain(x,z)+1.7,z,10,false); // grove ring visual: never blocks boss-deck spawns
+        blob(2.1,glow(GREEN,0.55),x,terrain(x,z)+3.9,z,i+3,0.45);
+      }
+    }
+    if(level.chapter===4){
+      // Riddle door frames around the MOON/KEY/GRIN nodes.
+      for(const [x,z] of [[4,43],[12,41.5],[19,43]] as const){
+        const gy=terrain(x,z);
+        for(const sx of[-1,1])
+          box(0.4,3.6,0.4,matDark,x+sx*1.15,gy+1.8,z,{solid:'prop'});
+        box(2.7,0.45,0.5,matTrimA,x,gy+3.75,z,
+          {solid:false,collide:false});
+      }
+    }
+    if(level.chapter===6){
+      // Seam ring at the Black Door (untie channel read).
+      const seam=new THREE.Mesh(new THREE.TorusGeometry(4.6,0.16,8,44),
+        glow(RED,2.0));
+      seam.rotation.x=Math.PI/2;seam.position.set(0,1.05,-64);
+      seam.name='seam-untie-ring';scene.add(seam);spinners.push(seam);
+      for(let i=0;i<3;i++){
+        const a=i/3*Math.PI*2;
+        const cry=new THREE.Mesh(new THREE.OctahedronGeometry(0.55),
+          glow('#ff9a5c',2.0));
+        cry.position.set(Math.cos(a)*4.6,2.2,-64+Math.sin(a)*4.6);
+        scene.add(cry);spinners.push(cry);
+      }
+    }
+  }
+  // Unbury pickups: authored shrine/cache points can land inside
+  // barrier/divider solids (exact placement vs interpreted walls).
+  // Meshes stay exact; the collectible point spirals to the nearest
+  // standable spot so every pickup is actually reachable.
+  for(const pk of pickupStates){
+    const buried=(x:number,z:number,y:number)=>solids.some(b=>
+      b.bottom<1&&b.top>y+0.9&&b.bottom<y+1
+      &&x>b.minX&&x<b.maxX&&z>b.minZ&&z<b.maxZ);
+    if(!buried(pk.x,pk.z,pk.y))continue;
+    outer:for(let r=1;r<=11;r+=0.8){
+      for(let k=0;k<12;k++){
+        const a=k/12*Math.PI*2;
+        const nx=pk.x+Math.cos(a)*r,nz=pk.z+Math.sin(a)*r;
+        const ny=terrain(nx,nz);
+        if(!buried(nx,nz,ny)){pk.x=nx;pk.z=nz;pk.y=ny;break outer}
+      }
+    }
+  }
+  const pickupRig=makePickupRig(scene,pickupStates);
   // 0.10 perf: batch static meshes (exclude animated/objective/gates/
   // destructible pivots/platforms); colliders hidden-originals.
   const batchExclude:THREE.Object3D[]=[...spinners,...beacons,...gateBars,
     ...gates.map(g=>g.mesh),...objectiveMeshes.map(o=>o.mesh),
     ...fallAnims.map(f=>f.pivot),
     ...(platformRig?[platformRig.group]:[])];
+  mergeAnimatedChildren([...spinners,...beacons]);
   dedupeMaterials(scene,batchExclude);
   const batchReport=batchStaticMeshes(scene,{exclude:batchExclude,
-    // 96m cells: map is 48x152 inside 190m fog, so coarser cells
-    // merge more without losing meaningful culling (Pass 6 audit)
-    cellSize:96,hiddenOriginals:colliders});
+    // 512m cells (0.24.15 perf): fog is 190m and the distance
+    // culler hides far groups, so coarser cells merge far more
+    // (Ch.1 authored district was 515 draws at 96m) without losing
+    // meaningful culling.
+    cellSize:512,hiddenOriginals:colliders});
   const distanceCuller=makeDistanceCuller(scene);
   const update=(dt:number,t:number)=>{
     sky.update(dt,t);amb.update(t);distanceCuller.update();

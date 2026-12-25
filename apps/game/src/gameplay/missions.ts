@@ -23,6 +23,8 @@ export type MissionKind=
   |'reach-exit'        // reach
   |'destroy-targets'   // destroy: shoot N themed targets, any order
   |'sequence-puzzle'   // sequence: shoot N targets in the taught order
+  |'door-riddle'       // riddle: sequence doors, wrong door = ambush
+  |'seam-untie'        // untie: hold seam ring, then boss clear
   |'monument-composite';
 
 /** Director section kind each mission verb must be wired to. */
@@ -31,6 +33,7 @@ export const MISSION_DIRECTOR_KIND:Record<MissionKind,string>={
   'charge-ring':'charge','resonant-kills':'resonant',
   'shard-collect':'collect','reach-exit':'reach',
   'destroy-targets':'destroy','sequence-puzzle':'sequence',
+  'door-riddle':'riddle','seam-untie':'untie',
   'monument-composite':'monument',
 };
 
@@ -134,11 +137,14 @@ export const SECTION_MISSIONS:SectionMission[]=[
     'Mother Guardian with runner waves trickling in; shoot the mushroom stem out from under its cap.',
     ['mushroom pillar','shootable cover','diagonal wall-ledge','bounce pad']),
   // --- Ch.4 Wonderland ---
-  m('ch4-wonderland','hall-of-doors','wave-elimination',
+  m('ch4-wonderland','hall-of-doors','door-riddle',
     'The Door That Isn\'t Lying',
-    'Three waves on the checkerboard — Card Knights, Neon Royal Teapot, Cheshires. Clear them and the glowing door gate opens.',
-    ['mushroom pillar','chain barrels','puzzle door (shootable cover)','bounce pad'],
-    {secretId:'ch4-hall-cache'}),
+    'Three lying doors on the checkerboard: shoot MOON, KEY, GRIN in order. Wrong door springs a Cheshire ambush; knights/teapot/Cheshires are pressure, not the lock.',
+    ['riddle door nodes (sequence targets)','mushroom pillar','chain barrels','bounce pad'],
+    {secretId:'ch4-hall-cache',
+     targets:[t('ch4-door-moon','MOON DOOR',4,43,1.7),
+       t('ch4-door-key','KEY DOOR',12,41.5,1.7),
+       t('ch4-door-grin','GRIN DOOR',19,43,1.7)]}),
   m('ch4-wonderland','mushroom-forest','wave-elimination',
     'Grins in Three Waves',
     'Cheshire waves blink in over the deck while knights climb the stairs; drop mushroom caps on the grins between waves.',
@@ -192,10 +198,10 @@ export const SECTION_MISSIONS:SectionMission[]=[
     'Husk Brute guards the ring deck; shard-bat adds trickle over the jump stack. Its ember core is the weak point.',
     ['crystal pillar','hanging crate + switch','jump stack','side door'],
     {secretId:'ch6-ring-cache'}),
-  m('ch6-black-door','monolith-warden','boss-duel',
+  m('ch6-black-door','monolith-warden','seam-untie',
     'Untie the Lock',
-    'Phased Warden: summons at 66%/33%, nova charge, seam sweep. Kite the ring, ride the beat, use the diagonal ledge to break the sweep.',
-    ['shootable cover','diagonal wall-ledge','bounce pad']),
+    'Hold the seam ring 12s under the Warden\'s hunt to untie the Door, then kill him core-exposed: summons at 66%/33%, nova charge, seam sweep.',
+    ['seam ring (untie channel)','shootable cover','diagonal wall-ledge','bounce pad']),
 ];
 
 const ph=(levelId:string,sectionId:string,phaseId:string,title:string,

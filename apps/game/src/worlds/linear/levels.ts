@@ -2,6 +2,8 @@ import type {CampaignLevel} from '@dreamfall/content';
 import {enemyTypeById,enemyTypesForLevel,placementToSpawn,
   cheshirePlacement,teapotPlacement,type EnemyPlacement} from './enemies';
 import {gateZBetween} from './topology';
+import {SCHEMATIC_BY_CHAPTER,type LevelSchematic} from './schematic';
+export type {LevelSchematic,SchematicSection,SchematicUnlockable} from './schematic';
 
 /** Linear COD-style campaign levels (Mega Upgrade A2/A3): TRUE A→B routes,
  *  ~135 m south→north on their own maps (worlds/linear/map.ts) — winding
@@ -22,7 +24,12 @@ export type SectionKind='clear'|'resonant'|'reach'|'defend'|'charge'|'collect'|'
   /** 0.17: shootable-target missions (gameplay/missions.ts owns the
    *  target list/order; director counts objectiveHits). destroy = any
    *  order, sequence = taught order only (Game rejects wrong hits). */
-  |'destroy'|'sequence';
+  |'destroy'|'sequence'
+  /** 0.24.15: riddle = sequence door nodes (wrong door = ambush,
+   *  never soft-lock; hits complete it, waves are pressure not gate).
+   *  untie = hold the seam ring for durationSec under boss pressure,
+   *  THEN clear the boss (two-stage finale). */
+  |'riddle'|'untie';
 /** One ordered sub-objective inside a monument section (0.9 §3.3):
  *  traverse / clear / charge / resonant / collect reusing the existing
  *  kinds as phases, each with its own waypoint + checkpoint (threshold,
@@ -73,6 +80,8 @@ export interface LinearLevel{
    *  extends minX to -32 per Chris's blockout export Dec 24. */
   bounds?:{minX:number;maxX:number;minZ:number;maxZ:number};
   failState:string;
+  /** 0.24.14 schematic overlay (SEC-1..4/tasks/boss/unlockable). */
+  schematic:LevelSchematic;
   rewards:{coins:number;unlockArena?:string;unlockChapter?:number};
   distinctFromArena:string;
 }
@@ -89,7 +98,7 @@ const FAIL='Death respawns at the section checkpoint; the section resets, cleare
 export const CH1_GEARHEART_RUN:LinearLevel={
   id:'ch1-gearheart-run',chapter:1,title:'Gearheart Run',theme:'clock',
   sub:'Clockwork Tower · linear A → B · steal the Gearheart Key',
-  worldId:'clock',parTimeSec:425,
+  worldId:'clock',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[1]!,
   // Chris editor placement Dec 25 (ch1-gearheart-placement.json,
   // editorVersion 6, exact copy beside this file): four huge authored
   // districts (south / east / west / centre-east), 11 barriers, 23
@@ -117,7 +126,7 @@ export const CH1_GEARHEART_RUN:LinearLevel={
   rewards:{coins:600,unlockArena:'clock',unlockChapter:2},
   distinctFromArena:'Arena Clock is a ring fight around/inside the tower; Gearheart Run climbs THROUGH the Gearheart Clocktower mid-level — gear hall, gear lift, pendulum bridge, bell chamber — then warden stairs + door defense.',
   sections:[
-    {id:'gear-yard',title:'The Gear Yard',kind:'clear',parTimeSec:65,
+    {id:'gear-yard',title:'The Gear Yard',kind:'clear',parTimeSec:75,
      trickleIntervalSec:18,
      label:'Survive three tolls of the Gear Yard',hint:'Wave elimination: the portcullis winds a third per wave — three waves, flankers through the east side door. Hide behind the gear crates; shoot a gear pillar stem and it falls on them.',
      waypoint:{x:-6,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
@@ -129,7 +138,7 @@ export const CH1_GEARHEART_RUN:LinearLevel={
                    beat('EGO','Gearheart Key. The Red Queen has been locking dreamers in. We start by stealing her spare.')],
             complete:[beat('leXy','Yard clear. South door of the tower ahead — in we go, dreamer.')]}},
     {id:'gearheart-clocktower',title:'The Gearheart Clocktower',
-     kind:'monument',parTimeSec:150,monumentName:'Gearheart Clocktower',
+     kind:'monument',parTimeSec:175,monumentName:'Gearheart Clocktower',
      label:'Wind the tower — climb the Gearheart Clocktower',
      hint:'Clear the gear hall (gear teeth sweep the side lanes on the beat), ride the gear lift + pendulum bridge, then strike the bell ON THE BEAT three times. Falling drops you to the hall floor — re-climb, no death.',
      waypoint:{x:0,z:-21,y:8.4,radius:6},checkpoint:{x:0,z:30,y:0},
@@ -145,7 +154,7 @@ export const CH1_GEARHEART_RUN:LinearLevel={
         waypoint:{x:0,z:-17,y:4.2,radius:5},checkpoint:{x:0,z:8,y:0}},
        {id:'bell-chamber',title:'The Bell Chamber',kind:'resonant',need:3,
         label:'Strike the bell on the beat — 3 times',
-        hint:'Shoot the great bell when the ring turns gold. Off-beat strikes clang and wind nothing. Rushers swarm the rafters between strikes.',
+        hint:'Shoot the great bell when the ring turns gold. Off-beat strikes clang and wind nothing. Rushers swarm the rafters between strikes — and every strike rattles the Tower Warden waiting on the stairs beyond.',
         waypoint:{x:0,z:-21,y:8.4,radius:6},checkpoint:{x:0,z:-17,y:4.2}},
      ],
      placements:[
@@ -158,7 +167,7 @@ export const CH1_GEARHEART_RUN:LinearLevel={
      beats:{enter:[beat('leXy','There it is, dreamer. The Gearheart Clocktower — and we are going up through its ribs.'),
                    beat('EGO','Gear hall, gear lift, pendulum bridge, bell. Wind the tower and the north gate opens. Mind the sweeping lanes.')],
             complete:[beat('leXy','Three strikes, gate wound open, hands moving. The tower likes you. Warden stairs north — drop down and keep going.')]}},
-    {id:'warden-stairs',title:'Warden Stairs',kind:'clear',parTimeSec:65,
+    {id:'warden-stairs',title:'Warden Stairs',kind:'clear',parTimeSec:75,
      trickleIntervalSec:22,
      label:'Break the Tower Warden',hint:'Boss duel: kite it around the pillar — or shoot the pillar stem out and drop the whole gear on it. Rusher adds trickle in; the west wall-ledge overlooks the deck.',
      waypoint:{x:6,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-31,y:0},gateZ:-46,
@@ -169,7 +178,7 @@ export const CH1_GEARHEART_RUN:LinearLevel={
      beats:{enter:[beat('leXy','That is the Warden. Big, slow, furious, and wearing our key like a trophy.')],
             complete:[beat('EGO','Warden down. Key secured — and the tower is calling every gear it has left.')]}},
     {id:'crooked-gearworks',title:'The Crooked Gearworks',kind:'clear',
-     parTimeSec:75,trickleIntervalSec:18,
+     parTimeSec:80,trickleIntervalSec:18,
      label:'Fight the east Gearworks — take the north rim',
      hint:'East gate open: clear three waves among the checkpoint shrines, then follow the gold route north-east and west along the rim. The Queen\'s shadow watches the door — a warning, not her yet.',
      waypoint:{x:34,z:-56,y:0,radius:8},checkpoint:{x:24,z:-36,y:0},gateZ:-58,
@@ -184,7 +193,7 @@ export const CH1_GEARHEART_RUN:LinearLevel={
                    beat('leXy','Not her, dreamer. Not yet. Just her warning, painted on the rim. Clear the works, follow the gold line.')],
             complete:[beat('leXy','Gearworks silent. North rim, dreamer — walk her shadow to the door.')]}},
     {id:'clocktower-defense',title:'Clocktower Defense',kind:'defend',
-     durationSec:45,parTimeSec:70,trickleIntervalSec:16,
+     durationSec:45,parTimeSec:75,trickleIntervalSec:16,
      label:'Hold the Clocktower door',hint:'Stay in the door ring — the timer only runs while you hold it. Card cover and the grenade cache are exact authored placements; the Queen effigy is a foreshadow, not a boss.',
      waypoint:{x:-3,z:-72,y:0.8,radius:7},checkpoint:{x:2.7,z:-72.2,y:0},
      gate:'The door winds open over 45 seconds of held ground. Point B is through it.',
@@ -208,7 +217,7 @@ export const CH1_GEARHEART_RUN:LinearLevel={
 export const CH2_CODEFALL_RUN:LinearLevel={
   id:'ch2-codefall-run',chapter:2,title:'Codefall Run',theme:'void',
   sub:'Neon Void · linear A → B · find Alice in the signal',
-  worldId:'void',parTimeSec:320,
+  worldId:'void',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[2]!,
   start:{label:'South Edge — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'Codefall Spire — Point B',x:0,z:-68,y:0.8,radius:4.5},
   route:[{x:0,z:58,y:0},{x:7,z:40,y:0},{x:7,z:36,y:0},{x:0,z:28,y:0},
@@ -221,7 +230,7 @@ export const CH2_CODEFALL_RUN:LinearLevel={
   distinctFromArena:'Arena Void rings the code lake under the waterfall side wall; Codefall Run crosses the lake covert and climbs the Matrix waterfall itself — de-rezzing platforms, summit pylon, then brute gate + spire overload.',
   sections:[
     {id:'glyph-causeway',title:'Glyph Causeway',kind:'sequence',need:3,
-     parTimeSec:45,trickleIntervalSec:25,
+     parTimeSec:70,trickleIntervalSec:25,
      label:'Read the glyphs low to high',hint:'Sequence puzzle: shoot the three glyph pylons in rising order — low (west), mid, high (east). The next pylon pulses big; wrong order does not count. Stalkers strafe wide — lead your shots.',
      waypoint:{x:7,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'Causeway firewall drops when the glyph sequence is read.',
@@ -231,7 +240,7 @@ export const CH2_CODEFALL_RUN:LinearLevel={
                    beat('leXy','And somewhere in this static is a girl humming off-key. That is Alice, dreamer. Follow her.')],
             complete:[beat('leXy','Causeway clear. The basin ahead is glowing — that is the lake, dreamer.')]}},
     {id:'codefall-lake-waterfall',title:'The Codefall Lake & Matrix Waterfall',
-     kind:'monument',parTimeSec:160,monumentName:'Codefall Lake & Matrix Waterfall',
+     kind:'monument',parTimeSec:220,monumentName:'Codefall Lake & Matrix Waterfall',
      label:'Cross the code lake — climb the Matrix waterfall',
      hint:'Wade the lake covert (slide/Ctrl to submerge fully — hidden, but code-integrity drains) and gather signal shards, or take the exposed causeways. Then climb the floating platforms inside the falls: de-rez shards flicker before they vanish on the beat. The lake catches every fall.',
      waypoint:{x:0,z:-14,y:11,radius:6},checkpoint:{x:0,z:28,y:0},
@@ -262,7 +271,7 @@ export const CH2_CODEFALL_RUN:LinearLevel={
      beats:{enter:[beat('leXy','Hear that? A lake made of falling code, and a waterfall you climb like a ladder. Alice is humming in the static below.'),
                    beat('EGO','Cross covert, gather her shards, climb the falls on the beat, hold the pylon. The lake catches you — integrity drain is the price.')] ,
             complete:[beat('leXy','—can anyone hear me? The Queen keeps the key to— …dreamer, that was her, clear as glass. The falls are parting. North. Now.')]}},
-    {id:'null-gate',title:'The Null Gate',kind:'clear',parTimeSec:60,
+    {id:'null-gate',title:'The Null Gate',kind:'clear',parTimeSec:90,
      trickleIntervalSec:20,
      label:'Bring down the Null Brute',hint:'Boss duel with stalker reinforcements. Never trade with the Brute in the open. Use cover and dash, or drop a crystal pillar on it.',
      waypoint:{x:-6,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-26,y:0},
@@ -272,7 +281,7 @@ export const CH2_CODEFALL_RUN:LinearLevel={
      beats:{enter:[beat('leXy','That one deletes things. Walls, plans, confidence. Keep moving.')],
             complete:[beat('EGO','Null Brute down. Spire is yours to overload.')]}},
     {id:'spire-overload',title:'Spire Overload',kind:'charge',
-     durationSec:25,parTimeSec:55,trickleIntervalSec:11,
+     durationSec:25,parTimeSec:100,trickleIntervalSec:11,
      label:'Overload the Codefall Spire',hint:'Stand in the ring to charge. Stepping out pauses it — stalkers will try to push you out.',
      waypoint:{x:0,z:-64,y:0.8,radius:5.5},checkpoint:{x:0,z:-52,y:0},
      gate:'The spire door (Point B) opens at full overload.',
@@ -294,7 +303,7 @@ export const CH2_CODEFALL_RUN:LinearLevel={
 export const CH3_ROOTWAY:LinearLevel={
   id:'ch3-rootway',chapter:3,title:'Rootway',theme:'burrow',
   sub:'Burrow Floor · linear A → B · follow Alice\'s trail',
-  worldId:'burrow',parTimeSec:350,
+  worldId:'burrow',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[3]!,
   start:{label:'South Trail — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'Mother Mushroom — Point B',x:0,z:-68,y:0.8,radius:4.5},
   route:[{x:0,z:58,y:0},{x:-7,z:40,y:0},{x:-7,z:36,y:0},{x:0,z:26,y:0},
@@ -307,7 +316,7 @@ export const CH3_ROOTWAY:LinearLevel={
   distinctFromArena:'Arena Burrow rings the climbable Mother + canopy ring; Rootway goes THROUGH the Hollow Elder mid-level — spiral trunk climb, spore geysers, canopy branch bridges, heart-spore defense — then resonance roots + Guardian.',
   sections:[
     {id:'fern-hollow',title:'Fern Hollow',kind:'collect',need:4,
-     parTimeSec:55,trickleIntervalSec:25,
+     parTimeSec:80,trickleIntervalSec:25,
      label:'Gather the spore-light',hint:'Collect 4 spore-light shards (six glow — two spare, one in the east flank lane). Runners zigzag through the ferns; giant mushrooms are destructible: shoot a stem, drop the cap.',
      waypoint:{x:-7,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'Root curtain parts for gathered light, not for kills.',
@@ -319,7 +328,7 @@ export const CH3_ROOTWAY:LinearLevel={
                    beat('EGO','Runners first. One close blast ends the zigzag.')],
             complete:[beat('leXy','Hollow clear. See that tree? It is not a tree, it is a building with leaves. In we go.')]}},
     {id:'hollow-elder',title:'The Hollow Elder',kind:'monument',
-     parTimeSec:165,monumentName:'The Hollow Elder',
+     parTimeSec:220,monumentName:'The Hollow Elder',
      label:'Wake the Elder — climb the hollow trunk to the canopy',
      hint:'Clear the root cathedral (Ambushers hold the hollow knots), spiral up the root ramp or ride the spore geysers, cross the canopy branch bridges, then defend the heart-spore. Falling drops you a level, never to the start.',
      waypoint:{x:0,z:-18,y:8,radius:6},checkpoint:{x:0,z:26,y:0},
@@ -349,7 +358,7 @@ export const CH3_ROOTWAY:LinearLevel={
      beats:{enter:[beat('leXy','The Hollow Elder. Alice hid in its heart once — the spores still remember her humming.'),
                    beat('EGO','Trunk, spiral, canopy, heart. Wake it and it will point us at the Rabbit Hole.')],
             complete:[beat('leXy','It bloomed! Root bridge north, dreamer — the Elder likes you too.')]}},
-    {id:'resonance-roots',title:'Resonance Roots',kind:'resonant',need:3,parTimeSec:55,
+    {id:'resonance-roots',title:'Resonance Roots',kind:'resonant',need:3,parTimeSec:80,
      label:'Wake the roots on the beat',hint:'Stairs to the root deck. Three Resonance kills wake the old roots — or clear everyone.',
      waypoint:{x:7,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-26,y:0},
      gate:'Awakened roots pull the final curtain aside.',
@@ -358,7 +367,7 @@ export const CH3_ROOTWAY:LinearLevel={
      beats:{enter:[beat('leXy','The roots remember music. Play them three notes on the beat.')],
             complete:[beat('leXy','They are awake — and pointing north. Something huge guards the Mother.')]}},
     {id:'mother-guardian',title:'The Mother Guardian',kind:'clear',
-     parTimeSec:75,trickleIntervalSec:18,
+     parTimeSec:100,trickleIntervalSec:18,
      label:'Defeat the Mother Guardian',hint:'Boss duel with runner waves. Use the mushroom stem as a pillar — or shoot it out from under the cap. Kill its runners first.',
      waypoint:{x:0,z:-64,y:0.8,radius:7},checkpoint:{x:0,z:-52,y:0},
      gate:'Point B — the Mother wakes when her Guardian and brood yield.',
@@ -378,7 +387,7 @@ export const CH3_ROOTWAY:LinearLevel={
 export const CH4_WONDERLAND:LinearLevel={
   id:'ch4-wonderland',chapter:4,title:'Down the Rabbit Hole',theme:'wonderland',
   sub:'Wonderland · linear A → B · rescue Alice from the Red Queen',
-  worldId:'wonderland',parTimeSec:390,
+  worldId:'wonderland',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[4]!,
   // Chris blockout export Dec 24 evening v4
   // (ch4-wonderland-placement.json, editorVersion 4, exact copy in
   // ch4-wonderland-placement.json beside this file): start offset
@@ -402,9 +411,9 @@ export const CH4_WONDERLAND:LinearLevel={
   rewards:{coins:1200,unlockArena:'wonderland',unlockChapter:5},
   distinctFromArena:'Wonderland arena rings the castle (ramparts, turrets, moat); the campaign STORMS it as the final 40% — tea-moat drawbridge, courtyard formation, great hall, phased Red Queen, Alice\'s cage.',
   sections:[
-    {id:'hall-of-doors',title:'Hall of Doors',kind:'clear',parTimeSec:75,
+    {id:'hall-of-doors',title:'Hall of Doors',kind:'riddle',need:3,parTimeSec:95,
      trickleIntervalSec:16,
-     label:'Clear the Hall of Doors — three waves',hint:'Card Knights, a royal teapot, then Cheshires guard the checkerboard hall. Clear all three waves and the glowing door gate opens north — follow the chevrons.',
+     label:'Solve the door riddle — MOON, KEY, GRIN',hint:'Three lying doors guard the hall. Shoot them in the taught order — MOON, then KEY, then GRIN (the next door glows biggest). A wrong door springs a Cheshire ambush; the right three open the gate. Knights and the royal teapot are pressure, not the lock.',
      waypoint:{x:12,z:40,y:0,radius:4.5},checkpoint:{x:6,z:56,y:0},gateZ:36,
      gate:'The little door swings open — the Gearheart Key fits.',
      // Cluster sits SOUTH of the door ring (waypoint z36, r4.5): a
@@ -416,12 +425,17 @@ export const CH4_WONDERLAND:LinearLevel={
        {...teapotPlacement(-8,42,0,1)},
        cheshirePlacement(16,46,0,1,0),cheshirePlacement(5,47,0,1,1),
        {...teapotPlacement(-8,52,2,2)},
-       p('card-knight',8,44,0,2),p('card-knight',14,47,0,2)],
+       p('card-knight',8,44,0,2),p('card-knight',14,47,0,2),
+       // 0.24.15: restored 12th Cheshire (0.18.1 hall wave-2 grin,
+       // lost in the v4 placement pass; test pinned 12 throughout).
+       // South of the door ring, off the route spine, floats over
+       // the checkerboard between the wave-2 knights.
+       cheshirePlacement(11,50,0,2,9)],
      beats:{enter:[beat('leXy','Down the rabbit hole, dreamer. Mind the doors — half of them are lying.'),
                    beat('EGO','Card Knights. Shield discipline, suit ranks. Break their line, take the glowing door.')],
             complete:[beat('leXy','Through! Alice is close — I can hear her arguing with someone royal.')]}},
     {id:'mushroom-forest',title:'Mushroom Forest',kind:'clear',
-     parTimeSec:80,trickleIntervalSec:20,
+     parTimeSec:100,trickleIntervalSec:20,
      label:'Grins in three waves',hint:'Wave elimination on the mushroom deck: Cheshire waves blink in while knights climb the stairs. Shoot a stem and the cap falls — Cheshires hate that.',
      waypoint:{x:-22,z:24,y:2.6,radius:6},checkpoint:{x:-20,z:56,y:0},gateZ:6,
      gate:'The forest path opens when all three waves of grins are gone.',
@@ -438,7 +452,7 @@ export const CH4_WONDERLAND:LinearLevel={
      beats:{enter:[beat('EGO','Cheshire drones blink sideways. Lead them, or drop a mushroom on the grin.')],
             complete:[beat('leXy','Forest clear. Is that… a tea party? Of course it is. Defend the table, dreamer.')]}},
     {id:'mad-tea-party',title:'Mad Tea Party',kind:'defend',
-     durationSec:40,parTimeSec:65,trickleIntervalSec:15,
+     durationSec:40,parTimeSec:85,trickleIntervalSec:15,
      label:'Defend the tea table',hint:'The Mad Hatter himself guards the table — hold the ring across the river and survive him. Teacups are cover; the river is your covert flank.',
      waypoint:{x:7,z:7,y:0,radius:7},checkpoint:{x:0,z:21,y:0},gateZ:-20,
      gate:'The Hatter\'s riddle opens the castle road.',
@@ -459,7 +473,7 @@ export const CH4_WONDERLAND:LinearLevel={
      beats:{enter:[beat('leXy','Forty seconds, dreamer. The Hatter hides the castle road in a riddle — keep his table standing.')],
             complete:[beat('EGO','Riddle solved: "the Queen plays at home." The castle, north. Storm it.')]}},
     {id:'red-queen-castle',title:'The Red Queen\'s Castle',kind:'monument',
-     parTimeSec:170,monumentName:'The Red Queen\'s Castle',
+     parTimeSec:200,monumentName:'The Red Queen\'s Castle',
      label:'Storm the castle — free Alice',
      hint:'Charge the drawbridge winch (or swim the tea-moat covert), break the courtyard formation, then wind the Gearheart Key in the cage ring. The Queen fights in phases: at 66% and 33% she summons her ranks.',
      waypoint:{x:0,z:-64,y:0.8,radius:5.5},checkpoint:{x:0,z:-24,y:0},
@@ -506,7 +520,7 @@ export const CH4_WONDERLAND:LinearLevel={
 export const CH5_LOOM:LinearLevel={
   id:'ch5-loom-of-echoes',chapter:5,title:'The Loom of Echoes',theme:'weave',
   sub:'Dreamweaver Atelier · linear A → B · re-weave Alice\'s thread',
-  worldId:'weave',parTimeSec:360,
+  worldId:'weave',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[5]!,
   start:{label:'Atelier Gate — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'Loom-Heart — Point B',x:0,z:-68,y:0.8,radius:4.5},
   route:[{x:0,z:58,y:0},{x:6,z:40,y:0},{x:6,z:36,y:0},{x:0,z:26,y:0},
@@ -519,7 +533,7 @@ export const CH5_LOOM:LinearLevel={
   distinctFromArena:'Weave arena rings the Loom (curtain divider, shuttle route, thread bridges); the campaign weaves THROUGH it — anchor-shard chasm, shuttle ride through the warp curtain, echo statues, Loom-heart defense.',
   sections:[
     {id:'atelier-gardens',title:'Atelier Gardens',kind:'destroy',need:3,
-     parTimeSec:50,trickleIntervalSec:25,
+     parTimeSec:75,trickleIntervalSec:25,
      label:'Silence the garden statues',hint:'Destroy mission: shatter the 3 echo statues (west, heart, east — any order) holding the garden gate. Thread Wraiths strafe in sine waves; Use the statue lanes and dash for cover here.',
      waypoint:{x:6,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'The garden gate threads open when the statues sleep again.',
@@ -529,7 +543,7 @@ export const CH5_LOOM:LinearLevel={
                    beat('EGO','Anyone can shoot. Dreamers build. This whole chapter is building under fire.')],
             complete:[beat('leXy','Gardens clear. Mind the chasm ahead — there is no bridge. There is you.')]}},
     {id:'loom-of-echoes',title:'The Loom of Echoes',kind:'monument',
-     parTimeSec:165,monumentName:'The Loom of Echoes',
+     parTimeSec:215,monumentName:'The Loom of Echoes',
      label:'Weave the crossing — ride the shuttle through the warp',
      hint:'Gather 3 anchor shards across the chasm (thread bridges and the trench floor route cross it; falls are caught), ride the shuttle north through the warp curtain, then shatter the 3 echo statues blocking the heart deck.',
      waypoint:{x:0,z:-19,y:5,radius:6},checkpoint:{x:0,z:26,y:0},
@@ -562,7 +576,7 @@ export const CH5_LOOM:LinearLevel={
      beats:{enter:[beat('leXy','A loom the size of a cathedral, dreamer. Alice\'s thread is the gold one. I can see it fraying.'),
                    beat('EGO','Anchors, shuttle, statues. Build the crossing, ride the warp, break the echoes.')],
             complete:[beat('leXy','Statues shattered, curtain parted. Her thread is humming again — nearly home.')]}},
-    {id:'echo-gallery',title:'Echo Gallery',kind:'clear',parTimeSec:75,
+    {id:'echo-gallery',title:'Echo Gallery',kind:'clear',parTimeSec:95,
      trickleIntervalSec:18,
      label:'The gallery wakes in waves',hint:'Wave elimination on the gallery deck: wraith/archer waves, then a second Spool Golem. Archers own the long lane; use cover to break it.',
      waypoint:{x:-6,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-28,y:0},
@@ -576,7 +590,7 @@ export const CH5_LOOM:LinearLevel={
      beats:{enter:[beat('leXy','Past dreamers, frozen mid-pose. Do not end up as decor, dreamer.')],
             complete:[beat('EGO','Gallery clear. Loom-heart north. Hold it while her thread re-spins.')]}},
     {id:'loom-heart',title:'The Loom-Heart',kind:'defend',
-     durationSec:35,parTimeSec:70,trickleIntervalSec:14,
+     durationSec:35,parTimeSec:95,trickleIntervalSec:14,
      label:'Defend the weave — re-spin Alice\'s thread',
      hint:'Hold the heart ring for 35 seconds. Wraiths cut, Archers snipe, the Golem rolls — use cover to break their lanes.',
      waypoint:{x:0,z:-64,y:0.8,radius:7},checkpoint:{x:0,z:-52,y:0},
@@ -598,7 +612,7 @@ export const CH5_LOOM:LinearLevel={
 export const CH6_BLACK_DOOR:LinearLevel={
   id:'ch6-black-door',chapter:6,title:'The Black Door',theme:'monolith',
   sub:'Nightmare Monolith · linear A → B · untie the lock',
-  worldId:'monolith',parTimeSec:365,
+  worldId:'monolith',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[6]!,
   start:{label:'Shattered Approach — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'The Black Door — Point B',x:0,z:-68,y:0.8,radius:4.5},
   route:[{x:0,z:58,y:0},{x:6,z:40,y:0},{x:6,z:36,y:0},{x:0,z:26,y:0},
@@ -611,7 +625,7 @@ export const CH6_BLACK_DOOR:LinearLevel={
   distinctFromArena:'Monolith arena rings the Door (shard spiral, seam beam, gravity column); the campaign CLIMBS it — gravity-pulse shards, seal crystals, threshold guardians — then the phased Warden on the broken ring.',
   sections:[
     {id:'shattered-approach',title:'Shattered Approach',kind:'sequence',
-     need:3,parTimeSec:50,trickleIntervalSec:25,
+     need:3,parTimeSec:75,trickleIntervalSec:25,
      label:'Untie the seam low to high',
      hint:'Sequence puzzle: shatter the three seam crystals in rising order — low (west), mid, high (east). The next crystal pulses big; wrong order does not count. Shard Bats dive fast and fold fast.',
      waypoint:{x:6,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
@@ -622,7 +636,7 @@ export const CH6_BLACK_DOOR:LinearLevel={
                    beat('leXy','Alice\'s thread is gold in my hand. It does not turn in this lock. It unties it.')],
             complete:[beat('leXy','Approach clear. The Door is… looking at us. Climb its face, dreamer.')]}},
     {id:'black-door-climb',title:'The Black Door',kind:'monument',
-     parTimeSec:170,monumentName:'The Black Door',
+     parTimeSec:215,monumentName:'The Black Door',
      label:'Climb the Door — break the seals',
      hint:'Shard platforms stair up the Door\'s face; gravity columns flip on the bar (embers rising = ride, falling = wait). Shatter 3 seal crystals at the summit, then clear the threshold guardians.',
      waypoint:{x:0,z:-13,y:10.4,radius:6},checkpoint:{x:0,z:26,y:0},
@@ -653,7 +667,7 @@ export const CH6_BLACK_DOOR:LinearLevel={
      beats:{enter:[beat('leXy','Forty metres of black door, dreamer, and the seam is leaking red. It knows her thread.'),
                    beat('EGO','Shards, seals, threshold. Gravity flips on the bar — ride the embers up.')],
             complete:[beat('leXy','Seals broken, seam wide. One guardian left between us and the lock.')]}},
-    {id:'broken-ring',title:'The Broken Ring',kind:'clear',parTimeSec:65,
+    {id:'broken-ring',title:'The Broken Ring',kind:'clear',parTimeSec:90,
      trickleIntervalSec:20,
      label:'Break the Husk on the Ring',hint:'Boss duel with shard-bat adds trickling over the jump stack. Stairs to the ring deck; the Husk Brute\'s ember core is the weak point.',
      waypoint:{x:-6,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-28,y:0},
@@ -663,10 +677,10 @@ export const CH6_BLACK_DOOR:LinearLevel={
        p('shard-bat',-9,-31,0,1),p('shard-bat',0,-38,0,1)],
      beats:{enter:[beat('leXy','The ring the Door broke when it arrived. Mind the cracks, dreamer.')],
             complete:[beat('EGO','Ring clear. Warden north. Phases, nova, summons — everything at once.')]}},
-    {id:'monolith-warden',title:'The Monolith Warden',kind:'clear',
-     parTimeSec:80,
-     label:'Defeat the Monolith Warden — untie the Black Door',
-     hint:'Phased boss: summons at 66% and 33%, nova when it charges, seam beam sweeps the centre. Kite the ring, ride the beat, never stand in the nova.',
+    {id:'monolith-warden',title:'The Monolith Warden',kind:'untie',
+     durationSec:12,parTimeSec:100,
+     label:'Untie the door seams — then defeat the Monolith Warden',
+     hint:'Stand in the seam ring at the Door and untie the seams (12s, pauses if you leave, never resets) while the Warden hunts you — then kill him with his core exposed. Summons at 66% and 33%, nova when it charges, seam beam sweeps the centre.',
      waypoint:{x:0,z:-64,y:0.8,radius:7},checkpoint:{x:0,z:-52,y:0},
      gate:'Point B — the Door unties. Alice walks home.',
      placements:[
@@ -733,8 +747,26 @@ export function validateLinearLevel(level:LinearLevel):string[]{
       issues.push(`${level.id}/${s.id}: collect needs pickups >= need+1 (spare)`);
     if(s.kind==='resonant'&&!(s.need&&s.need>0))
       issues.push(`${level.id}/${s.id}: resonant needs need > 0`);
-    if((s.kind==='destroy'||s.kind==='sequence')&&!(s.need&&s.need>0))
+    if((s.kind==='destroy'||s.kind==='sequence'||s.kind==='riddle')
+      &&!(s.need&&s.need>0))
       issues.push(`${level.id}/${s.id}: ${s.kind} needs need > 0`);
+    if(s.kind==='untie'&&!(s.durationSec&&s.durationSec>0))
+      issues.push(`${level.id}/${s.id}: untie needs durationSec > 0`);
+    // 0.24.15 schematic relic: SEC-2 grant + teach/require/fallback
+    // + shrine inside bounds (anti-soft-lock contract).
+    {
+      const g=level.schematic.unlockable.grant;
+      if(!g||!g.teach||!g.require||!g.fallback)
+        issues.push(`${level.id}: relic grant needs teach/require/fallback`);
+      else{
+        const gs=level.sections.find(x=>x.id===g.sectionId);
+        if(!gs)issues.push(`${level.id}: relic grant section ${g.sectionId} unknown`);
+        else if(g.phaseId&&!gs.phases?.some(ph=>ph.id===g.phaseId))
+          issues.push(`${level.id}: relic grant phase ${g.phaseId} unknown`);
+        if(!inBounds(g.shrine.x,g.shrine.z))
+          issues.push(`${level.id}: relic shrine outside map`);
+      }
+    }
     // 0.17 wave gating: a non-monument section fielding wave>0
     // placements completes only after every wave has spawned, so it
     // MUST trickle — otherwise the later waves never arrive and the
@@ -845,6 +877,36 @@ export function validateLinearLevel(level:LinearLevel):string[]{
     issues.push(`${level.id}: route does not start at Point A`);
   if(Math.hypot(last.x-level.finish.x,last.z-level.finish.z)>4)
     issues.push(`${level.id}: route does not end at Point B`);
+  // 0.24.14 schematic overlay: SEC-1..4, 8-min pace, boss placed,
+  // unlockable present, every SEC maps to a real section/phase.
+  {
+    const sch=level.schematic;
+    if(!sch)issues.push(`${level.id}: missing schematic overlay`);
+    else{
+      if(sch.paceTargetSec!==480||level.parTimeSec!==480)
+        issues.push(`${level.id}: schematic pace/par must be 480s (8:00)`);
+      if(sch.sections.length!==4)
+        issues.push(`${level.id}: schematic needs exactly SEC-1..SEC-4`);
+      sch.sections.forEach((ss,i)=>{
+        if(ss.id!==`SEC-${i+1}`)
+          issues.push(`${level.id}: schematic section ${i} id ${ss.id}`);
+        const target=level.sections.find(x=>x.id===ss.mapsTo.sectionId);
+        if(!target)issues.push(
+          `${level.id}/${ss.id}: mapsTo unknown section ${ss.mapsTo.sectionId}`);
+        else if(ss.mapsTo.phaseId
+          &&!target.phases?.some(ph=>ph.id===ss.mapsTo.phaseId))
+          issues.push(`${level.id}/${ss.id}: mapsTo unknown phase ${ss.mapsTo.phaseId}`);
+        if(!ss.task||ss.landmarks.length===0)
+          issues.push(`${level.id}/${ss.id}: schematic needs task + landmarks`);
+      });
+      if(!sch.unlockable?.id||!sch.unlockable?.name)
+        issues.push(`${level.id}: schematic unlockable missing`);
+      const bossPlaced=level.sections.some(x=>x.placements
+        .some(pl=>pl.typeId===sch.boss.typeId));
+      if(!bossPlaced)issues.push(
+        `${level.id}: schematic boss ${sch.boss.name} (${sch.boss.typeId}) never placed`);
+    }
+  }
   if(!(level.finish.z<level.start.z-100))
     issues.push(`${level.id}: finish must be a real A→B push >100m north`);
   return issues;

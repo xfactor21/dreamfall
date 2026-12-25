@@ -4,90 +4,131 @@
  *  in rounds 1–2. She laughs, the crown cracks, Alice's cage drops one
  *  notch, the bar REFILLS bigger, and she gains new stronger attacks.
  *  Only emptying round 3 kills her and opens the cage.
+ *  0.24.15 pack-v2 reconciliation: Chris's 4-cycle sheet (C1 volley/
+ *  Heartrend, C2 snare/Glassstep, C3 Execution Dash/Mirror Court,
+ *  C4 Meteor Card Rain/Phantom Heartrends) folds into the 3 health
+ *  rounds — C4 is the round-3 enrage set. Weapon identity per Chris
+ *  Dec 25: large staff + long twisted knife, NO scepter, no hat.
+ *  Production model still needs-Chris (500k base GLB not integrated).
  *  Design: blender-wonderland-dec16/red-queen/BOSS-DESIGN.md
  *  Pure + unit-tested like hatter.ts; Dummies owns meshes/health,
  *  Game owns toasts/summons/hazard damage. No deploy gate change:
  *  this wires logic only, models still swap behind Chris's gate. */
 export type QueenRound = 1 | 2 | 3;
 export type QueenClip =
-  | 'idle_sway' | 'glide' | 'axe_chop' | 'scepter_volley'
+  | 'idle_sway' | 'glide' | 'knife_chop' | 'staff_volley'
   | 'summon_off_with_heads' | 'cage_tap' | 'hurt' | 'death_collapse'
   // New clips to author (brain falls back to existing clips until then):
   | 'round_transition_laugh' | 'stagger_heart_exposed' | 'thorn_cast'
-  | 'rose_nova' | 'shuffle_teleport' | 'paint_channel' | 'axe_combo'
+  | 'rose_nova' | 'shuffle_teleport' | 'paint_channel' | 'knife_combo'
   | 'execution_dash' | 'guillotine_cast' | 'mirror_summon' | 'cage_yank';
 export type QueenAttackId =
-  | 'axe_chop' | 'scepter_volley' | 'summon_ranks' | 'cage_swing'
-  | 'thorn_lanes' | 'rose_nova' | 'shuffle_teleport' | 'paint_channel'
-  | 'axe_combo' | 'execution_dash' | 'guillotine_hearts'
-  | 'mirror_alice' | 'cage_yank' | 'spiral_volley';
+  | 'knife_chop' | 'staff_volley' | 'heartrend' | 'summon_ranks'
+  | 'cage_swing' | 'thorn_lanes' | 'snare' | 'glassstep'
+  | 'rose_nova' | 'shuffle_teleport' | 'paint_channel'
+  | 'knife_combo' | 'execution_dash' | 'mirror_court'
+  | 'guillotine_hearts' | 'mirror_alice' | 'cage_yank'
+  | 'spiral_volley' | 'meteor_card_rain' | 'phantom_heartrends';
 export interface QueenAttack {
-  id: QueenAttackId; clip: QueenClip; /** first round available */
+  id: QueenAttackId; clip: QueenClip;
+  /** Pack-v2 sheet name + cycle (C4 = round-3 enrage set). */
+  name: string; cycle: 1|2|3|4;
+  /** first round available */
   round: QueenRound; telegraphMs: number; durationMs: number;
   cooldownMs: number; /** preferred player distance band, metres */
   minRange: number; maxRange: number; damage: number;
   tell: string; counter: string;
 }
 export const QUEEN_ATTACKS: QueenAttack[] = [
-  {id:'axe_chop',clip:'axe_chop',round:1,telegraphMs:900,durationMs:2540,
+  {id:'knife_chop',clip:'knife_chop',name:'Twisted Knife Chop',cycle:1,round:1,telegraphMs:900,durationMs:2540,
    cooldownMs:4200,minRange:0,maxRange:7,damage:26,
-   tell:'Axe rises overhead, laughing shake, red lane on floor',
+   tell:'Twisted knife rises overhead, laughing shake, red lane on floor',
    counter:'Sidestep the lane; blade sticks 1.2s = heart exposed'},
-  {id:'scepter_volley',clip:'scepter_volley',round:1,telegraphMs:700,
+  {id:'staff_volley',clip:'staff_volley',name:'Staff Volley',cycle:1,round:1,telegraphMs:700,
    durationMs:2540,cooldownMs:5200,minRange:7,maxRange:40,damage:12,
-   tell:'Scepter heart flares, 5-heart fan (7 in round 2+)',
+   tell:'Staff heart flares, 5-heart fan (7 in round 2+)',
    counter:'Strafe through the fan gaps; cage bars are cover'},
-  {id:'summon_ranks',clip:'summon_off_with_heads',round:1,
+  {id:'summon_ranks',clip:'summon_off_with_heads',name:'Off With Their Heads',cycle:1,round:1,
    telegraphMs:800,durationMs:3040,cooldownMs:16000,minRange:0,
    maxRange:99,damage:0,
    tell:'"OFF WITH THEIR HEADS!" arms up, summon ring',
    counter:'Capped adds; break formation, pop paint buckets'},
-  {id:'cage_swing',clip:'cage_tap',round:1,telegraphMs:1000,
+  {id:'cage_swing',clip:'cage_tap',name:'Cage Swing',cycle:1,round:1,telegraphMs:1000,
    durationMs:3040,cooldownMs:14000,minRange:0,maxRange:99,damage:18,
    tell:'Turns to cage, taps chain, cage shadow sweeps arena',
    counter:'Leave the swing shadow; winding pauses, never resets'},
-  {id:'thorn_lanes',clip:'thorn_cast',round:2,telegraphMs:1100,
+  {id:'thorn_lanes',clip:'thorn_cast',name:'Thorn Lanes',cycle:2,round:2,telegraphMs:1100,
    durationMs:2600,cooldownMs:9000,minRange:5,maxRange:40,damage:16,
    tell:'Claws rake floor, 3 thorn lanes glow before erupting',
    counter:'Stand between lanes; lanes root 1s if caught'},
-  {id:'rose_nova',clip:'rose_nova',round:2,telegraphMs:1200,
+  {id:'rose_nova',clip:'rose_nova',name:'Rose Nova',cycle:2,round:2,telegraphMs:1200,
    durationMs:2400,cooldownMs:12000,minRange:0,maxRange:13,damage:24,
    tell:'Roses bloom at hem, expanding petal ring telegraph',
    counter:'Leave ring or jump the petal wave; punishes camping'},
-  {id:'shuffle_teleport',clip:'shuffle_teleport',round:2,
+  {id:'shuffle_teleport',clip:'shuffle_teleport',name:'Card Shuffle',cycle:2,round:2,
    telegraphMs:600,durationMs:1400,cooldownMs:10000,minRange:9,
    maxRange:99,damage:0,
    tell:'Card-shuffle riffle, she flips edge-on and vanishes',
    counter:'Reappears at mid-range flank, never point-blank; listen'},
-  {id:'paint_channel',clip:'paint_channel',round:2,telegraphMs:900,
+  {id:'paint_channel',clip:'paint_channel',name:'Paint the Roses',cycle:2,round:2,telegraphMs:900,
    durationMs:4200,cooldownMs:20000,minRange:10,maxRange:99,damage:0,
    tell:'Painters rush white roses; she channels, heart bright',
    counter:'Interrupt: heart hits or kill painters; heal never pays if hit'},
-  {id:'axe_combo',clip:'axe_combo',round:3,telegraphMs:750,
+  {id:'knife_combo',clip:'knife_combo',name:'Twisted Knife Combo',cycle:3,round:3,telegraphMs:750,
    durationMs:3400,cooldownMs:7000,minRange:0,maxRange:8,damage:30,
    tell:'Chop, wrench, second cross-chop without pause',
    counter:'Dodge twice; only the second stick exposes the heart'},
-  {id:'execution_dash',clip:'execution_dash',round:3,telegraphMs:1000,
+  {id:'execution_dash',clip:'execution_dash',name:'Execution Dash',cycle:3,round:3,telegraphMs:1000,
    durationMs:2200,cooldownMs:11000,minRange:8,maxRange:30,damage:32,
    tell:'Crown candles flare, long red dash lane across arena',
    counter:'Perpendicular dodge; she crashes into throne = stagger'},
-  {id:'guillotine_hearts',clip:'guillotine_cast',round:3,
+  {id:'guillotine_hearts',clip:'guillotine_cast',name:'Guillotine Hearts',cycle:3,round:3,
    telegraphMs:1300,durationMs:3200,cooldownMs:13000,minRange:0,
    maxRange:99,damage:28,
    tell:'Heart outlines mark drop zones, shadow shrinks',
    counter:'Keep moving; zones never cover whole arena/checker safe tiles'},
-  {id:'mirror_alice',clip:'mirror_summon',round:3,telegraphMs:900,
+  {id:'mirror_alice',clip:'mirror_summon',name:'Mirror Alice',cycle:3,round:3,telegraphMs:900,
    durationMs:3000,cooldownMs:24000,minRange:8,maxRange:99,damage:14,
    tell:'Cracked mirror rises; shadow Alice steps out, cyan eye',
    counter:'Shoot the mirror, not Alice; decoy shots do no real damage'},
-  {id:'cage_yank',clip:'cage_yank',round:3,telegraphMs:1100,
+  {id:'cage_yank',clip:'cage_yank',name:'Cage Yank',cycle:3,round:3,telegraphMs:1100,
    durationMs:3000,cooldownMs:18000,minRange:0,maxRange:99,damage:20,
    tell:'Grabs chain, cage ring flashes, chain drags across floor',
    counter:'Leave ring briefly; lock progress kept, Alice warns first'},
-  {id:'spiral_volley',clip:'scepter_volley',round:3,telegraphMs:800,
+  {id:'spiral_volley',clip:'staff_volley',name:'Staff Spiral',cycle:3,round:3,telegraphMs:800,
    durationMs:3600,cooldownMs:9000,minRange:7,maxRange:40,damage:13,
-   tell:'Scepter spins; spiral heart stream with one safe gap',
+   tell:'Staff spins; spiral heart stream with one safe gap',
    counter:'Rotate with the gap; do not back into thorn lanes'},
+  {id:'heartrend',clip:'staff_volley',name:'Heartrend',cycle:1,round:1,
+   telegraphMs:1000,durationMs:2600,cooldownMs:9500,minRange:6,
+   maxRange:42,damage:20,
+   tell:'Staff drags a glowing seam toward you; heart rips along it',
+   counter:'Leave the seam line before it tears; jump does not clear it'},
+  {id:'snare',clip:'thorn_cast',name:'Rose Snare',cycle:2,round:2,
+   telegraphMs:950,durationMs:2800,cooldownMs:10500,minRange:4,
+   maxRange:40,damage:14,
+   tell:'Rose rings bloom at your feet and both flanks',
+   counter:'Keep moving out of the rings; standing still roots you'},
+  {id:'glassstep',clip:'shuffle_teleport',name:'Glassstep',cycle:2,round:2,
+   telegraphMs:650,durationMs:1800,cooldownMs:11500,minRange:8,
+   maxRange:99,damage:16,
+   tell:'Mirror shards chime; she steps through glass to your flank',
+   counter:'Turn to the chime; shard burst ring punishes point-blank'},
+  {id:'mirror_court',clip:'mirror_summon',name:'Mirror Court',cycle:3,round:3,
+   telegraphMs:1100,durationMs:3400,cooldownMs:17000,minRange:7,
+   maxRange:99,damage:13,
+   tell:'Four cracked mirrors rise; the court volleys in crossfire',
+   counter:'Break line of sight on the cage; volleys are physical, strafe'},
+  {id:'meteor_card_rain',clip:'guillotine_cast',name:'Meteor Card Rain',
+   cycle:4,round:3,telegraphMs:1200,durationMs:3800,cooldownMs:15000,
+   minRange:0,maxRange:99,damage:24,
+   tell:'Burning cards rain in marked circles, denser each wave',
+   counter:'Keep moving between circles; checker safe tiles stay safe'},
+  {id:'phantom_heartrends',clip:'staff_volley',name:'Phantom Heartrends',
+   cycle:4,round:3,telegraphMs:900,durationMs:3200,cooldownMs:13000,
+   minRange:7,maxRange:42,damage:18,
+   tell:'Ghost hearts hunt in a slow fan, bending toward you',
+   counter:'Dash through the fan late; hearts turn slowly, cover eats them'},
 ];
 export interface QueenEvent {
   type: 'attack' | 'summon' | 'round-transition' | 'round-start'

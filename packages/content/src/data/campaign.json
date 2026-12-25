@@ -25,7 +25,7 @@
       ]
     ],
     "mode": "linear-ab",
-    "parTimeSec": 425,
+    "parTimeSec": 480,
     "unlocks": {
       "arena": "clock",
       "chapter": 2,
@@ -318,7 +318,7 @@
       ]
     ],
     "mode": "linear-ab",
-    "parTimeSec": 310,
+    "parTimeSec": 480,
     "unlocks": {
       "arena": "void",
       "chapter": 3,
@@ -351,7 +351,7 @@
       ]
     ],
     "mode": "linear-ab",
-    "parTimeSec": 325,
+    "parTimeSec": 480,
     "unlocks": {
       "arena": "burrow",
       "chapter": 4,
@@ -384,7 +384,7 @@
       ]
     ],
     "mode": "linear-ab",
-    "parTimeSec": 335,
+    "parTimeSec": 480,
     "unlocks": {
       "arena": "wonderland",
       "chapter": 5,
@@ -417,7 +417,7 @@
       ]
     ],
     "mode": "linear-ab",
-    "parTimeSec": 340,
+    "parTimeSec": 480,
     "unlocks": {
       "arena": "weave",
       "chapter": 6,
@@ -450,7 +450,7 @@
       ]
     ],
     "mode": "linear-ab",
-    "parTimeSec": 355,
+    "parTimeSec": 480,
     "unlocks": {
       "arena": "monolith",
       "note": "Monolith arena unlocked — campaign complete"

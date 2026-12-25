@@ -27,6 +27,7 @@ import {ALICE_B_SHEET,ALICE_SHADOW_SELF} from './aliceSheet';
 import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
 import {nextPauseSection,pauseBack,type PauseSection} from '../input/menuPad';
 import {linearLevelByChapter} from '../worlds/linear/levels';
+import {ownedRelics,relicForChapter} from '../worlds/linear/schematic';
 import {DEFAULT_LAYOUT,DEFAULT_SETTINGS,type ControlSettings} from '../input/controls';
 import {MpClient,defaultServerUrl,prewarmMpServer} from '../net/mp';
 import {lanBridge,lanGameLabel,type LanGame,type LanHostInfo} from '../net/lan';
@@ -106,7 +107,7 @@ const DEEP_PLAY=PARAMS.get('play')==='1';
 const DEEP_CAMPAIGN=PARAMS.get('campaign')==='1';
 const DEEP_PRACTICE=PARAMS.get('practice')==='1';
 interface Completion{result:CampaignResult;rewardCoins:number;
-  newlyUnlockedArenas:string[];stars:number}
+  newlyUnlockedArenas:string[];stars:number;relicName?:string}
 /** 0.18 music routing: BR/arena/MP = BR playlist, campaign/practice
  *  = gameplay instrumental, menus = vocal theme. */
 const musicModeForKind=(k:SessionKind)=>
@@ -265,13 +266,17 @@ export function App(){
   const onCampaignComplete=(result:CampaignResult)=>{
     const s=saveRef.current;
     const done=completeChapter(s.campaign,result.chapter,result.timeSec);
+    const relic=relicForChapter(result.chapter);
+    const hadRelic=relic?s.relics.includes(relic.id):true;
     setSave(prev=>({...prev,
       coins:prev.coins+done.rewardCoins,
       totalKills:prev.totalKills+result.kills,
       campaign:done.progress,
+      relics:ownedRelics(prev.relics,done.progress.completed),
       arena:done.newlyUnlockedArenas[0]??prev.arena}));
     setCompletion({result,rewardCoins:done.rewardCoins,
       newlyUnlockedArenas:done.newlyUnlockedArenas,
+      relicName:relic&&!hadRelic?relic.name:undefined,
       stars:done.progress.stars[String(result.chapter)]??1});
     input.setOverlayOpen(true); // exit pointer lock for the overlay
   };
@@ -292,7 +297,9 @@ export function App(){
       worldId:sessionWorld,operatorId:s.equippedSkin,
       skinId:s.equippedAvatarSkin[s.equippedSkin]??defaultSkinId(s.equippedSkin),
       weaponLookId:s.equippedWeaponLook,kind:st.kind,
-      loadout:s.loadout,seenPrompts:s.seenPrompts,
+      loadout:s.loadout,seenPrompts:s.seenPrompts,relics:s.relics,
+      onRelicGranted:id=>setSave(prev=>prev.relics.includes(id)?prev
+        :{...prev,relics:[...prev.relics,id]}),
       signatureUpgrades:s.signatureUpgrades[s.equippedSkin]??[null,null,null],
       onPromptSeen:id=>setSave(prev=>prev.seenPrompts.includes(id)?prev
         :{...prev,seenPrompts:[...prev.seenPrompts,id]}),
@@ -747,6 +754,7 @@ export function App(){
             desc={playable?c.goal.label
               :`Locked — clear Chapter ${c.id-1} to open this layer.`}
             chips={[`⏱ par ${formatClock(c.parTimeSec)}`,`● ${c.reward}`,
+              `🔓 ${linearLevelByChapter(c.id)?.schematic.unlockable.name??''}`,
               `🗺 ${sections} stops`,
               stars?`${'★'.repeat(stars)}${'☆'.repeat(3-stars)}`:'☆☆☆']}
             badge={done?'✓ COMPLETE':next?.id===c.id?'▶ UP NEXT':undefined}
@@ -766,8 +774,17 @@ export function App(){
                 {c.unlocks.note?` · ${c.unlocks.note}`:''}</small>
               <small>{c.lines[0]![0]}: “{c.lines[0]![1]}”</small>
               {linearLevelByChapter(c.id)&&<small className="route-stops">
-                🗺 {linearLevelByChapter(c.id)!.sections.map((sec,i)=>
-                  `${i+1} ${sec.title}`).join(' → ')}</small>}
+                🗺 {linearLevelByChapter(c.id)!.schematic.sections.map(sec=>
+                  `${sec.id} ${sec.name}`).join(' → ')}</small>}
+              {linearLevelByChapter(c.id)&&<small>
+                ☠ Boss: {linearLevelByChapter(c.id)!.schematic.boss.name}
+                {' · '}🔓 Unlockable: {linearLevelByChapter(c.id)!.schematic.unlockable.name}
+                {save.relics.includes(linearLevelByChapter(c.id)!.schematic.unlockable.id)
+                  ?' (owned)':' — SEC-2 shrine: '
+                    +linearLevelByChapter(c.id)!.schematic.unlockable.grant.label}
+                {' · '}{linearLevelByChapter(c.id)!.schematic.unlockable.effect}
+                {' · '}Requires: {linearLevelByChapter(c.id)!.schematic.unlockable.grant.require}
+                {' '}Fallback: {linearLevelByChapter(c.id)!.schematic.unlockable.grant.fallback}</small>}
             </div>
             <button className="play-btn" disabled={!playable}
               onClick={()=>start('campaign',c.id)}>
@@ -778,7 +795,7 @@ export function App(){
           (her voice in the signal) → Rootway (follow her trail) → Down the Rabbit Hole
           (rescue her from the Red Queen) → Loom of Echoes (re-weave her thread)
           → The Black Door (untie the lock). All six chapters are linear A→B
-          missions built around a monumental mid-level section (~5–6 min par);
+          missions built around a monumental mid-level section (8:00 par, SEC-1→SEC-4 schematic flow);
           {ALL_MAPS_UNLOCKED_FREE
             ?'Every chapter and arena is unlocked free for now.'
             :'Every chapter unlocks its own BR arena.'}</p>
@@ -1494,8 +1511,15 @@ export function App(){
       {hud.campaign&&!completion&&(<>
         <div className="objective-tracker">
           <span className="obj-arrow" style={{transform:`rotate(${hud.campaign.bearingRad}rad)`}}>◆</span>
+          {' '}{hud.campaign.secLabel&&<b className="sec-badge">{hud.campaign.secLabel}</b>}
           {' '}{hud.campaign.progress} · {Math.round(hud.campaign.distM)}m · {hud.campaign.label}
         </div>
+        {hud.campaign.relicName&&(
+          <div className={`relic-chip ${hud.campaign.relicOwned?'owned':'locked'}`}
+            title={hud.campaign.relicTeach}>
+            {hud.campaign.relicOwned?'◆':'◇'} {hud.campaign.relicName}
+            {hud.campaign.relicOwned?'':' — SEC-2 shrine'}
+          </div>)}
         <div key={`${hud.campaign.chapter}-${hud.campaign.objectiveIndex}`} className="mission-popup">
           <small>CHAPTER {hud.campaign.chapter} · OBJECTIVE {hud.campaign.objectiveIndex}/{hud.campaign.objectiveTotal}</small>
           <b>{hud.campaign.label}</b><small>{hud.campaign.hint}</small>
@@ -1631,6 +1655,7 @@ export function App(){
           <p className="sub">Time {formatClock(completion.result.timeSec)} (par {formatClock(CAMPAIGN.find(c=>c.id===completion.result.chapter)?.parTimeSec??120)}) ·
             {' '}{completion.result.kills} down · {completion.result.deaths} deaths
             {completion.rewardCoins>0?` · +● ${completion.rewardCoins}`:' · replay — reward already claimed'}</p>
+          {completion.relicName&&(<p className="sub">🔓 UNLOCKABLE — {completion.relicName} is yours, permanently.</p>)}
           {completion.newlyUnlockedArenas.map(a=>(
             <div key={a} className="unlock-banner">
               🔓 {WORLDS.find(w=>w.id===a)?.name.toUpperCase()} ARENA UNLOCKED
@@ -1657,6 +1682,10 @@ export function App(){
           <p className="sub">{kind==='campaign'
             ?'Campaign sim is frozen — nothing moves, shoots, or ticks until you resume.'
             :'The match keeps running behind this menu — bots, ring, beat and damage are live. Resume fast.'}</p>
+          {kind==='campaign'&&hud.campaign?.relicName&&(
+            <p className="sub relic-pause-line">
+              {hud.campaign.relicOwned?'◆':'◇'} {hud.campaign.relicName}
+              {' — '}{hud.campaign.relicTeach}</p>)}
           <button className="tile big" autoFocus onClick={()=>resume(true)}><b>▶ RESUME</b>
             <small>{device==='gamepad'?'Menu':device==='touch'?'Tap':'Esc / P'} also resumes</small></button>
           {pauseSection==='main'&&(<>

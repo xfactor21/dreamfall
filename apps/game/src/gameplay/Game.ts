@@ -22,6 +22,8 @@ import {linearLevelByChapter} from '../worlds/linear/levels';
 import {LinearDirector,type DirectorEvent} from '../worlds/linear/director';
 import {placementsToSpawns} from '../worlds/linear/enemies';
 import {buildLinearMap} from '../worlds/linear/map';
+import {applyRelicMovement,relicAnchorsForChapter,relicForChapter,
+  secForDirector} from '../worlds/linear/schematic';
 import {resolveCircle,groundHeightAt,segmentBlocked,coverNear,inRiver,
   fallDamageAt,playerDamageAt,circleBlocked,type SolidBox}
   from '../worlds/physics';
@@ -40,6 +42,7 @@ import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
   arenaWave,qualityScaler,initialQualityTier,MATTER_MAX} from './beta2';
 import {audio,adaptiveMusicState} from '../audio/engine';
 import {QueenHazards,QUEEN_CAGE_POS} from './queenHazards';
+import {QUEEN_ATTACKS} from '../bots/redQueen';
 import {PlayerAvatar,attachStockToPreview} from '../characters/playerAvatar';
 import {CinematicDirector,levelStartShot,castleDialogueShot,teaPartyArrivalShot,teaPartyMadShot,
   landmarkForChapter,landmarkShot,inLandmarkTrigger}
@@ -57,6 +60,9 @@ export interface CampaignHud{
   elapsedSec:number; parSec:number; clock:string;
   comms:string; toast:string; toastSeq:number;
   finished:boolean;
+  /** 0.24.15 schematic HUD: SEC badge + relic chip state. */
+  secLabel:string; relicName:string; relicOwned:boolean;
+  relicTeach:string;
 }
 /** HUD snapshot pushed to the React shell (throttled; events bump seq ids). */
 export interface HudState{
@@ -130,6 +136,12 @@ export interface GameOptions{
   /** Tutorial prompt ids already seen (persisted in save) + callback
    *  fired once when a new one finishes/dismisses, to persist it. */
   seenPrompts?:readonly string[];
+  /** 0.24.14 schematic relic ids owned (movement modifiers, local
+   *  player only — never applied in MP authority). */
+  relics?:readonly string[];
+  /** SEC-2 shrine grant: persist immediately (mid-chapter death
+   *  keeps the relic). Party-wide in co-op. */
+  onRelicGranted?:(relicId:string)=>void;
   onPromptSeen?:(id:string)=>void;
   kind:SessionKind; chapterId?:number; abilityId?:string;
   difficulty?:'rookie'|'standard'|'nightmare';
@@ -390,6 +402,47 @@ export class Game{
     let checkpoint={...linear?.start.spawn??level?.start.spawn??{x:0,y:0,z:34}};
     let toast='',toastSeq=0;
     let commsOverride='';
+    // 0.24.15 relic state: local owned set (opts seed + SEC-2 shrine
+    // grants during the run), bell-stun bank, seam exposure, dash
+    // i-frames, flicker-gate sting cooldown.
+    const localRelics=new Set<string>(opts.relics??[]);
+    let bellStunBanked=0,untieExposed=false;
+    let relicInvulnUntilMs=0,flickerStingMs=0,prevDashMs=0;
+    const grantRelic=(relicId:string,announce=true)=>{
+      if(localRelics.has(relicId))return false;
+      localRelics.add(relicId);
+      opts.onRelicGranted?.(relicId);
+      const relic=relicForChapter(chapterId);
+      if(announce&&relic&&relic.id===relicId){
+        toast=`🔓 ${relic.name.toUpperCase()} — ${relic.grant.teach}`;
+        toastSeq++;audio.checkpoint();
+      }
+      if(coop&&coopHost&&mp)mp.sendCoop({kind:'relic',relicId});
+      return true;
+    };
+    /** SEC-2 shrine check: walk-over grant; auto-grant once past the
+     *  grant section/phase so a missed shrine can never soft-lock
+     *  SEC-3/4 (co-op guests claim through the host, party-wide). */
+    const checkRelicShrine=()=>{
+      if(!linear||!director)return;
+      const relic=linear.schematic.unlockable;
+      if(localRelics.has(relic.id))return;
+      const g=relic.grant;
+      const grantIdx=linear.sections.findIndex(x=>x.id===g.sectionId);
+      const nearShrine=Math.hypot(player.pos.x-g.shrine.x,
+        player.pos.z-g.shrine.z)<3.2
+        &&Math.abs(player.pos.y-g.shrine.y)<4.5;
+      let pastGrant=director.sectionIndex>grantIdx;
+      if(!pastGrant&&director.sectionIndex===grantIdx&&g.phaseId){
+        const phases=linear.sections[grantIdx]?.phases??[];
+        const gp=phases.findIndex(ph=>ph.id===g.phaseId);
+        pastGrant=director.monumentPhaseIndex>gp;
+      }
+      if(!nearShrine&&!pastGrant)return;
+      if(coopGuest()&&mp)mp.sendCoop({kind:'relic-claim',
+        relicId:relic.id});
+      else grantRelic(relic.id);
+    };
     const director=linear?new LinearDirector(linear):null;
     // --- campaign co-op state (host-authoritative replication) ---
     let coopEpoch=0,coopWorldMs=0,coopTeleportNext=false;
@@ -497,12 +550,21 @@ export class Game{
           {const sec0=linear!.sections[ev.sectionIndex]!;
            const mn=missionFor(linear!.id,sec0.id);
            missionTracker.reset(mn?.targets??[],
-             sec0.kind==='sequence');}
+             sec0.kind==='sequence'||sec0.kind==='riddle');}
           scene.remove(dummies.group); dummies.dispose();
           dummies=makeDummies(placementsToSpawns(ev.placements),
             {respawn:false,difficulty});
           if(queenBestRound>1)dummies.setQueenRound(queenBestRound);
           scene.add(dummies.group);
+          // 0.24.15 bell verb pays off: banked on-beat strikes stun
+          // the Tower Warden as he takes the stairs (rooted, core
+          // exposed x1.6). No strikes banked = no stun, honest.
+          if(ev.sectionId==='warden-stairs'&&bellStunBanked>0){
+            dummies.stunBoss(1.5+bellStunBanked*1.6);
+            toast=`🔔 THE BELL STUNS THE WARDEN — ${bellStunBanked} STRIKES, CORE EXPOSED`;
+            toastSeq++;
+          }
+          if(ev.sectionId==='monolith-warden')untieExposed=false;
           checkpoint={...ev.checkpoint};
           onSectionEnter?.(checkpoint);
           built.setObjective(ev.sectionIndex);
@@ -530,15 +592,25 @@ export class Game{
               audio.wonderlandSfx('cage');
               audio.wonderlandVoice('alice-help')}
           }
-          if(chapterId===4&&sec.id==='mad-tea-party'&&!coopSeekQuiet)
+          // Co-op: host plays + relays; guests play on relay so the
+          // party watches together and nobody falls behind.
+          if(chapterId===4&&sec.id==='mad-tea-party'&&!coopSeekQuiet
+              &&!coopGuest()){
             cine.play(teaPartyArrivalShot({player:{...player.pos},
               yaw:player.yaw,reducedMotion:opts.reducedMotion}));
-          if(chapterId===4&&sec.id==='red-queen-castle'&&!coopSeekQuiet)
+            if(coop&&coopHost&&mp)mp.sendCoop({kind:'cinematic',
+              shot:'tea-party',action:'play'});
+          }
+          if(chapterId===4&&sec.id==='red-queen-castle'&&!coopSeekQuiet
+              &&!coopGuest()){
             cine.play(castleDialogueShot({
               player:{...player.pos},yaw:player.yaw,
               castle:{x:0,y:0,z:-40},
               cage:{x:QUEEN_CAGE_POS.x,y:0,z:QUEEN_CAGE_POS.z},
               reducedMotion:opts.reducedMotion}));
+            if(coop&&coopHost&&mp)mp.sendCoop({kind:'cinematic',
+              shot:'castle',action:'play'});
+          }
         }else if(ev.type==='monument-phase'){
           const spawns=placementsToSpawns(ev.placements);
           sectionSpawned+=spawns.length;
@@ -557,8 +629,12 @@ export class Game{
           dummies.addSpawns(spawns);
           if(chapterId===4&&ev.type==='reinforcements'
               &&ev.sectionId==='mad-tea-party'&&ev.wave===2){
-            cine.play(teaPartyMadShot({player:{...player.pos},
-              yaw:player.yaw,reducedMotion:opts.reducedMotion}));
+            if(!coopGuest()){
+              cine.play(teaPartyMadShot({player:{...player.pos},
+                yaw:player.yaw,reducedMotion:opts.reducedMotion}));
+              if(coop&&coopHost&&mp)mp.sendCoop({kind:'cinematic',
+                shot:'tea-mad',action:'play'});
+            }
             // 0.24.3 mad turn: table clips + sampled rattle/bang/scrape
             built.teaPartyMad?.();
             audio.teaPartyCue('cup-rattle',{x:7,y:1.2,z:7});
@@ -571,6 +647,8 @@ export class Game{
             audio.wonderlandVoice(ev.type==='triggered'
               ?'knight-halt':'knight-paint')}
         }else if(ev.type==='section-complete'){
+          if(ev.sectionId==='gearheart-clocktower')
+            bellStunBanked=Math.min(3,objectiveHits);
           if(chapterId===4&&linear){
             const doneSec=linear.sections[objectiveIndex];
             if(doneSec?.id==='mad-tea-party'){
@@ -636,7 +714,7 @@ export class Game{
     // Crown connected-swing counter (third swing = full bite).
     const chronoThreads=new Map<THREE.Object3D,
       {pos:THREE.Vector3;untilMs:number}>();
-    let crownHits=0;
+    let crownHits=0,crownStacks=0,chronoCrits=0;
     let lastHurtMs=-99999,deaths=0;
     const hud:HudState={health:100,shield:100,ammo:ammo[weaponIndex]!,
       mag:effWeapons[weaponIndex]!.mag,weaponName:effWeapons[weaponIndex]!.name,
@@ -674,7 +752,15 @@ export class Game{
           bearingRad:Math.atan2(-dx,-dz)-player.yaw,
           elapsedSec:director.elapsedSec,parSec:linear.parTimeSec,
           clock:formatClock(director.elapsedSec),
-          comms:commsFor(objectiveIndex),toast,toastSeq,finished};
+          comms:commsFor(objectiveIndex),toast,toastSeq,finished,
+          secLabel:(()=>{const ss=secForDirector(chapterId,sec.id,
+              phase?.id);return ss?`${ss.id} · ${ss.name}`
+              :'POST-SEC-4 · '+sec.title})(),
+          relicName:linear.schematic.unlockable.name,
+          relicOwned:localRelics.has(linear.schematic.unlockable.id),
+          relicTeach:localRelics.has(linear.schematic.unlockable.id)
+            ?linear.schematic.unlockable.effect
+            :`SEC-2 shrine: ${linear.schematic.unlockable.grant.label}`};
       }
       if(!level){
         const prog=chapterGoalProgress(chapterId,{resonantKills,
@@ -689,7 +775,8 @@ export class Game{
           distM:Math.hypot(dx,dz),bearingRad:Math.atan2(-dx,-dz)-player.yaw,
           elapsedSec:match.timeMs/1000,parSec:chapter.parTimeSec,
           clock:formatClock(match.timeMs/1000),comms:commsFor(0),
-          toast,toastSeq,finished};
+          toast,toastSeq,finished,secLabel:'',relicName:'',
+          relicOwned:false,relicTeach:''};
       }
       const obj=level.objectives[Math.min(objectiveIndex,level.objectives.length-1)]!;
       const wp=finished?level.finish:obj.waypoint;
@@ -705,7 +792,8 @@ export class Game{
         hint:obj.hint,progress:finished?'✓ NORTH GATE':prog.label,
         distM:dist,bearingRad:Math.atan2(-dx,-dz)-player.yaw,
         elapsedSec,parSec:level.parTimeSec,clock:formatClock(elapsedSec),
-        comms:commsFor(objectiveIndex),toast,toastSeq,finished};
+        comms:commsFor(objectiveIndex),toast,toastSeq,finished,
+        secLabel:'',relicName:'',relicOwned:false,relicTeach:''};
     };
     const emitHud=()=>{hud.campaign=campaignHud();
       hud.cinematic=cine.active&&cine.current?{kind:cine.current.kind,
@@ -740,7 +828,9 @@ export class Game{
       playerAvatar.setOperator(id,skinId);
       weaponView.setAccent(op.accent);
     };
-    this.skipCinematic=()=>{if(cine.active){cine.skip();emitHud()}};
+    this.skipCinematic=()=>{if(cine.active){cine.skip();emitHud();
+      if(coop&&coopHost&&mp)mp.sendCoop({kind:'cinematic',
+        shot:'skip',action:'skip'})}};
     const onCineKey=(e:KeyboardEvent)=>{
       if(!cine.active||this.mode!=='play')return;
       const t=e.target as HTMLElement|null;
@@ -954,11 +1044,36 @@ export class Game{
                   audio.kill();emitHud()}
                 sendCoopWorld();break}
               case 'aoe':{
-                const felled=dummies.damageAt(payload.x,payload.z,
-                  Math.min(12,payload.radius),
-                  ()=>Math.min(400,Math.max(0,payload.amount)));
+                // Real falloff: peak at centre -> minAmount at rim
+                // (was flat peak everywhere — guest barrels nuked).
+                const peak=Math.min(400,Math.max(0,payload.amount));
+                const rim=Math.min(peak,Math.max(0,
+                  payload.minAmount??peak*0.25));
+                const r=Math.min(12,Math.max(0.5,payload.radius));
+                const felled=dummies.damageAt(payload.x,payload.z,r,
+                  dist=>peak+(rim-peak)*Math.min(1,dist/r));
                 if(felled){campaignKills+=felled;emitHud()}
                 sendCoopWorld();break}
+              case 'destructible':{
+                const res=built.damageDestructible?.(payload.id,
+                  Math.min(400,Math.max(0,payload.amount)));
+                if(res?.result==='fallen'){
+                  mp.sendCoop({kind:'destructible-down',id:payload.id});
+                  const st=built.destructibles?.find(
+                    d=>d.id===payload.id);
+                  if(st)campaignKills+=dummies.damageAt(res.x,res.z,
+                    st.fallRadius,dist=>fallDamageAt(st,dist));
+                  for(const c of res.chained??[]){
+                    mp.sendCoop({kind:'destructible-down',id:c.id});
+                    const cs=built.destructibles?.find(d=>d.id===c.id);
+                    if(cs)campaignKills+=dummies.damageAt(c.x,c.z,
+                      c.fallRadius,dist=>fallDamageAt(cs,dist));
+                  }
+                  emitHud();
+                }
+                sendCoopWorld();break}
+              case 'relic-claim':
+                grantRelic(payload.relicId);break
               case 'objective-hit':
                 countObjectiveHit(payload.target,payload.key,payload.onBeat,
                   payload.inChamber,true);
@@ -989,6 +1104,46 @@ export class Game{
               case 'finish':
                 if(payload.chapterId===chapterId)finishChapter();
                 break;
+              case 'relic':grantRelic(payload.relicId);emitHud();break;
+              case 'destructible-down':
+                built.damageDestructible?.(payload.id,9999);break;
+              case 'queen-attack':{
+                // Guest runs the same hazard locally: telegraphs,
+                // dodging and damage are per-client from here.
+                const atk=QUEEN_ATTACKS.find(
+                  a=>a.id===payload.attackId);
+                if(atk&&queenArena)queenArena.attack(
+                  {...atk,damage:payload.damage},payload.round,{
+                  playerPos:new THREE.Vector3(player.pos.x,
+                    player.pos.y,player.pos.z),
+                  queenPos:new THREE.Vector3(payload.queen.x,
+                    payload.queen.y,payload.queen.z)});
+                break}
+              case 'queen-state':
+                if(payload.state==='cage-notch'){
+                  queenCageNotches=payload.notches??queenCageNotches;
+                  queenArena?.cageNotch(queenCageNotches);
+                }else if(payload.state==='clear')
+                  queenArena?.clearHazards();
+                else if(payload.state==='cage-open')
+                  queenArena?.cageOpen();
+                else if(payload.state==='stagger')
+                  queenArena?.staggerFx(dummies.bossPosition());
+                emitHud();break;
+              case 'cinematic':
+                if(payload.action==='skip'){if(cine.active)cine.skip()}
+                else if(payload.shot==='tea-party')
+                  cine.play(teaPartyArrivalShot({player:{...player.pos},
+                    yaw:player.yaw,reducedMotion:opts.reducedMotion}));
+                else if(payload.shot==='castle')
+                  cine.play(castleDialogueShot({player:{...player.pos},
+                    yaw:player.yaw,castle:{x:0,y:0,z:-40},
+                    cage:{x:QUEEN_CAGE_POS.x,y:0,z:QUEEN_CAGE_POS.z},
+                    reducedMotion:opts.reducedMotion}));
+                else if(payload.shot==='tea-mad')
+                  cine.play(teaPartyMadShot({player:{...player.pos},
+                    yaw:player.yaw,reducedMotion:opts.reducedMotion}));
+                emitHud();break;
               default:break;
             }
           }
@@ -1033,7 +1188,8 @@ export class Game{
     };
     let envCovert=false,envSubmerged=false,wasInWater=false;
     let lastKnownPos=new THREE.Vector3(0,1.6,34);
-    const envDamageMul=()=>envSubmerged?0.15
+    const envDamageMul=()=>match.timeMs<relicInvulnUntilMs?0
+      :envSubmerged?0.15
       :envInCover&&envInRiver?0.2
       :envInCover?0.3:envCovert?0.4:envInRiver?0.55:1;
     /** Shootable-objective hit (bell/mission/seal/statue/leaf).
@@ -1087,7 +1243,18 @@ if(monumentObj==='bell'){
     toast=`◆ ${missionTracker.progressLabel()}`;
     audio.checkpoint();
   }else if(!res.accepted&&res.nextLabel){
-    toast=`◆ WRONG ORDER — NEXT: ${res.nextLabel}`;
+    if(director?.section.kind==='riddle'){
+      // Wrong door springs the ambush (never a soft-lock: the
+      // riddle stays solvable, the grin is the tuition).
+      const ambush=placementsToSpawns([
+        {typeId:'cheshire-drone',x:player.pos.x+4,z:player.pos.z-3,
+          y:0,wave:0,...cheshireVariant(cheshireSummonSeq++)},
+        {typeId:'cheshire-drone',x:player.pos.x-4,z:player.pos.z-3,
+          y:0,wave:0,...cheshireVariant(cheshireSummonSeq++)}]);
+      sectionSpawned+=ambush.length;dummies.addSpawns(ambush);
+      toast=`🚪 WRONG DOOR — AMBUSH! NEXT: ${res.nextLabel}`;
+      audio.wonderlandVoice('cheshire-grin');
+    }else toast=`◆ WRONG ORDER — NEXT: ${res.nextLabel}`;
   }
   toastSeq++;emitHud();
 }else if(monumentObj==='seal-crystal'
@@ -1171,10 +1338,22 @@ if(monumentObj==='bell'){
             m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
           if(!mesh)continue;
           anyHit=true;
-          const dealt=(w.dmg+(crownBite?34:0))
+          // Crown of Teeth: execute below 25% + kill-stack teeth.
+          const crownExecute=w.id==='crown-of-teeth'&&(()=>{
+            const st=dummies.states().find(x=>!x.dead
+              &&x.position.distanceTo(pos)<2.2);
+            return !!st&&st.healthFrac<0.25;})();
+          const dealt=(w.dmg+(crownBite?34:0)
+            +(w.id==='crown-of-teeth'?crownStacks*4:0)
+            +(crownExecute?400:0))
             *meleeProfileForAvatar(opts.operatorId,opts.skinId).dmgMul
             *resonance.multiplier;
-          if(damageEnemy(mesh,dealt,false)){anyKill=true;campaignKills++}
+          if(damageEnemy(mesh,dealt,false)){anyKill=true;campaignKills++;
+            if(w.id==='crown-of-teeth'&&crownStacks<5){
+              crownStacks++;
+              toast=crownExecute?'👑 EXECUTED — a tooth reveals itself'
+                :`👑 TOOTH ${crownStacks} / 5 — the crown grows`;
+              toastSeq++;}}
           player.health=Math.min(100,player.health+dealt*w.melee.lifestealMul);
           audio.meleeHit(pos);spawnBurst(pos.clone().add(new THREE.Vector3(0,1.2,0)),'#ff2d95',10,4);
         }
@@ -1282,7 +1461,13 @@ if(monumentObj==='bell'){
             (hit.object.userData.objectiveKey as string|undefined)??'',
             resonance.onBeat,player.pos.y>7);
           const destId=hit.object.userData.destructibleId as string|undefined;
-          if(destId&&built.damageDestructible){
+          if(destId&&coopGuest()&&mp){
+            // Host owns destructible state + falloff AoE; local
+            // visual falls now, host broadcast confirms the prop.
+            mp.sendCoop({kind:'destructible',id:destId,
+              amount:w.dmg*resonance.multiplier});
+            built.damageDestructible?.(destId,w.dmg*resonance.multiplier);
+          }else if(destId&&built.damageDestructible){
             const res=built.damageDestructible(destId,
               w.dmg*resonance.multiplier);
             if(res?.result==='fallen'){
@@ -1298,8 +1483,7 @@ if(monumentObj==='bell'){
                     m.getWorldPosition(new THREE.Vector3()).distanceTo(pos)<2.2);
                   if(mesh&&damageEnemy(mesh,fn(dist),false))n++}
                   return n}
-                if(coopGuest()&&mp){mp.sendCoop({kind:'aoe',x,z,
-                  radius:r,amount:fn(0)});return 0}
+                if(coopGuest()&&mp)return 0; // host AoE via destructible intent below
                 return dummies.damageAt(x,z,r,fn)};
               if(state)felled+=aoe(res.x,res.z,state.fallRadius,
                 dist=>fallDamageAt(state,dist));
@@ -1348,6 +1532,17 @@ if(monumentObj==='bell'){
               weaponDamageMulAtRange(w,hit.distance)*
               (headshot?w.headshotMul/2:1);
             coopResonantNext=resonance.onBeat;
+            // Chrono Loom crit spool: headshots refund the round;
+            // every third crit refunds 3 more (spool rewinds).
+            if(w.id==='chrono-loom'&&headshot){
+              chronoCrits++;
+              ammo[weaponIndex]=Math.min(w.mag,ammo[weaponIndex]!+1);
+              if(chronoCrits%3===0){
+                ammo[weaponIndex]=Math.min(w.mag,ammo[weaponIndex]!+3);
+                toast='⏳ SPOOL REWOUND — crits refund rounds';
+                toastSeq++;
+              }
+            }
             let killed=damageEnemy(hit.object,dmgAmt,headshot);
             if(w.id==='chrono-loom'&&!killed){
               const thread=chronoThreads.get(hit.object);
@@ -1356,14 +1551,17 @@ if(monumentObj==='bell'){
                 // slow, tracer sewn back to the anchor point. (Bot
                 // sim owns positions, so no teleport desync.)
                 chronoThreads.delete(hit.object);
+                // Stitch spacing: wider stitches snap harder.
+                const stitchM=thread.pos.distanceTo(hit.point);
                 spawnTracer(thread.pos,hit.point,'#57e8ff');
                 spawnBurst(hit.point,'#dfafff',16,5);
                 audio.weaponCue('chrono-loom','rewind',hit.point);
                 grenadeSlowFactor=0.65;
                 grenadeSlowUntilMs=match.timeMs+900;applySlow();
-                if(damageEnemy(hit.object,30*resonance.multiplier,
+                if(damageEnemy(hit.object,
+                    (30+Math.min(36,stitchM*2.4))*resonance.multiplier,
                     false))killed=true;
-                toast='⏳ THREAD SNAPPED — time bites back';
+                toast=`⏳ THREAD SNAPPED (${stitchM.toFixed(1)}m stitch) — time bites back`;
                 toastSeq++;
               }else{
                 chronoThreads.set(hit.object,
@@ -1672,6 +1870,7 @@ if(monumentObj==='bell'){
           Math.max(0,Math.min(0.4,left/900*0.4));
         if(left<=0){disposeGrenadeMesh(z.mesh);
           burnZones.splice(i,1);continue;}
+        if(z.sting)dummies.pullAt(z.pos.x,z.pos.z,z.radiusM+1.5,2.6,dt);
         for(const pos of enemyPositions()){
           if(Math.hypot(pos.x-z.pos.x,pos.z-z.pos.z)>z.radiusM)continue;
           const mesh=enemyHitMeshes().find(m=>enemyAlive(m)&&
@@ -2249,6 +2448,25 @@ if(monumentObj==='bell'){
           frame.moveX*=-1;frame.moveY*=-1} // Hatter riddle confusion
         stepPlayer(player,frame,STEP_MS,world.id,
           linear?{collision:'none'}:{});
+        if(kind!=='mp'&&localRelics.size){
+          const dashStarted=player.dashMs>0&&prevDashMs<=0;
+          // Wall-run probe: a solid within arm's reach sideways.
+          const wallNear=!player.grounded&&solids().some(b=>
+            player.pos.x>b.minX-0.75&&player.pos.x<b.maxX+0.75
+            &&player.pos.z>b.minZ-0.75&&player.pos.z<b.maxZ+0.75
+            &&b.top>player.pos.y+1.2&&b.bottom<player.pos.y+1.4);
+          const verbs=applyRelicMovement(player,[...localRelics],
+            frame.buttons.jump,{anchors:linear
+              ?relicAnchorsForChapter(chapterId):[],
+              dashStarted,wallNear});
+          if(verbs.includes('blink')||verbs.includes('glitch-iframes'))
+            relicInvulnUntilMs=match.timeMs+260;
+          if(verbs.includes('wallrun'))
+            player.dashCooldownMs=0; // wall touch refreshes dash
+          if(verbs.includes('grapple')||verbs.includes('hook'))
+            audio.checkpoint();
+        }
+        prevDashMs=player.dashMs;
         if(linear&&built.bounds){
           player.pos.x=Math.max(built.bounds.minX??-built.bounds.x,
             Math.min(built.bounds.maxX??built.bounds.x,player.pos.x));
@@ -2652,7 +2870,12 @@ if(monumentObj==='bell'){
         }
         if(shot.damage>0&&!blocked&&!player.dead){
           lastHurtMs=match.timeMs;
-          const dmg=shot.damage*envDamageMul();
+          // Void Aquarium projectile-eat: a live sting field around
+          // you swallows half of incoming fire (jellyfish shield).
+          const stingShield=burnZones.some(z=>z.sting
+            &&Math.hypot(player.pos.x-z.pos.x,
+              player.pos.z-z.pos.z)<=z.radiusM+1)?0.5:1;
+          const dmg=shot.damage*envDamageMul()*stingShield;
           const absorbed=Math.min(player.shield,dmg);
           player.shield-=absorbed;
           player.health-=dmg-absorbed;
@@ -2717,13 +2940,20 @@ if(monumentObj==='bell'){
           queenPos:dummies.bossPosition()};
         if(ev.type==='attack'&&ev.attack){
           queenArena?.attack(ev.attack,ev.round,queenCtx);
+          if(coop&&coopHost&&mp&&queenCtx.queenPos)
+            mp.sendCoop({kind:'queen-attack',attackId:ev.attack.id,
+              round:ev.round,damage:ev.attack.damage,
+              queen:{x:queenCtx.queenPos.x,y:queenCtx.queenPos.y,
+                z:queenCtx.queenPos.z}});
           if(ev.attack.id==='summon_ranks')audio.queenVoice('heads');
           else if(Math.random()<0.16)audio.queenTaunt();
-          if(ev.attack.id==='shuffle_teleport')
+          if(ev.attack.id==='shuffle_teleport'||ev.attack.id==='glassstep')
             dummies.teleportBoss(new THREE.Vector3(player.pos.x,player.pos.y,player.pos.z));
         }else if(ev.type==='cage-notch'){
           queenCageNotches=Math.min(3,queenCageNotches+1);
           queenArena?.cageNotch(queenCageNotches);
+          if(coop&&coopHost&&mp)mp.sendCoop({kind:'queen-state',
+            state:'cage-notch',notches:queenCageNotches});
           emitHud(); // round-transition/death toast follows same drain
         }else if(ev.type==='round-transition'){
           queenBestRound=Math.max(queenBestRound,ev.round) as 1|2|3;
@@ -2752,6 +2982,8 @@ if(monumentObj==='bell'){
           toastSeq++;audio.bossNova();emitHud();
         }else if(ev.type==='death'){
           queenArena?.clearHazards();
+          if(coop&&coopHost&&mp)mp.sendCoop({kind:'queen-state',
+            state:'clear'});
           toast='♥ THE RED QUEEN FALLS';
           toastSeq++;audio.bossStinger(3);
           audio.queenVoice('defeat',{force:true});emitHud();
@@ -2769,12 +3001,15 @@ if(monumentObj==='bell'){
           toastSeq++;audio.bossNova();audio.queenVoice('heads');emitHud();
         }else if(ev.type==='cage-open'){
           queenArena?.cageOpen();
+          if(coop&&coopHost&&mp)mp.sendCoop({kind:'queen-state',
+            state:'cage-open'});
           toast='♥ THE CAGE OPENS — ALICE IS FREE';
           toastSeq++;audio.bossStinger(3);emitHud();
         }
       }
       // Queen hazards tick with gameplay (never pre-click / in menu).
-      if(queenArena&&!awaitingClick&&!coopGuest())queenArena.update(frameMs,{
+      // Guests tick relayed hazards locally (host sends attacks).
+      if(queenArena&&!awaitingClick)queenArena.update(frameMs,{
         playerPos:new THREE.Vector3(player.pos.x,player.pos.y,player.pos.z),
         queenPos:dummies.bossPosition()});
       // Boss phases (0.9): Warden summon ranks at 66%/33% (Queen uses
@@ -2845,7 +3080,36 @@ if(monumentObj==='bell'){
         scene.add(dummies.group);emitHud();
       }
       if(!awaitingClick&&!coopGuest()){
-        if(director&&!finished)applyDirector(director.update({
+        checkRelicShrine();
+      // Flicker gate (Ch.2): crossing the curtain on foot stings +
+      // knocks back; glitch-dashing (i-frames) passes clean. The
+      // side platforms remain the no-relic route.
+      if(linear&&chapterId===2&&!finished){
+        for(const a of relicAnchorsForChapter(2)){
+          if(Math.hypot(player.pos.x-a.x,player.pos.z-a.z)<1.7
+              &&Math.abs(player.pos.y+1.4-a.y)<3.4
+              &&match.timeMs>flickerStingMs){
+            flickerStingMs=match.timeMs+900;
+            if(match.timeMs>=relicInvulnUntilMs&&player.dashMs<=0){
+              const dmg=9*envDamageMul();
+              const ab=Math.min(player.shield,dmg);
+              player.shield-=ab;player.health-=dmg-ab;
+              player.vel.z+=5;hud.hurtSeq++;lastHurtMs=match.timeMs;
+              toast='⚡ FLICKER GATE — GLITCH-DASH THROUGH IT';
+              toastSeq++;emitHud();
+              if(player.health<=0)respawnPlayer();
+            }
+          }
+        }
+      }
+      // Seam-untie exposure: channel done -> Warden core exposed.
+      if(director?.untieDone&&!untieExposed){
+        untieExposed=true;
+        if(!coopGuest())dummies.stunBoss(4);
+        toast='🧵 SEAMS UNTIED — WARDEN CORE EXPOSED, KILL HIM';
+        toastSeq++;audio.bossNova();emitHud();
+      }
+      if(director&&!finished)applyDirector(director.update({
           dtSec:dt,playerPos:player.pos,
           extraPlayerPositions:coop?coopGuests().filter(g=>g.alive)
             .map(g=>({x:g.x,y:g.y,z:g.z})):undefined,

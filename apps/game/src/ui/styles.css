@@ -468,6 +468,11 @@ button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
 .vg-fire{width:calc(104px*var(--vg-scale));height:calc(104px*var(--vg-scale));border-radius:50%;border-color:rgba(255,45,149,.95);background:rgba(255,45,149,.28)}
 .vg-fire b{font-size:42px}.vg-small{width:calc(52px*var(--vg-scale));height:calc(52px*var(--vg-scale));border-radius:50%}
 .vg-small b{font-size:19px}.vg-small small{font-size:7px}
+.sec-badge{background:rgba(255,45,149,.85);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;letter-spacing:.06em}
+.relic-chip{position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:7;background:rgba(7,3,15,.72);border:1px solid rgba(255,196,64,.75);color:#ffd97a;border-radius:999px;padding:3px 12px;font-weight:800;font-size:12px;pointer-events:none;max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.relic-chip.locked{border-color:rgba(160,160,190,.5);color:#b9b9d6}
+.relic-pause-line{border:1px solid rgba(255,196,64,.45);border-radius:10px;padding:8px 10px}
+@media(max-width:640px){.relic-chip{top:80px;font-size:11px}}
 .objective-tracker{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:7;background:rgba(7,3,15,.72);border:1px solid rgba(34,211,238,.7);border-radius:999px;padding:6px 14px;font-weight:900;font-size:13px;pointer-events:none;max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mission-popup{position:fixed;top:18%;left:50%;transform:translateX(-50%);z-index:8;background:rgba(7,3,15,.88);border:1px solid #ff2d95;border-radius:16px;padding:12px 18px;text-align:center;pointer-events:none;max-width:min(440px,88vw);animation:missionpop 4.5s forwards}
 .mission-popup b{display:block;font-size:17px}.mission-popup small{color:#cbb8ff}

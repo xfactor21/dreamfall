@@ -393,13 +393,13 @@ export class QueenHazards{
     const dir=toP.clone().divideScalar(dist);
     const tele=atk.telegraphMs,dmg=atk.damage;
     switch(atk.id){
-      case 'axe_chop':
+      case 'knife_chop':
         this.lane(q.x,q.z,dir.x,dir.y,8.5,2.8,tele,dmg,{lingerMs:500,
           onActivate:()=>this.host.burst(
             new THREE.Vector3(q.x+dir.x*5,this.host.groundY(q.x,q.z)+0.5,
               q.z+dir.y*5),'#ffc440',14,4.5)});
         break;
-      case 'axe_combo':{
+      case 'knife_combo':{
         this.lane(q.x,q.z,dir.x,dir.y,8.5,2.8,tele,dmg,{lingerMs:420});
         // Second cross-chop re-aims at where you dodged to.
         this.schedule(tele+620,c=>{
@@ -517,10 +517,10 @@ export class QueenHazards{
         this.lane(cage.x,cage.z,d.x,d.y,15,2.6,tele,dmg,
           {lingerMs:500,hitGroup:grp,color:'#8b5cf6'});
         break}
-      case 'scepter_volley':
+      case 'staff_volley':
         this.schedule(tele,c=>this.volley(c,round>=2?7:5,0.62,17,dmg));
         this.host.spark(q.clone().add(new THREE.Vector3(0,2.6,0)),
-          '#ffc440',1.2); // scepter flare = the tell
+          '#ffc440',1.2); // staff flare = the tell
         break;
       case 'spiral_volley':{
         // Rotating stream sweeping -55°..+55°; rotate with the gap.
@@ -559,6 +559,82 @@ export class QueenHazards{
           this.projectile(from,vel,0,true); // decoy: no real damage
         });
         break}
+      case 'heartrend':
+        // Seam rips along the lane to the player (lingers = tear).
+        this.lane(q.x,q.z,dir.x,dir.y,Math.min(34,dist+6),2.2,tele,dmg,
+          {lingerMs:900,color:'#ff2d5e',
+           onActivate:()=>this.host.burst(
+             new THREE.Vector3(p.x,this.host.groundY(p.x,p.z)+0.8,p.z),
+             '#ff2d5e',18,5)});
+        break;
+      case 'snare':{
+        const grp=++this.groupSeq;
+        for(const [ox,oz] of [[0,0],[-4.5,2],[4.5,2]] as const)
+          this.disc(p.x+ox,p.z+oz,2.6,tele,dmg,
+            {lingerMs:1300,hitGroup:grp,color:'#65a30d'});
+        break}
+      case 'glassstep':
+        // Teleport itself is Game-side (dummies.teleportBoss); the
+        // shard burst ring lands where she steps through.
+        this.schedule(tele,c=>{
+          const qq=c.queenPos??q;
+          this.disc(qq.x,qq.z,4.2,420,dmg,
+            {lingerMs:500,color:'#a5f3fc'});
+          this.host.burst(qq.clone().add(new THREE.Vector3(0,1.6,0)),
+            '#a5f3fc',20,5);
+        });
+        break;
+      case 'mirror_court':{
+        // Four mirror volleys in crossfire (real damage, physical).
+        for(let i=0;i<4;i++){
+          const a=i/4*Math.PI*2+0.6;
+          const mx=q.x+Math.cos(a)*7,mz=q.z+Math.sin(a)*7;
+          const my=this.host.groundY(mx,mz);
+          const frame=new THREE.Mesh(
+            new THREE.TorusGeometry(0.95,0.08,8,26),
+            new THREE.MeshStandardMaterial({color:'#4a3566',
+              metalness:0.7,roughness:0.35,emissive:'#8b5cf6',
+              emissiveIntensity:0.4}));
+          frame.position.set(mx,my+1.7,mz);frame.scale.y=1.35;
+          frame.rotation.y=Math.atan2(p.x-mx,p.z-mz);
+          this.addProp(frame,atk.durationMs);
+          this.schedule(tele+i*320,c=>{
+            const from=new THREE.Vector3(mx,my+1.7,mz);
+            const target=c.playerPos.clone()
+              .add(new THREE.Vector3(0,1.25,0));
+            const vel=target.sub(from).normalize().multiplyScalar(15);
+            this.projectile(from,vel,dmg);
+          });
+        }
+        break}
+      case 'meteor_card_rain':{
+        for(let i=0;i<9;i++){
+          const a=Math.random()*Math.PI*2,r=i===0?0:3.5+Math.random()*8;
+          const sx=p.x+Math.cos(a)*r,sz=p.z+Math.sin(a)*r;
+          this.schedule(i*260,()=>{
+            const card=new THREE.Mesh(
+              new THREE.BoxGeometry(0.9,1.3,0.06),
+              new THREE.MeshBasicMaterial({color:'#fff7ed'}));
+            card.position.set(sx,this.host.groundY(sx,sz)+11,sz);
+            card.rotation.z=0.6;
+            this.addProp(card,tele+400);
+            this.disc(sx,sz,2.7,tele,dmg,{lingerMs:420,
+              onTick:(frac,active)=>{
+                card.position.y=this.host.groundY(sx,sz)
+                  +0.7+10.3*(active?0:frac);
+                card.rotation.y+=0.2;
+              },
+              onActivate:()=>this.host.burst(
+                card.position.clone(),'#ffb020',14,5)});
+          });
+        }
+        break}
+      case 'phantom_heartrends':
+        // Slow wide fan of ghost hearts (cover/strafe counterplay).
+        for(let i=0;i<5;i++)
+          this.schedule(tele+i*240,c=>this.volley(c,1,0,10.5,dmg,
+            (i-2)*0.16));
+        break;
       case 'paint_channel':
         break; // visual rides the paired heal-channel event (Game)
       case 'summon_ranks':

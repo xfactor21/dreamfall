@@ -232,7 +232,10 @@ export const AVATAR_SKINS:AvatarSkin[]=[
       attack:{label:'Blade Slash — heavy melee, weaker lance',
         signatureName:'Heart Blade Lance',signatureDmgMul:0.82,
         signatureRateMul:1.18,meleeDmgMul:1.3,meleeRateMul:1.35},
-      design:a.skin}
+      // 0.24.15 glyph fix: Crimson Heart wears a HEART glyph
+      // (was inheriting the spade chest design = recolored spade).
+      design:{...a.skin,trim:'#ff2e4d',pattern:'crimson-heart',
+        chest:'heart'}}
     :{id:`${a.id}-default`,avatarId:a.id,
       name:`${a.name.split('—')[0]!.trim()} — Default`,rarity:'common',
       desc:'Base look. Always owned with the avatar.',coins:0,

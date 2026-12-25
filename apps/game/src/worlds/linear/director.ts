@@ -106,6 +106,9 @@ export class LinearDirector{
   /** Defend/charge hold progress in seconds (0 for other kinds). */
   get holdProgressSec(){return this.holdSec}
   get ambushTriggered(){return this.triggered}
+  /** Untie finale: seam channel finished (boss core exposed). */
+  get untieDone(){return this.section.kind==='untie'
+    &&this.holdSec>=(this.section.durationSec??0)}
   /** Current monument phase (null outside monument sections). */
   get monumentPhase():MonumentPhase|null{
     const s=this.section;
@@ -291,7 +294,14 @@ export class LinearDirector{
         return this.holdSec>=(s.durationSec??0);
       case 'destroy':
       case 'sequence':
+      case 'riddle':
+        // Riddle doors: right-order hits open the gate; waves are
+        // pressure (wrong door ambush is Game-side), never the lock.
         return (input.objectiveHits??0)>=(s.need??1);
+      case 'untie':
+        // Two-stage: seam channel held, then boss (alive includes
+        // adds — full clear after the untie, same as boss-duel).
+        return this.holdSec>=(s.durationSec??0)&&input.alive<=0;
       case 'clear':
       default:{
         // Wave elimination: every authored wave must have spawned
@@ -368,7 +378,8 @@ export class LinearDirector{
     // and let the finale end the frame the Queen fell (0.18.2).
     const bossGateOpen=!(holdObj as {bossGate?:boolean}).bossGate
       ||input.bossAlive===false;
-    if((holdObj.kind==='defend'||holdObj.kind==='charge')
+    if((holdObj.kind==='defend'||holdObj.kind==='charge'
+        ||holdObj.kind==='untie')
       &&bossGateOpen
       &&holdDist<=holdObj.waypoint.radius
       &&[input.playerPos,...(input.extraPlayerPositions??[])].some(pp=>
@@ -467,6 +478,15 @@ export class LinearDirector{
         return`◆ TARGETS ${Math.min(input.objectiveHits??0,s.need??1)} / ${s.need??1}`;
       case 'sequence':
         return`◆ SEQUENCE ${Math.min(input.objectiveHits??0,s.need??1)} / ${s.need??1}`;
+      case 'riddle':
+        return`🚪 DOORS ${Math.min(input.objectiveHits??0,s.need??1)} / ${s.need??1}`;
+      case 'untie':{
+        if(this.holdSec<(s.durationSec??0))
+          return`🧵 UNTYING SEAMS ${Math.min(100,Math.floor(
+            this.holdSec/(s.durationSec??1)*100))}% — HOLD THE RING`;
+        const down=Math.max(0,input.totalSpawned-input.alive);
+        return`🧵 SEAMS OPEN — ${down} / ${input.totalSpawned} DOWN`;
+      }
       case 'clear':
       default:{
         if(s.trigger&&!this.triggered)return'⚠ AMBUSH AHEAD — PUSH IN';

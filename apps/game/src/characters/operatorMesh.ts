@@ -123,13 +123,21 @@ export function operatorMesh(baseOp:Operator,opts:OperatorMeshOptions={}):THREE.
     for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
       add('chest',new THREE.BoxGeometry(0.07,0.1,0.04),trim,Math.cos(a)*0.21,1.36+Math.sin(a)*0.21,0.4*W,0,0,a);}
     add('chest',new THREE.OctahedronGeometry(0.07),accent,0,1.36,0.43*W);
-  }else if(chest==='heart'){ // Alice B bleeding heart
-    const heart=add('chest',new THREE.OctahedronGeometry(0.17),accent,0.1,1.3,0.4*W);
-    heart.scale.set(1,1.2,0.35);
-    add('chest',new THREE.BoxGeometry(0.045,0.2,0.03),accent,0.1,1.05,0.4*W);
+  }else if(chest==='heart'){
+    // True heart glyph (Card Knight Crimson Heart + Alice): two
+    // lobes over a downward point — never a recolored spade.
+    for(const sx of[-1,1]){
+      const lobe=add('chest',new THREE.SphereGeometry(0.105,14,10),
+        accent,sx*0.095,1.44,0.4*W);
+      lobe.scale.set(1,1,0.38);lobe.name='suit-glyph-heart';
+    }
+    const point=add('chest',new THREE.ConeGeometry(0.17,0.34,4),
+      accent,0,1.22,0.4*W,0,Math.PI/4,Math.PI);
+    point.scale.set(1.15,1,0.38);point.name='suit-glyph-heart';
   }else if(chest==='spade'||chest==='star'||chest==='leaf'){
     const mark=add('chest',new THREE.OctahedronGeometry(0.19),accent,0,1.38,0.4*W);
     mark.scale.set(0.85,1.25,0.3);
+    if(chest==='spade')mark.name='suit-glyph-spade';
     add('chest',new THREE.BoxGeometry(0.06,0.16,0.04),accent,0,1.14,0.4*W);
   }else if(chest==='keys'){
     for(let i=0;i<5;i++)
@@ -362,8 +370,20 @@ export function operatorMesh(baseOp:Operator,opts:OperatorMeshOptions={}):THREE.
       for(let i=0;i<6;i++){const a=i/6*Math.PI*2;
         add('head',new THREE.ConeGeometry(0.06,0.2,4),accent,Math.cos(a)*0.3,2.36,Math.sin(a)*0.3);}
       add('chest',new RoundedBoxGeometry(0.62,0.88,0.06,3,0.03),pale,0,1.32,-0.46);
-      const spade=add('chest',new THREE.OctahedronGeometry(0.2),accent,0,1.42,-0.51);
-      spade.scale.set(0.85,1.25,0.25);
+      if(op.skin?.chest==='heart'){
+        for(const sx of[-1,1]){
+          const lobe=add('chest',new THREE.SphereGeometry(0.11,14,10),
+            accent,sx*0.1,1.5,-0.51);
+          lobe.scale.set(1,1,0.35);lobe.name='suit-glyph-heart';
+        }
+        const point=add('chest',new THREE.ConeGeometry(0.18,0.36,4),
+          accent,0,1.27,-0.51,0,Math.PI/4,Math.PI);
+        point.scale.set(1.15,1,0.35);point.name='suit-glyph-heart';
+      }else{
+        const spade=add('chest',new THREE.OctahedronGeometry(0.2),accent,0,1.42,-0.51);
+        spade.scale.set(0.85,1.25,0.25);spade.name='suit-glyph-spade';
+        add('chest',new THREE.BoxGeometry(0.07,0.18,0.04),accent,0,1.16,-0.51);
+      }
       break}
     case 'singer':{ // circlet + star
       add('head',new THREE.TorusGeometry(0.33,0.035,8,22),trim,0,2.08,0,Math.PI/2-0.25);

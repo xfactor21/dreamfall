@@ -23,10 +23,10 @@ describe('beta content data',()=>{
     for(const w of WORLDS)expect(w.landscape.length).toBeGreaterThanOrEqual(5);
   });
   it('chapter 1 is the linear A→B Gearheart Run (mega upgrade)',()=>{
-    expect(CAMPAIGN[0]).toMatchObject({arena:'clock',mode:'linear-ab',parTimeSec:315});
-    expect(CAMPAIGN.map(c=>c.parTimeSec)).toEqual([315,310,325,335,340,355]);
+    expect(CAMPAIGN[0]).toMatchObject({arena:'clock',mode:'linear-ab',parTimeSec:480});
+    expect(CAMPAIGN.map(c=>c.parTimeSec)).toEqual([480,480,480,480,480,480]);
     expect(CAMPAIGN.every(c=>c.mode==='linear-ab'&&c.goal.type==='linear'
-      &&c.goal.need===4)).toBe(true);
+      &&c.goal.need===(c.id===1?5:4))).toBe(true); // Ch1 5 sections since 0.24.13
     expect(BETA_LEVEL_1.start.id).toBe('A');
     expect(BETA_LEVEL_1.finish.id).toBe('B');
     expect(BETA_LEVEL_1.objectives).toHaveLength(4);

@@ -67,7 +67,7 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
       ...l.sections.map(s=>s.kind),
       ...l.sections.flatMap(s=>s.phases?.map(ph=>ph.kind)??[])]));
     expect(kinds).toEqual(new Set(
-      ['clear','resonant','defend','charge','collect','reach','monument','destroy','sequence']));
+      ['clear','resonant','defend','charge','collect','reach','monument','destroy','sequence','riddle','untie']));
     // no two chapters share the same objective sequence
     const seqs=LINEAR_LEVELS.map(l=>l.sections.map(s=>s.kind==='monument'
       ?`monument(${s.phases?.map(ph=>ph.kind).join('/')})`:s.kind).join(','));
@@ -245,15 +245,18 @@ describe('LinearDirector',()=>{
     expect(d.sectionIndex).toBe(1);
     expect(d.checkpoint).toEqual(CH1_GEARHEART_RUN.sections[1]!.checkpoint);
   });
-  it('hall clear completes on waves down, not on arrival',()=>{
+  it('hall riddle completes on door hits, not waves/arrival (0.24.15)',()=>{
     const d=new LinearDirector(linearLevelByChapter(4)!);
     d.start();
-    expect(d.section.kind).toBe('clear');
+    expect(d.section.kind).toBe('riddle');
     const wp=d.section.waypoint;
-    // standing on the door ring with enemies alive: no advance
-    d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
+    // standing on the door ring / clearing waves: no advance
+    d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:0,
+      objectiveHits:2,dtSec:45}));
     expect(d.section.id).toBe('hall-of-doors');
-    d.update(input({alive:0,dtSec:45}));
+    expect(d.progressLabel(input({objectiveHits:2})))
+      .toBe('🚪 DOORS 2 / 3');
+    d.update(input({alive:3,objectiveHits:3}));
     expect(d.section.id).toBe('mushroom-forest');
   });
   it('resonant section cannot soft-lock (full clear also completes)',()=>{
@@ -830,8 +833,10 @@ describe('0.15 spawn/progression audit (built maps, headless sim)',()=>{
         // kill everything except a single monument leftover
         const keep=s.kind==='monument'&&phase&&d.monumentPhaseIndex>0?1:0;
         alive=Math.min(alive,Math.max(keep,
-          kind==='clear'||kind==='resonant'?keep:alive));
-        if(kind==='clear'||kind==='resonant')alive=keep;
+          kind==='clear'||kind==='resonant'||kind==='untie'
+            ||kind==='riddle'?keep:alive));
+        if(kind==='clear'||kind==='resonant'||kind==='untie'
+          ||kind==='riddle')alive=keep;
         events=d.update({dtSec:Math.max(2,(phase?.durationSec
             ??s.durationSec??0)+1),
           playerPos:{x:wp.x,z:wp.z,y:wp.y},alive,totalSpawned:99,
@@ -851,9 +856,10 @@ describe('0.15 spawn/progression audit (built maps, headless sim)',()=>{
     +'never in the advance frame',()=>{
     const d=new LinearDirector(linearLevelByChapter(4)!);
     d.start();
-    // hall of doors (clear) -> mushroom forest (clear) -> tea (defend)
+    // hall of doors (riddle) -> mushroom forest (clear) -> tea (defend)
     let wp=d.section.waypoint;
-    d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:0,dtSec:45}));
+    d.update(input({playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:0,dtSec:45,
+      objectiveHits:3}));
     d.update(input({alive:0,dtSec:45})); // mushroom waves flushed+down
     wp=d.section.waypoint;
     d.update(input({dtSec:45,playerPos:{x:wp.x,z:wp.z,y:wp.y},alive:3}));
@@ -910,9 +916,10 @@ describe('0.18.1 gate-bypass catch-up (Chris playtest Dec 22)',()=>{
         expect(s.placements.length,`${level.id}/${s.id}`)
           .toBeGreaterThanOrEqual(4);
   });
-  it('hall of doors is a 3-wave clear, gate opens on clear',()=>{
+  it('hall of doors is a 3-door riddle over 3 pressure waves',()=>{
     const hall=CH4_WONDERLAND.sections[0]!;
-    expect(hall.kind).toBe('clear');
+    expect(hall.kind).toBe('riddle');
+    expect(hall.need).toBe(3);
     expect(new Set(hall.placements.map(p=>p.wave??0)))
       .toEqual(new Set([0,1,2]));
     expect(hall.placements.length).toBeGreaterThanOrEqual(8);
@@ -1018,15 +1025,14 @@ describe('0.18.2 multi-pass audit (containment/reset/soft-locks)',()=>{
 });
 
 describe('0.18.2 trickle-wave clear gating',()=>{
-  it('hall of doors cannot complete before waves 1-2 spawn',()=>{
+  it('hall riddle: waves down alone never opens the doors',()=>{
     const d=new LinearDirector(CH4_WONDERLAND);d.start();
     const base={dtSec:1,playerPos:{x:0,z:44,y:0},alive:0,
       totalSpawned:4,resonantKills:0,shardsCollected:0,
       objectiveHits:0,bossAlive:false};
-    for(let k=0;k<5;k++)d.update(base);
+    for(let k=0;k<60;k++)d.update(base);
     expect(d.section.id).toBe('hall-of-doors');
-    for(let k=0;k<60&&d.section.id==='hall-of-doors';k++)
-      d.update(base);
+    d.update({...base,objectiveHits:3});
     expect(d.section.id).toBe('mushroom-forest');
   });
 });

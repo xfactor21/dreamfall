@@ -143,6 +143,8 @@ interface Dummy{
   state:BotState; stateMs:number; alertedMs:number;
   waypoint:THREE.Vector3; waypointSeq:number; strafeDir:1|-1;
   crouch:number; novaMs:number;
+  /** 0.24.15 bell-stun / seam-exposed: ms of stagger left (no move/fire, exposed damage). */
+  stunMs:number;
   mul:{speed:number;fire:number;damage:number;aggro:number};
   wantRange:number;
   mats:{m:THREE.MeshStandardMaterial;e:THREE.Color;i:number}[];
@@ -238,8 +240,8 @@ const RIG_CLIP_PREFS:Record<string,Partial<Record<RigClipRole,string[]>>>={
   // Death/State_R1-3). Old brain names stay as fallbacks.
   'red-queen':{idle:['Idle','idle_sway'],move:['Glide','Walk','glide'],
     attack:['Slam','HeartVolley','Summon','CageTap','ThornCast','RoseNova',
-      'Combo','Dash','Guillotine','MirrorSummon','CageYank','axe_chop',
-      'scepter_volley','summon_off_with_heads','cage_tap'],
+      'Combo','Dash','Guillotine','MirrorSummon','CageYank','knife_chop',
+      'staff_volley','summon_off_with_heads','cage_tap'],
     hurt:['Hit','hurt'],death:['Death','death_collapse']},
   // 0.18 dark mirror Alice: same 12 clips as Alice B.
   'alice-mirror':{idle:['Idle','Caged_Idle','cage_idle_somber'],
@@ -276,18 +278,18 @@ export function mapRigClips(enemyId:string,clipNames:string[]):
 export const QUEEN_CLIP_FALLBACK:Record<string,string[]>={
   // Brain clip -> 0.18 kit clip first, legacy authored names after.
   idle_sway:['Idle'],glide:['Glide','Walk'],
-  axe_chop:['Slam'],scepter_volley:['HeartVolley'],
+  knife_chop:['Slam'],staff_volley:['HeartVolley'],
   summon_off_with_heads:['Summon'],cage_tap:['CageTap'],
   hurt:['Hit'],death_collapse:['Death'],
   round_transition_laugh:['TransitionLaugh','summon_off_with_heads','Idle'],
   stagger_heart_exposed:['Stagger','SlamStuck','Hit','hurt'],
-  thorn_cast:['ThornCast','cage_tap','scepter_volley'],
-  rose_nova:['RoseNova','summon_off_with_heads','scepter_volley'],
+  thorn_cast:['ThornCast','cage_tap','staff_volley'],
+  rose_nova:['RoseNova','summon_off_with_heads','staff_volley'],
   shuffle_teleport:['Shuffle','Glide','glide'],
   paint_channel:['PaintChannel','summon_off_with_heads','Idle'],
-  axe_combo:['Combo','Slam','axe_chop'],
-  execution_dash:['Dash','Slam','axe_chop'],
-  guillotine_cast:['Guillotine','HeartVolley','scepter_volley'],
+  knife_combo:['Combo','Slam','knife_chop'],
+  execution_dash:['Dash','Slam','knife_chop'],
+  guillotine_cast:['Guillotine','HeartVolley','staff_volley'],
   mirror_summon:['MirrorSummon','Summon','summon_off_with_heads'],
   cage_yank:['CageYank','CageTap','cage_tap'],
 };
@@ -424,7 +426,7 @@ export class Dummies{
         shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*700,telegraph,mats:[],
         state:'patrol',stateMs:0,alertedMs:0,
         waypoint:new THREE.Vector3(spawn.x,spawn.y,spawn.z),waypointSeq:i*13+1,
-        strafeDir:i%2?1:-1,crouch:0,novaMs:0,
+        strafeDir:i%2?1:-1,crouch:0,novaMs:0,stunMs:0,
         mul:{speed:spawn.speedMul??1,fire:spawn.fireIntervalMul??1,
           damage:spawn.damageMul??1,aggro:spawn.aggroMul??1},
         wantRange:spawn.preferredRange??(boss?11:14)};
@@ -718,6 +720,14 @@ export class Dummies{
   /** Queen paint-channel heal (capped at current round pool). */
   healBoss(amount:number){const b=this.list.find(d=>d.boss&&!d.dead);
     if(b)b.health=Math.min(b.maxHealth,b.health+amount)}
+  /** 0.24.15: stagger the living boss (Great Bell strikes banked in
+   *  SEC-4, seam-untie exposure). No movement/fire while stunned and
+   *  damage taken is x1.6 — the sheet verb pays off in the duel. */
+  stunBoss(seconds:number){
+    const b=this.list.find(d=>d.boss&&!d.dead);
+    if(b)b.stunMs=Math.max(b.stunMs,seconds*1000);
+  }
+  get bossStunned(){return this.list.some(d=>d.boss&&!d.dead&&d.stunMs>0)}
   /** Queen shuffle-teleport: flank reposition at mid-range from player. */
   teleportBoss(player:THREE.Vector3){const b=this.list.find(d=>d.boss&&!d.dead);
     if(!b)return;
@@ -772,6 +782,7 @@ export class Dummies{
       this.hatterEvents.push(...d.hatter.brain.onHit(headshot));
     }
     if(d.queen)amount*=d.queen.brain.damageMul(headshot);
+    if(d.stunMs>0)amount*=1.6; // bell-stunned / seam-exposed core
     d.health-=amount*(headshot?2:1);
     d.flashMs=90; d.alertedMs=6000; d.hitMs=340;
     if(d.health<=0&&d.queen){
@@ -875,6 +886,20 @@ export class Dummies{
       if(dist<=radius&&this.damage(d.hit,amount(dist),false))kills++;
     }
     return kills;
+  }
+  /** Void Aquarium soft-pull: drag non-boss enemies toward a point
+   *  (sting field). Host/solo only — guests puppet host positions. */
+  pullAt(x:number,z:number,radius:number,strength:number,dt:number){
+    if(this.remoteMode)return;
+    for(const d of this.list){
+      if(d.dead||d.boss)continue;
+      const dx=x-d.group.position.x,dz=z-d.group.position.z;
+      const dist=Math.hypot(dx,dz);
+      if(dist<0.6||dist>radius)continue;
+      const step=Math.min(dist-0.6,strength*dt*(1-dist/radius+0.4));
+      d.group.position.x+=dx/dist*step;
+      d.group.position.z+=dz/dist*step;
+    }
   }
   update(dt:number,t:number,playerPos:THREE.Vector3,camera:THREE.Camera,
       extraTargets:{id:string;pos:THREE.Vector3}[]=[]):DummyShot[]{
@@ -1070,6 +1095,7 @@ export class Dummies{
         }
       }
       const leash=Math.max(d.spawn.patrol+14,26);
+      if(d.stunMs>0)moveSpeed=0; // staggered: rooted, core exposed
       let destX=pos.x+mx*moveSpeed*sdt, destZ=pos.z+mz*moveSpeed*sdt;
       const lx=destX-d.spawn.x, lz=destZ-d.spawn.z, ld=Math.hypot(lx,lz);
       if(ld>leash){destX=d.spawn.x+lx/ld*leash;destZ=d.spawn.z+lz/ld*leash}
@@ -1118,7 +1144,7 @@ export class Dummies{
       d.crouch+=(crouchTarget-d.crouch)*clamp(sdt*8,0,1);
       d.group.scale.set(d.scale,d.scale*(1-d.crouch*(d.spec.motion==='fly'?0.08:0.24)),d.scale);
       // boss nova charge (engage/strafe only)
-      if(d.boss&&(d.state==='engage'||d.state==='strafe'))
+      if(d.boss&&d.stunMs<=0&&(d.state==='engage'||d.state==='strafe'))
         d.novaMs=Math.min(BOSS_NOVA_CHARGE_MS,d.novaMs+sdt*1000);
       // health bar billboard + width/colour
       const frac=clamp(d.health/d.maxHealth,0,1);
@@ -1140,7 +1166,9 @@ export class Dummies{
       const losClear=!this.losFn||!this.losFn(
         {x:pos.x,y:pos.y+d.spec.muzzle[1]*d.scale,z:pos.z},
         {x:target.x,y:target.y,z:target.z});
-      const canFire=(d.state==='engage'||d.state==='strafe')
+      if(d.stunMs>0)d.stunMs=Math.max(0,d.stunMs-sdt*1000);
+      const canFire=d.stunMs<=0
+        &&(d.state==='engage'||d.state==='strafe')
         &&dist<Math.max(42,d.wantRange+14)&&losClear;
       if(canFire)d.shootMs-=sdt*1000;
       d.telegraph.visible=canFire&&d.shootMs<tune.telegraphMs;

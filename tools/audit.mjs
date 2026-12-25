@@ -76,5 +76,12 @@ for(const t of ['spatialize','playAt','setListener','setChapter',
 for(const f of ['apps/game/src/engine/perf.test.ts',
   'apps/game/src/engine/post.test.ts','docs/LIGHTING-SOUND-PERF-0.10.md'])
   ok(existsSync(join(root,f)),'0.10 exists '+f);
+// 0.24.14 schematic levels (SEC-1..4 / 8:00 par / unlockable relics)
+for(const t of ['SEC-1','Clockwork Grapple','Glitch Dash','Spore Glide',
+  'Cheshire Blink','Echo Thread-Hook','Gravity Boots','paceTargetSec:480'])
+  ok(readFileSync(join(root,'apps/game/src/worlds/linear/schematic.ts'),'utf8')
+    .includes(t),'schematic: '+t);
+ok(existsSync(join(root,'docs/SCHEMATIC-LEVELS-0.24.14.md')),'exists schematic doc');
+ok(linMap.includes('schematic-landmark-'),'schematic signposts in map');
 console.log(fail?`\nAUDIT FAIL: ${fail}`:'\nAUDIT PASS');
 process.exit(fail?1:0);

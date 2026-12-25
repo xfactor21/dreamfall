@@ -50,7 +50,8 @@ describe('0.17 section missions (unique per section/level)',()=>{
       }
       if(mn.kind==='boss-duel')
         expect(s.placements.length,mn.title).toBeGreaterThanOrEqual(3);
-      if(mn.kind==='destroy-targets'||mn.kind==='sequence-puzzle'){
+      if(mn.kind==='destroy-targets'||mn.kind==='sequence-puzzle'
+        ||mn.kind==='door-riddle'){
         expect(mn.targets,mn.title).toHaveLength(s.need!);
         expect(new Set(mn.targets!.map(t=>t.id)).size).toBe(s.need);
         for(const tg of mn.targets!){
@@ -69,7 +70,11 @@ describe('0.17 section missions (unique per section/level)',()=>{
     }
     // at least one wave-elimination + one puzzle mission per campaign
     expect(SECTION_MISSIONS.filter(m=>m.kind==='wave-elimination'))
-      .toHaveLength(5); // hall of doors + Gearworks
+      .toHaveLength(4); // 0.24.15 hall became door-riddle
+    expect(SECTION_MISSIONS.filter(m=>m.kind==='door-riddle'))
+      .toHaveLength(1);
+    expect(SECTION_MISSIONS.filter(m=>m.kind==='seam-untie'))
+      .toHaveLength(1);
     expect(SECTION_MISSIONS.filter(m=>m.kind==='sequence-puzzle'))
       .toHaveLength(2);
     expect(SECTION_MISSIONS.filter(m=>m.kind==='destroy-targets'))

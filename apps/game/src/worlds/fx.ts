@@ -694,6 +694,67 @@ export function dedupeMaterials(root:THREE.Object3D,
   return replaced;
 }
 
+/** Merge each animated group's static children per material into one
+ *  mesh (0.24.15 perf): gear spinners/beacons are excluded from static
+ *  batching because they rotate/bob, but their teeth/parts never move
+ *  relative to the group — Ch.1 carried 127 unmerged brass meshes this
+ *  way. Subtrees rooted at another listed animated object are left
+ *  alone so nested animation survives. */
+export function mergeAnimatedChildren(groups:readonly THREE.Object3D[]):number{
+  const listed=new Set(groups);
+  let mergedAway=0;
+  for(const group of groups){
+    const meshes:THREE.Mesh[]=[];
+    const walk=(o:THREE.Object3D,root:boolean)=>{
+      if(!root&&listed.has(o))return;
+      const m=o as THREE.Mesh;
+      if(!root&&m.isMesh&&!(o as THREE.InstancedMesh).isInstancedMesh
+          &&!Array.isArray(m.material)&&m.visible
+          &&!m.userData.noBatch&&!m.userData.destructibleId
+          &&!m.userData.monumentObjective
+          &&m.geometry.attributes.position
+          &&m.geometry.attributes.normal&&m.geometry.attributes.uv)
+        meshes.push(m);
+      for(const c of o.children)walk(c,false);
+    };
+    walk(group,true);
+    if(meshes.length<2)continue;
+    group.updateMatrixWorld(true);
+    const inv=new THREE.Matrix4().copy(group.matrixWorld).invert();
+    const byMat=new Map<string,THREE.Mesh[]>();
+    for(const m of meshes){
+      const key=[(m.material as THREE.Material).uuid,
+        m.castShadow?1:0,m.receiveShadow?1:0,
+        m.geometry.index?'i':'n'].join('|');
+      const list=byMat.get(key);
+      if(list)list.push(m);else byMat.set(key,[m]);
+    }
+    for(const list of byMat.values()){
+      if(list.length<2)continue;
+      const geos=list.map(m=>{
+        const g=m.geometry.clone();
+        for(const name of Object.keys(g.attributes))
+          if(name!=='position'&&name!=='normal'&&name!=='uv')
+            g.deleteAttribute(name);
+        g.applyMatrix4(new THREE.Matrix4()
+          .multiplyMatrices(inv,m.matrixWorld));
+        return g;
+      });
+      const merged=mergeGeometries(geos,false);
+      if(!merged){for(const g of geos)g.dispose();continue}
+      merged.computeBoundingSphere();
+      const mesh=new THREE.Mesh(merged,list[0]!.material);
+      mesh.castShadow=list[0]!.castShadow;
+      mesh.receiveShadow=list[0]!.receiveShadow;
+      mesh.name=`animated-merged:${list.length}`;
+      group.add(mesh);
+      for(const m of list)m.removeFromParent();
+      mergedAway+=list.length-1;
+    }
+  }
+  return mergedAway;
+}
+
 export function batchStaticMeshes(root:THREE.Object3D,
     opts:BatchOptions={}):BatchReport{
   const cell=opts.cellSize??32, minGroup=opts.minGroup??2;
@@ -727,7 +788,11 @@ export function batchStaticMeshes(root:THREE.Object3D,
     if(!m.isMesh||(o as THREE.InstancedMesh).isInstancedMesh)return;
     if(Array.isArray(m.material))return;
     const mat=m.material as THREE.Material;
-    if(mat.transparent||(mat as THREE.ShaderMaterial).isShaderMaterial)return;
+    // Transparent glow batches too when it doesn't write depth
+    // (0.24.15 perf): one merged glow mesh sorts as a unit, and
+    // depthWrite=false means no self-occlusion artifacts.
+    if((mat.transparent&&mat.depthWrite)
+      ||(mat as THREE.ShaderMaterial).isShaderMaterial)return;
     if(!m.visible||m.renderOrder!==0||!m.frustumCulled)return;
     if(m.userData.noBatch||m.userData.monumentObjective||
        m.userData.destructibleId||m.userData.dummy)return;
@@ -735,6 +800,14 @@ export function batchStaticMeshes(root:THREE.Object3D,
     if(!g.attributes.position||!g.attributes.normal||!g.attributes.uv)return;
     if(Object.keys(g.morphAttributes).length)return;
     candidates++;
+    // Tiny props don't cast (0.24.15 perf): sub-0.35m casters cost a
+    // shadow draw each for an invisible shadow.
+    if(m.castShadow){
+      m.geometry.computeBoundingSphere();
+      const r=(m.geometry.boundingSphere?.radius??1)
+        *Math.max(m.scale.x,m.scale.y,m.scale.z);
+      if(r<0.35)m.castShadow=false;
+    }
     m.getWorldPosition(pos);
     const key=[mat.uuid,m.castShadow?1:0,m.receiveShadow?1:0,
       g.index?'i':'n',

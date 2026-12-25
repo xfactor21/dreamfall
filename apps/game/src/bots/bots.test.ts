@@ -219,8 +219,8 @@ describe('0.18 authored clip mapping',()=>{
   it('queen brain clips resolve to kit clips',()=>{
     expect(resolveQueenClip('idle_sway',queenClips)).toBe('Idle');
     expect(resolveQueenClip('glide',queenClips)).toBe('Glide');
-    expect(resolveQueenClip('axe_chop',queenClips)).toBe('Slam');
-    expect(resolveQueenClip('scepter_volley',queenClips)).toBe('HeartVolley');
+    expect(resolveQueenClip('knife_chop',queenClips)).toBe('Slam');
+    expect(resolveQueenClip('staff_volley',queenClips)).toBe('HeartVolley');
     expect(resolveQueenClip('summon_off_with_heads',queenClips)).toBe('Summon');
     expect(resolveQueenClip('round_transition_laugh',queenClips))
       .toBe('TransitionLaugh');

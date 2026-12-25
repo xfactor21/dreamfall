@@ -204,16 +204,22 @@ describe('linear interactables + dressing (headless build)',()=>{
     expect(cover.fallDamage).toBe(0);
     built.damageDestructible!(cover.id,999);
     expect(built.solids!.some(s=>s.id===cover.id)).toBe(false);
-    // pickups: 2 per non-monument section + 0.17 (2 secret caches,
-    // jump-stack matter, finale-ledge matter), bounce pads, dressing
-    expect(built.pickups!.length).toBe(10);
-    expect(built.bouncePads!.length).toBe(2);
+    // pickups: generic 10 (2/non-monument section + 0.17 caches)
+    // + Ch.1 authored district (0.24.13): 23 checkpoint-shrine
+    // pickups + authored caches = 37. Placement is canon; the old
+    // pin of 10 predated Chris's district.
+    expect(built.pickups!.length).toBe(37);
+    expect(built.pickups!.filter(pk=>pk.id.startsWith('ch1-shrine-')))
+      .toHaveLength(23);
+    // 2 generic flank pads + 3 authored NW-secret bounce mushrooms
+    expect(built.bouncePads!.length).toBe(5);
     expect(built.volumes!.filter(v=>v.id.includes('bounce')).length)
-      .toBe(2);
+      .toBe(5);
     expect(built.dressing!.scatter).toBeGreaterThan(250);
     expect(built.dressing!.skyline).toBe(48);
+    // 4 non-monument sections in Ch.1 (incl. Crooked Gearworks)
     expect(built.dressing!.sculta).toEqual(
-      ['barricade','dream-crate','lantern']);
+      ['barricade','dream-crate','lantern','barricade']);
     // fall animations advance without throwing (hanging drop + blast)
     for(let i=0;i<40;i++)built.update(0.016,1+i*0.016);
   },60000);
@@ -226,9 +232,9 @@ describe('linear interactables + dressing (headless build)',()=>{
         'switch'] as const)
         expect(kinds.has(k),`ch${ch} missing ${k}`).toBe(true);
       expect(built.pickups!.length,`ch${ch} pickups`)
-        .toBe(10); // ch4: castle monument, +grenade-mod cache Dec 24
-      expect(built.bouncePads!.length,`ch${ch} pads`).toBe(2);
-      expect(built.dressing!.sculta.length,`ch${ch} sculta`).toBe(3);
+        .toBe(ch===1?37:10); // ch1 authored shrines; ch4 +grenade cache
+      expect(built.bouncePads!.length,`ch${ch} pads`).toBe(ch===1?5:2);
+      expect(built.dressing!.sculta.length,`ch${ch} sculta`).toBe(ch===1?4:3);
       // no interactable solid blocks the route spine at ground level
       const routeDist=(x:number,z:number)=>{
         let best=Infinity;
