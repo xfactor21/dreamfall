@@ -2888,6 +2888,7 @@ function main() {
     // measured through the runtime three.js loader (Dec 24 kits).
     const MEASURED_BOUNDS = {
       chris: {min: [-0.917, 0, -0.203], max: [0.917, 1.70, 0.202]},
+      clock: {min: [-0.54, 0, -0.40], max: [0.54, 2.04, 0.43]}, // Gearbound v3
       'xfactor-stock': {min: [-0.686, 0, -0.20], max: [0.686, 1.80, 0.20]}, // B2 0.04
       'xfactor-alt': {min: [-0.620, 0, -0.238], max: [0.621, 1.80, 0.181]},
       'red-queen': {min: [-0.901, 0.25, -0.841], max: [0.901, 2.138, 0.841]},
@@ -3004,17 +3005,9 @@ function main() {
       {name: id, origin: 'base', forward: '-Z'}, `terrain:${id}`);
     if (prop) manifest.extras.wonderlandProps[id] = prop;
   }
-  // 0.24.3 Gearbound draft1 (Chris Dec 24): fused unrigged kit with
-  // gun+shield baked in — PREVIEW ONLY (menu/loadout/store stage via
-  // extras.operatorPreviews). The playable animated clock.glb stays
-  // authoritative in game. Draft2 needs rig/clips/separated weapon
-  // before it can replace the playable model (docs/TEA-PARTY-
-  // GEARBOUND-0.24.3.md).
-  const clockPreview = emitAuthored('operators', 'clock-preview',
-    {name: 'Gearbound — Preview (draft1)', kind: 'knight',
-     origin: 'feet', forward: '+Z'}, 'operatorPreview:clock-preview');
-  if (clockPreview)
-    manifest.extras.operatorPreviews['clock-preview'] = clockPreview;
+  // 0.24.10 Gearbound v3 (Chris Dec 24): rigged 16-clip kit with
+  // separated Gear Repeater replaces playable clock.glb outright;
+  // draft1 fused preview retired (docs/GEARBOUND-V3-0.24.10.md).
   for (const enemy of WONDERLAND_ENEMIES) {
     const meta = {name: enemy.name, level: enemy.level, role: enemy.role,
       motion: enemy.motion, origin: 'feet', forward: '+Z'};

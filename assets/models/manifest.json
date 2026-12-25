@@ -178,37 +178,46 @@
       "forward": "+Z",
       "path": "operators/clock.glb",
       "url": "models/operators/clock.glb",
-      "bytes": 1820388,
-      "triangles": 53884,
-      "vertices": 46369,
-      "parts": 162,
-      "materials": 8,
+      "bytes": 1268532,
+      "triangles": 52968,
+      "vertices": 40393,
+      "parts": 7,
+      "materials": 4,
       "bounds": {
         "min": [
-          -0.6429783828405478,
+          -0.54,
           0,
-          -0.39000000059604645
+          -0.4
         ],
         "max": [
-          0.6429783828405478,
-          2.337132453918457,
-          0.4485717957334545
+          0.54,
+          2.04,
+          0.43
         ],
         "size": [
-          1.2859567656810955,
-          2.337132453918457,
-          0.838571796329501
+          1.08,
+          2.04,
+          0.8300000000000001
         ]
       },
       "authored": true,
       "animations": [
         "Idle",
-        "Walk",
         "Run",
-        "Jump",
-        "Hit",
+        "Jump_Start",
+        "Jump_Fall",
+        "Jump_Land",
+        "Crouch_Slide",
+        "Melee_GearFist",
+        "Hurt",
         "Death",
-        "Attack"
+        "Victory",
+        "Weapon_Idle",
+        "Weapon_Aim",
+        "Weapon_Fire",
+        "Weapon_Reload",
+        "Guard",
+        "SecondHandStep"
       ]
     },
     "burrow": {
@@ -1165,30 +1174,34 @@
       "forward": "-Z",
       "path": "weapons/gear-repeater.glb",
       "url": "models/weapons/gear-repeater.glb",
-      "bytes": 309336,
-      "triangles": 7252,
-      "vertices": 7787,
-      "parts": 32,
-      "materials": 3,
+      "bytes": 601832,
+      "triangles": 16588,
+      "vertices": 34464,
+      "parts": 8,
+      "materials": 1,
       "bounds": {
         "min": [
-          -0.7365279793739319,
-          -0.3400000035762787,
-          -0.10999995470046997
+          -0.08821850745030986,
+          -0.08899999409914017,
+          -0.32194000482559204
         ],
         "max": [
-          0.7800000414997514,
-          0.31700001067097366,
-          0.22999998927116394
+          0.08854850856610881,
+          0.213793314973372,
+          0.8040000200271606
         ],
         "size": [
-          1.5165280208736833,
-          0.6570000142472523,
-          0.3399999439716339
+          0.17676701601641867,
+          0.3027933090725122,
+          1.1259400248527527
         ]
       },
       "authored": true,
-      "animations": []
+      "animations": [
+        "Fire",
+        "Reload",
+        "Idle"
+      ]
     },
     "spore-burster": {
       "name": "SPORE BURSTER",
@@ -4260,40 +4273,7 @@
         "animations": []
       }
     },
-    "operatorPreviews": {
-      "clock-preview": {
-        "name": "Gearbound — Preview (draft1)",
-        "kind": "knight",
-        "origin": "feet",
-        "forward": "+Z",
-        "path": "operators/clock-preview.glb",
-        "url": "models/operators/clock-preview.glb",
-        "bytes": 785980,
-        "triangles": 55000,
-        "vertices": 38242,
-        "parts": 1,
-        "materials": 1,
-        "bounds": {
-          "min": [
-            -0.6655553191773829,
-            0,
-            -0.3903983288575351
-          ],
-          "max": [
-            0.6686285942666468,
-            2.0400002002716064,
-            0.4135361963082492
-          ],
-          "size": [
-            1.3341839134440296,
-            2.0400002002716064,
-            0.8039345251657843
-          ]
-        },
-        "authored": true,
-        "animations": []
-      }
-    }
+    "operatorPreviews": {}
   },
   "assets": {
     "operator:gremlin": "operators/gremlin.glb",
@@ -4405,7 +4385,6 @@
     "terrain:wonderland-gate": "props/terrain/wonderland-gate.glb",
     "terrain:wonderland-tea-party": "props/terrain/wonderland-tea-party.glb",
     "terrain:wonderland-tea-cups": "props/terrain/wonderland-tea-cups.glb",
-    "operatorPreview:clock-preview": "operators/clock-preview.glb",
     "enemy:cheshire-drone": "enemies/cheshire-drone.glb",
     "enemy:mad-hatter-brute": "enemies/mad-hatter-brute.glb",
     "enemy:queen-of-hearts-eye": "enemies/queen-of-hearts-eye.glb",
@@ -4425,8 +4404,8 @@
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 31,
+    "extras": 30,
     "total": 75,
-    "grandTotal": 120
+    "grandTotal": 119
   }
 }

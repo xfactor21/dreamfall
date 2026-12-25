@@ -71,9 +71,8 @@ describe('asset manifest', () => {
     expect(chris?.animations).toEqual(expect.arrayContaining(
       ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
        'Weapon_Reload', 'Death']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(31); // 0.24.4: +2 limited views, Chrono world now roster (no packWeapon)
-    // 0.24.3 tea table (4 clips) + split cover cups + Gearbound
-    // draft1 preview (playable clock.glb untouched).
+    expect(ASSET_MANIFEST.counts.extras).toBe(30); // 0.24.10: Gearbound draft1 preview retired (v3 playable)
+    // 0.24.3 tea table (4 clips) + split cover cups.
     const props = ASSET_MANIFEST.extras.wonderlandProps as unknown as
       Record<string, {path: string; authored?: boolean;
         animations?: readonly string[]}>;
@@ -83,14 +82,25 @@ describe('asset manifest', () => {
         ['idle','cups_rattle','table_shake','chair_tip']));
     expect(assetEntry('terrain','wonderland-tea-cups')?.path)
       .toBe('props/terrain/wonderland-tea-cups.glb');
-    expect(assetIds('operatorPreview')).toEqual(['clock-preview']);
-    expect(assetEntry('operatorPreview','clock-preview')?.path)
-      .toBe('operators/clock-preview.glb');
-    expect(parseAssetId('operatorPreview:clock-preview'))
-      .toEqual({category:'operatorPreview',id:'clock-preview'});
-    expect(meshCount(proceduralFallback(
-      {category:'operatorPreview',id:'clock-preview'})))
-      .toBeGreaterThan(0);
+    expect(assetIds('operatorPreview')).toEqual([]);
+    // 0.24.10 Gearbound v3: playable clock, 16 clips, separated
+    // Gear Repeater with Fire/Reload/Idle.
+    const clock = assetEntry('operator', 'clock') as unknown as
+      {path: string; authored?: boolean;
+        animations?: readonly string[]} | undefined;
+    expect(clock?.path).toBe('operators/clock.glb');
+    expect(clock?.authored).toBe(true);
+    expect(clock?.animations).toHaveLength(16);
+    expect(clock?.animations).toEqual(expect.arrayContaining(
+      ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
+       'Weapon_Reload', 'Melee_GearFist', 'Guard', 'Death', 'Victory']));
+    const repeater = assetEntry('weapon', 'gear-repeater') as unknown as
+      {path: string; authored?: boolean;
+        animations?: readonly string[]} | undefined;
+    expect(repeater?.path).toBe('weapons/gear-repeater.glb');
+    expect(repeater?.authored).toBe(true);
+    expect(repeater?.animations).toEqual(
+      expect.arrayContaining(['Fire', 'Reload', 'Idle']));
     // Weapons pack v3 nine + limited v4 three view GLBs.
     const views = ASSET_MANIFEST.extras.weaponViews as unknown as
       Record<string, {path: string; authored?: boolean;
