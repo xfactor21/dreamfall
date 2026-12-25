@@ -27,11 +27,11 @@ describe('0.17 section missions (unique per section/level)',()=>{
             `${level.id}/${s.id}/${ph.id}`).toBe(true);
       }
     }
-    expect(SECTION_MISSIONS).toHaveLength(24);
+    expect(SECTION_MISSIONS).toHaveLength(25); // +Crooked Gearworks 0.24.13
     expect(PHASE_MISSIONS).toHaveLength(18);
     // titles unique campaign-wide; no chapter repeats a mission verb
     // sequence (less uniform than clear/monument/clear/finale)
-    expect(new Set(SECTION_MISSIONS.map(m=>m.title)).size).toBe(24);
+    expect(new Set(SECTION_MISSIONS.map(m=>m.title)).size).toBe(25);
     const seqs=LINEAR_LEVELS.map(l=>l.sections
       .map(s=>missionFor(l.id,s.id)!.kind).join(','));
     expect(new Set(seqs).size).toBe(seqs.length);
@@ -69,7 +69,7 @@ describe('0.17 section missions (unique per section/level)',()=>{
     }
     // at least one wave-elimination + one puzzle mission per campaign
     expect(SECTION_MISSIONS.filter(m=>m.kind==='wave-elimination'))
-      .toHaveLength(4); // + hall of doors 0.18.1
+      .toHaveLength(5); // hall of doors + Gearworks
     expect(SECTION_MISSIONS.filter(m=>m.kind==='sequence-puzzle'))
       .toHaveLength(2);
     expect(SECTION_MISSIONS.filter(m=>m.kind==='destroy-targets'))

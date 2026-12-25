@@ -11,24 +11,25 @@ import {
 
 describe('BUILD_VERSION (C1/C5)',()=>{
   it('is the 0.24.7 release stamp with a player-facing label',()=>{
-    expect(BUILD_VERSION).toBe('0.24.12');
+    expect(BUILD_VERSION).toBe('0.24.13');
     expect(BUILD_LABEL).toBe(`DREAMFALL ${BUILD_VERSION}`);
   });
 });
 
 describe('chapterGoalProgress (C2/C4)',()=>{
-  it('all chapters: linear story missions (4 sections, director-owned)',()=>{
+  it('all chapters: linear story missions (director-owned; Ch1 5 sections 0.24.13)',()=>{
     for(const ch of [1,2,3,4,5,6]){
+      const need=ch===1?5:4;
       expect(chapterGoalProgress(ch,{kills:3}))
-        .toMatchObject({done:false,current:3,need:4,goalType:'linear'});
-      expect(chapterGoalProgress(ch,{kills:4}).done).toBe(true);
+        .toMatchObject({done:false,current:3,need,goalType:'linear'});
+      expect(chapterGoalProgress(ch,{kills:need}).done).toBe(true);
       expect(CAMPAIGN[ch-1]!.mode).toBe('linear-ab');
     }
     expect(CAMPAIGN[3]!.title).toContain('Rabbit Hole');
     expect(CAMPAIGN[4]!.title).toBe('Loom of Echoes');
     expect(CAMPAIGN[5]!.title).toBe('The Black Door');
     expect(CAMPAIGN.map(c=>c.parTimeSec))
-      .toEqual([315,310,325,335,340,355]);
+      .toEqual([425,310,325,335,340,355]);
   });
   it('ch1 passthrough reads kills as encounters vs content need',()=>{
     const need=CAMPAIGN[0]!.goal.need;

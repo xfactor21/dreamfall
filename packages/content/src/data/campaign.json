@@ -3,10 +3,10 @@
     "id": 1,
     "arena": "clock",
     "title": "Gearheart Run",
-    "sub": "Clockwork Tower · linear A → B · Gearheart Clocktower monument · steal the Gearheart Key · unlocks Clock arena",
+    "sub": "Clockwork Tower · linear A → B · Gearheart Clocktower monument · east Gearworks + north rim · steal the Gearheart Key · unlocks Clock arena",
     "goal": {
       "type": "linear",
-      "need": 4,
+      "need": 5,
       "label": "Steal the Gearheart Key — hold the Clocktower door"
     },
     "reward": 600,
@@ -25,7 +25,7 @@
       ]
     ],
     "mode": "linear-ab",
-    "parTimeSec": 315,
+    "parTimeSec": 425,
     "unlocks": {
       "arena": "clock",
       "chapter": 2,

@@ -148,7 +148,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const midX=(B.minX+B.maxX)/2,spanX=B.maxX-B.minX;
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(kit.bg);
-  scene.fog=new THREE.Fog(new THREE.Color(kit.fog),55,190);
+  scene.fog=new THREE.Fog(new THREE.Color(kit.fog),55,level.id==='ch1-gearheart-run'?280:190);
   const colliders:THREE.Object3D[]=[];
   const solids:SolidBox[]=[];
   const spinners:THREE.Object3D[]=[];
@@ -185,8 +185,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const sun=new THREE.DirectionalLight('#ffe9f6',3.1);
   sun.position.set(34,52,26);sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
-  sun.shadow.camera.left=-42;sun.shadow.camera.right=42;
-  sun.shadow.camera.top=86;sun.shadow.camera.bottom=-86;
+  const shadowSpan=level.id==='ch1-gearheart-run'?105:42;
+  sun.shadow.camera.left=-shadowSpan;sun.shadow.camera.right=shadowSpan;
+  sun.shadow.camera.top=level.id==='ch1-gearheart-run'?115:86;
+  sun.shadow.camera.bottom=level.id==='ch1-gearheart-run'?-115:-86;
   sun.shadow.camera.far=190;sun.shadow.bias=-0.0006;
   sun.target.position.set(0,0,-8);scene.add(sun,sun.target);
   const amb=softParticles({color:kit.particle,count:kit.particleCount,
@@ -250,7 +252,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
 
   // --- terrain mesh (displaced by the same fn that grounds everyone) ---
   {
-    const geo=new THREE.PlaneGeometry(spanX+10,152,64,152);
+    const spanZ=B.maxZ-B.minZ,midZ=(B.minZ+B.maxZ)/2;
+    const geo=new THREE.PlaneGeometry(spanX+10,spanZ+18,
+      Math.min(160,Math.max(64,Math.round(spanX))),152);
     geo.rotateX(-Math.PI/2);
     const posA=geo.attributes.position as THREE.BufferAttribute;
     const colors=new Float32Array(posA.count*3);
@@ -258,7 +262,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       cSand=new THREE.Color('#8a6a3a'),tmp=new THREE.Color();
     const rz=RIVER_Z[theme]??-999;
     for(let i=0;i<posA.count;i++){
-      const x=posA.getX(i)+midX,z=posA.getZ(i)-8;posA.setX(i,x);
+      const x=posA.getX(i)+midX,z=posA.getZ(i)+midZ;posA.setX(i,x);
       posA.setZ(i,z);
       const h=terrain(x,z);posA.setY(i,h);
       tmp.copy(cB).lerp(cA,Math.min(1,Math.max(0,(h+0.6)/2.6)));
@@ -524,7 +528,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   let nonMonumentOrdinal=0;
 
   // --- section dressing: decks+stairs, cover, gates, beacons, props ---
-  const gates:{mesh:THREE.Mesh;solidRef:SolidBox}[]=[];
+  const gates:{mesh:THREE.Mesh;solidRef:SolidBox;openAfter?:number}[]=[];
   const beacons:THREE.Mesh[]=[];
   const routeXAt=(z:number)=>{
     const rt=level.route;
@@ -1818,9 +1822,19 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         ?[{gapX:-24,gapHalf:8.5,wallL:B.minX-1.5,wallR:21.5},
           {gapX:6,gapHalf:15,wallL:-36,wallR:21.5},
           {gapX:0,gapHalf:5.5,wallL:B.minX-1.5,wallR:21.5}][i]:undefined;
-      const gapX=ch4Gate?.gapX??routeXAt(gateZ);
-      const gapHalf=ch4Gate?.gapHalf??3.6;
-      const wallL=ch4Gate?.wallL??-21,wallR=ch4Gate?.wallR??21;
+      // Chris Ch.1 district Dec 25: dividers span the authored city
+      // so lower wings cannot bypass the tower; the Gearworks gate
+      // gap is the east route (x49), the Warden gate gap is east too
+      // (entry itself is the side gate built below).
+      const ch1Gate=level.id==='ch1-gearheart-run'
+        ?[{gapX:routeXAt(gateZ),gapHalf:3.6,wallL:B.minX-1.5,wallR:B.maxX+1.5},
+          {gapX:routeXAt(gateZ),gapHalf:3.6,wallL:B.minX-1.5,wallR:B.maxX+1.5},
+          {gapX:34,gapHalf:5,wallL:B.minX-1.5,wallR:B.maxX+1.5},
+          {gapX:49,gapHalf:6,wallL:B.minX-1.5,wallR:B.maxX+1.5}][i]:undefined;
+      const authoredGate=ch4Gate??ch1Gate;
+      const gapX=authoredGate?.gapX??routeXAt(gateZ);
+      const gapHalf=authoredGate?.gapHalf??3.6;
+      const wallL=authoredGate?.wallL??-21,wallR=authoredGate?.wallR??21;
       const leftW=(gapX-gapHalf)-wallL,rightW=wallR-(gapX+gapHalf);
       // Divider + gate are 16m tall (Chris playtest Dec 22): bounce
       // pads launch ~12m, so the old 6.4m wall was a ramp over every
@@ -2082,6 +2096,210 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     cache.amount=2;cache.respawnSec=99999;pickupStates.push(cache);
   }
 
+  // Chris Ch.1 placement Dec 25 (editorVersion 6): authored city
+  // districts/barriers/checkpoint shrines exact, built on as a
+  // clockwork district around the tower. Core-crossing barrier
+  // lines become step-over gear rails (0.5m) so the monument route
+  // stays traversable; outer lines are full walls. The drawn route
+  // is the north-rim finale approach (levels.ts route), the Red
+  // Queen item is an effigy/foreshadow (canon boss stays Ch.4),
+  // card cover + grenade cache + bounce mushroom are exact.
+  if(level.id==='ch1-gearheart-run'){
+    const district=(x:number,z:number,w:number,d:number,col:string)=>{
+      const geo=new THREE.PlaneGeometry(w,d,
+        Math.max(4,Math.round(w/4)),Math.max(4,Math.round(d/4)));
+      geo.rotateX(-Math.PI/2);
+      const pos=geo.attributes.position as THREE.BufferAttribute;
+      for(let i=0;i<pos.count;i++){
+        const px=pos.getX(i)+x,pz=pos.getZ(i)+z;
+        pos.setX(i,px);pos.setZ(i,pz);pos.setY(i,terrain(px,pz)+0.07);
+      }
+      geo.computeVertexNormals();
+      const plate=new THREE.Mesh(geo,new THREE.MeshBasicMaterial(
+        {color:col,transparent:true,opacity:0.16,depthWrite:false}));
+      scene.add(plate);
+      for(const [ex,ez,ew,ed] of [[x,z-d/2,w,0.35],[x,z+d/2,w,0.35],
+          [x-w/2,z,0.35,d],[x+w/2,z,0.35,d]] as const)
+        box(ew,0.28,ed,matTrimA,ex,terrain(ex,ez)+0.14,ez,
+          {solid:false,collide:false});
+    };
+    // exact authored sections: centre-east, south, east, west
+    const authoredSections:[number,number,number,number][]=[
+      [17,-19,30,24],
+      [1,44,92,40],
+      [48,-19,32,100],
+      [-53,-10,22,134]];
+    const districtCols=['#22d3ee','#ffc440','#ff2d95','#a855f7'];
+    authoredSections.forEach(([x,z,w,d],i)=>
+      district(x,z,w,d,districtCols[i]!));
+    // exact authored barriers [x,z,w,d,rotDeg,height]
+    const authoredBarriers:[number,number,number,number,number,number][]=[
+      [0,66,45,1,0,6],
+      [-20.5,1.5,9.5,1,161.6,3],
+      [-42,-4.5,55,1,90,7],
+      [29,8,30,1,-90,7],
+      [1,-19.5,25,1,-90,0.5],
+      [-7.5,22,71,1,180,0.5],
+      [-7,-98,38,1,180,9],
+      [16,-3,20,1,90,5],
+      [-16.5,-22,56.1,1,86.9,7],
+      [-3.5,7,41,1,180,0.5],
+      [34.5,63,23.3,1,-9.9,5]];
+    for(const [x,z,w,d,deg,h] of authoredBarriers){
+      const rotated=Math.abs(((deg%90)+90)%90)>2
+        &&Math.abs(((deg%90)+90)%90)<88;
+      box(w,h,d,h<=0.5?matBrass:matWall,x,terrain(x,z)+h/2,z,
+        {solid:rotated?false:h<=0.5?'cover':'wall',
+         ry:deg*Math.PI/180});
+      if(rotated){ // segmented solids: AABB of a long rotated wall
+        // would swallow spawns/checkpoints beside the real line
+        const rad=deg*Math.PI/180,dx=Math.cos(rad),dz=-Math.sin(rad);
+        const n=Math.max(2,Math.ceil(w/3));
+        for(let k=0;k<n;k++){
+          const t=-w/2+(k+0.5)*w/n;
+          solids.push(solid(x+dx*t,z+dz*t,2.4,2.4,0,
+            terrain(x,z)+h,h<=0.5?'cover':'wall'));
+        }
+      }
+      if(h>0.5)box(w,0.32,d+0.25,matTrimA,x,terrain(x,z)+h+0.16,z,
+        {solid:false,collide:false,ry:deg*Math.PI/180});
+    }
+    // Built-on seals: lower east wing cannot bypass the Warden,
+    // west wing cannot bypass to the finale, Gearworks entry is a
+    // side gate that opens when its section starts (openAfter 2).
+    box(47,9,1.3,matWall,44.5,4.5,-30); // east lower seal z-30
+    box(74,9,1.3,matWall,-55,4.5,-58); // west seal z-58
+    box(1.3,9,29,matWall,21.5,4.5,-54.5); // Gearworks west wall
+    const eastGateMat=std({color:GOLD,transparent:true,opacity:0.22,
+      emissive:GOLD,emissiveIntensity:1.1,roughness:0.25,
+      side:THREE.DoubleSide});
+    const eastGate=new THREE.Mesh(
+      new RoundedBoxGeometry(0.3,9,8,2,0.14),eastGateMat);
+    eastGate.position.set(21.5,4.5,-36);scene.add(eastGate);
+    colliders.push(eastGate);
+    const eastGateSolid=solid(21.5,-36,0.6,8,0,9,'gate');
+    solids.push(eastGateSolid);
+    gates.push({mesh:eastGate,solidRef:eastGateSolid,openAfter:2});
+    pulsers.push({m:eastGateMat,phase:2.6});
+    // exact checkpoint shrines: ring + gear totem + rotating pickup
+    const authoredCheckpoints:[number,number][]=[
+      [-33.3,48.7],
+      [-54,7.3],
+      [-54.3,-21.6],
+      [-42.2,-42.6],
+      [-27.1,-39.1],
+      [-30.1,-70.3],
+      [20.3,41],
+      [37.8,15.2],
+      [34.2,-12.2],
+      [19.4,9.7],
+      [-12.6,10.4],
+      [-30.7,2.6],
+      [-29.4,-29.7],
+      [-22.3,-71.6],
+      [30.3,40.4],
+      [42.6,16.2],
+      [57.5,-14.8],
+      [34.2,-20.3],
+      [41,-25.5],
+      [48.7,-51.6],
+      [51,-81],
+      [29.8,-85.2],
+      [2.7,-73.3]];
+    const pickupKinds=['health','ammo','coin','matter'] as const;
+    authoredCheckpoints.forEach(([x,z],i)=>{
+      const gy=terrain(x,z);
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(1.5,0.1,8,28),
+        glow(i%2?CYAN:GOLD,1.7));
+      ring.rotation.x=Math.PI/2;ring.position.set(x,gy+0.16,z);
+      scene.add(ring);spinners.push(ring);
+      cyl(0.16,0.24,2.2,matDark,x,gy+1.1,z,10,false); // shrine totem: no solid (exact checkpoint standable)
+      const orb=new THREE.Mesh(new THREE.OctahedronGeometry(0.34),
+        glow(i%2?GOLD:PINK,1.9));
+      orb.position.set(x,gy+2.55,z);scene.add(orb);spinners.push(orb);
+      pickupStates.push(makePickup(`ch1-shrine-${i}`,
+        pickupKinds[i%4]!,x,gy,z));
+    });
+    // exact special items: phase-trigger zone, Queen effigy,
+    // card cover, grenade cache, cutscene arch, bounce mushroom
+    const phaseRing=new THREE.Mesh(new THREE.TorusGeometry(9,0.16,8,44),
+      glow(RED,1.6));
+    phaseRing.rotation.x=Math.PI/2;
+    phaseRing.position.set(2,terrain(2,-80)+0.18,-80);
+    scene.add(phaseRing);spinners.push(phaseRing);
+    const effigy=new THREE.Group();
+    const dress=new THREE.Mesh(new THREE.ConeGeometry(1.5,3.4,18),
+      std({color:'#8a1a3a',roughness:0.55,emissive:RED,
+        emissiveIntensity:0.22}));
+    dress.position.y=1.7;dress.castShadow=true;effigy.add(dress);
+    const torso=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.62,1.1,14),
+      std({color:'#2a0a2e',roughness:0.5}));
+    torso.position.y=3.8;effigy.add(torso);
+    const heart=new THREE.Mesh(new THREE.OctahedronGeometry(0.34),
+      glow(RED,2.2));
+    heart.position.set(0,3.95,0.55);effigy.add(heart);
+    const crown=new THREE.Mesh(new THREE.CylinderGeometry(0.62,0.42,0.55,8),
+      matBrass);
+    crown.position.y=4.85;effigy.add(crown);
+    effigy.position.set(-1,0.8,-70);effigy.scale.setScalar(1.6);
+    scene.add(effigy);spinners.push(effigy);
+    solids.push(solid(-1,-70,3,3,0.8,8,'prop'));
+    for(const [x,z,deg] of [[-9,-62,25],[7,-62,-25]] as const){
+      const card=box(8,3.2,0.35,std({map:cardTex('♥',RED),
+        roughness:0.55,emissive:RED,emissiveIntensity:0.14}),
+        x,terrain(x,z)+1.6,z,{solid:false,ry:deg*Math.PI/180});
+      card.name='ch1-authored-card-cover';
+      const rad=deg*Math.PI/180;
+      for(let k=0;k<4;k++){
+        const t=-3+k*2;
+        solids.push(solid(x+Math.cos(rad)*t,z-Math.sin(rad)*t,
+          1.8,1.8,0,terrain(x,z)+3.2,'cover'));
+      }
+    }
+    const cache=makePickup('ch1-authored-grenade-cache','ammo',-1,
+      terrain(-1,-58),-58);
+    cache.amount=2;cache.respawnSec=99999;pickupStates.push(cache);
+    for(const dx of[-7,7])
+      box(0.7,6,0.7,matDark,-13+dx,terrain(-13,-71)+3,-71);
+    box(14.7,0.7,0.7,matTrimB,-13,terrain(-13,-71)+6.2,-71,
+      {solid:false,collide:false});
+    // NW secret: bounce over the west seal to the exact mushroom,
+    // bounce back south. Isolated enclave, no finale bypass.
+    const addBounce=(x:number,z:number)=>{
+      const gy=terrain(x,z);
+      const pad=bouncePadVisual(GOLD,palette);
+      pad.group.position.set(x,gy,z);scene.add(pad.group);
+      spinners.push(pad.ring);
+      bouncePads.push({x,y:gy,z,liftVel:17});
+      bounceVolumes.push(bouncePadVolume(
+        `ch1-secret-bounce-${x}`,x,z,gy,17));
+    };
+    addBounce(-84,-52);addBounce(-89,-82);
+    const mushStem=cyl(0.7,1.0,1.6,std({color:'#e8dcc8',roughness:0.85}),
+      -89,terrain(-89,-82)+0.8,-82,18,'prop');
+    void mushStem;
+    const mushCap=new THREE.Mesh(
+      new THREE.SphereGeometry(1.75,22,13,0,Math.PI*2,0,Math.PI/2),
+      std({color:'#8b2d6e',roughness:0.65,emissive:PINK,
+        emissiveIntensity:0.4}));
+    mushCap.position.set(-89,terrain(-89,-82)+1.55,-82);
+    mushCap.castShadow=true;scene.add(mushCap);
+    const secretCache=makePickup('ch1-nw-secret-cache','coin',-86,
+      terrain(-86,-84),-84);
+    secretCache.amount=150;secretCache.respawnSec=99999;
+    pickupStates.push(secretCache);
+    // district dressing: gear arches + cover in the wings so the
+    // optional loops read as places, not empty plates
+    for(const [x,z] of [[-53,30],[-53,-30],[48,20],[48,-44],
+        [-33,49],[30,44]] as const){
+      addDestructible(x,z,0);
+      box(5,1.5,1.15,matCover,x+5,terrain(x+5,z+4)+0.75,z+4,
+        {solid:'cover',ry:0.3});
+      box(5,1.5,1.15,matCover,x-5,terrain(x-5,z-4)+0.75,z-4,
+        {solid:'cover',ry:-0.3});
+    }
+  }
+
   function dressSection(th:TerrainTheme,s:typeof level.sections[number],
       i:number,wp:{x:number;z:number;y:number}){
     const r=rng(level.chapter*100+i*17);
@@ -2267,7 +2485,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),
       e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();
     for(let i=0;i<N;i++){
-      const x=(r()-0.5)*39,z=58-r()*132;
+      const x=B.minX+r()*spanX,z=B.maxZ-r()*(B.maxZ-B.minZ);
       const s=0.45+r()*0.95;
       e.set(r()*0.4,r()*Math.PI*2,r()*0.4);q.setFromEuler(e);
       v.set(x,terrain(x,z)+0.35*s,z);sc.setScalar(s);
@@ -2303,7 +2521,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       :theme==='wonderland'?glow(RED,0.7):matPink;
     const rz2=RIVER_Z[theme];
     const detail=scatterPoints(level.chapter*6100,230,r=>{
-      const x=(r()-0.5)*39,z=58-r()*132;
+      const x=B.minX+r()*spanX,z=B.maxZ-r()*(B.maxZ-B.minZ);
       if(Math.abs(x-routeXAt(z))<2.4)return null; // keep route clear
       if(rz2!==null&&Math.abs(z-rz2)<RIVER_HALF+0.6)return null;
       const s=0.5+r()*1.05;
@@ -2322,7 +2540,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       for(let d=2;d<len;d+=4.5)for(const side of[-1,1]){
         const x=a.x+(b.x-a.x)*d/len+px*1.7*side;
         const z=a.z+(b.z-a.z)*d/len+pz*1.7*side;
-        if(Math.abs(x)>19.5)continue;
+        if(x<B.minX||x>B.maxX)continue;
         studs.push({x,y:terrain(x,z)+0.14,z,s:0.3,sy:0.85,ry:d});
       }
     }
@@ -2338,7 +2556,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const skyline=scatterPoints(level.chapter*6200,48,r=>{
       const side=r()<0.5?-1:1;
       const h=11+r()*22,w=4.5+r()*7;
-      return{x:side*(27+r()*20),y:-1.5,z:64-r()*146,s:w,sy:h/w,
+      return{x:side<0?B.minX-7-r()*20:B.maxX+7+r()*20,y:-1.5,z:B.maxZ-r()*(B.maxZ-B.minZ+12),s:w,sy:h/w,
         ry:r()*Math.PI};
     });
     scene.add(instancedScatter(skyGeo,skyMat,skyline,'skyline'));
@@ -2554,7 +2772,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       sec=>sec.kind==='monument');
     resetObjectives(index<=monumentIdx);
     gates.forEach((g,i)=>{
-      const open=i<index;
+      const open=index>(g.openAfter??i);
       g.mesh.visible=!open;
       const si=solids.indexOf(g.solidRef);
       if(open&&si>=0)solids.splice(si,1);

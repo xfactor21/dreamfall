@@ -7,6 +7,7 @@ import {LINEAR_LEVELS,CH1_GEARHEART_RUN,CH4_WONDERLAND,validateLinearLevel,
 import {LinearDirector} from './director';
 import {WAVE_MODE,MODE_TAXONOMY,arenaWave} from '../../gameplay/beta2';
 import ch4Placement from './ch4-wonderland-placement.json';
+import ch1Placement from './ch1-gearheart-placement.json';
 
 describe('linear level data (mega upgrade A2/A3)',()=>{
   it('all six chapters validate (0.9 monumental redesign)',()=>{
@@ -165,6 +166,33 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
     expect(west).toMatchObject({x:-34,z:73,w:1,d:136});
     const wing=ch4Placement.sections.find(sec=>sec.id==='sec-68etir');
     expect(wing).toMatchObject({x:-27,z:30,w:14,d:54});
+  });
+
+  it('Chris Ch1 placement exact + interpreted district (0.24.13)',()=>{
+    expect(ch1Placement.editorVersion).toBe(6);
+    expect(ch1Placement.sections).toHaveLength(4);
+    expect(ch1Placement.barriers).toHaveLength(11);
+    expect(ch1Placement.route).toHaveLength(12);
+    expect(ch1Placement.items).toHaveLength(30);
+    expect(ch1Placement.items.filter(i=>i.type==='checkpoint'))
+      .toHaveLength(23);
+    expect(ch1Placement.route[0]).toMatchObject({x:53.4,z:-102});
+    expect(ch1Placement.route.at(-1)).toMatchObject({x:-3.4,z:-70});
+    // exact north-rim route is the finale approach in level data
+    for(const pt of ch1Placement.route)
+      expect(CH1_GEARHEART_RUN.route.some(r=>
+        r.x===pt.x&&r.z===pt.z),`${pt.x},${pt.z}`).toBe(true);
+    expect(CH1_GEARHEART_RUN.sections.map(sec=>sec.id)).toEqual([
+      'gear-yard','gearheart-clocktower','warden-stairs',
+      'crooked-gearworks','clocktower-defense']);
+    expect(CH1_GEARHEART_RUN.bounds)
+      .toEqual({minX:-92,maxX:68,minZ:-106,maxZ:68});
+    expect(CH1_GEARHEART_RUN.finish).toMatchObject({x:-3,z:-70});
+    const queen=ch1Placement.items.find(i=>i.subtype==='red-queen');
+    expect(queen).toMatchObject({x:-1,z:-70,scale:1.6});
+    // effigy only: no Red Queen enemy spawn in Ch1 (canon Ch4 boss)
+    expect(CH1_GEARHEART_RUN.sections.flatMap(sec=>sec.placements)
+      .some(pl=>pl.typeId==='red-queen')).toBe(false);
   });
   it('toCampaignLevel adapter: gates/beacons shape, wave-0 spawns only',()=>{
     for(const level of LINEAR_LEVELS){

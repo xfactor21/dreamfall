@@ -29,7 +29,7 @@ for(const t of ['GEARHEART RUN','BATTLE ROYALE — LOCKED','isArenaUnlocked','co
 ok(existsSync(join(root,'apps/game/src/gameplay/campaign.ts')),'exists campaign objective logic');
 ok(existsSync(join(root,'docs/BETA-SECOND-5-PHASE-PLAN.md')),'exists second 5-phase plan');
 const camp=data('campaign.json');
-ok(camp[0].level?.objectives?.length===4,'ch1: 4 objectives');
+ok(camp[0].goal?.need===5,'ch1: 5 objectives (Gearworks added 0.24.13)');
 ok(camp[0].unlocks?.arena==='clock','ch1 unlocks clock arena');
 const inp=readFileSync(join(root,'apps/game/src/input/actions.ts'),'utf8');
 ok(inp.includes("'A Select'"),'gamepad A = select prompt');
@@ -52,6 +52,10 @@ for(const id of ['exterior-lod0','exterior','exterior-lod2','hall-lod0','hall','
     'castle authored encoded: '+id);
 for(const t of ['new BrBots','new LinearDirector','buildLinearMap','onBrComplete'])
   ok(game.includes(t),'live wiring: '+t);
+// 0.24.13 Chris Ch1 placement district
+for(const t of ['ch1-authored-card-cover','crooked-gearworks','Queen effigy','authoredCheckpoints'])
+  ok(linMap.includes(t)||readFileSync(join(root,'apps/game/src/worlds/linear/levels.ts'),'utf8').includes(t),'ch1 district: '+t);
+ok(existsSync(join(root,'apps/game/src/worlds/linear/ch1-gearheart-placement.json')),'ch1 placement exact copy');
 // 0.10 lighting/sound/perf pass (docs/LIGHTING-SOUND-PERF-0.10.md)
 const post=readFileSync(join(root,'apps/game/src/engine/post.ts'),'utf8');
 for(const t of ['GTAOPass','SMAAPass','FXAAPass','CHAPTER_GRADES',
