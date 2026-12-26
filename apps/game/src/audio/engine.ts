@@ -443,6 +443,24 @@ export const TEA_PARTY_CUES:Record<TeaPartyCue,string[]> = {
   'splash':teaFiles('splash',3),
   'pour':['sfx/tea-party/tea-party_pour.mp3'],
 };
+/** Card Castle sampled cues (0.24.18, Chris kit v0.3.0): 13 of the
+ *  kit's 44 WAVs -> MP3 in public/sfx/card-castle/, mirroring the
+ *  tea-party pattern. Wired: gate unlock/open/chain + bridge groan
+ *  at the courtyard phase, hall ambience loop inside the great
+ *  hall. The other 31 WAVs (slam/clang/steps/bell/thunder/torch/
+ *  war-horn/wind/hall-door/chandelier) ship unwired in the kit
+ *  only — no trigger in the current phase flow; voice slots empty. */
+export type CardCastleCue='gate-unlock'|'gate-open'|'chain-rattle'|
+  'bridge-groan'|'hall-ambience';
+const castleFiles=(base:string,n:number)=>Array.from({length:n},
+  (_,i)=>`sfx/card-castle/card-castle_${base}_${String(i+1).padStart(2,'0')}.mp3`);
+export const CARD_CASTLE_CUES:Record<CardCastleCue,string[]> = {
+  'gate-unlock':castleFiles('gate-unlock',3),
+  'gate-open':castleFiles('gate-open',3),
+  'chain-rattle':castleFiles('chain-rattle',3),
+  'bridge-groan':castleFiles('bridge-groan',3),
+  'hall-ambience':castleFiles('hall-ambience-loop',1),
+};
 /** Bouncy variant picker (pure): cycles variants, never repeats last. */
 export function sfxVariant(last:number,count:number,
     rng:()=>number=Math.random):number{
@@ -502,6 +520,7 @@ export class AudioEngine{
   private teaBuffers=new Map<string,AudioBuffer>();
   private teaLoading=new Set<string>();
   private teaLoop:{src:AudioBufferSourceNode;gain:GainNode}|null=null;
+  private castleLoop:{src:AudioBufferSourceNode;gain:GainNode}|null=null;
   private teaAmbienceAt=0;
   private beamLoop:{src:AudioBufferSourceNode;
     timer:ReturnType<typeof setTimeout>}|null=null;
@@ -1054,6 +1073,63 @@ export class AudioEngine{
       this.teaPartyCue(Math.random()<0.5?'teacup-clink':'spoon-stir',
         {x:7,y:1.2,z:7},0.35);
     }
+  }
+  // ---- Card Castle sampled cues (0.24.18) ----------------------------
+  // Shares the tea-party sampled-buffer cache (teaBuffers/teaLoading).
+  /** Warm the gate/hall cues (call on Ch.4 section enter, with tea). */
+  preloadCardCastle(){
+    for(const cue of Object.keys(CARD_CASTLE_CUES) as CardCastleCue[])
+      for(const path of CARD_CASTLE_CUES[cue])this.preloadTeaFile(path);
+  }
+  /** Play a sampled castle cue (variant cycles non-repeating).
+   *  False when not decoded yet (preload kicked off) / pre-start —
+   *  callers keep the synth flavour SFX as fallback. */
+  castleCue(cue:CardCastleCue,pos?:Vec3Like,gainScale=0.85):boolean{
+    if(!this.ctx||!this.sfxBus)return false;
+    const files=CARD_CASTLE_CUES[cue];
+    const variant=sfxVariant(this.sfxVariantLast.get(`castle:${cue}`)??-1,
+      files.length);
+    this.sfxVariantLast.set(`castle:${cue}`,variant);
+    const path=files[variant]!;
+    const buf=this.teaBuffers.get(path);
+    if(!buf){this.preloadTeaFile(path);return false}
+    const {pan,gain}=this.spatial(pos);
+    const src=this.ctx.createBufferSource(); src.buffer=buf;
+    const g=this.ctx.createGain(); g.gain.value=gainScale*gain;
+    let out:AudioNode=g;
+    if(pan&&typeof this.ctx.createStereoPanner==='function'){
+      const p=this.ctx.createStereoPanner(); p.pan.value=pan;
+      g.connect(p); out=p;
+    }
+    src.connect(g); out.connect(this.sfxBus);
+    src.onended=()=>{try{g.disconnect();out.disconnect()}catch{/*noop*/}};
+    src.start();
+    return true;
+  }
+  /** Great-hall ambience loop: gain follows distance to the hall
+   *  centre (full <=8 m, silent >=26 m). Game calls per frame with
+   *  the distance while inside the hall, or null outside it. */
+  castleAmbience(dist:number|null){
+    if(!this.ctx||!this.sfxBus||dist===null||dist>=26){
+      if(this.castleLoop){
+        try{this.castleLoop.src.stop()}catch{/* already stopped */}
+        this.castleLoop=null;
+      }
+      return;
+    }
+    const level=Math.max(0,Math.min(1,(26-dist)/18));
+    if(!this.castleLoop){
+      const buf=this.teaBuffers.get(CARD_CASTLE_CUES['hall-ambience'][0]!);
+      if(!buf){this.preloadCardCastle();return}
+      const src=this.ctx.createBufferSource();
+      src.buffer=buf; src.loop=true;
+      const gain=this.ctx.createGain(); gain.gain.value=0;
+      src.connect(gain); gain.connect(this.sfxBus);
+      src.start();
+      this.castleLoop={src,gain};
+    }
+    this.castleLoop.gain.gain.setTargetAtTime(0.22*level,
+      this.ctx.currentTime,0.4);
   }
   /** Current beat phase of the running loop (phase 0 if not started) —
    *  lets gameplay sync resonance checks to the audible beat. */

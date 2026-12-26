@@ -579,6 +579,7 @@ export class Game{
           // then control returns (skippable, input locked meanwhile).
           if(chapterId===4){ // Wonderland voices/SFX per section (0.23)
             audio.preloadTeaParty(); // 0.24.3 sampled tea cues warm
+            audio.preloadCardCastle(); // 0.24.18 sampled castle cues
             if(sec.id==='hall-of-doors'){audio.wonderlandSfx('door');
               audio.wonderlandVoice('cheshire-grin')}
             else if(sec.id==='mushroom-forest'){
@@ -620,8 +621,18 @@ export class Game{
           built.setMonumentPhase?.(ev.phaseIndex);
           toast=`🏛 ${ev.label.toUpperCase()}`;toastSeq++;
           audio.checkpoint();
-          if(chapterId===4&&ev.phaseId==='courtyard')
-            audio.wonderlandSfx('bridge-lower',{x:0,y:1,z:-28});
+          if(chapterId===4&&ev.phaseId==='courtyard'){
+            // 0.24.18 sampled gate sequence (kit events.json timings
+            // collapsed to the phase trigger); synth bridge-lower
+            // stays the fallback until the samples decode.
+            const gate={x:0,y:2.5,z:-40};
+            const sampled=audio.castleCue('gate-unlock',gate,0.7);
+            audio.castleCue('gate-open',gate,0.9);
+            audio.castleCue('chain-rattle',gate,0.7);
+            audio.castleCue('bridge-groan',{x:0,y:1,z:-32},0.8);
+            if(!sampled)
+              audio.wonderlandSfx('bridge-lower',{x:0,y:1,z:-28});
+          }
           emitHud();
         }else if(ev.type==='triggered'||ev.type==='reinforcements'){
           const spawns=placementsToSpawns(ev.placements);
@@ -2654,6 +2665,12 @@ if(monumentObj==='bell'){
       audio.teaPartyAmbience(chapterId===4&&linear&&
         linear.sections[objectiveIndex]?.id==='mad-tea-party'
         ?Math.hypot(player.pos.x-7,player.pos.z-7):null);
+      // 0.24.18 great-hall ambience loop inside the castle hall
+      // (past the hall front z-58); null elsewhere stops it.
+      audio.castleAmbience(chapterId===4&&linear&&
+        linear.sections[objectiveIndex]?.id==='red-queen-castle'&&
+        player.pos.z<-57
+        ?Math.hypot(player.pos.x,player.pos.z+64):null);
 
       if(mp){
         updateRemotes(dt);

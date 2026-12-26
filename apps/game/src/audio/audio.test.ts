@@ -256,7 +256,7 @@ describe('adaptive level music + menu rotation (0.23)',()=>{
   });
 });
 
-import {catchphraseFor,sfxVariant,CHARACTER_CATCHPHRASES,TEA_PARTY_CUES} from './engine';
+import {catchphraseFor,sfxVariant,CHARACTER_CATCHPHRASES,TEA_PARTY_CUES,CARD_CASTLE_CUES} from './engine';
 describe('bouncy SFX variants + catchphrases (Chris standard)',()=>{
   it('variant never repeats last',()=>{
     for(let i=0;i<50;i++)expect(sfxVariant(1,3)).not.toBe(1);
@@ -293,6 +293,18 @@ describe('bouncy SFX variants + catchphrases (Chris standard)',()=>{
       a.teaPartyCue('defend-start');a.teaPartyAmbience(5);
       a.teaPartyAmbience(null)}).not.toThrow();
     expect(a.teaPartyCue('cup-rattle')).toBe(false); // pre-start
+  });
+  it('card-castle cue table covers the 13 sampled files',()=>{
+    const files=Object.values(CARD_CASTLE_CUES).flat();
+    expect(files).toHaveLength(13);
+    expect(new Set(files).size).toBe(13);
+    for(const f of files)
+      expect(f).toMatch(/^sfx\/card-castle\/card-castle_[\w-]+\.mp3$/);
+    const a=new AudioEngine();
+    expect(()=>{a.preloadCardCastle();
+      a.castleCue('gate-open');a.castleAmbience(5);
+      a.castleAmbience(null)}).not.toThrow();
+    expect(a.castleCue('gate-unlock')).toBe(false); // pre-start
   });
   it('new SFX safe pre-start',()=>{
     const a=new AudioEngine();

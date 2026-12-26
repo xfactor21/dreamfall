@@ -84,6 +84,41 @@ describe('asset manifest', () => {
     expect(assetEntry('terrain','wonderland-tea-cups')?.path)
       .toBe('props/terrain/wonderland-tea-cups.glb');
     expect(assetIds('operatorPreview')).toEqual([]);
+    // 0.24.18 updated dark-gothic card castle (kit v0.3.0) under the
+    // same 8 shell ids. Manifest triangles count unique meshes
+    // (deduped chandeliers/banners share), kit draw tris are
+    // ext 60642/27340/2622, hall 19509/9693/2305, causeway 6700/474.
+    const castle=(id:string)=>assetEntry('terrain',id) as unknown as
+      {authored?:boolean;animations?:readonly string[];
+       triangles:number;bytes:number};
+    for(const id of['wonderland-castle-exterior-lod0',
+        'wonderland-castle-exterior'])
+      expect(castle(id).animations,id).toEqual(expect.arrayContaining(
+        ['gate_bars_retract','gate_bars_drop','banner_sway_P',
+         'suit_spire_rotate']));
+    expect(castle('wonderland-castle-exterior-lod2').animations)
+      .toEqual([]);
+    for(const id of['wonderland-castle-hall-lod0',
+        'wonderland-castle-hall'])
+      expect(castle(id).animations,id).toEqual(['chandelier_sway_P']);
+    expect(castle('wonderland-castle-hall-lod2').animations)
+      .toEqual([]);
+    expect(castle('wonderland-castle-causeway').animations)
+      .toEqual([]); // kit causeway ships no drawbridge clip
+    expect(castle('wonderland-castle-exterior-lod0').triangles)
+      .toBe(60534);
+    expect(castle('wonderland-castle-exterior').triangles)
+      .toBe(27232);
+    expect(castle('wonderland-castle-exterior-lod2').triangles)
+      .toBe(2622);
+    expect(castle('wonderland-castle-hall-lod0').triangles)
+      .toBe(14001);
+    expect(castle('wonderland-castle-hall').triangles).toBe(7593);
+    expect(castle('wonderland-castle-hall-lod2').triangles)
+      .toBe(2305);
+    expect(castle('wonderland-castle-causeway').triangles).toBe(6700);
+    expect(castle('wonderland-castle-causeway-lod2').triangles)
+      .toBe(474);
     // 0.24.10 Gearbound v3: playable clock, 16 clips, separated
     // Gear Repeater with Fire/Reload/Idle.
     const clock = assetEntry('operator', 'clock') as unknown as

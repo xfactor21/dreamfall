@@ -47,6 +47,20 @@ import {geometryForChapter} from './geometry';
  *  lathed, bushes/ferns/canopies are displaced blobs — no Minecraft
  *  blocks. SolidBox dims are unchanged. */
 export const LINEAR_BOUNDS={x:20.4,zMin:-74,zMax:60};
+/** 0.24.18 card-castle hall COL column solids (world coords, anchor
+ *  (0,0,-56)): the modeled hall columns at x±7. Procedural column
+ *  solids are relocated onto these only when the hall shell loads
+ *  (fallback keeps its own columns/solids paired). Cage (6.8,-66.5),
+ *  Queen (0,-70) and hall knights (±6,-62) stay outside every box —
+ *  asserted in linear.test.ts; canon spawns never move. */
+export const CASTLE_HALL_COLUMN_SOLIDS=[
+  {minX:-7.62,maxX:-6.38,minZ:-61.42,maxZ:-60.18},
+  {minX:-7.62,maxX:-6.38,minZ:-64.82,maxZ:-63.58},
+  {minX:-7.62,maxX:-6.38,minZ:-68.22,maxZ:-66.98},
+  {minX:6.38,maxX:7.62,minZ:-61.42,maxZ:-60.18},
+  {minX:6.38,maxX:7.62,minZ:-64.82,maxZ:-63.58},
+  {minX:6.38,maxX:7.62,minZ:-68.22,maxZ:-66.98},
+] as const;
 const PINK='#ff2d95',CYAN='#22d3ee',VIOLET='#a855f7',BRASS='#c9973f',
   GOLD='#ffc440',GREEN='#78ffaa',RED='#e11d48';
 const rng=(seed:number)=>()=>{seed=(seed*1664525+1013904223)>>>0;
@@ -594,6 +608,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   // cutscene; the Ch.4 block below wires it to the table clips
   // (queued if the GLB is still loading).
   let teaPartyMadTrigger:(()=>void)|null=null;
+  // 0.24.18 castle gate: resetObjectives drops the modeled bars
+  // (gate_bars_drop) via this hook, wired when the exterior shell
+  // loads; null in the procedural fallback (bars lerp by phase).
+  let castleGateDrop:(()=>void)|null=null;
   let monumentWater:WaterRig|null=null;
   let monumentPhaseVisual=0;
   const objectiveMeshes:{key:string;mesh:THREE.Object3D;
@@ -973,6 +991,12 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const castleGateBars:THREE.Mesh[]=[];
   const castleProcedural:THREE.Object3D[]=[];
   const bridgeProcedural:THREE.Object3D[]=[];
+  // 0.24.18: procedural dressing the modeled shell duplicates
+  // (courtyard checker, hall floor/beams/chandeliers/dais/throne)
+  // hides when its shell piece loads; solids stay authoritative.
+  const castleShellDressing:THREE.Object3D[]=[];
+  const castleHallDressing:THREE.Object3D[]=[];
+  const castleColumnSolids:SolidBox[]=[];
   const buildCastleMonument=()=>{
     const castleM=std({color:'#6e3a6e',...barkPbr(3),roughness:0.72,
       metalness:0.15,envMapIntensity:0.7});
@@ -1008,6 +1032,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       scene.add(chain);
     }
     bridgeProcedural.push(...scene.children.slice(bridgeHideFrom));
+    // 0.24.18 causeway COL parapets (x±3.35, z-38..-35.5, top1.1):
+    // modeled parapets protrude 0.28m inside the procedural rails.
+    for(const sx of[-3.35,3.35])
+      solids.push(solid(sx,-36.75,0.3,2.5,0.2,1.1,'cover'));
     for(const sx of[-2.6,2.6])cyl(0.22,0.3,3.4,matDark,sx,1.7,-28.5,10,'prop');
     const wheel=new THREE.Mesh(new THREE.TorusGeometry(1.05,0.14,10,26),
       glow(GOLD,1.2));
@@ -1070,11 +1098,19 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     for(const sx of[-14.5,14.5]){
       box(1.6,12,34,castleM,sx,6,-56);
       box(2,0.7,34,roofM,sx,12.3,-56,{solid:false,collide:false});
-      // rampart protrudes inward of the wall face (walkable strip
-      // clear of the wall solid, turret-stair flank route)
-      box(3.4,0.4,32,castleM,sx+(sx<0?0.4:-0.4),4.8,-56,
+      // Rampart walkway strip (turret-stair flank route): 0.24.18
+      // shifted inward to centre x±12.8 so a 1m lane (x11.1..12.1)
+      // stays clear of the modeled side-wall COL solid below.
+      box(3.4,0.4,32,castleM,sx+(sx<0?1.7:-1.7),4.8,-56,
         {solid:'platform'});
     }
+    // 0.24.18 exterior COL side walls (x±12.1..13.5, z-66.75..-43.11,
+    // h12): the modeled wall face sits 1.6m inside the procedural
+    // side solid (x13.7..15.3) — without these the player walks
+    // into the visible wall. Procedural outer solid stays as the
+    // containment backstop / fallback pairing.
+    for(const sx of[-12.8,12.8])
+      solids.push(solid(sx,-54.93,1.4,23.64,0,12,'wall'));
     box(30.5,12,1.6,castleM,0,6,-72);
     // south rampart: platform protrudes south of the wall face so the
     // rampart knights stand on it clear of the wall solid itself
@@ -1106,8 +1142,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     }
     castleProcedural.push(...scene.children.slice(castleHideFrom));
     // courtyard: checkerboard floor, hedge lanes, card formation cover
-    box(25,0.24,19,std({map:checkerTex(8),roughness:0.4,metalness:0.2,
-      envMapIntensity:0.9}),0,-0.02,-50,{solid:'platform'});
+    castleShellDressing.push(box(25,0.24,19,
+      std({map:checkerTex(8),roughness:0.4,metalness:0.2,
+      envMapIntensity:0.9}),0,-0.02,-50,{solid:'platform'}));
     for(const [hx,hz] of [[-7,-46],[7,-46],[-7,-54],[7,-54],
         [-10,-50],[10,-50]] as const){
       blob(1.9,hedgeM,hx,1.1,hz,hx-hz,0.8);
@@ -1128,8 +1165,12 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     }
     const hallHideFrom=scene.children.length;
     // great-hall inner wall + stained-glass suit windows + banners
-    for(const sx of[-7.5,7.5])box(11,8,1.1,castleM,sx,4,-58);
-    box(4.4,2.6,1.1,castleM,0,6.7,-58);
+    // 0.24.18: wall spans match hall-front COL (x3.4..12.1 each side,
+    // z-58.6..-57.4) so the modeled 6.8m doorway has no invisible
+    // 1.4m strips; lintel keeps the fallback doorway 5.4m tall
+    // (modeled lintel bottom is 8m — visual only above head height).
+    for(const sx of[-7.75,7.75])box(8.7,8,1.2,castleM,sx,4,-58);
+    box(6.8,2.6,1.1,castleM,0,6.7,-58);
     const suits:[string,string][]=[['♥',RED],['♠','#a855f7'],
       ['♦',RED],['♣','#78ffaa']];
     suits.forEach(([suit,col],i)=>{
@@ -1162,35 +1203,54 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     // Indoor great-hall mini-level dressing (0.24): columns,
     // checker floor, chandeliers, throne dais, roof beams — the
     // inside reads as its own place once through the gate.
-    box(25,0.24,15,std({map:checkerTex(8),roughness:0.35,
+    castleHallDressing.push(box(25,0.24,15,
+      std({map:checkerTex(8),roughness:0.35,
       metalness:0.25,envMapIntensity:0.9}),0,-0.02,-65,
-      {solid:'platform'});
+      {solid:'platform'}));
     for(const cx of[-10,-5,5,10])for(const cz of[-61,-68]){
-      cyl(0.55,0.7,11,castleM,cx,5.5,cz,14,'prop');
-      box(1.6,0.6,1.6,roofM,cx,11.2,cz,{solid:false,collide:false});
+      castleHallDressing.push(
+        cyl(0.55,0.7,11,castleM,cx,5.5,cz,14,'prop'));
+      castleColumnSolids.push(solids[solids.length-1]!);
+      castleHallDressing.push(box(1.6,0.6,1.6,roofM,cx,11.2,cz,
+        {solid:false,collide:false}));
     }
     for(let bi=0;bi<4;bi++)
-      box(26,0.7,0.9,matDark,0,12,-59.5-bi*4,
-        {solid:false,collide:false});
+      castleHallDressing.push(box(26,0.7,0.9,matDark,0,12,
+        -59.5-bi*4,{solid:false,collide:false}));
     for(const cz of[-62,-67]){
       const chand=new THREE.Mesh(new THREE.TorusGeometry(1.6,0.14,8,28),
         glow(GOLD,1.6));
       chand.rotation.x=Math.PI/2;chand.position.set(0,9.4,cz);
       scene.add(chand);spinners.push(chand);
+      castleHallDressing.push(chand);
       for(let ci=0;ci<4;ci++){
         const candle=new THREE.Mesh(new THREE.SphereGeometry(0.14,8,8),
           glow('#ffd9a0',2));
         candle.position.set(Math.cos(ci/4*Math.PI*2)*1.6,9.7,
           cz+Math.sin(ci/4*Math.PI*2)*1.6);scene.add(candle);
+        castleHallDressing.push(candle);
       }
     }
-    box(6,0.7,3,roofM,0,0.35,-70.5,{solid:'platform'}); // throne dais
-    box(2.2,3.6,0.6,std({map:cardTex('♥',RED),roughness:0.5}),
-      0,2.4,-71.6,{solid:'cover'});
+    // throne dais + card (solids stay; modeled dais/throne replace
+    // the visuals when the hall shell loads — Queen ground stays the
+    // procedural dais top 0.7, 0.2 under the modeled step top 0.9)
+    castleHallDressing.push(box(6,0.7,3,roofM,0,0.35,-70.5,
+      {solid:'platform'}));
+    castleHallDressing.push(box(2.2,3.6,0.6,
+      std({map:cardTex('♥',RED),roughness:0.5}),
+      0,2.4,-71.6,{solid:'cover'}));
     const hallLight=new THREE.PointLight('#ffb3d9',65,38,1.8);
     hallLight.position.set(0,7,-64);scene.add(hallLight);
     const courtLight=new THREE.PointLight(GOLD,45,34,1.8);
     courtLight.position.set(0,8,-48);scene.add(courtLight);
+    // 0.24.18: everything the modeled shell may hide async must
+    // stay out of the static batcher — batched merges bake these
+    // meshes into shared groups, and hiding the originals then
+    // hides nothing (the 0.24.12 shell hid originals only, so the
+    // procedural castle stayed merged-visible inside the shell).
+    for(const list of[castleProcedural,bridgeProcedural,
+        castleGateBars,castleShellDressing,castleHallDressing])
+      for(const o of list)o.traverse(c=>{c.userData.noBatch=true});
   };
 
   // --- 0.9 Ch.5: The Loom of Echoes ---
@@ -2213,59 +2273,160 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         }
       });
     }).catch(()=>{/* divider gate still carries progression */});
-    // 0.24.12 dark-gothic castle shell (Chris Dec 25): modeled
-    // exterior/hall LOD1+LOD2 + causeway LOD0/LOD2 at the pack
-    // anchor (0,0,-56), +Z front, dropped 0.2 so its courtyard/
-    // hall floors sit on the physics ground. Visual shell only —
-    // procedural collision, gate solid and the retracting gold
-    // gate bars stay authoritative underneath (LOD1/2 ship no
-    // bars, doorway is open in the geometry). Procedural castle
-    // hides only once exterior+hall both load; bridge dressing
-    // hides when the causeway loads; any failure keeps the
-    // procedural castle exactly as before.
+    // 0.24.18 updated dark-gothic card castle (Chris Dec 26, kit
+    // v0.3.0): exterior/hall LOD0/1/2 + causeway LOD0/LOD2 at the
+    // pack anchor (0,0,-56), +Z front, floors authored at y0.02/0.04
+    // so the LOD sits at y=0 (0.24.12 shell needed -0.2). LOD switch
+    // [0,25,60] (kit manifest; LOD2 is 2.6k/2.3k tris, cheap) —
+    // causeway keeps [0,55] (LOD0 only 6.7k, chains read far).
+    // Modeled gate bars WIN over the procedural gold bars (present
+    // in every exterior LOD at the exact gate solid, z-40/y0..5):
+    // procedural bars hide when the exterior loads and remain the
+    // fallback if it never does. Procedural collision/gate solid
+    // stay authoritative (plus the COL side-wall/parapet solids and
+    // hall-gap spans in buildCastleMonument). Procedural castle
+    // hides only once exterior+hall both load; any failure keeps
+    // the procedural castle exactly as before.
     {
-      const shellPiece=(ids:string[],dists:number[])=>
+      type GateLevel={retract?:THREE.AnimationAction;
+        drop?:THREE.AnimationAction;barsNode?:THREE.Object3D};
+      const shellPiece=(ids:string[],dists:number[],
+          kind:'exterior'|'hall'|'causeway')=>
         Promise.all(ids.map(id=>assets.loadTerrain(id)))
         .then(loaded=>{
           if(loaded.some(l=>l.source!=='glb'))return null;
           const lod=new THREE.LOD();
+          const mixers:THREE.AnimationMixer[]=[];
+          const gateLevels:GateLevel[]=[];
           loaded.forEach((l,i)=>{
             l.group.traverse(o=>{
               if(o instanceof THREE.Mesh){
                 o.castShadow=true;o.receiveShadow=true;
               }
-              // LOD0 gate bars duplicate the procedural retracting
-              // bars (and LOD1/2 have none) — procedural wins.
-              if(o.name==='part_gate_bars_group')o.visible=false;
             });
             lod.addLevel(l.group,dists[i]??55);
+            // Per-LOD mixers (LOD0+1 ship clips, LOD2 static): loops
+            // run on both so an LOD swap mid-sway never pops.
+            const clips=l.animations??[];
+            if(clips.length){
+              const mixer=new THREE.AnimationMixer(l.group);
+              mixers.push(mixer);
+              const loops=kind==='exterior'
+                ?['suit_spire_rotate','banner_sway_P']
+                :kind==='hall'?['chandelier_sway_P']:[];
+              for(const name of loops){
+                const clip=clips.find(a=>a.name===name);
+                if(clip)mixer.clipAction(clip).play();
+              }
+              if(kind==='exterior'){
+                const gl:GateLevel={};
+                const retract=clips.find(
+                  a=>a.name==='gate_bars_retract');
+                const drop=clips.find(a=>a.name==='gate_bars_drop');
+                if(retract){
+                  gl.retract=mixer.clipAction(retract);
+                  gl.retract.setLoop(THREE.LoopOnce,1);
+                  gl.retract.clampWhenFinished=true;
+                }
+                if(drop){
+                  gl.drop=mixer.clipAction(drop);
+                  gl.drop.setLoop(THREE.LoopOnce,1);
+                  gl.drop.clampWhenFinished=true;
+                }
+                gateLevels.push(gl);
+              }
+            }else if(kind==='exterior'){
+              // LOD2 has no clips: its gate_bars node (kept unmerged
+              // by the optimize.ts name exemption) is lerped by the
+              // gate state machine so the gate state reads at range.
+              const barsNode=l.group.getObjectByName('gate_bars');
+              if(barsNode){
+                if(monumentPhaseVisual>=1)barsNode.position.y=7.6;
+                gateLevels.push({barsNode});
+              }
+            }
           });
-          lod.position.set(0,-0.2,-56);
+          lod.position.set(0,0,-56);
           scene.add(lod);
-          const spin=loaded[0]?.animations
-            ?.find(a=>a.name==='suit_spire_rotate');
-          if(spin&&loaded[0]){
-            const mixer=new THREE.AnimationMixer(loaded[0].group);
-            mixer.clipAction(spin).play();
-            monumentAnims.push(dt=>mixer.update(dt));
+          if(kind==='exterior'){
+            // Gate state machine: retract one-shot clamped when the
+            // drawbridge phase completes (phase>=1, same trigger
+            // that removes the gate solid); drop on section reset
+            // via castleGateDrop (resetObjectives, restore only).
+            // Both LOD0+1 actions fire together, staying in sync
+            // across the 25m LOD swap. Loading after the phase
+            // already completed snaps to the retracted pose.
+            let gateOpen=false,dropPending=false;
+            const snapOpen=monumentPhaseVisual>=1;
+            castleGateDrop=()=>{dropPending=true};
+            monumentAnims.push(dt=>{
+              for(const m of mixers)m.update(dt);
+              if(!gateOpen&&monumentPhaseVisual>=1){
+                gateOpen=true;
+                for(const gl of gateLevels){
+                  gl.drop?.stop();
+                  if(gl.retract){
+                    gl.retract.reset().play();
+                    if(snapOpen)gl.retract.time=
+                      gl.retract.getClip().duration;
+                  }
+                }
+              }
+              if(dropPending){
+                dropPending=false;
+                if(gateOpen){
+                  gateOpen=false;
+                  for(const gl of gateLevels){
+                    gl.retract?.stop();
+                    gl.drop?.reset().play();
+                  }
+                }
+              }
+              for(const gl of gateLevels)if(gl.barsNode){
+                const target=gateOpen?7.6:2.5;
+                gl.barsNode.position.y+=(target
+                  -gl.barsNode.position.y)*Math.min(1,dt*2.2);
+              }
+            });
+          }else if(mixers.length){
+            monumentAnims.push(dt=>{
+              for(const m of mixers)m.update(dt)});
           }
           return lod;
         }).catch(()=>null);
       void Promise.all([
         shellPiece(['wonderland-castle-exterior-lod0',
           'wonderland-castle-exterior',
-          'wonderland-castle-exterior-lod2'],[0,45,85]),
+          'wonderland-castle-exterior-lod2'],[0,25,60],'exterior'),
         shellPiece(['wonderland-castle-hall-lod0',
           'wonderland-castle-hall',
-          'wonderland-castle-hall-lod2'],[0,45,85]),
+          'wonderland-castle-hall-lod2'],[0,25,60],'hall'),
       ]).then(([ext,hall])=>{
+        if(ext){
+          // Modeled bars/floor replace the procedural pair.
+          for(const o of castleGateBars)o.visible=false;
+          for(const o of castleShellDressing)o.visible=false;
+        }
+        if(hall){
+          for(const o of castleHallDressing)o.visible=false;
+          // Relocate procedural column solids onto the modeled
+          // hall columns (CASTLE_HALL_COLUMN_SOLIDS); the two
+          // surplus solids collapse to degenerate boxes.
+          castleColumnSolids.forEach((sol,i)=>{
+            const col=CASTLE_HALL_COLUMN_SOLIDS[i];
+            if(col){sol.minX=col.minX;sol.maxX=col.maxX;
+              sol.minZ=col.minZ;sol.maxZ=col.maxZ;
+              sol.bottom=0;sol.top=10}
+            else{sol.minX=sol.maxX=0;sol.minZ=sol.maxZ=-56;
+              sol.bottom=sol.top=0}
+          });
+        }
         if(!ext||!hall)return;
-        for(const o of castleProcedural)
-          if(!(castleGateBars as THREE.Object3D[]).includes(o))
-            o.visible=false;
+        for(const o of castleProcedural)o.visible=false;
       });
       void shellPiece(['wonderland-castle-causeway',
-        'wonderland-castle-causeway-lod2'],[0,55]).then(causeway=>{
+        'wonderland-castle-causeway-lod2'],[0,55],'causeway')
+        .then(causeway=>{
         if(!causeway)return;
         for(const o of bridgeProcedural)o.visible=false;
       });
@@ -2963,6 +3124,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
           ??bar.position.y;
       for(const ref of[bellGateSolidRef,castleGateSolidRef])
         if(ref&&!solids.includes(ref))solids.push(ref);
+      castleGateDrop?.(); // 0.24.18 modeled bars drop with the reset
     }
     for(const rec of objectiveMeshes){
       rec.mesh.visible=true;

@@ -4282,32 +4282,33 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "props/terrain/wonderland-castle-exterior-lod0.glb",
         "url": "models/props/terrain/wonderland-castle-exterior-lod0.glb",
-        "bytes": 716300,
-        "triangles": 61106,
-        "vertices": 80391,
-        "parts": 7,
-        "materials": 3,
+        "bytes": 1001412,
+        "triangles": 60534,
+        "vertices": 74039,
+        "parts": 32,
+        "materials": 14,
         "bounds": {
           "min": [
-            -16.18201314845993,
-            -1.9199999570846558,
-            -17.181806564331055
+            -17.988988295936473,
+            -5.939522743225098,
+            -18.990001678466797
           ],
           "max": [
-            16.18201314845993,
-            17.212133630604953,
-            19.181806564331055
+            17.988988295936473,
+            31.300354317073023,
+            20.990001678466797
           ],
           "size": [
-            32.36402629691986,
-            19.13213358768961,
-            36.36361312866211
+            35.977976591872945,
+            37.23987706029812,
+            39.980003356933594
           ]
         },
         "authored": true,
         "animations": [
           "gate_bars_retract",
           "gate_bars_drop",
+          "banner_sway_P",
           "suit_spire_rotate"
         ]
       },
@@ -4317,30 +4318,35 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "props/terrain/wonderland-castle-exterior.glb",
         "url": "models/props/terrain/wonderland-castle-exterior.glb",
-        "bytes": 574596,
-        "triangles": 30552,
-        "vertices": 61229,
-        "parts": 1,
-        "materials": 3,
+        "bytes": 689432,
+        "triangles": 27232,
+        "vertices": 40165,
+        "parts": 32,
+        "materials": 14,
         "bounds": {
           "min": [
-            -16.182691528606004,
-            -0.7443440617482384,
-            -17.315000534057617
+            -17.988988295936473,
+            -5.939522743225098,
+            -18.990001678466797
           ],
           "max": [
-            16.182691528606004,
-            17.212306565181464,
-            19.346820831298828
+            17.988988295936473,
+            31.300354317073023,
+            20.990001678466797
           ],
           "size": [
-            32.36538305721201,
-            17.9566506269297,
-            36.661821365356445
+            35.977976591872945,
+            37.23987706029812,
+            39.980003356933594
           ]
         },
         "authored": true,
-        "animations": []
+        "animations": [
+          "gate_bars_retract",
+          "gate_bars_drop",
+          "banner_sway_P",
+          "suit_spire_rotate"
+        ]
       },
       "wonderland-castle-exterior-lod2": {
         "name": "wonderland-castle-exterior-lod2",
@@ -4348,26 +4354,26 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "props/terrain/wonderland-castle-exterior-lod2.glb",
         "url": "models/props/terrain/wonderland-castle-exterior-lod2.glb",
-        "bytes": 172756,
-        "triangles": 9164,
-        "vertices": 15104,
-        "parts": 1,
-        "materials": 3,
+        "bytes": 127012,
+        "triangles": 2622,
+        "vertices": 4360,
+        "parts": 18,
+        "materials": 14,
         "bounds": {
           "min": [
-            -16.18725834235676,
-            -0.7347092445405785,
-            -17.319507598876953
+            -16.96025065355321,
+            -0.00037094345206867274,
+            -17.959999084472656
           ],
           "max": [
-            16.175829509348947,
-            17.20972390132273,
-            19.344783782958984
+            16.96025065355321,
+            31.300370180512616,
+            19.959999084472656
           ],
           "size": [
-            32.36308785170571,
-            17.944433145863307,
-            36.66429138183594
+            33.92050130710642,
+            31.300741123964684,
+            37.91999816894531
           ]
         },
         "authored": true,
@@ -4379,30 +4385,32 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "props/terrain/wonderland-castle-hall-lod0.glb",
         "url": "models/props/terrain/wonderland-castle-hall-lod0.glb",
-        "bytes": 219260,
-        "triangles": 17788,
-        "vertices": 22403,
-        "parts": 1,
-        "materials": 5,
+        "bytes": 433120,
+        "triangles": 14001,
+        "vertices": 16816,
+        "parts": 15,
+        "materials": 12,
         "bounds": {
           "min": [
-            -14.64261531829834,
-            -0.43997720149521946,
-            -18.683097428586024
+            -13,
+            -0.41999998688697815,
+            -15.328088249489936
           ],
           "max": [
-            14.64261531829834,
-            14.598118769798328,
-            -1.5500711734037242
+            13,
+            12.160113645348634,
+            1.3749064547483996
           ],
           "size": [
-            29.28523063659668,
-            15.038095971293547,
-            17.1330262551823
+            26,
+            12.580113632235612,
+            16.702994704238336
           ]
         },
         "authored": true,
-        "animations": []
+        "animations": [
+          "chandelier_sway_P"
+        ]
       },
       "wonderland-castle-hall": {
         "name": "wonderland-castle-hall",
@@ -4410,30 +4418,32 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "props/terrain/wonderland-castle-hall.glb",
         "url": "models/props/terrain/wonderland-castle-hall.glb",
-        "bytes": 161840,
-        "triangles": 8894,
-        "vertices": 13829,
-        "parts": 1,
-        "materials": 5,
+        "bytes": 367152,
+        "triangles": 7593,
+        "vertices": 9775,
+        "parts": 14,
+        "materials": 12,
         "bounds": {
           "min": [
-            -14.64261531829834,
-            -0.43610412199482695,
-            -18.683097428586024
+            -13,
+            -0.18081603944301605,
+            -15.333463683204611
           ],
           "max": [
-            14.64261531829834,
-            14.598416882943962,
-            -1.5500711734037242
+            13,
+            12.16007264753968,
+            1.3597499589823525
           ],
           "size": [
-            29.28523063659668,
-            15.034521004938789,
-            17.1330262551823
+            26,
+            12.340888686982696,
+            16.693213642186965
           ]
         },
         "authored": true,
-        "animations": []
+        "animations": [
+          "chandelier_sway_P"
+        ]
       },
       "wonderland-castle-hall-lod2": {
         "name": "wonderland-castle-hall-lod2",
@@ -4441,26 +4451,26 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "props/terrain/wonderland-castle-hall-lod2.glb",
         "url": "models/props/terrain/wonderland-castle-hall-lod2.glb",
-        "bytes": 98332,
-        "triangles": 2642,
-        "vertices": 4987,
-        "parts": 1,
-        "materials": 5,
+        "bytes": 91328,
+        "triangles": 2305,
+        "vertices": 3073,
+        "parts": 11,
+        "materials": 11,
         "bounds": {
           "min": [
-            -14.636541366577148,
-            -0.41497045042570857,
-            -18.675735903378538
+            -13,
+            0.0008850367748038934,
+            -15.300773892116112
           ],
           "max": [
-            14.636541366577148,
-            14.599020101452435,
-            -1.5498166555203898
+            13,
+            12.159968497846497,
+            -2.4534648364197142
           ],
           "size": [
-            29.273082733154297,
-            15.013990551878145,
-            17.12591924785815
+            26,
+            12.159083461071694,
+            12.847309055696398
           ]
         },
         "authored": true,
@@ -4472,33 +4482,30 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "props/terrain/wonderland-castle-causeway.glb",
         "url": "models/props/terrain/wonderland-castle-causeway.glb",
-        "bytes": 172576,
-        "triangles": 6964,
-        "vertices": 14389,
-        "parts": 2,
-        "materials": 4,
+        "bytes": 220436,
+        "triangles": 6700,
+        "vertices": 5750,
+        "parts": 8,
+        "materials": 5,
         "bounds": {
           "min": [
-            -4.998264626161942,
-            -0.42756611474066863,
-            -4.76837158203125e-7
+            -3.870000123977661,
+            -1.5998417571190204,
+            15.600156358095507
           ],
           "max": [
-            4.9976232801841585,
-            5.690154988246261,
-            27.121976852416992
+            3.870000123977661,
+            8.60000391609956,
+            28.24176025390625
           ],
           "size": [
-            9.9958879063461,
-            6.1177211029869305,
-            27.12197732925415
+            7.740000247955322,
+            10.19984567321858,
+            12.641603895810743
           ]
         },
         "authored": true,
-        "animations": [
-          "drawbridge_raise",
-          "drawbridge_lower"
-        ]
+        "animations": []
       },
       "wonderland-castle-causeway-lod2": {
         "name": "wonderland-castle-causeway-lod2",
@@ -4506,26 +4513,26 @@ export const ASSET_MANIFEST = {
         "forward": "-Z",
         "path": "props/terrain/wonderland-castle-causeway-lod2.glb",
         "url": "models/props/terrain/wonderland-castle-causeway-lod2.glb",
-        "bytes": 78640,
-        "triangles": 1002,
-        "vertices": 2016,
-        "parts": 1,
+        "bytes": 51468,
+        "triangles": 474,
+        "vertices": 730,
+        "parts": 5,
         "materials": 4,
         "bounds": {
           "min": [
-            -4.995620257152238,
-            -0.424847368416871,
-            15.624214887619019
+            -3.5999999046325684,
+            -1.5998417571190204,
+            15.600008006571311
           ],
           "max": [
-            4.995425230754533,
-            5.685338277635659,
-            27.982245445251465
+            3.5999999046325684,
+            8.239057826771925,
+            28.022750854492188
           ],
           "size": [
-            9.99104548790677,
-            6.11018564605253,
-            12.358030557632446
+            7.199999809265137,
+            9.838899583890946,
+            12.422742847920876
           ]
         },
         "authored": true,

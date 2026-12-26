@@ -468,7 +468,7 @@ describe('waves reclassified as Practice',()=>{
 // ===========================================================================
 import {beforeAll} from 'vitest';
 import {worldById} from '@dreamfall/content';
-import {buildLinearMap} from './map';
+import {buildLinearMap,CASTLE_HALL_COLUMN_SOLIDS} from './map';
 import {gateZBetween} from './topology';
 import {circleBlocked,groundHeightAt,segmentBlocked,
   type SolidBox} from '../physics';
@@ -1056,6 +1056,37 @@ describe('0.18.2 internal monument containment (phase 0)',()=>{
     const cp1=ch1.sections[1]!.checkpoint;
     const n1=g1.reachable(cp1.x,cp1.z,cp1.y);
     expect(n1.filter(n=>n.z<-27).map(n=>`${n.x},${n.z}`)).toEqual([]);
+  });
+});
+
+describe('0.24.18 card-castle COL adoption',()=>{
+  it('hall column solids clear cage/Queen/knights canon spawns',()=>{
+    const canon=[[6.8,-66.5],[0,-70],[-6,-62],[6,-62],
+      [-6,-38.1],[6,-38.1],[0,-64]] as const;
+    for(const [x,z] of canon)
+      for(const col of CASTLE_HALL_COLUMN_SOLIDS)
+        expect(x>col.minX&&x<col.maxX&&z>col.minZ&&z<col.maxZ,
+          `(${x},${z}) inside column`).toBe(false);
+  });
+  it('side-wall/parapet COL solids present; hall doorway 6.8m clear',
+    {timeout:90000},()=>{
+    const built=buildLinearMap(worldById(CH4_WONDERLAND.worldId),
+      CH4_WONDERLAND);
+    const solids=built.solids!;
+    const has=(minX:number,maxX:number,minZ:number,maxZ:number)=>
+      solids.some(b=>Math.abs(b.minX-minX)<0.01
+        &&Math.abs(b.maxX-maxX)<0.01&&Math.abs(b.minZ-minZ)<0.01
+        &&Math.abs(b.maxZ-maxZ)<0.01);
+    expect(has(12.1,13.5,-66.75,-43.11)).toBe(true); // east side COL
+    expect(has(-13.5,-12.1,-66.75,-43.11)).toBe(true); // west side
+    expect(has(3.2,3.5,-38,-35.5)).toBe(true); // east parapet COL
+    expect(has(-3.5,-3.2,-38,-35.5)).toBe(true); // west parapet
+    // modeled doorway gap x±3.4 at z-58: no wall solid across it
+    // below lintel height (divider gates sit at other z lines)
+    const blocked=solids.filter(b=>b.minZ<-57.4&&b.maxZ>-58.6
+      &&b.bottom<2&&b.top>2&&b.minX<3.4&&b.maxX>-3.4
+      &&b.minX>-13&&b.maxX<13);
+    expect(blocked).toEqual([]);
   });
 });
 

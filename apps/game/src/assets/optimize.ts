@@ -15,7 +15,11 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
  *  merge by (bone, material) in characters/rig.ts, enemies keep
  *  named parts for the animation overlay. */
 const ANIMATED_NAME =
-  /^(wing|rotor|orbit|paw|leg|arm|head|tail|tendril|jaw|fin)-|pendulum|gear/;
+  /^(wing|rotor|orbit|paw|leg|arm|head|tail|tendril|jaw|fin)-|pendulum|gear|^(gate_bars|banner_|suit_spire_|chandelier_)/;
+// 0.24.18 castle: LOD2 ships no clips, so the loader's clip-target
+// exemption cannot protect its gate_bars/banner/suit/chandelier
+// subtrees — the name exemption above keeps them unmerged so the
+// LOD2 gate_bars node can still be moved by the gate state machine.
 
 export interface MergeReport {before: number; after: number}
 
