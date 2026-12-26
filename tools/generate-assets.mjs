@@ -2887,7 +2887,9 @@ function main() {
     // bind matrices, so accessor bounds stay int16-absurd. Use bounds
     // measured through the runtime three.js loader (Dec 24 kits).
     const MEASURED_BOUNDS = {
-      chris: {min: [-0.917, 0, -0.203], max: [0.917, 1.70, 0.202]},
+      // 0.24.17 Chris v0.05: bind bbox x -0.386..0.358 / z -0.197..0.191
+      // at authored 1.78m, scaled to the 1.70m game normalization.
+      chris: {min: [-0.369, 0, -0.188], max: [0.342, 1.70, 0.183]},
       clock: {min: [-0.54, 0, -0.40], max: [0.54, 2.04, 0.43]}, // Gearbound v3
       'xfactor-stock': {min: [-0.686, 0, -0.20], max: [0.686, 1.80, 0.20]}, // B2 0.04
       'xfactor-alt': {min: [-0.620, 0, -0.238], max: [0.621, 1.80, 0.181]},

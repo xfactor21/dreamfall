@@ -672,30 +672,31 @@ export const ASSET_MANIFEST = {
       "forward": "+Z",
       "path": "operators/chris.glb",
       "url": "models/operators/chris.glb",
-      "bytes": 1270524,
-      "triangles": 48944,
-      "vertices": 35540,
+      "bytes": 1291200,
+      "triangles": 41252,
+      "vertices": 28768,
       "parts": 9,
-      "materials": 6,
+      "materials": 3,
       "bounds": {
         "min": [
-          -0.917,
+          -0.369,
           0,
-          -0.203
+          -0.188
         ],
         "max": [
-          0.917,
+          0.342,
           1.7,
-          0.202
+          0.183
         ],
         "size": [
-          1.834,
+          0.7110000000000001,
           1.7,
-          0.405
+          0.371
         ]
       },
       "authored": true,
       "animations": [
+        "Code_Deploy",
         "Crouch_Slide",
         "Death",
         "Hurt",
@@ -704,6 +705,7 @@ export const ASSET_MANIFEST = {
         "Jump_Start",
         "Land",
         "Melee_Punch",
+        "Music_Overdrive",
         "Run",
         "Victory",
         "Weapon_Aim",
@@ -1500,9 +1502,9 @@ export const ASSET_MANIFEST = {
       "forward": "-Z",
       "path": "weapons/x-mic-cannon.glb",
       "url": "models/weapons/x-mic-cannon.glb",
-      "bytes": 245392,
-      "triangles": 11100,
-      "vertices": 23788,
+      "bytes": 254784,
+      "triangles": 11580,
+      "vertices": 24748,
       "parts": 1,
       "materials": 1,
       "bounds": {

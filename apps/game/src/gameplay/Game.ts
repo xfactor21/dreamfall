@@ -2120,6 +2120,12 @@ if(monumentObj==='bell'){
       if(abilityCooldownMs>0)return;
       abilityCooldownMs=ability.cooldownMs; audio.ability();
       audio.catchphrase(opts.operatorId,'ability');
+      // 0.24.17 Chris v0.05: Mic Drop (beat-blast) plays the kit's
+      // Music_Overdrive clip. Code_Deploy has no ability hook yet
+      // (no deploy/code power in the roster) — clip ships in the GLB,
+      // unwired, noted in docs/MODELS-0.24.17.md.
+      if(opts.operatorId==='chris'&&ability.kind==='beat-blast')
+        playerAvatar.playClip('Music_Overdrive');
       const eye=new THREE.Vector3(player.pos.x,player.pos.y+1.4,player.pos.z);
       switch(ability.kind){
         case 'nova': case 'beat-blast':{

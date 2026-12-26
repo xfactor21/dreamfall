@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {mapStockClips} from './playerAvatar';
+import {mapStockClips,AUTHORED_HEIGHT_M} from './playerAvatar';
 import {DEFAULT_SAVE,mergeSave} from '../ui/save';
 
 describe('xFactor stock avatar',()=>{
@@ -45,6 +45,21 @@ describe('xFactor stock avatar',()=>{
       'Weapon_Aim','Weapon_Fire','Weapon_Idle','Weapon_Reload']);
     expect(roles).toMatchObject({idle:'Idle',run:'Run',jump:'Jump_Start',
       hit:'Hurt',death:'Death',gun:'Weapon_Fire',aim:'Weapon_Aim'});
+  });
+  it('maps 0.24.17 Chris v0.05 clips; height stays 1.70m normalized',()=>{
+    // v0.05 adds Code_Deploy/Music_Overdrive (ability one-shots via
+    // playClip, never gait/gun roles) and drops blink/dead morphs
+    // (smile/grin/hurt/angry/shout only — no code may assume them).
+    const roles=mapStockClips(['Code_Deploy','Crouch_Slide','Death',
+      'Hurt','Idle','Jump_Fall','Jump_Start','Land','Melee_Punch',
+      'Music_Overdrive','Run','Victory','Weapon_Aim','Weapon_Fire',
+      'Weapon_Idle','Weapon_Reload']);
+    expect(roles).toMatchObject({idle:'Idle',run:'Run',jump:'Jump_Start',
+      hit:'Hurt',death:'Death',gun:'Weapon_Fire',aim:'Weapon_Aim'});
+    expect(Object.values(roles)).not.toContain('Code_Deploy');
+    expect(Object.values(roles)).not.toContain('Music_Overdrive');
+    // Kit is authored 1.78m; game normalization stays 1.70m (no drift).
+    expect(AUTHORED_HEIGHT_M.chris).toBe(1.70);
   });
   it('maps 0.22 xFactor kit fallback (never idles on Death)',()=>{
     const roles=mapStockClips(['Death_Fall','Death_Kneel',

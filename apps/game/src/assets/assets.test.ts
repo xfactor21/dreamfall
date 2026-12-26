@@ -67,10 +67,11 @@ describe('asset manifest', () => {
     const chris = assetEntry('operator', 'chris') as unknown as
       {authored?: boolean; animations?: readonly string[]} | undefined;
     expect(chris?.authored).toBe(true);
-    expect(chris?.animations).toHaveLength(14);
+    // 0.24.17 Chris v0.05: 16 clips (+Code_Deploy/Music_Overdrive).
+    expect(chris?.animations).toHaveLength(16);
     expect(chris?.animations).toEqual(expect.arrayContaining(
       ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
-       'Weapon_Reload', 'Death']));
+       'Weapon_Reload', 'Death', 'Code_Deploy', 'Music_Overdrive']));
     expect(ASSET_MANIFEST.counts.extras).toBe(38); // 0.24.12: +8 castle shell LODs
     // 0.24.3 tea table (4 clips) + split cover cups.
     const props = ASSET_MANIFEST.extras.wonderlandProps as unknown as
