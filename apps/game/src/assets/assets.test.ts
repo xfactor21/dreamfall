@@ -173,16 +173,18 @@ describe('asset manifest', () => {
     expect(extras['phantom-trickster']?.animations).toEqual(
       expect.arrayContaining(['Attack_Scepter','Attack_Cloak','Teleport']));
   });
-  it('0.18 kits: queen 24 clips, alice 12, skin models resolvable', () => {
+  it('0.24.19 queen 8 clips, alice 12, skin models resolvable', () => {
     const extras = ASSET_MANIFEST.extras.wonderlandEnemies as unknown as
-      Record<string, {authored?: boolean; animations?: readonly string[]}>;
+      Record<string, {authored?: boolean; animations?: readonly string[];
+        bytes?: number; triangles?: number}>;
     expect(extras['red-queen']?.authored).toBe(true);
-    expect(extras['red-queen']?.animations).toHaveLength(24);
+    expect(extras['red-queen']?.animations).toHaveLength(8);
     expect(extras['red-queen']?.animations).toEqual(expect.arrayContaining(
-      ['Idle','Glide','Intro','Slam','HeartVolley','Summon','CageTap',
-       'CageYank','ThornCast','RoseNova','Shuffle','PaintChannel','Combo',
-       'Dash','Guillotine','MirrorSummon','TransitionLaugh','Stagger',
-       'Hit','Death','State_R2','State_R3']));
+      ['idle_regal','idle_enraged','glide','heartrend_arc',
+       'royal_decree_volley','thorn_snare_slam','stagger','death_kneel']));
+    // LOD0 53,999 + merged Heartrend 7,999 tris, meshopt+WebP shipped.
+    expect(extras['red-queen']?.triangles).toBe(61998);
+    expect(extras['red-queen']?.bytes).toBe(1546920);
     const alice = assetEntry('operator','alice-b') as unknown as
       {authored?: boolean; animations?: readonly string[]};
     expect(alice.authored).toBe(true);

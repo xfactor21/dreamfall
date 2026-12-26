@@ -2893,11 +2893,17 @@ function main() {
       clock: {min: [-0.54, 0, -0.40], max: [0.54, 2.04, 0.43]}, // Gearbound v3
       'xfactor-stock': {min: [-0.686, 0, -0.20], max: [0.686, 1.80, 0.20]}, // B2 0.04
       'xfactor-alt': {min: [-0.620, 0, -0.238], max: [0.621, 1.80, 0.181]},
-      'red-queen': {min: [-0.901, 0.25, -0.841], max: [0.901, 2.138, 0.841]},
+      // 0.24.19 new queen body (kit v0.01 LOD0 accessor bounds,
+      // feet origin, 2.10m; Heartrend extends past this in poses).
+      'red-queen': {min: [-0.733, 0, -0.610], max: [0.719, 2.10, 0.398]},
     };
     const absurd = !Number.isFinite(min[0])
       || max.some((v, i) => v - min[i] > 50)
-      || min.some((v, i) => v === -1 && max[i] === 1); // quantized axis
+      || min.some((v, i) => v === -1 && max[i] === 1) // quantized axis
+      // 0.24.19 queen: Heartrend merged under WeaponSocket_L, so raw
+      // bounds read the weapon's local space (y -1.19..1.21), not the
+      // body. Measured body bounds win when a socket weapon dips low.
+      || (MEASURED_BOUNDS[id] && min[1] < -0.5);
     const bounds = absurd && MEASURED_BOUNDS[id]
       ? {...MEASURED_BOUNDS[id],
         size: MEASURED_BOUNDS[id].max.map(

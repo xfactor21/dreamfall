@@ -3242,54 +3242,38 @@ export const ASSET_MANIFEST = {
         "forward": "+Z",
         "path": "enemies/red-queen.glb",
         "url": "models/enemies/red-queen.glb",
-        "bytes": 1181392,
-        "triangles": 101600,
-        "vertices": 57686,
-        "parts": 14,
-        "materials": 8,
+        "bytes": 1546920,
+        "triangles": 61998,
+        "vertices": 42438,
+        "parts": 2,
+        "materials": 2,
         "bounds": {
           "min": [
-            -0.901,
-            0.25,
-            -0.841
+            -0.733,
+            0,
+            -0.61
           ],
           "max": [
-            0.901,
-            2.138,
-            0.841
+            0.719,
+            2.1,
+            0.398
           ],
           "size": [
-            1.802,
-            1.888,
-            1.682
+            1.452,
+            2.1,
+            1.008
           ]
         },
         "authored": true,
         "animations": [
-          "Idle",
-          "Glide",
-          "Intro",
-          "Slam",
-          "SlamStuck",
-          "HeartVolley",
-          "Summon",
-          "CageTap",
-          "CageYank",
-          "ThornCast",
-          "RoseNova",
-          "Shuffle",
-          "PaintChannel",
-          "Combo",
-          "Dash",
-          "Guillotine",
-          "MirrorSummon",
-          "TransitionLaugh",
-          "Stagger",
-          "Hit",
-          "Death",
-          "State_R1",
-          "State_R2",
-          "State_R3"
+          "idle_regal",
+          "idle_enraged",
+          "glide",
+          "heartrend_arc",
+          "royal_decree_volley",
+          "thorn_snare_slam",
+          "stagger",
+          "death_kneel"
         ]
       },
       "alice-mirror": {

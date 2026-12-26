@@ -234,15 +234,18 @@ const RIG_CLIP_PREFS:Record<string,Partial<Record<RigClipRole,string[]>>>={
   // Dec 24 asset pack 0.1.3: idle loop + charge telegraph clips.
   'neon-royal-teapot':{idle:['idle','Idle'],move:['idle','Walk'],
     attack:['charge','Attack'],hurt:['Hit'],death:['Death']},
-  // 0.18 Red Queen B kit: 24 clips (Idle/Glide/Intro/Slam/HeartVolley/
-  // Summon/CageTap/CageYank/ThornCast/RoseNova/Shuffle/PaintChannel/
-  // Combo/Dash/Guillotine/MirrorSummon/TransitionLaugh/Stagger/Hit/
-  // Death/State_R1-3). Old brain names stay as fallbacks.
-  'red-queen':{idle:['Idle','idle_sway'],move:['Glide','Walk','glide'],
-    attack:['Slam','HeartVolley','Summon','CageTap','ThornCast','RoseNova',
-      'Combo','Dash','Guillotine','MirrorSummon','CageYank','knife_chop',
-      'staff_volley','summon_off_with_heads','cage_tap'],
-    hurt:['Hit','hurt'],death:['Death','death_collapse']},
+  // 0.24.19 new Red Queen (Chris kit v0.01 + Heartrend merged under
+  // WeaponSocket_L): 8 clips (idle_regal/idle_enraged/glide/
+  // heartrend_arc/royal_decree_volley/thorn_snare_slam/stagger/
+  // death_kneel). 0.18 kit + brain names stay as fallbacks.
+  'red-queen':{idle:['idle_regal','Idle','idle_sway','idle_enraged'],
+    move:['glide','Glide','Walk'],
+    attack:['heartrend_arc','royal_decree_volley','thorn_snare_slam',
+      'idle_enraged','Slam','HeartVolley','Summon','CageTap','ThornCast',
+      'RoseNova','Combo','Dash','Guillotine','MirrorSummon','CageYank',
+      'knife_chop','staff_volley','summon_off_with_heads','cage_tap'],
+    hurt:['stagger','Hit','hurt'],
+    death:['death_kneel','Death','death_collapse']},
   // 0.18 dark mirror Alice: same 12 clips as Alice B.
   'alice-mirror':{idle:['Idle','Caged_Idle','cage_idle_somber'],
     move:['Run','walk_somber'],
@@ -276,28 +279,36 @@ export function mapRigClips(enemyId:string,clipNames:string[]):
 /** Queen brain clips not yet authored in the GLB -> closest authored
  *  clip(s), in preference order. Authored names pass through. */
 export const QUEEN_CLIP_FALLBACK:Record<string,string[]>={
-  // Brain clip -> 0.18 kit clip first, legacy authored names after.
-  idle_sway:['Idle'],glide:['Glide','Walk'],
-  knife_chop:['Slam'],staff_volley:['HeartVolley'],
-  summon_off_with_heads:['Summon'],cage_tap:['CageTap'],
-  hurt:['Hit'],death_collapse:['Death'],
-  round_transition_laugh:['TransitionLaugh','summon_off_with_heads','Idle'],
-  stagger_heart_exposed:['Stagger','SlamStuck','Hit','hurt'],
-  thorn_cast:['ThornCast','cage_tap','staff_volley'],
-  rose_nova:['RoseNova','summon_off_with_heads','staff_volley'],
-  shuffle_teleport:['Shuffle','Glide','glide'],
-  paint_channel:['PaintChannel','summon_off_with_heads','Idle'],
-  knife_combo:['Combo','Slam','knife_chop'],
-  execution_dash:['Dash','Slam','knife_chop'],
-  guillotine_cast:['Guillotine','HeartVolley','staff_volley'],
-  mirror_summon:['MirrorSummon','Summon','summon_off_with_heads'],
-  cage_yank:['CageYank','CageTap','cage_tap'],
+  // Brain clip -> 0.24.19 kit clip first, 0.18 kit + legacy names after.
+  idle_sway:['idle_regal','Idle'],glide:['glide','Glide','Walk'],
+  knife_chop:['heartrend_arc','Slam'],
+  staff_volley:['royal_decree_volley','HeartVolley'],
+  summon_off_with_heads:['idle_enraged','Summon'],
+  cage_tap:['thorn_snare_slam','CageTap'],
+  hurt:['stagger','Hit'],death_collapse:['death_kneel','Death'],
+  round_transition_laugh:['idle_enraged','TransitionLaugh',
+    'summon_off_with_heads','Idle'],
+  stagger_heart_exposed:['stagger','Stagger','SlamStuck','Hit','hurt'],
+  thorn_cast:['thorn_snare_slam','ThornCast','cage_tap','staff_volley'],
+  rose_nova:['royal_decree_volley','RoseNova','summon_off_with_heads',
+    'staff_volley'],
+  shuffle_teleport:['glide','Shuffle','Glide'],
+  paint_channel:['idle_enraged','PaintChannel','summon_off_with_heads',
+    'Idle'],
+  knife_combo:['heartrend_arc','Combo','Slam','knife_chop'],
+  execution_dash:['glide','heartrend_arc','Dash','Slam','knife_chop'],
+  guillotine_cast:['heartrend_arc','Guillotine','HeartVolley',
+    'staff_volley'],
+  mirror_summon:['idle_enraged','MirrorSummon','Summon',
+    'summon_off_with_heads'],
+  cage_yank:['thorn_snare_slam','CageYank','CageTap','cage_tap'],
 };
 export function resolveQueenClip(clip:string,available:string[]):string|null{
   if(available.includes(clip))return clip;
   for(const alt of QUEEN_CLIP_FALLBACK[clip]??[])
     if(available.includes(alt))return alt;
-  return available.includes('Idle')?'Idle'
+  return available.includes('idle_regal')?'idle_regal'
+    :available.includes('Idle')?'Idle'
     :available.includes('idle_sway')?'idle_sway':available[0]??null;
 }
 

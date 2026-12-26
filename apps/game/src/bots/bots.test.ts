@@ -232,6 +232,40 @@ describe('0.18 authored clip mapping',()=>{
     expect(roles.idle).toEqual(['Idle']);expect(roles.move[0]).toBe('Glide');
     expect(roles.hurt).toEqual(['Hit']);expect(roles.death).toEqual(['Death']);
   });
+  it('0.24.19 queen brain clips resolve to the 8 new kit clips',()=>{
+    const clips=['idle_regal','idle_enraged','glide','heartrend_arc',
+      'royal_decree_volley','thorn_snare_slam','stagger','death_kneel'];
+    expect(resolveQueenClip('idle_sway',clips)).toBe('idle_regal');
+    expect(resolveQueenClip('glide',clips)).toBe('glide');
+    expect(resolveQueenClip('knife_chop',clips)).toBe('heartrend_arc');
+    expect(resolveQueenClip('knife_combo',clips)).toBe('heartrend_arc');
+    expect(resolveQueenClip('staff_volley',clips))
+      .toBe('royal_decree_volley');
+    expect(resolveQueenClip('rose_nova',clips))
+      .toBe('royal_decree_volley');
+    expect(resolveQueenClip('thorn_cast',clips))
+      .toBe('thorn_snare_slam');
+    expect(resolveQueenClip('cage_tap',clips)).toBe('thorn_snare_slam');
+    expect(resolveQueenClip('cage_yank',clips)).toBe('thorn_snare_slam');
+    expect(resolveQueenClip('summon_off_with_heads',clips))
+      .toBe('idle_enraged');
+    expect(resolveQueenClip('mirror_summon',clips)).toBe('idle_enraged');
+    expect(resolveQueenClip('paint_channel',clips)).toBe('idle_enraged');
+    expect(resolveQueenClip('round_transition_laugh',clips))
+      .toBe('idle_enraged');
+    expect(resolveQueenClip('shuffle_teleport',clips)).toBe('glide');
+    expect(resolveQueenClip('execution_dash',clips)).toBe('glide');
+    expect(resolveQueenClip('hurt',clips)).toBe('stagger');
+    expect(resolveQueenClip('stagger_heart_exposed',clips))
+      .toBe('stagger');
+    expect(resolveQueenClip('death_collapse',clips)).toBe('death_kneel');
+    const roles=mapRigClips('red-queen',clips);
+    expect(roles.idle[0]).toBe('idle_regal');
+    expect(roles.move[0]).toBe('glide');
+    expect(roles.attack[0]).toBe('heartrend_arc');
+    expect(roles.hurt).toEqual(['stagger']);
+    expect(roles.death).toEqual(['death_kneel']);
+  });
   it('dark mirror Alice roles use the 12 kit clips',()=>{
     const roles=mapRigClips('alice-mirror',['Idle','Run','Jump',
       'MirrorStep_Attack','ShardFan_Ranged','KeyTurn_Melee',
