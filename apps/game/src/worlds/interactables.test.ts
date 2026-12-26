@@ -7,6 +7,7 @@ import {bouncePadVolume,volumeEffects} from './monument';
 import {buildWorld} from './buildWorld';
 import {buildLinearMap} from './linear/map';
 import {linearLevelByChapter} from './linear/levels';
+import {geometryForChapter} from './linear/geometry';
 
 /** Same headless canvas stub as engine/perf.test.ts (procedural
  *  textures only need to not throw in Node). */
@@ -206,9 +207,10 @@ describe('linear interactables + dressing (headless build)',()=>{
     expect(built.solids!.some(s=>s.id===cover.id)).toBe(false);
     // pickups: generic 10 (2/non-monument section + 0.17 caches)
     // + Ch.1 authored district (0.24.13): 23 checkpoint-shrine
-    // pickups + authored caches = 37. Placement is canon; the old
-    // pin of 10 predated Chris's district.
-    expect(built.pickups!.length).toBe(37);
+    // pickups + authored caches = 37, + 0.24.16 flank-midpoint
+    // pickups (one per geometry flank). Placement is canon.
+    expect(built.pickups!.length)
+      .toBe(37+geometryForChapter(1).flanks.length);
     expect(built.pickups!.filter(pk=>pk.id.startsWith('ch1-shrine-')))
       .toHaveLength(23);
     // 2 generic flank pads + 3 authored NW-secret bounce mushrooms
@@ -231,8 +233,9 @@ describe('linear interactables + dressing (headless build)',()=>{
       for(const k of ['pillar','barrel','crystal','cover','hanging',
         'switch'] as const)
         expect(kinds.has(k),`ch${ch} missing ${k}`).toBe(true);
+      // base rotation + 0.24.16 one pickup per geometry flank
       expect(built.pickups!.length,`ch${ch} pickups`)
-        .toBe(ch===1?37:10); // ch1 authored shrines; ch4 +grenade cache
+        .toBe((ch===1?37:10)+geometryForChapter(ch).flanks.length);
       expect(built.bouncePads!.length,`ch${ch} pads`).toBe(ch===1?5:2);
       expect(built.dressing!.sculta.length,`ch${ch} sculta`).toBe(ch===1?4:3);
       // no interactable solid blocks the route spine at ground level

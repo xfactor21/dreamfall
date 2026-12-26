@@ -7,8 +7,10 @@ import {secretsForLevel,type SecretPath} from '../../gameplay/missions';
 export interface TopoNode{id:string;x:number;z:number;y:number;kind:'spine'|'branch'|'loop'|'vertical'|'finale'}
 export interface TopoEdge{from:string;to:string;kind:'spine'|'branch'|'rejoin'|'stairs'|'ramp'|'bridge'}
 export interface LevelTopology{nodes:TopoNode[];edges:TopoEdge[]}
-/** District pattern applied to a 135m level: 5 spine beats, a loop in
- *  sections 1/3/5, branch decks in 2/4, finale landmark north. */
+/** Legacy district pattern (pre-0.24.16 corridor language, kept
+ *  for reference/tests). Campaign footprints now come from
+ *  geometry.ts shaped layouts; gateZBetween below stays the
+ *  divider-gate source of truth. */
 export function districtTopology(mirror=1):LevelTopology{
  const n=(id:string,x:number,z:number,y:number,kind:TopoNode['kind']):TopoNode=>({id,x:x*mirror,z,y,kind});
  const nodes=[n('A',0,58,0,'spine'),n('s1',-6,36,0,'spine'),n('loop1',-16,28,0,'loop'),n('s2',2,24,0,'spine'),

@@ -14,8 +14,9 @@
  *  each SEC points at the real director section (+ phase) that
  *  plays it — so HUD/menu/docs/tests all read the same canon
  *  instead of the sheets living only as images. Authored placement
- *  (Ch.1 district, Ch.4 west wing) is NOT moved to fit the sheet
- *  bounds (-21..21 x -72..72); see docs/SCHEMATIC-LEVELS-0.24.14.md.
+ *  (Ch.1 district, Ch.4 west wing) is NOT moved; the 0.24.16
+ *  geometry rebuild (geometry.ts) reshaped footprints/routes/
+ *  walls/bridges around those anchors to match the sheets.
  *
  *  Unlockables are movement relics. 0.24.15: granted mid-chapter at
  *  the SEC-2 shrine (unlockable.grant), taught immediately, required

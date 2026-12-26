@@ -3,15 +3,19 @@ import {enemyTypeById,enemyTypesForLevel,placementToSpawn,
   cheshirePlacement,teapotPlacement,type EnemyPlacement} from './enemies';
 import {gateZBetween} from './topology';
 import {SCHEMATIC_BY_CHAPTER,type LevelSchematic} from './schematic';
+import {geometryForChapter} from './geometry';
+export {GEOMETRY_BY_CHAPTER,geometryForChapter,geometryMetrics}
+  from './geometry';
+export type {ChapterGeometry} from './geometry';
 export type {LevelSchematic,SchematicSection,SchematicUnlockable} from './schematic';
 
-/** Linear COD-style campaign levels (Mega Upgrade A2/A3): TRUE A→B routes,
- *  ~135 m south→north on their own maps (worlds/linear/map.ts) — winding
- *  S-curve divider walls with offset gates, stairs/ramps to elevated
- *  platforms, terrain hills, a river crossing, destructible pillars.
- *  NOT circled arena maps: sections sit ~26 m apart, waypoint z strictly
- *  decreases, and the finale landmark is the small original the unlocked
- *  BR arena redesigns bigger (same theme, arena structure).
+/** Campaign levels: TRUE A→B routes on shaped footprints
+ *  (0.24.16 geometry rebuild, geometry.ts — S-curve district,
+ *  lake basin, Elder loop, maze/flank, crossing X bridges, ring;
+ *  NOT 42 m straight corridors). Sections march south→north with
+ *  divider gates at the route's gate crossing; flank routes loop
+ *  and rejoin inside their section. Finale landmark is the small
+ *  original the unlocked BR arena redesigns bigger.
  *
  *  Ongoing story — the Alice thread: Ch.1 steal the Gearheart Key, Ch.2
  *  Alice's voice hides in the Codefall signal, Ch.3 the Mother Mushroom's
@@ -76,8 +80,9 @@ export interface LinearLevel{
   start:{label:string;x:number;z:number;y:number;yaw:number;spawn:Vec};
   finish:{label:string;x:number;z:number;y:number;radius:number};
   route:Vec[]; sections:LinearSection[];
-  /** Authored map bounds (default x ±20, z -74..62). Ch.4 west wing
-   *  extends minX to -32 per Chris's blockout export Dec 24. */
+  /** Shaped footprint bounds from geometry.ts (0.24.16): 66-72 m
+   *  wide chapters, Ch.1 authored district, Ch.4 canon west wing
+   *  (minX -32, Chris blockout Dec 24) + east maze wing. */
   bounds?:{minX:number;maxX:number;minZ:number;maxZ:number};
   failState:string;
   /** 0.24.14 schematic overlay (SEC-1..4/tasks/boss/unlockable). */
@@ -112,16 +117,7 @@ export const CH1_GEARHEART_RUN:LinearLevel={
   bounds:{minX:-92,maxX:68,minZ:-106,maxZ:68},
   start:{label:'South Gate — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'Clocktower Door — Point B',x:-3,z:-70,y:0.8,radius:4.5},
-  route:[{x:0,z:58,y:0},{x:-6,z:40,y:0},{x:-6,z:36,y:0},{x:0,z:30,y:0},
-    {x:0,z:16,y:0},{x:0,z:4,y:0},{x:0,z:-2,y:4.2},{x:0,z:-9,y:4.2},
-    {x:0,z:-17,y:4.2},{x:6,z:-17,y:8.4},{x:0,z:-21,y:8.4},{x:0,z:-31,y:0},
-    {x:6,z:-36,y:3.4},{x:6,z:-40,y:3.4},{x:24,z:-36,y:0},
-    {x:34.2,z:-40,y:0},{x:41,z:-48,y:0},{x:48.7,z:-51.6,y:0},
-    {x:51,z:-81,y:0},{x:53.4,z:-102,y:0},{x:48.6,z:-98.1,y:0},
-    {x:42.8,z:-93.6,y:0},{x:35.7,z:-88.8,y:0},{x:29.8,z:-85.2,y:0},
-    {x:25,z:-82.9,y:0},{x:18.9,z:-80.4,y:0},{x:12.7,z:-78.4,y:0},
-    {x:7.9,z:-76.5,y:0},{x:2.7,z:-73.3,y:0},{x:-1.8,z:-70.3,y:0},
-    {x:-3.4,z:-70,y:0.8}],
+  route:geometryForChapter(1).route,
   failState:FAIL,
   rewards:{coins:600,unlockArena:'clock',unlockChapter:2},
   distinctFromArena:'Arena Clock is a ring fight around/inside the tower; Gearheart Run climbs THROUGH the Gearheart Clocktower mid-level — gear hall, gear lift, pendulum bridge, bell chamber — then warden stairs + door defense.',
@@ -218,13 +214,10 @@ export const CH2_CODEFALL_RUN:LinearLevel={
   id:'ch2-codefall-run',chapter:2,title:'Codefall Run',theme:'void',
   sub:'Neon Void · linear A → B · find Alice in the signal',
   worldId:'void',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[2]!,
+  bounds:geometryForChapter(2).bounds,
   start:{label:'South Edge — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'Codefall Spire — Point B',x:0,z:-68,y:0.8,radius:4.5},
-  route:[{x:0,z:58,y:0},{x:7,z:40,y:0},{x:7,z:36,y:0},{x:0,z:28,y:0},
-    {x:0,z:12,y:-0.9},{x:0,z:-2,y:-0.9},{x:-8,z:-6,y:1.4},{x:6,z:-8,y:5},
-    {x:-6,z:-10,y:8.6},{x:0,z:-14,y:11},{x:0,z:-24,y:0},{x:-6,z:-36,y:3.4},
-    {x:-6,z:-40,y:3.4},
-    {x:0,z:-52,y:0},{x:0,z:-64,y:0.8},{x:0,z:-68,y:0.8}],
+  route:geometryForChapter(2).route,
   failState:FAIL,
   rewards:{coins:800,unlockArena:'void',unlockChapter:3},
   distinctFromArena:'Arena Void rings the code lake under the waterfall side wall; Codefall Run crosses the lake covert and climbs the Matrix waterfall itself — de-rezzing platforms, summit pylon, then brute gate + spire overload.',
@@ -304,13 +297,10 @@ export const CH3_ROOTWAY:LinearLevel={
   id:'ch3-rootway',chapter:3,title:'Rootway',theme:'burrow',
   sub:'Burrow Floor · linear A → B · follow Alice\'s trail',
   worldId:'burrow',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[3]!,
+  bounds:geometryForChapter(3).bounds,
   start:{label:'South Trail — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'Mother Mushroom — Point B',x:0,z:-68,y:0.8,radius:4.5},
-  route:[{x:0,z:58,y:0},{x:-7,z:40,y:0},{x:-7,z:36,y:0},{x:0,z:26,y:0},
-    {x:0,z:14,y:0},{x:7,z:4,y:2.4},{x:0,z:-6,y:5.6},{x:-5,z:2,y:8},
-    {x:0,z:-13,y:8},{x:0,z:-18,y:8},{x:0,z:-26,y:2},{x:7,z:-36,y:3.4},
-    {x:7,z:-40,y:3.4},
-    {x:0,z:-52,y:0},{x:0,z:-64,y:0.8},{x:0,z:-68,y:0.8}],
+  route:geometryForChapter(3).route,
   failState:FAIL,
   rewards:{coins:900,unlockArena:'burrow',unlockChapter:4},
   distinctFromArena:'Arena Burrow rings the climbable Mother + canopy ring; Rootway goes THROUGH the Hollow Elder mid-level — spiral trunk climb, spore geysers, canopy branch bridges, heart-spore defense — then resonance roots + Guardian.',
@@ -399,14 +389,10 @@ export const CH4_WONDERLAND:LinearLevel={
   // giant cards/cutscene anchors/March Hare special assets, castle
   // as-is. Editor bounds (-20..20) are stale vs its own west items;
   // game bounds below are the built-on playable extent.
-  bounds:{minX:-32,maxX:20,minZ:-74,maxZ:65},
+  bounds:geometryForChapter(4).bounds,
   start:{label:'Rabbit Hole — Point A',x:6,z:62,y:0,yaw:0,spawn:{x:6,z:59,y:0}},
   finish:{label:'Alice\'s Cage — Point B',x:0,z:-68,y:0.8,radius:4.5},
-  route:[{x:6,z:62,y:0},{x:15,z:49,y:0},{x:12,z:40,y:0},
-    {x:-22,z:60,y:0},{x:-22,z:24,y:2.6},{x:-22,z:20,y:0},
-    {x:9,z:29,y:0},{x:0,z:21,y:0},{x:7,z:11,y:0},
-    {x:7,z:7,y:0},{x:0,z:-24,y:0},{x:0,z:-32,y:0},{x:0,z:-40,y:0},
-    {x:0,z:-48,y:0},{x:0,z:-58,y:0},{x:0,z:-64,y:0.8},{x:0,z:-68,y:0.8}],
+  route:geometryForChapter(4).route,
   failState:FAIL,
   rewards:{coins:1200,unlockArena:'wonderland',unlockChapter:5},
   distinctFromArena:'Wonderland arena rings the castle (ramparts, turrets, moat); the campaign STORMS it as the final 40% — tea-moat drawbridge, courtyard formation, great hall, phased Red Queen, Alice\'s cage.',
@@ -521,13 +507,10 @@ export const CH5_LOOM:LinearLevel={
   id:'ch5-loom-of-echoes',chapter:5,title:'The Loom of Echoes',theme:'weave',
   sub:'Dreamweaver Atelier · linear A → B · re-weave Alice\'s thread',
   worldId:'weave',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[5]!,
+  bounds:geometryForChapter(5).bounds,
   start:{label:'Atelier Gate — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'Loom-Heart — Point B',x:0,z:-68,y:0.8,radius:4.5},
-  route:[{x:0,z:58,y:0},{x:6,z:40,y:0},{x:6,z:36,y:0},{x:0,z:26,y:0},
-    {x:0,z:16,y:0},{x:0,z:8,y:0},{x:8,z:2,y:5},{x:0,z:0,y:5},
-    {x:0,z:-10,y:5},{x:0,z:-19,y:5},{x:0,z:-28,y:0},{x:-6,z:-36,y:3.4},
-    {x:-6,z:-40,y:3.4},
-    {x:0,z:-52,y:0},{x:0,z:-64,y:0.8},{x:0,z:-68,y:0.8}],
+  route:geometryForChapter(5).route,
   failState:FAIL,
   rewards:{coins:1400,unlockArena:'weave',unlockChapter:6},
   distinctFromArena:'Weave arena rings the Loom (curtain divider, shuttle route, thread bridges); the campaign weaves THROUGH it — anchor-shard chasm, shuttle ride through the warp curtain, echo statues, Loom-heart defense.',
@@ -613,13 +596,10 @@ export const CH6_BLACK_DOOR:LinearLevel={
   id:'ch6-black-door',chapter:6,title:'The Black Door',theme:'monolith',
   sub:'Nightmare Monolith · linear A → B · untie the lock',
   worldId:'monolith',parTimeSec:480,schematic:SCHEMATIC_BY_CHAPTER[6]!,
+  bounds:geometryForChapter(6).bounds,
   start:{label:'Shattered Approach — Point A',x:0,z:58,y:0,yaw:0,spawn:{x:0,z:55,y:0}},
   finish:{label:'The Black Door — Point B',x:0,z:-68,y:0.8,radius:4.5},
-  route:[{x:0,z:58,y:0},{x:6,z:40,y:0},{x:6,z:36,y:0},{x:0,z:26,y:0},
-    {x:0,z:18,y:0},{x:-8,z:10,y:2.6},{x:6,z:6,y:4},{x:-6,z:0,y:6.8},
-    {x:5,z:-8,y:9.6},{x:0,z:-13,y:10.4},{x:0,z:-24,y:2},
-    {x:-6,z:-36,y:3.4},{x:-6,z:-40,y:3.4},
-    {x:0,z:-52,y:0},{x:0,z:-64,y:0.8},{x:0,z:-68,y:0.8}],
+  route:geometryForChapter(6).route,
   failState:FAIL,
   rewards:{coins:1800,unlockArena:'monolith'},
   distinctFromArena:'Monolith arena rings the Door (shard spiral, seam beam, gravity column); the campaign CLIMBS it — gravity-pulse shards, seal crystals, threshold guardians — then the phased Warden on the broken ring.',
@@ -725,6 +705,15 @@ export function validateLinearLevel(level:LinearLevel):string[]{
     routeLen+=Math.hypot(level.route[i]!.x-level.route[i-1]!.x,
       level.route[i]!.z-level.route[i-1]!.z);
   if(routeLen<115)issues.push(`${level.id}: route ${Math.round(routeLen)}m < 115m (arena-circle risk)`);
+  // 0.24.16 sheet geometry: a straight 42m corridor must fail here.
+  {
+    const xs=level.route.map(r=>r.x);
+    const xExtent=Math.max(...xs)-Math.min(...xs);
+    if(xExtent<40)issues.push(
+      `${level.id}: route x-extent ${Math.round(xExtent)}m < 40m (straight-corridor risk)`);
+    if(b.maxX-b.minX<60)issues.push(
+      `${level.id}: bounds width ${b.maxX-b.minX}m < 60m (corridor footprint)`);
+  }
   for(let i=1;i<level.sections.length;i++){
     const dz=level.sections[i-1]!.waypoint.z-level.sections[i]!.waypoint.z;
     if(dz<16)issues.push(`${level.id}: sections ${i-1}->${i} only ${dz}m apart`);

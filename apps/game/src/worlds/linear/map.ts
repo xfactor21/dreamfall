@@ -25,6 +25,7 @@ import {assets,normalizeToHeight} from '../../assets/loader';
 import {missionFor,secretForSection,secretPickupId,
   type SecretPath} from '../../gameplay/missions';
 import {relicAnchorsForChapter} from './schematic';
+import {geometryForChapter} from './geometry';
 
 /** TRUE linear campaign maps (Mega Upgrade A2/B1-B4): ~135 m winding A→B
  *  routes on their own themed maps — S-curve divider walls with offset
@@ -37,6 +38,11 @@ import {relicAnchorsForChapter} from './schematic';
  *  theme (BR itself stays the arena structure).
  *  Physics: every blocking mesh registers a SolidBox; terrainHeight()
  *  both displaces the ground mesh and grounds player/bots.
+ *  0.24.16: shaped sheet footprints from geometry.ts (S-curve /
+ *  lake basin / Elder loop / maze-flank / crossing X bridges /
+ *  ring) are built by buildGeometryLayer below — curved/ellipse/
+ *  maze walls, elevated bridges, flank ribbons, zone plates and
+ *  landmark beacons around the preserved section anchors.
  *  Beta 6 sculpt pass: box() builds rounded boxes, stems/trunks/cups are
  *  lathed, bushes/ferns/canopies are displaced blobs — no Minecraft
  *  blocks. SolidBox dims are unchanged. */
@@ -186,14 +192,14 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const sun=new THREE.DirectionalLight('#ffe9f6',3.1);
   sun.position.set(34,52,26);sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
-  const shadowSpan=level.id==='ch1-gearheart-run'?105:42;
+  const shadowSpan=level.id==='ch1-gearheart-run'?105:54;
   sun.shadow.camera.left=-shadowSpan;sun.shadow.camera.right=shadowSpan;
   sun.shadow.camera.top=level.id==='ch1-gearheart-run'?115:86;
   sun.shadow.camera.bottom=level.id==='ch1-gearheart-run'?-115:-86;
   sun.shadow.camera.far=190;sun.shadow.bias=-0.0006;
   sun.target.position.set(0,0,-8);scene.add(sun,sun.target);
   const amb=softParticles({color:kit.particle,count:kit.particleCount,
-    area:{x:20,zMin:-74,zMax:60,height:7},size:0.13,
+    area:{x:Math.max(20,spanX/2),zMin:B.minZ,zMax:B.maxZ,height:7},size:0.13,
     seed:level.chapter*31,drift:0.9,
     rise:theme==='void'?0.55:theme==='monolith'?1.1:theme==='clock'?0.35:0});
   scene.add(amb.points);
@@ -317,10 +323,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       shallow:theme==='void'?'#0a3a5e':'#14506e',
       glyph:theme==='void'?CYAN:'#7dd3fc',
       glyphDensity:theme==='void'?1.2:0.35,flow:0.4,
-      sizeX:44,sizeZ:RIVER_HALF*2+1.2,centerZ:riverZ});
-    const water=new THREE.Mesh(new THREE.PlaneGeometry(44,RIVER_HALF*2+1.2),
+      sizeX:spanX+6,sizeZ:RIVER_HALF*2+1.2,centerZ:riverZ});
+    const water=new THREE.Mesh(new THREE.PlaneGeometry(spanX+6,RIVER_HALF*2+1.2),
       waterRig.material);
-    water.rotation.x=-Math.PI/2;water.position.set(0,WATER_Y,riverZ);
+    water.rotation.x=-Math.PI/2;water.position.set(midX,WATER_Y,riverZ);
     scene.add(water);
     // plank bridge on the route spine (x≈0) + rails (monument chapters
     // cross inside the monument instead — no bridge shortcut)
@@ -336,7 +342,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(0.4+r()*0.7),
         matDark);
       const side=i%2?1:-1;
-      rock.position.set((r()-0.5)*38,terrain(0,riverZ+side*(RIVER_HALF+1))+0.2,
+      rock.position.set(midX+(r()-0.5)*(spanX-4),terrain(0,riverZ+side*(RIVER_HALF+1))+0.2,
         riverZ+side*(RIVER_HALF+0.8+r()*1.4));
       rock.rotation.set(r()*3,r()*3,r()*3);
       rock.castShadow=rock.receiveShadow=true;scene.add(rock);
@@ -1590,6 +1596,130 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       `ch${level.chapter}-jumpstack-matter`,'matter',x,4.6,wp.z-1.8));
   };
 
+  // =======================================================================
+  // 0.24.16 GEOMETRY REBUILD LAYER (geometry.ts data): shaped sheet
+  // footprints around the preserved anchors — zone plates, curved /
+  // ellipse / maze walls, elevated bridges, flank ribbons + pickups,
+  // landmark beacons. Diagonal walls/decks register sampled square
+  // solids (a rotated long box's AABB would swallow the route).
+  // =======================================================================
+  const buildGeometryLayer=()=>{
+    const geo=geometryForChapter(level.chapter);
+    // SEC zone plates (terrain-following tint, visual only)
+    for(const zone of geo.zones){
+      const segX=Math.max(4,Math.round(zone.w/4));
+      const segZ=Math.max(4,Math.round(zone.d/4));
+      const plateGeo=new THREE.PlaneGeometry(zone.w,zone.d,segX,segZ);
+      plateGeo.rotateX(-Math.PI/2);
+      const pos=plateGeo.attributes.position as THREE.BufferAttribute;
+      for(let vi=0;vi<pos.count;vi++){
+        const px=pos.getX(vi)+zone.cx,pz=pos.getZ(vi)+zone.cz;
+        pos.setX(vi,px);pos.setZ(vi,pz);
+        pos.setY(vi,terrain(px,pz)+0.055);
+      }
+      plateGeo.computeVertexNormals();
+      const plate=new THREE.Mesh(plateGeo,new THREE.MeshBasicMaterial(
+        {color:zone.color,transparent:true,opacity:0.13,
+         depthWrite:false}));
+      plate.name=`geometry-zone-${zone.sec}`;
+      scene.add(plate);
+    }
+    // Shaped walls: visual chord + trim cap + sampled solids
+    for(const w of geo.walls){
+      const dx=w.bx-w.ax,dz=w.bz-w.az,len=Math.hypot(dx,dz);
+      if(len<0.4)continue;
+      const mx=(w.ax+w.bx)/2,mz=(w.az+w.bz)/2;
+      const ry=-Math.atan2(dz,dx);
+      const baseY=Math.min(terrain(w.ax,w.az),terrain(mx,mz),
+        terrain(w.bx,w.bz));
+      const mesh=box(len+0.5,w.h,0.9,matWall,mx,baseY+w.h/2,mz,
+        {solid:false,ry});
+      mesh.name=`geometry-wall-${w.label}`;
+      box(len+0.5,0.28,1.08,matTrimA,mx,baseY+w.h+0.12,mz,
+        {solid:false,collide:false,ry});
+      const n=Math.max(1,Math.round(len/1.0));
+      for(let k=0;k<=n;k++){
+        const t=k/n,x=w.ax+dx*t,z=w.az+dz*t;
+        const gy=terrain(x,z);
+        solids.push(solid(x,z,1.15,1.15,gy-0.6,gy+w.h,'wall'));
+      }
+    }
+    // Elevated bridges: segment decks + trim edges + sampled
+    // platform solids + offset support pillars at vertices.
+    for(const bridge of geo.bridges){
+      const deckMat=theme==='clock'?matBrass:matCover;
+      for(let i=1;i<bridge.points.length;i++){
+        const a=bridge.points[i-1]!,b=bridge.points[i]!;
+        const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+        if(len<0.4)continue;
+        const mx=(a.x+b.x)/2,mz=(a.z+b.z)/2,my=(a.y+b.y)/2;
+        const ry=-Math.atan2(dz,dx);
+        const deck=box(len+0.4,0.35,bridge.width,deckMat,mx,my-0.18,mz,
+          {solid:false,ry});
+        deck.name=`geometry-bridge-${bridge.id}`;
+        const px=-dz/len,pz=dx/len;
+        for(const side of[-1,1])
+          box(len+0.4,0.14,0.3,side<0?matTrimA:matTrimB,
+            mx+px*side*(bridge.width/2-0.16),my+0.03,
+            mz+pz*side*(bridge.width/2-0.16),
+            {solid:false,collide:false,ry});
+        const n=Math.max(1,Math.round(len/1.2));
+        for(let k=0;k<=n;k++){
+          const t=k/n,x=a.x+dx*t,z=a.z+dz*t,y=a.y+(b.y-a.y)*t;
+          solids.push(solid(x,z,bridge.width,bridge.width,
+            y-0.4,y,'platform'));
+        }
+      }
+      bridge.points.forEach((pt,idx)=>{
+        if(pt.y<1.6||idx===0||idx===bridge.points.length-1)return;
+        const side=idx%2?1:-1;
+        const next=bridge.points[idx+1]!;
+        const dx=next.x-pt.x,dz=next.z-pt.z,len=Math.hypot(dx,dz)||1;
+        const ox=pt.x+(-dz/len)*side*(bridge.width/2+0.5);
+        const oz=pt.z+(dx/len)*side*(bridge.width/2+0.5);
+        cyl(0.3,0.48,pt.y,matDark,ox,pt.y/2,oz,10,'prop');
+      });
+    }
+    // Flank ribbons + a pickup at each flank's midpoint so the
+    // loop/flank is worth taking (never required: fallback route).
+    const flankMat=new THREE.MeshBasicMaterial({color:CYAN,
+      transparent:true,opacity:0.4,depthWrite:false});
+    geo.flanks.forEach((flank,fi)=>{
+      for(let i=1;i<flank.points.length;i++){
+        const a=flank.points[i-1]!,b=flank.points[i]!;
+        const len=Math.hypot(b.x-a.x,b.z-a.z);
+        if(len<0.4)continue;
+        const seg=new THREE.Mesh(new THREE.PlaneGeometry(0.55,len),
+          flankMat);
+        seg.rotation.x=-Math.PI/2;
+        seg.rotation.z=Math.atan2(b.x-a.x,b.z-a.z);
+        const mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
+        seg.position.set(mx,
+          Math.max(terrain(mx,mz),(a.y+b.y)/2)+0.09,mz);
+        seg.name=`geometry-flank-${flank.id}`;
+        scene.add(seg);
+      }
+      const mid=flank.points[Math.floor(flank.points.length/2)]!;
+      const kinds=['health','ammo','coin','matter'] as const;
+      pickupStates.push(makePickup(
+        `ch${level.chapter}-flank-${fi}`,kinds[fi%4]!,
+        mid.x,Math.max(mid.y,terrain(mid.x,mid.z)),mid.z));
+    });
+    // Landmark beacons: tall thin pillar + spinning gem, visible
+    // across the widened footprint (visual only, no solid).
+    for(const lm of geo.landmarks){
+      const baseY=terrain(lm.x,lm.z);
+      const pillar=cyl(0.14,0.26,Math.max(2,lm.y-baseY),matDark,
+        lm.x,baseY+Math.max(2,lm.y-baseY)/2,lm.z,8,false);
+      pillar.name=`geometry-landmark-${lm.label}`;
+      const gem=new THREE.Mesh(new THREE.OctahedronGeometry(0.55),
+        glow(PINK,2.0));
+      gem.position.set(lm.x,lm.y+0.6,lm.z);
+      scene.add(gem);spinners.push(gem);
+    }
+  };
+  buildGeometryLayer();
+
   level.sections.forEach((s,i)=>{
     const wp=s.waypoint;
     const light=new THREE.PointLight(kit.trimA,30,36,1.9);
@@ -1710,8 +1840,13 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
           }
           return best;
         };
-        for(let k=0;k<6&&routeDist(coverX,coverZ)<3.2;k++)
-          coverX=clampX(coverX+away*1.8);
+        // 0.24.16: curved routes can run along the shift direction
+        // (Ch.2 spire cover chased the route west); try both sides.
+        for(let k=1;k<=6&&routeDist(coverX,coverZ)<3.2;k++){
+          const east=clampX(coverX+1.8*k),west=clampX(coverX-1.8*k);
+          coverX=routeDist(east,coverZ)>=routeDist(west,coverZ)
+            ?east:west;
+        }
         addInteractable('cover',coverX,coverZ,{ry:away*0.3});
       }
       // pickups: health at the checkpoint, ammo/coin in the fight
@@ -1792,11 +1927,19 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         cursor=gz-1.6;
       }
       wallSeg(cursor,wp.z-halfLen);
-      // lane cover so the flank is a real fight, not a corridor
+      // lane cover so the flank is a real fight, not a corridor.
+      // 0.24.16: skip the north cover when it would sit in the
+      // divider gate gap (curved routes move gaps onto the lane;
+      // Ch.2 lake gate was sealed by its own lane cover).
       box(4.2,1.5,1.15,matCover,laneX,terrain(laneX,wp.z+2.5)+0.75,wp.z+2.5,
         {solid:'cover',ry:side*0.2});
-      box(4.2,1.5,1.15,matCover,laneX,terrain(laneX,wp.z-3)+0.75,wp.z-3,
-        {solid:'cover',ry:-side*0.2});
+      const nextSec=level.sections[i+1];
+      const gateBlocksCover=nextSec
+        &&Math.abs(wp.z-3-gateZBetween(s,nextSec))<2.6
+        &&Math.abs(laneX-routeXAt(gateZBetween(s,nextSec)))<6;
+      if(!gateBlocksCover)
+        box(4.2,1.5,1.15,matCover,laneX,terrain(laneX,wp.z-3)+0.75,wp.z-3,
+          {solid:'cover',ry:-side*0.2});
       // glowing lane ribbon: split south, rejoin north
       const laneMat=new THREE.MeshBasicMaterial({color:CYAN,transparent:true,
         opacity:0.45,depthWrite:false});
@@ -1879,9 +2022,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       // his route uses (hall: west passage; mushroom: east passage
       // past the z6 west barrier; tea: castle-road centre gap).
       const ch4Gate=level.id==='ch4-wonderland'
-        ?[{gapX:-24,gapHalf:8.5,wallL:B.minX-1.5,wallR:21.5},
-          {gapX:6,gapHalf:15,wallL:-36,wallR:21.5},
-          {gapX:0,gapHalf:5.5,wallL:B.minX-1.5,wallR:21.5}][i]:undefined;
+        ?[{gapX:-24,gapHalf:8.5,wallL:B.minX-1.5,wallR:B.maxX+1.5},
+          {gapX:6,gapHalf:15,wallL:B.minX-1.5,wallR:B.maxX+1.5},
+          {gapX:0,gapHalf:5.5,wallL:B.minX-1.5,wallR:B.maxX+1.5}][i]:undefined;
       // Chris Ch.1 district Dec 25: dividers span the authored city
       // so lower wings cannot bypass the tower; the Gearworks gate
       // gap is the east route (x49), the Warden gate gap is east too
@@ -1894,7 +2037,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       const authoredGate=ch4Gate??ch1Gate;
       const gapX=authoredGate?.gapX??routeXAt(gateZ);
       const gapHalf=authoredGate?.gapHalf??3.6;
-      const wallL=authoredGate?.wallL??-21,wallR=authoredGate?.wallR??21;
+      const wallL=authoredGate?.wallL??B.minX-1.5,wallR=authoredGate?.wallR??B.maxX+1.5;
       const leftW=(gapX-gapHalf)-wallL,rightW=wallR-(gapX+gapHalf);
       // Divider + gate are 16m tall (Chris playtest Dec 22): bounce
       // pads launch ~12m, so the old 6.4m wall was a ramp over every
@@ -2363,6 +2506,18 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   function dressSection(th:TerrainTheme,s:typeof level.sections[number],
       i:number,wp:{x:number;z:number;y:number}){
     const r=rng(level.chapter*100+i*17);
+    // 0.24.16: routes curve away from the old spine, so random
+    // dressing solids must clear every gameplay anchor explicitly
+    // (a void crystal landed on the Ch.2 lake checkpoint).
+    const nearAnchor=(x:number,z:number)=>{
+      const pts:{x:number;z:number}[]=[level.start.spawn,level.finish];
+      for(const sec of level.sections){
+        pts.push(sec.checkpoint,sec.waypoint);
+        for(const ph of sec.phases??[])pts.push(ph.checkpoint,ph.waypoint);
+        for(const pl of sec.placements)if((pl.y??0)<1)pts.push(pl);
+      }
+      return pts.some(pt=>Math.hypot(x-pt.x,z-pt.z)<2.8);
+    };
     if(th==='clock'){
       for(const gx of[-18.5,18.5]){
         const gear=new THREE.Group();
@@ -2381,7 +2536,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       }
       for(let k=0;k<5;k++){ // crates + barrels
         const cx=wp.x+(r()-0.5)*26,cz=wp.z+(r()-0.5)*16;
-        if(Math.abs(cx-wp.x)<5)continue;
+        if(Math.abs(cx-wp.x)<5||nearAnchor(cx,cz))continue;
         box(1.3,1.3,1.3,matCover,cx,terrain(cx,cz)+0.65,cz,{solid:'cover',ry:r()});
       }
     }else if(th==='void'){
@@ -2394,7 +2549,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       for(let k=0;k<7;k++){ // crystals
         const cx=wp.x+(r()-0.5)*30,cz=wp.z+(r()-0.5)*18;
         if(Math.abs(cx-wp.x)<4.5)continue;
-        if(Math.abs(cx-routeXAt(cz))<2.6)continue; // never on route/cp
+        if(Math.abs(cx-routeXAt(cz))<2.6||nearAnchor(cx,cz))continue; // never on route/cp
         const cry=new THREE.Mesh(new THREE.OctahedronGeometry(0.6+r()*0.9),
           std({color:'#3d1c7a',roughness:0.2,metalness:0.4,emissive:CYAN,
             emissiveIntensity:0.55}));
@@ -2417,7 +2572,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       arch.position.set(wp.x,0,wp.z+5);arch.castShadow=true;scene.add(arch);
       for(let k=0;k<9;k++){ // ferns / logs
         const cx=wp.x+(r()-0.5)*30,cz=wp.z+(r()-0.5)*18;
-        if(Math.abs(cx-wp.x)<4.5)continue;
+        if(Math.abs(cx-wp.x)<4.5||nearAnchor(cx,cz))continue;
         if(k%3===0){
           const log=cyl(0.45,0.45,3.4,std({color:'#3a2a18',roughness:0.95}),
             cx,terrain(cx,cz)+0.45,cz,10,'cover');
@@ -2456,7 +2611,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       tea.position.set(cupX,terrain(cupX,cupZ)+1.66,cupZ);scene.add(tea);
       for(let k=0;k<6;k++){ // rose bushes
         const cx=wp.x+(r()-0.5)*30,cz=wp.z+(r()-0.5)*18;
-        if(Math.abs(cx-wp.x)<5)continue;
+        if(Math.abs(cx-wp.x)<5||nearAnchor(cx,cz))continue;
         blob(0.85,std({color:'#14532d',roughness:0.95}),
           cx,terrain(cx,cz)+0.7,cz,cx+cz,0.85);
         for(let j=0;j<5;j++){
@@ -2483,7 +2638,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       }
       for(let k=0;k<8;k++){ // thread flowers + echo statues
         const cx=wp.x+(r()-0.5)*30,cz=wp.z+(r()-0.5)*18;
-        if(Math.abs(cx-wp.x)<4.5)continue;
+        if(Math.abs(cx-wp.x)<4.5||nearAnchor(cx,cz))continue;
         if(k%3===0){
           latheMesh([[0.5,0],[0.38,0.6],[0.3,1.4],[0.16,2]],
             std({color:'#8a9ab8',roughness:0.25,transparent:true,
@@ -2513,7 +2668,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       }
       for(let k=0;k<8;k++){ // floating shards + ember rocks
         const cx=wp.x+(r()-0.5)*30,cz=wp.z+(r()-0.5)*18;
-        if(Math.abs(cx-wp.x)<4.5)continue;
+        if(Math.abs(cx-wp.x)<4.5||nearAnchor(cx,cz))continue;
         const shard=new THREE.Mesh(new THREE.OctahedronGeometry(0.45+r()*0.6),
           std({color:'#1c1030',roughness:0.25,metalness:0.6,
             emissive:RED,emissiveIntensity:0.35,envMapIntensity:1}));
