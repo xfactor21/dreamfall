@@ -1,4 +1,5 @@
-import type {CoopPayload,MpClientMessage,MpPlayerState,MpRoomMode,MpServerMessage}
+import {MP_PROTOCOL,type CoopPayload,type MpClientMessage,
+  type MpPlayerState,type MpRoomMode,type MpServerMessage}
   from '@dreamfall/protocol';
 
 /** Private-room multiplayer client (web + Electron exe, same protocol).
@@ -31,6 +32,7 @@ export interface MpSession{
   local?:boolean;
 }
 /** 'local' = code generated + bot-filled lobby on this device only. */
+export type MpIntent=Extract<MpClientMessage,{type:'create'|'join'}>;
 export type MpStatus='idle'|'connecting'|'connected'|'local'|
   'reconnecting'|'error';
 export const MP_CONNECT_TIMEOUT_MS=6000;
@@ -38,14 +40,37 @@ export const MP_CONNECT_TIMEOUT_MS=6000;
  *  wake; a 6s timeout made CREATE/JOIN fail before the wake finished
  *  (Chris playtest Dec 23). Loopback/LAN keep the fast fail. */
 export const MP_REMOTE_CONNECT_TIMEOUT_MS=65000;
+/** Loopback or RFC1918 private address (same-Wi-Fi LAN host). */
+export function isPrivateHost(h:string):boolean{
+  return h==='localhost'||h==='127.0.0.1'||h==='[::1]'||
+    /^192\.168\./.test(h)||/^10\./.test(h)||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+}
 export function connectTimeoutFor(wsUrl:string):number{
-  try{const h=new URL(wsUrl).hostname;
-    if(h==='localhost'||h==='127.0.0.1'||h==='[::1]'||
-      /^192\.168\./.test(h)||/^10\./.test(h)||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(h))
+  try{if(isPrivateHost(new URL(wsUrl).hostname))
       return MP_CONNECT_TIMEOUT_MS;
   }catch{/* fall through */}
   return MP_REMOTE_CONNECT_TIMEOUT_MS;
+}
+/** Mixed-content trap: an https page (website / APK WebView) cannot
+ *  open ws:// to a LAN host — the browser blocks it before any
+ *  packet leaves, which looks exactly like "multiplayer broken".
+ *  Returns a plain-English warning, or null when fine. Loopback is
+ *  exempt in browsers. pageProtocol injectable for tests. */
+export function mixedContentWarning(serverInput:string,
+    pageProtocol?:string):string|null{
+  const proto=pageProtocol??(typeof location!=='undefined'
+    ?location.protocol:'');
+  if(proto!=='https:')return null;
+  let url:URL;
+  try{url=new URL(normalizeWsUrl(serverInput))}catch{return null}
+  if(url.protocol!=='ws:')return null;
+  if(url.hostname==='localhost'||url.hostname==='127.0.0.1'||
+    url.hostname==='[::1]')return null;
+  return 'This page is https, so the browser blocks direct ws:// '+
+    'LAN connections. To join a LAN host from a browser, open the '+
+    `host's own page instead: http://${url.hostname}:8932 — or use `+
+    'the PC exe / tablet app, or the default online server.';
 }
 const CODE_CHARS='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 /** Same alphabet/length as the server's makeRoomCode (room.ts), so a
@@ -84,28 +109,45 @@ export class MpClient{
   session:MpSession|null=null;
   players:MpPlayerState[]=[];
   lastError='';
+  /** Plain-English live status for the lobby ("Waking the room
+   *  server… try 3 — free server sleeps when idle"). */
+  statusNote='';
+  /** Pre-welcome connection attempts this connect() (wake retries). */
+  connectAttempts=0;
+  /** Protocol the server reported in welcome (undefined = old server
+   *  that predates the handshake; co-op extras may not relay). */
+  serverProtocol:number|undefined=undefined;
   pingMs=0;
   onSnapshot:((players:MpPlayerState[])=>void)|null=null;
   onEvent:((ev:Extract<MpServerMessage,{type:'event'}>)=>void)|null=null;
   onCoop:((fromId:string,payload:CoopPayload)=>void)|null=null;
   onStatus:((status:MpStatus,session:MpSession|null)=>void)|null=null;
   private ws:WebSocket|null=null;
-  private intent:MpClientMessage|null=null;
+  private intent:MpIntent|null=null;
   private serverUrl='';
   private reconnectMs=800;
   private closedByUser=false;
   private pingTimer=0;
   private connectTimer=0;
+  private retryTimer=0;
+  private connectStartedMs=0;
+  /** Intentional close (no-room retry): onclose must not also
+   *  schedule its own wake retry / overwrite the status note. */
+  private suppressCloseRetry=false;
   /** True only after a server welcome — the gate for retry-looping. */
   private welcomed=false;
   /** Bumped per open() so a stale socket can't clobber a retry. */
   private generation=0;
 
   private setStatus(s:MpStatus){this.status=s;this.onStatus?.(s,this.session)}
-  connect(serverUrl:string,intent:MpClientMessage){
+  connect(serverUrl:string,intent:MpIntent){
     this.serverUrl=normalizeWsUrl(serverUrl);
-    this.intent=intent;this.closedByUser=false;this.welcomed=false;
-    this.lastError='';
+    this.intent={...intent,protocol:MP_PROTOCOL};
+    this.closedByUser=false;this.welcomed=false;
+    this.lastError='';this.connectAttempts=0;
+    this.serverProtocol=undefined;
+    this.connectStartedMs=Date.now();
+    clearTimeout(this.retryTimer);
     if(intent.type==='create'){
       // Code first, network second: the player always gets a code.
       const keep=this.session?.local&&this.session.worldId===intent.worldId
@@ -119,7 +161,7 @@ export class MpClient{
         :localLobbyPlayers(intent.name,intent.operatorId,intent.target);
       // Ask the server for the code already on screen, so sharing it
       // during the (possibly ~1min) wake doesn't hand out a dead code.
-      this.intent={...intent,code:keep};
+      this.intent={...intent,code:keep,protocol:MP_PROTOCOL};
     }else{
       this.session=null;this.players=[];
     }
@@ -133,6 +175,18 @@ export class MpClient{
   }
   private open(){
     const gen=++this.generation;
+    if(!this.welcomed){
+      this.connectAttempts++;
+      const remote=connectTimeoutFor(this.serverUrl)>
+        MP_CONNECT_TIMEOUT_MS;
+      this.statusNote=this.connectAttempts<=1
+        ?(remote?'Contacting the room server (it sleeps when idle — '+
+          'first wake can take up to a minute)…':'Contacting the '+
+          'LAN host…')
+        :`Server still waking — retrying automatically `+
+          `(try ${this.connectAttempts}). Don't re-tap; `+
+          `this usually lands within a minute.`;
+    }
     this.setStatus(this.welcomed?'reconnecting':'connecting');
     let ws:WebSocket;
     try{ws=new WebSocket(this.serverUrl)}
@@ -153,7 +207,8 @@ export class MpClient{
       this.reconnectMs=800;
       if(this.welcomed&&this.session){
         this.sendRaw({type:'rejoin',code:this.session.code,
-          playerId:this.session.playerId,token:this.session.token});
+          playerId:this.session.playerId,token:this.session.token,
+          protocol:MP_PROTOCOL});
       }else if(this.intent)this.sendRaw(this.intent);
       clearInterval(this.pingTimer);
       this.pingTimer=setInterval(()=>
@@ -166,6 +221,12 @@ export class MpClient{
       if(msg.type==='welcome'){
         clearTimeout(this.connectTimer);
         this.welcomed=true;
+        this.serverProtocol=msg.protocol;
+        this.statusNote=msg.protocol===undefined
+          ?'Connected — note: this room server is an older build '+
+           '(no protocol handshake), so newer co-op extras may not '+
+           'relay until it updates.'
+          :'Connected.';
         this.session={code:msg.code,playerId:msg.playerId,token:msg.token,
           worldId:msg.worldId,host:msg.host,target:msg.target,
           serverUrl:this.serverUrl,mode:msg.mode??'arena',
@@ -185,6 +246,27 @@ export class MpClient{
         this.pingMs=Math.round(performance.now()-msg.t);
       }else if(msg.type==='error'){
         this.lastError=msg.message;
+        // Code-only pairing race (Dec 27): host shares the 6-char
+        // code while their CREATE is still waking the server, so
+        // the guest's JOIN lands before the room exists and gets
+        // "No room with code…". That is not a wrong code yet — keep
+        // retrying the same code through the wake window.
+        if(!this.welcomed&&this.intent?.type==='join'
+          &&/No room with code/i.test(msg.message)
+          &&Date.now()-this.connectStartedMs<90_000){
+          this.statusNote='Waiting for the host\'s room to appear '+
+            '(their server may still be waking) — retrying the '+
+            'same code automatically…';
+          this.onStatus?.(this.status,this.session);
+          this.suppressCloseRetry=true;
+          try{ws.close()}catch{/* already closed */}
+          this.suppressCloseRetry=false;
+          clearTimeout(this.retryTimer);
+          this.retryTimer=setTimeout(()=>{
+            if(!this.closedByUser&&!this.welcomed)this.open();
+          },3000) as unknown as number;
+          return;
+        }
         if(!this.welcomed){
           // e.g. join with a bad code: a real answer, not a drop.
           // Stop here — retry-looping would never fix the code.
@@ -197,7 +279,7 @@ export class MpClient{
       }
     };
     ws.onclose=()=>{
-      if(gen!==this.generation)return;
+      if(gen!==this.generation||this.suppressCloseRetry)return;
       clearInterval(this.pingTimer);
       clearTimeout(this.connectTimer);
       if(this.closedByUser){this.setStatus('idle');return}
@@ -207,8 +289,35 @@ export class MpClient{
         setTimeout(()=>{if(!this.closedByUser)this.open()},this.reconnectMs);
         this.reconnectMs=Math.min(6000,this.reconnectMs*1.7);
       }else if(this.status==='connecting'){
-        this.failBeforeWelcome(
-          `Could not reach a room server at ${this.serverUrl}`);
+        // 0.24.21 — THE Dec 27 failure: a sleeping Render free server
+        // answers the first WebSocket upgrade with a fast 502, so the
+        // socket closes in <1s, long before the 65s timeout. The old
+        // code failed right there ("LOCAL ONLY" / join error) even
+        // though the server finished waking ~15-50s later. Now:
+        // keep retrying pre-welcome until the wake budget runs out.
+        // A definitive server error (bad code) never reaches here —
+        // it arrives as an 'error' message and stops above.
+        const budgetMs=connectTimeoutFor(this.serverUrl)>
+          MP_CONNECT_TIMEOUT_MS?90_000:12_000;
+        if(Date.now()-this.connectStartedMs<budgetMs){
+          const delay=Math.min(5000,1500*this.connectAttempts);
+          this.statusNote='Room server is waking up (it sleeps when '+
+            `idle) — retrying automatically (try `+
+            `${this.connectAttempts+1} in ${Math.round(delay/1000)}s). `+
+            'Wait here; no need to re-tap.';
+          this.onStatus?.(this.status,this.session);
+          clearTimeout(this.retryTimer);
+          this.retryTimer=setTimeout(()=>{
+            if(!this.closedByUser&&!this.welcomed)this.open();
+          },delay) as unknown as number;
+        }else{
+          this.failBeforeWelcome(
+            `Could not reach a room server at ${this.serverUrl} `+
+            `after ${this.connectAttempts} tries — if this is the `+
+            `default online server it may be down; on LAN check `+
+            `both devices are on the same Wi-Fi and the host `+
+            `allowed DREAMFALL through the firewall`);
+        }
       }
     };
     ws.onerror=()=>{try{ws.close()}catch{/* already closed */}};
@@ -238,7 +347,7 @@ export class MpClient{
   }
   leave(){
     this.closedByUser=true;this.welcomed=false;this.generation++;
-    clearTimeout(this.connectTimer);
+    clearTimeout(this.connectTimer);clearTimeout(this.retryTimer);
     this.sendRaw({type:'leave'});
     this.session=null;this.players=[];this.intent=null;
     try{localStorage.removeItem('dreamfall-mp-session')}catch{/* ok */}
@@ -267,6 +376,9 @@ export function normalizeWsUrl(input:string):string{
   if(/^wss?:\/\//.test(raw))return raw;
   if(/^https:\/\//.test(raw))return 'wss://'+raw.slice(8);
   if(/^http:\/\//.test(raw))return 'ws://'+raw.slice(7);
+  // Bare LAN address typed by hand ("192.168.1.50") gets the room
+  // server's default port — nobody should have to know 8932.
+  if(/^(\d{1,3}\.){3}\d{1,3}$/.test(raw))return 'ws://'+raw+':8932';
   return 'ws://'+raw;
 }
 /** Health-check URL for waking a sleeping free-tier room server
@@ -325,6 +437,11 @@ export function prewarmMpServer(input:string,
  *  lobby field still overrides it, and pre-warm pings its /health. */
 export const PRODUCTION_MP_SERVER='https://dreamfall-mp.onrender.com';
 export const defaultServerUrl=():string=>{
+  // LAN-hosted page wins over any saved override: whoever served
+  // this page is the room server the player came here to join.
+  if(typeof location!=='undefined'&&isPrivateHost(location.hostname)
+    &&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')
+    return location.origin;
   try{
     const saved=localStorage.getItem('dreamfall-mp-server');
     // Ignore stale saves that can never host rooms for this device:
@@ -341,5 +458,10 @@ export const defaultServerUrl=():string=>{
   if(typeof location!=='undefined'
     &&(location.hostname==='localhost'||location.hostname==='127.0.0.1'))
     return 'http://localhost:8932';
+  // Page served by a LAN host (friend opened http://192.168.x.x:8932):
+  // the room server IS this host — defaulting to Render here made
+  // LAN browser joins silently land on the wrong server (Dec 27).
+  if(typeof location!=='undefined'&&isPrivateHost(location.hostname))
+    return location.origin;
   return PRODUCTION_MP_SERVER;
 };

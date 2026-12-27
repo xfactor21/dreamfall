@@ -27,6 +27,19 @@ import {RoomRegistry,type Room} from './room';
 import {DISCOVERY_PORT,buildDiscoveryReply,isDiscoveryRequest}
   from './discovery';
 
+/** Wire protocol this server speaks. MUST match MP_PROTOCOL in
+ *  packages/protocol (kept as a local literal: the Render Docker
+ *  image copies only apps/server/src, protocol there is type-only).
+ *  A test asserts the two stay in sync. */
+export const SERVER_MP_PROTOCOL=2;
+/** Every co-op kind relayed. MUST match COOP_KINDS in
+ *  packages/protocol — the old hand list silently dropped
+ *  destructible/relic/queen/cinematic payloads (Dec 27 audit). */
+export const SERVER_COOP_KINDS=['world','damage','aoe',
+  'destructible','destructible-down','relic-claim','relic',
+  'queen-attack','queen-state','cinematic','objective-hit',
+  'shard','hurt','finish','hello'];
+
 const MIME:Record<string,string>={'.html':'text/html; charset=utf-8',
   '.js':'text/javascript','.css':'text/css','.json':'application/json',
   '.glb':'model/gltf-binary','.png':'image/png','.jpg':'image/jpeg',
@@ -110,6 +123,18 @@ export function startMpServer(opts:MpServerOptions={}):RunningMpServer{
     let msg:MpClientMessage;
     try{msg=JSON.parse(raw) as MpClientMessage}catch{return}
     const sendErr=(message:string)=>conn.send({type:'error',message});
+    // Version handshake: a NEWER client than this server gets a
+    // plain update message, not silent payload drops. Old clients
+    // (no protocol field) are accepted as before.
+    const clientProtocol=(msg as {protocol?:number}).protocol;
+    if(typeof clientProtocol==='number'
+      &&clientProtocol>SERVER_MP_PROTOCOL){
+      sendErr(`Version mismatch: your game speaks multiplayer `+
+        `protocol ${clientProtocol}, this room server speaks `+
+        `${SERVER_MP_PROTOCOL}. Update the room server (or the `+
+        `host's game) so both match, then try again.`);
+      return;
+    }
     switch(msg.type){
       case 'create':{
         leaveRoom(conn); // one room per connection, no leaked slots
@@ -122,7 +147,9 @@ export function startMpServer(opts:MpServerOptions={}):RunningMpServer{
         conn.send({type:'welcome',code:room.code,playerId:player.id,
           token:player.token,worldId:room.worldId,host:true,
           target:room.target,players:room.snapshot(),
-          mode:room.mode,chapterId:room.chapterId});
+          mode:room.mode,chapterId:room.chapterId,
+          protocol:SERVER_MP_PROTOCOL,
+          serverVersion:process.env.DREAMFALL_VERSION??'dev'});
         break}
       case 'join':{
         const room=registry.get(msg.code||'');
@@ -135,7 +162,9 @@ export function startMpServer(opts:MpServerOptions={}):RunningMpServer{
           conn.send({type:'welcome',code:room.code,playerId:player.id,
             token:player.token,worldId:room.worldId,
             host:room.hostId===player.id,target:room.target,
-            players:room.snapshot(),mode:room.mode,chapterId:room.chapterId});
+            players:room.snapshot(),mode:room.mode,chapterId:room.chapterId,
+          protocol:SERVER_MP_PROTOCOL,
+          serverVersion:process.env.DREAMFALL_VERSION??'dev'});
           broadcast(room,{type:'event',kind:'join',
             text:`${player.name} joined the room`,fromId:player.id});
         }catch(e){sendErr(e instanceof Error?e.message:'Join failed')}
@@ -149,15 +178,16 @@ export function startMpServer(opts:MpServerOptions={}):RunningMpServer{
         conn.send({type:'welcome',code:room.code,playerId:player.id,
           token:player.token,worldId:room.worldId,
           host:room.hostId===player.id,target:room.target,
-          players:room.snapshot(),mode:room.mode,chapterId:room.chapterId});
+          players:room.snapshot(),mode:room.mode,chapterId:room.chapterId,
+          protocol:SERVER_MP_PROTOCOL,
+          serverVersion:process.env.DREAMFALL_VERSION??'dev'});
         break}
       case 'coop':{
         // Campaign co-op relay: host-authoritative payloads pass between
         // humans untouched (server never simulates the campaign).
         if(!conn.room||!conn.playerId||conn.room.mode!=='campaign')return;
-        const kinds=['world','damage','aoe','objective-hit','shard',
-          'hurt','finish','hello'];
-        if(!msg.payload||!kinds.includes(msg.payload.kind))return;
+        if(!msg.payload
+          ||!SERVER_COOP_KINDS.includes(msg.payload.kind))return;
         if(JSON.stringify(msg.payload).length>65536)return;
         for(const c of conns)
           if(c.room===conn.room&&c!==conn)
@@ -193,6 +223,8 @@ export function startMpServer(opts:MpServerOptions={}):RunningMpServer{
       res.writeHead(200,{'content-type':'application/json',
         'access-control-allow-origin':'*'});
       res.end(JSON.stringify({ok:true,service:'dreamfall-mp',
+        protocol:SERVER_MP_PROTOCOL,
+        version:process.env.DREAMFALL_VERSION??'dev',
         rooms:registry.rooms.size,
         players:[...registry.rooms.values()]
           .reduce((a,r)=>a+r.humans.length,0)}));

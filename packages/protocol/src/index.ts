@@ -6,6 +6,21 @@ export type ClientMessage={type:'join';name:string;operatorId:string}|{type:'inp
 export type ServerMessage={type:'welcome';playerId:string;tickHz:number}|{type:'snapshot';tick:number;players:unknown[]}|{type:'error';message:string};
 export const emptyInput=(tick=0):InputFrame=>({tick,moveX:0,moveY:0,lookX:0,lookY:0,buttons:{fire:false,ads:false,jump:false,sprint:false,dash:false,slide:false,grenade:false,melee:false,ability:false,reload:false}});
 
+/** Wire protocol version (0.24.21). Client sends it on create/join/
+ *  rejoin; server echoes it in welcome + /health and rejects a
+ *  mismatched NEWER client with a plain update message instead of
+ *  silently dropping payload kinds it does not know. Old clients
+ *  (no field) are still accepted. Bump when CoopPayload kinds or
+ *  message shapes change. */
+export const MP_PROTOCOL=2;
+/** Every co-op payload kind the relay must pass through. Server
+ *  imports this list — a hand-copied allowlist in the server dropped
+ *  destructible/relic/queen/cinematic kinds silently (Dec 27 audit). */
+export const COOP_KINDS=['world','damage','aoe','destructible',
+  'destructible-down','relic-claim','relic','queen-attack',
+  'queen-state','cinematic','objective-hit','shard','hurt',
+  'finish','hello'] as const;
+
 /** Private-room multiplayer (mega upgrade addition): web + Electron exe
  *  connect to the same lightweight relay server. Room code only — no
  *  public matchmaking. Server owns health/kills/respawn/bots; clients
@@ -62,12 +77,12 @@ export type CoopPayload=
   |{kind:'hello'};
 export type MpClientMessage=
   |{type:'create';name:string;operatorId:string;worldId:string;target:number;
-     mode?:MpRoomMode;chapterId?:number;
+     mode?:MpRoomMode;chapterId?:number;protocol?:number;
      /** Client-shown code: server honors it if valid+free so the code
       *  the host already sees (and may have shared) stays the room code. */
      code?:string}
-  |{type:'join';code:string;name:string;operatorId:string}
-  |{type:'rejoin';code:string;playerId:string;token:string}
+  |{type:'join';code:string;name:string;operatorId:string;protocol?:number}
+  |{type:'rejoin';code:string;playerId:string;token:string;protocol?:number}
   |{type:'state';x:number;y:number;z:number;yaw:number;pitch:number;
      weaponIndex:number;firing:boolean;
      /** Campaign co-op: health is client-owned (local respawn at the
@@ -82,7 +97,8 @@ export type MpClientMessage=
 export type MpServerMessage=
   |{type:'welcome';code:string;playerId:string;token:string;worldId:string;
      host:boolean;target:number;players:MpPlayerState[];
-     mode?:MpRoomMode;chapterId?:number}
+     mode?:MpRoomMode;chapterId?:number;protocol?:number;
+     serverVersion?:string}
   |{type:'coop';fromId:string;payload:CoopPayload}
   |{type:'snapshot';tick:number;players:MpPlayerState[]}
   |{type:'event';kind:'join'|'leave'|'kill'|'respawn'|'hit';

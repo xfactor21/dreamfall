@@ -1,6 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {localLobbyPlayers,makeLocalRoomCode,MpClient,mpHealthUrl,
   normalizeWsUrl,prewarmMpServer,defaultServerUrl,
+  mixedContentWarning,isPrivateHost,
   PRODUCTION_MP_SERVER} from './mp';
 
 /** 0.15 Phase B regression: "multiplayer not working, generating a
@@ -69,21 +70,44 @@ describe('MpClient create',()=>{
     expect(mp.session?.local).toBe(true);
     expect(mp.players).toHaveLength(8); // bot-filled lobby already
   });
-  it('unreachable server -> local lobby, no reconnect loop',()=>{
+  it('wake 502 drop -> auto-retry, then local only after budget',()=>{
+    // Dec 27: sleeping Render answers first upgrade with fast 502;
+    // socket closes <1s. Old code failed instantly. Now it retries
+    // through the wake window and only falls back after ~90s.
     const mp=new MpClient();
     mp.connect('https://dreamfall.example',
       {type:'create',name:'xFactor',operatorId:'ego',
        worldId:'clock',target:8});
     const code=mp.session!.code;
-    last().drop(); // static host refuses the WebSocket
+    last().drop(); // 502 during wake
+    expect(mp.status).toBe('connecting'); // NOT local yet
+    expect(mp.statusNote).toContain('waking');
+    vi.advanceTimersByTime(2_000);
+    expect(FakeWebSocket.instances.length).toBeGreaterThan(1);
+    // keep dropping every retry until the budget is exhausted
+    for(let i=0;i<40&&mp.status==='connecting';i++){
+      last().drop();vi.advanceTimersByTime(6_000);
+    }
     expect(mp.status).toBe('local');
     expect(mp.session?.code).toBe(code);
     expect(mp.hasLobby).toBe(true);
     expect(mp.connected).toBe(false);
     expect(mp.lastError).toContain('room server');
-    vi.advanceTimersByTime(60_000);
-    expect(FakeWebSocket.instances).toHaveLength(1); // no loop
-    expect(mp.status).toBe('local');
+  });
+  it('wake retry succeeds when server comes up mid-window',()=>{
+    const mp=new MpClient();
+    mp.connect('https://dreamfall.example',
+      {type:'create',name:'xFactor',operatorId:'ego',
+       worldId:'clock',target:8});
+    last().drop(); // 502
+    vi.advanceTimersByTime(2_000); // retry socket
+    last().open();
+    const sent=JSON.parse(last().sent[0]!);
+    expect(sent.type).toBe('create');
+    expect(sent.protocol).toBe(2);
+    last().message({...welcome(),protocol:2});
+    expect(mp.status).toBe('connected');
+    expect(mp.serverProtocol).toBe(2);
   });
   it('hanging server -> timeout -> local lobby',()=>{
     const mp=new MpClient();
@@ -116,38 +140,49 @@ describe('MpClient create',()=>{
       {type:'create',name:'xFactor',operatorId:'ego',
        worldId:'clock',target:8});
     const code=mp.session!.code;
-    last().drop();
+    for(let i=0;i<40&&mp.status==='connecting';i++){
+      last().drop();vi.advanceTimersByTime(6_000);
+    }
     expect(mp.status).toBe('local');
+    const before=FakeWebSocket.instances.length;
     mp.retry();
     expect(mp.status).toBe('connecting');
     expect(mp.session?.code).toBe(code);
-    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(FakeWebSocket.instances).toHaveLength(before+1);
   });
 });
 
 describe('MpClient join',()=>{
-  it('unreachable server -> plain error, no fake lobby, no loop',()=>{
+  it('unreachable server -> wake retries, then plain error',()=>{
     const mp=new MpClient();
     mp.connect('https://dreamfall.example',
       {type:'join',code:'ABC234',name:'Friend',operatorId:'ego'});
-    last().drop();
+    last().drop(); // wake 502: must NOT error instantly
+    expect(mp.status).toBe('connecting');
+    for(let i=0;i<40&&mp.status==='connecting';i++){
+      vi.advanceTimersByTime(6_000);
+      if(mp.status==='connecting')last().drop();
+    }
     expect(mp.status).toBe('error');
     expect(mp.session).toBeNull();
     expect(mp.hasLobby).toBe(false);
-    vi.advanceTimersByTime(60_000);
-    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(mp.lastError).toContain('tries');
   });
-  it('bad code error from server stops immediately',()=>{
+  it('no-room yet (host still waking) retries same code, then errors',()=>{
     const mp=new MpClient();
-    mp.connect('http://localhost:8932',
+    mp.connect('https://dreamfall.example',
       {type:'join',code:'NOPE42',name:'Friend',operatorId:'ego'});
     last().open();
     last().message({type:'error',
       message:'No room with code NOPE42 — check the code or create one.'});
-    expect(mp.status).toBe('error');
-    expect(mp.lastError).toContain('NOPE42');
-    vi.advanceTimersByTime(60_000);
-    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(mp.status).toBe('connecting'); // host may still be creating
+    expect(mp.statusNote).toContain('Waiting for the host');
+    vi.advanceTimersByTime(3_100);
+    expect(FakeWebSocket.instances.length).toBeGreaterThan(1);
+    // host room appears: join lands with code only
+    last().open();last().message({...welcome('NOPE42'),protocol:2});
+    expect(mp.status).toBe('connected');
+    expect(mp.session?.code).toBe('NOPE42');
   });
   it('join welcome connects; drop after welcome DOES reconnect',()=>{
     const mp=new MpClient();
@@ -244,5 +279,28 @@ describe('defaultServerUrl (0.15.1)',()=>{
       .toBe('wss://dreamfall-mp.onrender.com');
     expect(mpHealthUrl(PRODUCTION_MP_SERVER,'https://dreamfall.planet-x.co'))
       .toBe('https://dreamfall-mp.onrender.com/health');
+  });
+});
+
+describe('0.24.21 LAN + mixed content',()=>{
+  it('bare LAN IP gets default room port',()=>{
+    expect(normalizeWsUrl('192.168.1.50'))
+      .toBe('ws://192.168.1.50:8932');
+    expect(normalizeWsUrl('10.0.0.9:9000')).toBe('ws://10.0.0.9:9000');
+  });
+  it('isPrivateHost covers RFC1918 + loopback only',()=>{
+    expect(isPrivateHost('192.168.1.5')).toBe(true);
+    expect(isPrivateHost('172.20.0.5')).toBe(true);
+    expect(isPrivateHost('172.32.0.5')).toBe(false);
+    expect(isPrivateHost('dreamfall-mp.onrender.com')).toBe(false);
+  });
+  it('https page + ws LAN = plain warning; wss/loopback fine',()=>{
+    expect(mixedContentWarning('192.168.1.50','https:'))
+      .toContain('blocks');
+    expect(mixedContentWarning('https://dreamfall-mp.onrender.com',
+      'https:')).toBeNull();
+    expect(mixedContentWarning('ws://127.0.0.1:8932','https:'))
+      .toBeNull();
+    expect(mixedContentWarning('192.168.1.50','http:')).toBeNull();
   });
 });

@@ -29,7 +29,8 @@ import {nextPauseSection,pauseBack,type PauseSection} from '../input/menuPad';
 import {linearLevelByChapter} from '../worlds/linear/levels';
 import {ownedRelics,relicForChapter} from '../worlds/linear/schematic';
 import {DEFAULT_LAYOUT,DEFAULT_SETTINGS,type ControlSettings} from '../input/controls';
-import {MpClient,defaultServerUrl,prewarmMpServer} from '../net/mp';
+import {MpClient,defaultServerUrl,prewarmMpServer,
+  mixedContentWarning} from '../net/mp';
 import {lanBridge,lanGameLabel,type LanGame,type LanHostInfo} from '../net/lan';
 function Slider({label,value,min,max,step,format,onChange}:{
   label:string;value:number;min:number;max:number;step:number;
@@ -190,6 +191,7 @@ export function App(){
   const [lanBusy,setLanBusy]=useState(false);
   const [lanNote,setLanNote]=useState('');
   const [lanHostInfo,setLanHostInfo]=useState<LanHostInfo|null>(null);
+  const [lanIp,setLanIp]=useState('');
   const lanScan=async()=>{
     const bridge=lanBridge();if(!bridge)return;
     setLanBusy(true);setLanNote('Scanning this network…');
@@ -1369,8 +1371,9 @@ export function App(){
               onClick={closeOnline} aria-label="Close online lobby">✕</button>
           </div>
           <div className="mp-panel">
-              <p className="sub">Create a room, share the 6-letter code, friend joins
-              from the website or the PC exe. Arena: bots fill empty slots
+              <p className="sub">Create a room, share the 6-letter code — that's
+              all your friend types. Works on the same Wi-Fi or across
+              the internet, no addresses to enter. Arena: bots fill empty slots
               (8 combatants). Campaign co-op: up to 4 humans run a chapter
               together — host leads, enemies/objectives shared, drop in at
               the party checkpoint. Private test only — no public
@@ -1395,11 +1398,28 @@ export function App(){
                 {WORLDS.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
             </div>
+            <details><summary className="sub">Advanced (diagnostics only — code-only play needs none of this)</summary>
             <div className="mp-row">
               <input aria-label="Server address" value={mpServer}
                 onChange={e=>setMpServer(e.target.value)}
                 placeholder="Server: https://dreamfall-mp.onrender.com"/>
             </div>
+            <div className="mp-row">
+              <input aria-label="LAN host IP address" value={lanIp}
+                inputMode="decimal" placeholder="LAN host IP — e.g. 192.168.1.50"
+                onChange={e=>setLanIp(e.target.value)}/>
+              <button className="ghost" disabled={!lanIp.trim()}
+                onClick={()=>{const ip=lanIp.trim()
+                  .replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+                  setMpServer(ip.includes(':')?ip:ip+':8932');
+                  setLanNote('Server set to the LAN host at '+ip+
+                    ' — now CREATE ROOM there, or type their code '+
+                    'below and JOIN. Same Wi-Fi required.')}}>
+                📡 USE LAN IP</button>
+            </div>
+            {mixedContentWarning(mpServer)&&(
+              <p className="sub">⚠ {mixedContentWarning(mpServer)}</p>)}
+            </details>
             {lanBridge()?(<>
             <div className="mp-row">
               <button className="ghost" disabled={lanBusy}
@@ -1422,25 +1442,29 @@ export function App(){
             {lanNote&&<p className="sub">{lanNote}</p>}
             </>):(
             <p className="sub">📡 Same-Wi-Fi play: the PC exe can FIND LAN
-              GAMES / HOST ON LAN with no internet server. In a browser,
-              join a LAN host by typing its address above.</p>)}
+              GAMES / HOST ON LAN with no internet server. On a phone/
+              tablet app, type the host PC's IP above (USE LAN IP),
+              then JOIN with their code. In a browser, open the host's
+              own page (http://HOST-IP:8932) — https pages can't dial
+              LAN hosts directly.</p>)}
             {mp.session&&(mp.status==='connected'||mp.status==='local'
               ||mp.status==='connecting')?(<>
               <div>ROOM CODE <span className="mp-code">{mp.session.code}</span>
                 {mp.session.mode==='campaign'
                   ?` · 🤝 CO-OP CH.${mp.session.chapterId??1}`:' · ⚔ ARENA'}
                 {mp.session.host?' · you host':''}
-                {mp.status==='connected'?` · ${mp.pingMs}ms`
+                {mp.status==='connected'
+                  ?` · ✅ READY — share this code · ${mp.pingMs}ms`
                   :mp.status==='local'?' · LOCAL ONLY':' · connecting…'}</div>
               <div className="mp-players">{mp.players.map(pl=>(
                 <span key={pl.id}
                   className={`${pl.bot?'bot':''} ${pl.id===mp.session!.playerId?'me':''}`}>
                   {pl.bot?'🤖 ':''}{pl.name}{pl.connected?'':' (away)'}
                   {' · '}{pl.kills}K</span>))}</div>
-              {mp.status==='connecting'&&<p className="sub">Reaching the
-                room server (first wake can take up to a minute) — share
-                the code once it says READY above, in case the server
-                has to change it.</p>}
+              {mp.status==='connecting'&&<p className="sub">⏳ {mp.statusNote}
+                {' '}Share the code once it says ✅ READY above.</p>}
+              {mp.status==='connected'&&mp.statusNote&&(
+                <p className="sub">{mp.statusNote}</p>)}
               {mp.status==='local'&&<p className="sub">⚠ {mp.lastError}.
                 Your code <b>{mp.session.code}</b> was generated on this
                 device and bots fill the lobby, but a friend can't join
@@ -1469,9 +1493,9 @@ export function App(){
                 <button className="ghost"
                   onClick={()=>{mp.leave();setMpTick(t=>t+1)}}>Leave room</button>
               </div>
-              {mp.status==='connected'&&<p className="sub">Share: this
-                server address + code {mp.session.code}. Friend opens the
-                game (web or exe), pastes both, hits JOIN.</p>}
+              {mp.status==='connected'&&<p className="sub">Share just
+                the code {mp.session.code}. Friend opens the game
+                (web, exe or tablet), types the code, hits JOIN.</p>}
             </>):(<>
               <div className="mp-row">
                 <button disabled={mp.status==='connecting'}
@@ -1483,7 +1507,7 @@ export function App(){
                   disabled={mp.status==='connecting'||mpCode.trim().length<4}
                   onClick={()=>mpConnect(false)}>JOIN</button>
               </div>
-              {mp.status==='connecting'&&<p className="sub">Connecting…</p>}
+              {mp.status==='connecting'&&<p className="sub">⏳ {mp.statusNote}</p>}
               {mp.status==='reconnecting'&&<p className="sub">⚠ Connection lost —
                 reconnecting automatically (your slot + score are held 90s).</p>}
               {mp.status==='error'&&<><p className="sub">⚠ {mp.lastError} —

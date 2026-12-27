@@ -31,6 +31,8 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 // apps/server/src/index.ts
 var index_exports = {};
 __export(index_exports, {
+  SERVER_COOP_KINDS: () => SERVER_COOP_KINDS,
+  SERVER_MP_PROTOCOL: () => SERVER_MP_PROTOCOL,
   startMpServer: () => startMpServer
 });
 module.exports = __toCommonJS(index_exports);
@@ -407,6 +409,24 @@ var buildDiscoveryReply = (r) => JSON.stringify({
 
 // apps/server/src/index.ts
 var import_meta = {};
+var SERVER_MP_PROTOCOL = 2;
+var SERVER_COOP_KINDS = [
+  "world",
+  "damage",
+  "aoe",
+  "destructible",
+  "destructible-down",
+  "relic-claim",
+  "relic",
+  "queen-attack",
+  "queen-state",
+  "cinematic",
+  "objective-hit",
+  "shard",
+  "hurt",
+  "finish",
+  "hello"
+];
 var MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
@@ -504,6 +524,11 @@ function startMpServer(opts = {}) {
       return;
     }
     const sendErr = (message) => conn.send({ type: "error", message });
+    const clientProtocol = msg.protocol;
+    if (typeof clientProtocol === "number" && clientProtocol > SERVER_MP_PROTOCOL) {
+      sendErr(`Version mismatch: your game speaks multiplayer protocol ${clientProtocol}, this room server speaks ${SERVER_MP_PROTOCOL}. Update the room server (or the host's game) so both match, then try again.`);
+      return;
+    }
     switch (msg.type) {
       case "create": {
         leaveRoom(conn);
@@ -530,7 +555,9 @@ function startMpServer(opts = {}) {
           target: room.target,
           players: room.snapshot(),
           mode: room.mode,
-          chapterId: room.chapterId
+          chapterId: room.chapterId,
+          protocol: SERVER_MP_PROTOCOL,
+          serverVersion: process.env.DREAMFALL_VERSION ?? "dev"
         });
         break;
       }
@@ -558,7 +585,9 @@ function startMpServer(opts = {}) {
             target: room.target,
             players: room.snapshot(),
             mode: room.mode,
-            chapterId: room.chapterId
+            chapterId: room.chapterId,
+            protocol: SERVER_MP_PROTOCOL,
+            serverVersion: process.env.DREAMFALL_VERSION ?? "dev"
           });
           broadcast(room, {
             type: "event",
@@ -591,23 +620,15 @@ function startMpServer(opts = {}) {
           target: room.target,
           players: room.snapshot(),
           mode: room.mode,
-          chapterId: room.chapterId
+          chapterId: room.chapterId,
+          protocol: SERVER_MP_PROTOCOL,
+          serverVersion: process.env.DREAMFALL_VERSION ?? "dev"
         });
         break;
       }
       case "coop": {
         if (!conn.room || !conn.playerId || conn.room.mode !== "campaign") return;
-        const kinds = [
-          "world",
-          "damage",
-          "aoe",
-          "objective-hit",
-          "shard",
-          "hurt",
-          "finish",
-          "hello"
-        ];
-        if (!msg.payload || !kinds.includes(msg.payload.kind)) return;
+        if (!msg.payload || !SERVER_COOP_KINDS.includes(msg.payload.kind)) return;
         if (JSON.stringify(msg.payload).length > 65536) return;
         for (const c of conns)
           if (c.room === conn.room && c !== conn)
@@ -656,6 +677,8 @@ function startMpServer(opts = {}) {
       res.end(JSON.stringify({
         ok: true,
         service: "dreamfall-mp",
+        protocol: SERVER_MP_PROTOCOL,
+        version: process.env.DREAMFALL_VERSION ?? "dev",
         rooms: registry.rooms.size,
         players: [...registry.rooms.values()].reduce((a, r) => a + r.humans.length, 0)
       }));
@@ -834,5 +857,7 @@ if (process.env.DREAMFALL_MP_EMBED !== "1") {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  SERVER_COOP_KINDS,
+  SERVER_MP_PROTOCOL,
   startMpServer
 });
