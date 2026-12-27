@@ -120,11 +120,20 @@ export const ENEMY_TYPES:EnemyType[]=[
   // placed at the Mad Tea Party table — until Dec 16 he was only ever
   // talked about in beats, never actually spawned in the campaign.
   {id:'mad-hatter',name:'The Mad Hatter',levelId:'ch4-wonderland',
-   role:'brute',operatorId:'host',motion:'ground',health:360,scale:1.05,
+   role:'brute',operatorId:'host',motion:'ground',health:360,scale:1,
    patrol:3,speedMul:0.85,fireIntervalMul:1.05,damageMul:1.6,aggroMul:1.1,
    preferredRange:9,assetId:'mad-hatter-brute',
-   tell:'Skips, never walks — hat boomerang, riddle confusion, March Hare at half health.',
+   tell:'Skips, never walks — hat boomerang, riddle confusion, March Hare guards him.',
    counterplay:'Shoot the watch on his chest; when he dances or sips tea, punish him.'},
+  // March Hare (0.24.23 Chris model): duo partner at the tea table,
+  // chained teapot flail, panic-hop rusher/brute hybrid guarding the
+  // Hatter (kit 2C: Teapot Slam / Chain Swing / Panic Hop / Guard Host).
+  {id:'march-hare',name:'March Hare',levelId:'ch4-wonderland',
+   role:'brute',operatorId:'host',motion:'ground',health:300,scale:1,
+   patrol:3,speedMul:1.05,fireIntervalMul:1.15,damageMul:1.45,aggroMul:1.15,
+   preferredRange:7,assetId:'march-hare',
+   tell:'Panic-hops around the Hatter, swinging a chained teapot.',
+   counterplay:'Punish the slam recovery; do not let him body-block your Hatter shots.'},
   // Phantom Trickster Sovereign (0.15.2, Chris's model): Wonderland
   // ELITE — blinks to a flank leaving a decoy ghost, teapot-pour
   // bursts, scepter beam, cloak slash up close (bots/trickster.ts).

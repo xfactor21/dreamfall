@@ -51,7 +51,7 @@ const EXPECTED_COUNTS:Record<string,Record<string,number>>={
   'mushroom-forest':{'neon-royal-teapot/w0':1,'card-knight/w0':2,
     'cheshire-drone/w1':3,'card-knight/w2':1,'cheshire-drone/w2':2,
     'cheshire-drone/w0':1},
-  'mad-tea-party':{'mad-hatter/w0':1,'card-knight/w0':1,
+  'mad-tea-party':{'mad-hatter/w0':1,'march-hare/w0':1,'card-knight/w0':1,
     'cheshire-drone/w0':1,'neon-royal-teapot/w1':1,
     'neon-royal-teapot/w2':1},
   'red-queen-castle':{'card-knight/w0':2,'cheshire-drone/w0':1,
@@ -98,7 +98,7 @@ describe('enemy redistribution (Chris Dec 26)',()=>{
         expect(counts,`${level.id}/${s.id}`)
           .toEqual(EXPECTED_COUNTS[s.id]);
       }
-    expect(total).toBe(175);
+    expect(total).toBe(176); // +March Hare duo 0.24.23
   });
 
   it('spread: chapter mean |x| and flank coverage cannot regress',()=>{

@@ -158,7 +158,7 @@ interface Dummy{
   rig?:RigPlayback;
   /** Co-op guest replication target (host snapshot). */
   remote?:{x:number;y:number;z:number;yaw:number};
-  hatter?:{brain:HatterBrain;mixer:THREE.AnimationMixer;
+  hatter?:{brain:HatterBrain;mixer?:THREE.AnimationMixer;
     actions:Map<string,THREE.AnimationAction>;current:string;
     hatMeshes:THREE.Object3D[];hareMeshes:THREE.Object3D[];
     proj?:{mesh:THREE.Group;from:THREE.Vector3;to:THREE.Vector3;
@@ -471,6 +471,12 @@ export class Dummies{
         // knight (1.76m authored -> 1.90m in game, Chris: supplied
         // models were miniature next to the procedural cast).
         if(enemyId==='card-knight-sentry')clone.scale.setScalar(2.70/1.76); // 0.24 towering knights
+        // 0.24.23 Chris duo kits are normalized 1.0 tall: scale to
+        // kit canon (Hatter hat top 1.85m, Hare ear tips 2.05m).
+        // Hare body centre sits x~-0.10 (teapot flail floats +x).
+        if(enemyId==='mad-hatter-brute')clone.scale.setScalar(1.85);
+        if(enemyId==='march-hare'){clone.scale.setScalar(2.05);
+          clone.position.x=0.21}
         visual.add(clone);
         if(WONDERLAND_RIG_IDS.has(enemyId)&&animations.length){
           // Authored Wonderland rig: generic role-based clip playback,
@@ -494,25 +500,25 @@ export class Dummies{
             this.playRigClip(dummy,'Intro',false,3);
           else this.playRigRole(dummy,'idle');
           if(enemyId==='red-queen')this.applyQueenDamageState(dummy);
-        }else if(enemyId==='mad-hatter-brute'&&animations.length){
-          // Authored Blender rig: play its clips, never re-skin it.
+        }else if(enemyId==='mad-hatter-brute'||enemyId==='march-hare'){
+          // 0.24.23 Chris duo: fused 52-joint skin, ZERO clips.
+          // HatterBrain still drives decisions; motion is procedural
+          // code transforms (animateDuo) — never re-skin the sculpt.
           dummy.anim=[];
-          const mixer=new THREE.AnimationMixer(clone);
-          const actions=new Map<string,THREE.AnimationAction>();
-          for(const clip of animations){
-            const a=mixer.clipAction(clip);
-            a.setLoop(clip.name==='skip_maniacal'||clip.name==='hop'
-              ?THREE.LoopRepeat:THREE.LoopOnce,Infinity);
-            a.clampWhenFinished=true; actions.set(clip.name,a);
+          if(enemyId==='mad-hatter-brute'){
+            const actions=new Map<string,THREE.AnimationAction>();
+            const mixer=animations.length
+              ?new THREE.AnimationMixer(clone):undefined;
+            if(mixer)for(const clip of animations){
+              const a=mixer.clipAction(clip);
+              a.setLoop(clip.name==='skip_maniacal'||clip.name==='hop'
+                ?THREE.LoopRepeat:THREE.LoopOnce,Infinity);
+              a.clampWhenFinished=true; actions.set(clip.name,a);
+            }
+            dummy.hatter={brain:new HatterBrain(),mixer,actions,
+              current:'',hatMeshes:[],hareMeshes:[]};
+            this.playHatterClip(dummy,'hop');
           }
-          const hatMeshes:THREE.Object3D[]=[],hareMeshes:THREE.Object3D[]=[];
-          clone.traverse(o=>{
-            if(o.name.endsWith('-hat'))hatMeshes.push(o);
-            if(o.name.endsWith('-hare')){hareMeshes.push(o);o.visible=false}
-          });
-          dummy.hatter={brain:new HatterBrain(),mixer,actions,
-            current:'',hatMeshes,hareMeshes};
-          this.playHatterClip(dummy,'hop');
         }else dummy.anim=collectEnemyParts(visual);
         dummy.glb=true;
         this.refreshMats(dummy);
@@ -705,6 +711,38 @@ export class Dummies{
       else if(/^dmg_r3/.test(o.name))o.visible=round>=3;
     });
   }
+  /** 0.24.23 procedural duo animation (Chris Hatter/Hare GLBs have
+   *  a 52-joint skin but no clips): whole-body code transforms keyed
+   *  to brain clip / gait / fire — skip-hop bob + lean, dance spin,
+   *  backbend dodge, tea-sip tilt, riddle sway, hat-throw lunge,
+   *  summon crouch-rise; Hare panic-hops and teapot-slams on fire.
+   *  Visual subgroup only; physics/hit capsule untouched. */
+  private animateDuo(d:Dummy,t:number,groundSpeed:number){
+    if(d.enemyId!=='mad-hatter-brute'&&d.enemyId!=='march-hare')return;
+    const moving=Math.min(1,groundSpeed/2.5);
+    const hop=Math.abs(Math.sin(d.gaitPhase*1.6));
+    let bob=hop*(d.enemyId==='march-hare'?0.16:0.11)*moving;
+    let lean=0.12*moving, sway=Math.sin(d.gaitPhase*1.6)*0.09*moving;
+    let spin=0, squash=1-hop*0.05*moving;
+    const clip=d.hatter?.brain.clip;
+    if(clip==='dance'){spin=Math.sin(t*6+d.phase)*0.55;
+      bob+=Math.abs(Math.sin(t*9+d.phase))*0.14}
+    else if(clip==='backbend'){lean=-0.62;bob+=0.05}
+    else if(clip==='tea_sip'){lean=0.18;sway=Math.sin(t*2.2+d.phase)*0.06}
+    else if(clip==='riddle'){sway=Math.sin(t*3.4+d.phase)*0.22;lean=0.08}
+    else if(clip==='hat_throw'){lean=0.45;squash=0.92}
+    else if(clip==='summon_hare'){squash=0.82+hop*0.1;bob+=hop*0.2}
+    if(d.enemyId==='march-hare'&&d.fireMs>0){
+      // Teapot Slam / Chain Swing: overhead lunge on the shot.
+      const k=d.fireMs/200; lean+=0.55*k; bob+=0.12*k; squash-=0.06*k;
+    }
+    if(d.flashMs>0)lean-=0.18; // hit flinch
+    d.visual.position.y=d.spec.hover+bob;
+    d.visual.rotation.x+=lean;
+    d.visual.rotation.z+=sway;
+    d.visual.rotation.y=spin;
+    d.visual.scale.set(2-squash>1.06?1.06:2-squash,squash,2-squash>1.06?1.06:2-squash);
+  }
   private playHatterClip(d:Dummy,name:HatterClip){
     const h=d.hatter; if(!h||h.current===name)return;
     const next=h.actions.get(name); if(!next)return;
@@ -888,7 +926,7 @@ export class Dummies{
     for(const d of this.list){
       disposeEnemySkin(d.visual);
       d.rig?.mixer.stopAllAction();
-      d.hatter?.mixer.stopAllAction();
+      d.hatter?.mixer?.stopAllAction();
     }
     this.group.traverse(o=>{
       if(o instanceof THREE.Mesh){
@@ -963,10 +1001,11 @@ export class Dummies{
           }else{
             if(d.rig)this.updateRig(d,sdt,spd);
             if(d.hatter){this.playHatterClip(d,'hop');
-              d.hatter.mixer.update(sdt)}
+              d.hatter.mixer?.update(sdt)}
             animateEnemyParts(d.anim,{speed:spd,phase:d.gaitPhase,t,
               dt:sdt,state:spd>0.4?'engage':'patrol',aiming:false,
               hit:0,fire:0});
+            this.animateDuo(d,t,spd);
             const frac=clamp(d.health/d.maxHealth,0,1);
             d.bar.scale.x=Math.max(0.001,frac);
             d.bar.position.x=-(1-frac)*0.45;
@@ -1008,6 +1047,7 @@ export class Dummies{
           if(this.solidsFn)resolveCircle(d.group.position,0.45*d.scale,
             d.baseY+d.spec.hover,this.solidsFn());
           d.visual.position.y=0; d.visual.rotation.set(0,0,0);
+          d.visual.scale.set(1,1,1);
           d.group.scale.set(d.scale,d.scale,d.scale); d.crouch=0;
           for(const rec of d.mats){rec.m.emissive.copy(rec.e);
             rec.m.emissiveIntensity=rec.i;rec.m.opacity=1;
@@ -1246,24 +1286,17 @@ export class Dummies{
         for(const ev of h.brain.update(sdt*1000,d.health/d.maxHealth,engaged)){
           this.hatterEvents.push(ev);
           if(ev.type==='heal')d.health=Math.min(d.maxHealth,d.health+(ev.amount??0));
-          if(ev.type==='summon-hare')h.hareMeshes.forEach(m=>m.visible=true);
-          if(ev.type==='hare-tea'&&canFire){
-            const from=pos.clone().add(new THREE.Vector3(0.95,1.5,0)
-              .multiplyScalar(d.scale)
-              .applyAxisAngle(new THREE.Vector3(0,1,0),d.group.rotation.y));
-            const hitTarget=Math.random()<0.55;
-            shots.push({from,to:target.clone(),
-              damage:this.decoy?0:hitTarget?tune.damage*0.8:0,
-              target:targetId});
-          }
+          // summon-hare / hare-tea: the March Hare is a real duo
+          // dummy since 0.24.23 — he shoots for himself, no
+          // mesh toggle or phantom tea shot from the Hatter.
         }
         this.playHatterClip(d,h.brain.clip);
-        h.mixer.update(sdt);
+        h.mixer?.update(sdt);
         // Boomerang hat projectile: out to the player's spot, back home.
         if(h.proj){
           const pr=h.proj; pr.t+=sdt/0.85;
           const dest=pr.leg==='out'?pr.to
-            :pos.clone().add(new THREE.Vector3(0,2.6*d.scale,0));
+            :pos.clone().add(new THREE.Vector3(0,1.95*d.scale,0));
           pr.mesh.position.lerpVectors(pr.from,dest,Math.min(1,pr.t));
           pr.mesh.position.y+=Math.sin(Math.min(1,pr.t)*Math.PI)*0.7;
           pr.mesh.rotation.y+=sdt*14;
@@ -1285,6 +1318,7 @@ export class Dummies{
       animateEnemyParts(d.anim,{speed:groundSpeed,phase:d.gaitPhase,t,
         dt:sdt,state:d.state,aiming:d.telegraph.visible,
         hit:d.hitMs/340,fire:d.fireMs/200});
+      this.animateDuo(d,t,groundSpeed);
       if(canFire&&d.shootMs<=0&&d.hatter&&!d.hatter.proj&&
           seeded(d.waypointSeq++)<0.55&&d.hatter.brain.tryHatThrow().length){
         d.fireMs=200;
@@ -1292,12 +1326,12 @@ export class Dummies{
         const h=d.hatter;
         h.hatMeshes.forEach(m=>m.visible=false);
         const mesh=new THREE.Group();
-        const green=new THREE.MeshStandardMaterial({color:'#1d7a3a',
+        const green=new THREE.MeshStandardMaterial({color:'#8a0f4a',
           roughness:0.55});
         const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.05,20),green);
         const crown=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.27,0.5,20),green);
         crown.position.y=0.27; mesh.add(brim,crown);
-        mesh.position.copy(pos).add(new THREE.Vector3(0,2.6*d.scale,0));
+        mesh.position.copy(pos).add(new THREE.Vector3(0,1.95*d.scale,0));
         this.group.add(mesh);
         h.proj={mesh,from:mesh.position.clone(),
           to:target.clone().add(new THREE.Vector3(0,0.4,0)),

@@ -130,7 +130,10 @@ export const ENEMY_VISUALS: Record<string, EnemyVisualSpec> = {
   // HQ twin: identical visual contract to stock (A/B is mesh-only).
   'cheshire-hq':       {motion:'fly',   hover:0.2, bobAmp:0.12,hitY:1.45,hitRadius:0.5, hitLength:0.7, barY:2.85,muzzle:[0,1.55,0.62]},
   'neon-royal-teapot': {motion:'hover', hover:0.05,bobAmp:0.05,hitY:0.6, hitRadius:0.58,hitLength:0.35,barY:1.3, muzzle:[0.3,0.72,0.55]},
-  'mad-hatter-brute':  {motion:'ground',hover:0,   bobAmp:0.025,hitY:1.35,hitRadius:0.6, hitLength:1.5, barY:3.45,muzzle:[-0.78,2.3,0.72]},
+  // 0.24.23 Chris Hatter (hat top 1.85m in game) + March Hare
+  // (ear tips 2.05m, chained teapot flail floats at his left).
+  'mad-hatter-brute':  {motion:'ground',hover:0,   bobAmp:0.05, hitY:0.95,hitRadius:0.5, hitLength:1.0, barY:2.1, muzzle:[0.3,1.3,0.5]},
+  'march-hare':        {motion:'ground',hover:0,   bobAmp:0.09, hitY:1.05,hitRadius:0.48,hitLength:1.1, barY:2.3, muzzle:[0.6,1.15,0.5]},
   'queen-of-hearts-eye':{motion:'hover',hover:0.3, bobAmp:0.09,hitY:1.55,hitRadius:0.58,hitLength:1.1, barY:2.95,muzzle:[0,1.62,0.72]},
   'red-queen':         {motion:'hover', hover:0.15,bobAmp:0.05,hitY:1.9, hitRadius:0.62,hitLength:2.2, barY:4.3, muzzle:[0.65,2.3,0.75]},
   'alice-mirror':      {motion:'ground',hover:0,   bobAmp:0.02,hitY:1.3, hitRadius:0.42,hitLength:1.7, barY:3.3, muzzle:[0,1.6,0.5]},
@@ -164,6 +167,7 @@ const ENEMY_PALETTES: Record<string, Palette & {cloth: string}> = {
   'neon-royal-teapot': {body:'#7a1e4a',trim:'#ffc440',glow:'#ff2d95',cloth:'#4a0d2e'},
   'phantom-trickster': {body:'#14101f',trim:'#ffc440',glow:'#ff2d95',cloth:'#241640'},
   'mad-hatter-brute':  {body:'#3a2a5e',trim:'#ffc440',glow:'#ff2d95',cloth:'#241640'},
+  'march-hare':        {body:'#5e1226',trim:'#f5f0ff',glow:'#ff2d95',cloth:'#2a0a1e'},
   'queen-of-hearts-eye':{body:'#5e1226',trim:'#ffc440',glow:'#ff3355',cloth:'#4a0d20'},
   'red-queen':         {body:'#8a0f2e',trim:'#ffc440',glow:'#ff2d95',cloth:'#14060f'},
   'alice-mirror':      {body:'#3a6ea8',trim:'#c8d2ff',glow:'#22d3ee',cloth:'#f5f0ff'},

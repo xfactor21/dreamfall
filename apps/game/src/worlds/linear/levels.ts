@@ -495,7 +495,7 @@ export const CH4_WONDERLAND:LinearLevel={
      // Thinned count + Hatter/teapots untouched; knight holds the
      // west tea-river flank, Cheshire the teacup bridge deck
      // (y2.2 vertex) east of the table.
-     placements:[{...p('mad-hatter',7,5)},
+     placements:[{...p('mad-hatter',7,5)},p('march-hare',11,9),
        p('card-knight',-13,-4),cheshirePlacement(25,14,2.2,0,4),
        // 0.24.3: wave-2 teapot spawn south of the new table
        // (was (4,8.5), inside the table solid/footprint; spec

@@ -136,6 +136,11 @@ describe('linear level data (mega upgrade A2/A3)',()=>{
     const sp=placementToSpawn(hatter!);
     expect(sp.enemyId).toBe('mad-hatter-brute'); // HatterBrain rig id
     expect(sp.health).toBeGreaterThan(300);
+    // 0.24.23 duo: March Hare guards the Hatter at the table.
+    const hare=tea.placements.find(p=>p.typeId==='march-hare');
+    expect(hare).toBeTruthy();
+    expect(hare!.wave??0).toBe(0);
+    expect(placementToSpawn(hare!).enemyId).toBe('march-hare');
   });
   it('Chris v4 placement exact: gate/teapot/table/cards (0.24.8)',()=>{
     const items=new Map(ch4Placement.items.map(i=>[i.id,i]));

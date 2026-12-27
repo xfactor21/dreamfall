@@ -1538,6 +1538,10 @@ export const WONDERLAND_ENEMIES = [
     palette: {block: '#5e2a7a', trim: ['#ff78dc', '#22d3ee']}},
   {id: 'mad-hatter-brute', level: 'wonderland', name: 'Mad Hatter Brute', role: 'brute', motion: 'ground',
     palette: {block: '#3a2a5e', trim: ['#ffc440', '#ff2d95']}},
+  // 0.24.23 Chris models: Mad Hatter + March Hare (500k-tri fused,
+  // 52-joint skin, no clips; optimized ~80k/71k, procedural anim).
+  {id: 'march-hare', level: 'wonderland', name: 'March Hare', role: 'brute', motion: 'ground',
+    palette: {block: '#5e1226', trim: ['#f5f0ff', '#ff2d95']}},
   {id: 'queen-of-hearts-eye', level: 'wonderland', name: 'Queen of Hearts Eye', role: 'floater', motion: 'hover',
     palette: {block: '#5e1226', trim: ['#ffc440', '#ff3355']}},
   {id: 'card-knight-sentry', level: 'wonderland', name: 'Card Knight Sentry', role: 'grunt', motion: 'ground',
@@ -2911,6 +2915,10 @@ function main() {
       // 0.24.19 new queen body (kit v0.01 LOD0 accessor bounds,
       // feet origin, 2.10m; Heartrend extends past this in poses).
       'red-queen': {min: [-0.733, 0, -0.610], max: [0.719, 2.10, 0.398]},
+      // 0.24.23 normalized 1.0-tall kits, scaled in dummies.ts to
+      // kit canon (hat top 1.85m / ear tips 2.05m).
+      'mad-hatter-brute': {min: [-0.207, 0, -0.205], max: [0.212, 1, 0.204]},
+      'march-hare': {min: [-0.329, 0, -0.129], max: [0.323, 1, 0.131]},
     };
     const absurd = !Number.isFinite(min[0])
       || max.some((v, i) => v - min[i] > 50)

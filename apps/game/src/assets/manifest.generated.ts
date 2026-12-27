@@ -3207,39 +3207,64 @@ export const ASSET_MANIFEST = {
         "forward": "+Z",
         "path": "enemies/mad-hatter-brute.glb",
         "url": "models/enemies/mad-hatter-brute.glb",
-        "bytes": 2172992,
-        "triangles": 40500,
-        "vertices": 27086,
-        "parts": 40,
-        "materials": 23,
+        "bytes": 1794384,
+        "triangles": 79796,
+        "vertices": 127607,
+        "parts": 1,
+        "materials": 1,
         "bounds": {
           "min": [
-            -0.5273942947387695,
-            0.004999998956918716,
-            -0.5207856893539429
+            -0.207,
+            0,
+            -0.205
           ],
           "max": [
-            1.1907291412353516,
-            3.440000057220459,
-            0.47465741634368896
+            0.212,
+            1,
+            0.204
           ],
           "size": [
-            1.718123435974121,
-            3.4350000582635403,
-            0.9954431056976318
+            0.419,
+            1,
+            0.409
           ]
         },
         "authored": true,
-        "animations": [
-          "backbend",
-          "dance",
-          "hat_throw",
-          "hop",
-          "riddle",
-          "skip_maniacal",
-          "summon_hare",
-          "tea_sip"
-        ]
+        "animations": []
+      },
+      "march-hare": {
+        "name": "March Hare",
+        "level": "wonderland",
+        "role": "brute",
+        "motion": "ground",
+        "origin": "feet",
+        "forward": "+Z",
+        "path": "enemies/march-hare.glb",
+        "url": "models/enemies/march-hare.glb",
+        "bytes": 1678920,
+        "triangles": 71478,
+        "vertices": 115326,
+        "parts": 1,
+        "materials": 1,
+        "bounds": {
+          "min": [
+            -0.329,
+            0,
+            -0.129
+          ],
+          "max": [
+            0.323,
+            1,
+            0.131
+          ],
+          "size": [
+            0.652,
+            1,
+            0.26
+          ]
+        },
+        "authored": true,
+        "animations": []
       },
       "queen-of-hearts-eye": {
         "name": "Queen of Hearts Eye",
@@ -4831,6 +4856,7 @@ export const ASSET_MANIFEST = {
     "terrain:wonderland-castle-causeway-lod2": "props/terrain/wonderland-castle-causeway-lod2.glb",
     "enemy:cheshire-drone": "enemies/cheshire-drone.glb",
     "enemy:mad-hatter-brute": "enemies/mad-hatter-brute.glb",
+    "enemy:march-hare": "enemies/march-hare.glb",
     "enemy:queen-of-hearts-eye": "enemies/queen-of-hearts-eye.glb",
     "enemy:card-knight-sentry": "enemies/card-knight-sentry.glb",
     "enemy:red-queen": "enemies/red-queen.glb",
@@ -4848,9 +4874,9 @@ export const ASSET_MANIFEST = {
     "props": 6,
     "banners": 6,
     "terrain": 8,
-    "extras": 38,
+    "extras": 39,
     "total": 77,
-    "grandTotal": 132
+    "grandTotal": 133
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;
