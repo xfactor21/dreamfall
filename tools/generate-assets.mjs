@@ -2772,6 +2772,21 @@ function buildTerrain(prop, world) {
 /* ------------------------------------------------------------------ */
 function main() {
   const syncPublic = !process.argv.includes('--no-public');
+  // 0.24.22 Mila media: voice MP3s + face-plate JPGs ride git as .b64 text
+  // (snapshot push is UTF-8 only) and decode into public/ at build time so
+  // git-based web deploys include them.
+  if (syncPublic) {
+    const mediaDir = join(ROOT, 'assets/authored/mila-media');
+    if (existsSync(mediaDir)) for (const name of readdirSync(mediaDir)) {
+      const m = name.match(/^(voice|face)--(.+)\.b64$/);
+      if (!m) continue;
+      const dest = join(ROOT, 'apps/game/public',
+        m[1] === 'voice' ? 'voice/mila' : 'brand/mila-faces', m[2]);
+      mkdirSync(dirname(dest), {recursive: true});
+      writeFileSync(dest, Buffer.from(
+        readFileSync(join(mediaDir, name), 'utf8'), 'base64'));
+    }
+  }
   const manifest = {
     version: 2,
     generatedBy: 'tools/generate-assets.mjs',
