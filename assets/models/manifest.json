@@ -11,30 +11,32 @@
       "forward": "+Z",
       "path": "operators/gremlin.glb",
       "url": "models/operators/gremlin.glb",
-      "bytes": 7107480,
-      "triangles": 63792,
-      "vertices": 54821,
-      "parts": 15,
-      "materials": 17,
+      "bytes": 3410516,
+      "triangles": 79140,
+      "vertices": 65178,
+      "parts": 19,
+      "materials": 8,
       "bounds": {
         "min": [
-          -0.6359847784042358,
-          -0.0000701422686688602,
-          -0.20232973992824554
+          -0.636,
+          0,
+          -0.202
         ],
         "max": [
-          0.6370702981948853,
-          1.706649899482727,
-          0.6727999448776245
+          0.637,
+          1.707,
+          0.673
         ],
         "size": [
-          1.273055076599121,
-          1.706720041751396,
-          0.8751296848058701
+          1.2730000000000001,
+          1.707,
+          0.875
         ]
       },
       "authored": true,
       "animations": [
+        "CROUCH_SLIDE",
+        "DEATH",
         "DODGE_ROLL",
         "EXTRA_MOCAP_A",
         "EXTRA_MOCAP_B",
@@ -46,10 +48,16 @@
         "HURT",
         "IDLE",
         "JUMP",
+        "MELEE",
         "RUN",
         "SPARKLER_BURST",
         "SPRAY_BLASTER_ATTACK",
-        "VICTORY"
+        "VICTORY",
+        "WEAPON_AIM",
+        "WEAPON_EQUIP",
+        "WEAPON_FIRE",
+        "WEAPON_IDLE",
+        "WEAPON_RELOAD"
       ]
     },
     "xfactor-stock": {

@@ -100,8 +100,8 @@ describe('avatar vs skin + limited time (0.15.6)',()=>{
     expect(skinById('card-knight-spades')).toBeUndefined();
   });
   it('three sections: core free / unlockable / limited, one limited featured',()=>{
-    expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','royal']);
-    expect(BASE_AVATARS.length).toBe(AVATARS.length-3);
+    expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','mila','royal']);
+    expect(BASE_AVATARS.length).toBe(AVATARS.length-4);
     expect(CORE_AVATARS.map(a=>a.id)).toEqual(['gremlin','clock','void','xfactor-stock','wanderer','mono','keytar']);
     expect(CORE_AVATARS.map(a=>a.name)).toEqual(['Mischief','Gearbound','Hex','xFactor','Wanderer','Rockfall','NeonKeys']);
     expect(CORE_AVATARS[3]!.id).toBe('xfactor-stock'); // centre of promo top 7
@@ -208,11 +208,11 @@ describe('0.19 signature powers + roster sections',()=>{
     expect(brPowerChoices(['gremlin'],'xfactor-stock').map(p=>p.avatarId).sort())
       .toEqual(['gremlin','xfactor-stock']);
   });
-  it('roster is base 7 / unlockable 6 / limited 3; Dark Mirror + xFactor Alt versions',()=>{
+  it('roster is base 7 / unlockable 6 / limited 4 (Mila Dec 27); Dark Mirror + xFactor Alt versions',()=>{
     expect(CORE_AVATARS).toHaveLength(7);
     expect(UNLOCKABLE_AVATARS).toHaveLength(6);
-    expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','royal']);
-    expect(AVATARS).toHaveLength(16);
+    expect(LIMITED_AVATARS.map(a=>a.id).sort()).toEqual(['alice-b','chris','mila','royal']);
+    expect(AVATARS).toHaveLength(17);
     expect(skinsForAvatar('alice-b').some(s=>s.id==='alice-mirror-skin')).toBe(true);
     expect(skinsForAvatar('royal').map(s=>s.id)).toEqual(['royal-default','royal-spade-skin']);
     expect(signaturePowerForAvatar('royal').name).toBe('Heart Nova');

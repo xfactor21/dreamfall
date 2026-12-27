@@ -72,7 +72,7 @@ describe('asset manifest', () => {
     expect(chris?.animations).toEqual(expect.arrayContaining(
       ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
        'Weapon_Reload', 'Death', 'Code_Deploy', 'Music_Overdrive']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(38); // 0.24.12: +8 castle shell LODs
+    expect(ASSET_MANIFEST.counts.extras).toBe(39); // 0.24.23: +march-hare
     // 0.24.3 tea table (4 clips) + split cover cups.
     const props = ASSET_MANIFEST.extras.wonderlandProps as unknown as
       Record<string, {path: string; authored?: boolean;

@@ -2919,6 +2919,9 @@ function main() {
       // kit canon (hat top 1.85m / ear tips 2.05m).
       'mad-hatter-brute': {min: [-0.207, 0, -0.205], max: [0.212, 1, 0.204]},
       'march-hare': {min: [-0.329, 0, -0.129], max: [0.323, 1, 0.131]},
+      // 0.24.24 Mischief kit v5 meshopt-quantized; body bounds from
+      // the unquantized kit (1.707m incl. twin-tails, feet origin).
+      gremlin: {min: [-0.636, 0, -0.202], max: [0.637, 1.707, 0.673]},
     };
     const absurd = !Number.isFinite(min[0])
       || max.some((v, i) => v - min[i] > 50)

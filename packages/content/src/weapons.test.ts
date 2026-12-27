@@ -24,12 +24,12 @@ const median=(xs:number[])=>{
 };
 
 describe('weapon roster (0.11 Pass 7)',()=>{
-  it('27 weapons: 9 shared, 15 signatures, 3 limited',()=>{
+  it('28 weapons: 9 shared, 16 signatures + Mila, 3 limited',()=>{
     expect(WEAPONS.slice(0,9).map(w=>w.id)).toEqual([
       'pulse-rifle','scattergun','keytar-blaster','monolith-lance',
       'glitch-smg','echo-burst-rifle','comet-bazooka',
       'nightmare-sword','prism-beam']);
-    expect(WEAPONS.length).toBe(27);
+    expect(WEAPONS.length).toBe(28);
     expect(WEAPONS.filter(w=>w.limited).map(w=>w.id)).toEqual(
       ['chrono-loom','void-aquarium','crown-of-teeth']);
     expect(new Set(WEAPONS.map(w=>w.design.silhouette)).size)
@@ -37,8 +37,8 @@ describe('weapon roster (0.11 Pass 7)',()=>{
     // 16 signature weapons (keytar-blaster is NeonKeys'),
     // one per avatar, each naming its avatar.
     const sigs=WEAPONS.filter(w=>w.signatureFor);
-    expect(sigs.length).toBe(16);
-    expect(new Set(sigs.map(w=>w.signatureFor)).size).toBe(16);
+    expect(sigs.length).toBe(17);
+    expect(new Set(sigs.map(w=>w.signatureFor)).size).toBe(17);
     for(const w of WEAPONS){
       expect(weaponById(w.id)).toBe(w);
       expect(WEAPONS[weaponIndexById(w.id)]).toBe(w);

@@ -26,9 +26,9 @@ const STOCK_CLIP_PREFS:Record<StockClipRole,string[]> = {
   run:['Run','RUN','run','Unsorted_Move','walk'],
   jump:['Jump_Start','Jump','JUMP','jump','Unsorted_Step'],
   hit:['Hurt','HURT','hit_reaction_giggle_tickles','hit','Hit','hurt','Unsorted_Gesture'],
-  death:['Death','death','Death_Fall','Death_Kneel','die','Hurt','HURT','hurt'],
-  gun:['Weapon_Fire','finger_gun_heart_x','ShardFan_Ranged','SPRAY_BLASTER_ATTACK','shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack','Unsorted_Gesture'],
-  aim:['Weapon_Aim','Idle','IDLE','aim','gun_idle','idle','Unsorted_Gesture'],
+  death:['DEATH','Death','death','Death_Fall','Death_Kneel','die','Hurt','HURT','hurt'],
+  gun:['WEAPON_FIRE','Weapon_Fire','finger_gun_heart_x','ShardFan_Ranged','SPRAY_BLASTER_ATTACK','shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack','Unsorted_Gesture'],
+  aim:['WEAPON_AIM','Weapon_Aim','Idle','IDLE','aim','gun_idle','idle','Unsorted_Gesture'],
 };
 const STOCK_CLIP_PATTERNS:Record<StockClipRole,RegExp> = {
   idle:/gun_idle|idle/i, walk:/walk/i, run:/run|sprint/i,
@@ -104,8 +104,15 @@ export const prepareAliceGlb=prepareAuthoredGlb;
 export function attachSignatureWeapon(glb:THREE.Group,
     operatorId:string):()=>void{
   let socket:THREE.Object3D|undefined;
-  glb.traverse(o=>{if(o.name==='WeaponSocket_R')socket=o});
-  if(!socket)return()=>{};
+  let bakedWeapon=false;
+  glb.traverse(o=>{
+    if(o.name==='WeaponSocket_R')socket=o;
+    // Mischief kit v5 ships her Chaos Sparkler baked into the GLB
+    // (weapon_root scale-animated by WEAPON_* clips) — attaching the
+    // signature weapon GLB too would double-gun her.
+    if(o.name==='chaos_sparkler')bakedWeapon=true;
+  });
+  if(!socket||bakedWeapon)return()=>{};
   let cancelled=false;
   const weaponId=signatureWeaponIdForAvatar(operatorId);
   void assets.loadWeapon(weaponId).then(loaded=>{
@@ -145,6 +152,10 @@ export class PlayerAvatar{
   private faceTexCache=new Map<string,THREE.Texture>();
   private expression='rest'; private expressionHoldSec=0;
   private blinkInSec=2.4; private blinkSec=0;
+  // Mischief kit v5 face blendshapes (grin/laugh/focus/surprised/hurt
+  // on the `face` mesh): grin on fire, hurt on hit, focus while aiming.
+  private morphMesh:THREE.Mesh|null=null;
+  private morphHoldSec=0;
 
   constructor(operatorId:string,skinId?:string){
     this.operatorId=operatorId;this.skinId=skinId;
@@ -193,6 +204,11 @@ export class PlayerAvatar{
       this.group.add(glb);
       this.source='glb';
       this.faceMat=null;
+      this.morphMesh=null;
+      glb.traverse(o=>{
+        if(o.name==='face'&&o instanceof THREE.Mesh
+          &&o.morphTargetDictionary)this.morphMesh=o;
+      });
       if(this.operatorId==='mila'){
         glb.traverse(o=>{
           if(o.name==='MilaFace'&&o instanceof THREE.Mesh)
@@ -263,13 +279,22 @@ export class PlayerAvatar{
         if(this.expression===name)apply(tex)},
       undefined,()=>{/* plate missing: rest face stays */});
   }
+  private setMorph(name:string,holdSec:number){
+    const m=this.morphMesh;
+    if(!m?.morphTargetDictionary||!m.morphTargetInfluences)return;
+    for(const k of Object.keys(m.morphTargetDictionary))
+      m.morphTargetInfluences[m.morphTargetDictionary[k]!]=k===name?1:0;
+    this.morphHoldSec=holdSec;
+  }
   /** Gun one-shot (shoot clip / procedural fire recoil). */
   fire(){
+    this.setMorph('grin',0.5);
     if(this.mixer&&this.roles?.gun)this.playRole('gun',false,0.45);
     else operatorFire(this.inner);
   }
   /** Hit flinch one-shot. */
   hit(){
+    this.setMorph('hurt',0.6);
     if(this.mixer&&this.roles?.hit)this.playRole('hit',false,0.6);
     else operatorHit(this.inner);
   }
@@ -291,6 +316,11 @@ export class PlayerAvatar{
         if(this.blinkInSec<=0){this.blinkInSec=2.6+Math.random()*2.4;
           this.blinkSec=0.13;this.setExpression('blink')}
       }
+    }
+    if(this.morphMesh){
+      if(this.morphHoldSec>0)this.morphHoldSec-=dt;
+      else if(st.aiming)this.setMorph('focus',0.1);
+      else this.setMorph('',0);
     }
     if(this.mixer&&this.roles){
       this.holdSec=Math.max(0,this.holdSec-dt);
