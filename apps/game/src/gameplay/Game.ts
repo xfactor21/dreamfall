@@ -37,6 +37,8 @@ import {platformPoseAt,platformCarryDelta,standingOnPlatform,
   volumeEffects,arenaContract,bossPhasesCrossed} from '../worlds/monument';
 import {input,WEAPON_NEXT,WEAPON_PREV,type AimMode} from '../input/InputManager';
 import {objectiveProgress,yawToward,formatClock} from './campaign';
+import {simplifyTask,buildRadar,createArrowState,stepArrowPhysics,
+  arrowTargetYaw,type RadarHud,type ArrowState} from './hudNav';
 import {MissionTracker,missionFor,secretByPickupId} from './missions';
 import {chapterGoalProgress,spawnPlanForChapter,shardPositions,abilityEffect,
   arenaWave,qualityScaler,initialQualityTier,MATTER_MAX} from './beta2';
@@ -56,6 +58,9 @@ export interface CampaignHud{
   chapter:number; title:string;
   objectiveIndex:number; objectiveTotal:number;
   label:string; hint:string; progress:string;
+  /** Short plain wording of label for the big tracker/popup text
+   *  (hudNav.simplifyTask); label/hint stay intact for other uses. */
+  simpleLabel:string;
   distM:number; bearingRad:number; // waypoint marker (relative to yaw)
   elapsedSec:number; parSec:number; clock:string;
   comms:string; toast:string; toastSeq:number;
@@ -96,6 +101,9 @@ export interface HudState{
   boss:BossHud|null;
   /** Active cinematic (input locked, third-person avatar visible). */
   cinematic:CinematicHud|null;
+  /** Corner radar (hudNav): facing-up, player-centred, normalized
+   *  -1..1. Null during cinematics / after finish; play only. */
+  radar:RadarHud|null;
 }
 export interface CinematicHud{
   kind:string;title:string;speaker:string;line:string;
@@ -741,7 +749,7 @@ export class Game{
       matter:100,goalLabel:'',envPrompt:'',envPromptId:'',
       envPromptKind:'',loadoutIndices:carried,
       inCover:false,inRiver:false,
-      mp:null,br:null,boss:null,cinematic:null};
+      mp:null,br:null,boss:null,cinematic:null,radar:null};
     const campaignHud=():CampaignHud|null=>{
       if(!isCampaign)return null;
       if(linear&&director){
@@ -749,11 +757,12 @@ export class Game{
         const wp=finished?linear.finish:(director.monumentPhase?.waypoint??sec.waypoint);
         const dx=wp.x-player.pos.x,dz=wp.z-player.pos.z;
         const phase=director.monumentPhase;
+        const label=finished?`${linear.title.toUpperCase()} COMPLETE — POINT B`
+          :phase?`${sec.monumentName??sec.title} — ${phase.label}`:sec.label;
         return{chapter:chapter.id,title:linear.title,
           objectiveIndex:director.sectionIndex+1,
           objectiveTotal:director.sectionTotal,
-          label:finished?`${linear.title.toUpperCase()} COMPLETE — POINT B`
-            :phase?`${sec.monumentName??sec.title} — ${phase.label}`:sec.label,
+          label,simpleLabel:simplifyTask(label),
           hint:phase?phase.hint:sec.hint,
           progress:finished?'✓ POINT B':director.progressLabel({
             alive:dummies.aliveCount,totalSpawned:sectionSpawned,
@@ -780,8 +789,9 @@ export class Game{
         const target=chapterId===3&&shardMeshes.find(m=>m.visible)
           ?shardMeshes.find(m=>m.visible)!.position:{x:0,z:0};
         const dx=target.x-player.pos.x,dz=target.z-player.pos.z;
+        const label=finished?`${chapter.title.toUpperCase()} COMPLETE`:chapter.goal.label;
         return{chapter:chapter.id,title:chapter.title,objectiveIndex:1,
-          objectiveTotal:1,label:finished?`${chapter.title.toUpperCase()} COMPLETE`:chapter.goal.label,
+          objectiveTotal:1,label,simpleLabel:simplifyTask(label),
           hint:chapter.lines[1]?.[1]??'',progress:prog.label,
           distM:Math.hypot(dx,dz),bearingRad:Math.atan2(-dx,-dz)-player.yaw,
           elapsedSec:match.timeMs/1000,parSec:chapter.parTimeSec,
@@ -796,17 +806,48 @@ export class Game{
       const prog=objectiveProgress(obj,{alive:dummies.aliveCount,
         total:dummies.totalCount,resonantKills,distToWaypoint:dist});
       const elapsedSec=match.timeMs/1000;
+      const label=finished?'GEARHEART RUN COMPLETE — POINT B':obj.label;
       return{chapter:chapter.id,title:chapter.title,
         objectiveIndex:Math.min(objectiveIndex+1,level.objectives.length),
         objectiveTotal:level.objectives.length,
-        label:finished?'GEARHEART RUN COMPLETE — POINT B':obj.label,
+        label,simpleLabel:simplifyTask(label),
         hint:obj.hint,progress:finished?'✓ NORTH GATE':prog.label,
         distM:dist,bearingRad:Math.atan2(-dx,-dz)-player.yaw,
         elapsedSec,parSec:level.parTimeSec,clock:formatClock(elapsedSec),
         comms:commsFor(objectiveIndex),toast,toastSeq,finished,
         secLabel:'',relicName:'',relicOwned:false,relicTeach:''};
     };
+    /** Current campaign destination (radar objective + 3D arrow/ring).
+     *  Mirrors campaignHud's waypoint choice per branch; null outside
+     *  campaign or once finished (completion overlay owns the screen). */
+    const currentWaypoint=():{x:number;y:number;z:number}|null=>{
+      if(!isCampaign||finished)return null;
+      if(linear&&director){
+        const wp=director.monumentPhase?.waypoint
+          ??director.section.waypoint;
+        return{x:wp.x,y:wp.y,z:wp.z};
+      }
+      if(!level){
+        const shard=chapterId===3
+          ?shardMeshes.find(m=>m.visible):undefined;
+        return shard?{x:shard.position.x,y:shard.position.y,
+          z:shard.position.z}:{x:0,y:player.pos.y,z:0};
+      }
+      const obj=level.objectives[
+        Math.min(objectiveIndex,level.objectives.length-1)]!;
+      return{x:obj.waypoint.x,y:obj.waypoint.y,z:obj.waypoint.z};
+    };
     const emitHud=()=>{hud.campaign=campaignHud();
+      // Radar rides the existing emit cadence (events + the 66ms
+      // hudTimer in the frame loop, ~15Hz during play).
+      // Campaign + practice only: BR/MP-arena enemies aren't in
+      // dummies, so a radar there would falsely read as "all clear".
+      hud.radar=cine.active||finished||!(isCampaign||isPractice)
+        ?null:buildRadar({
+        playerX:player.pos.x,playerZ:player.pos.z,yaw:player.yaw,
+        enemies:dummies.states().map(st=>({x:st.position.x,
+          z:st.position.z,boss:st.boss,dead:st.dead})),
+        objective:currentWaypoint()});
       hud.cinematic=cine.active&&cine.current?{kind:cine.current.kind,
         title:cine.current.title,
         speaker:cine.line()?.speaker??'',line:cine.line()?.line??''}:null;
@@ -2293,6 +2334,84 @@ if(monumentObj==='bell'){
       emitHud();
     };
 
+    // --- 3D objective arrow + destination marker (hudNav physics) ---
+    // Arrow floats ahead/above the player pointing at the waypoint;
+    // ring + beam mark the destination itself. Both hide within 6m,
+    // in menus/cinematics, and after finish. depthTest off so the
+    // nav aid reads through walls; scene-lifetime, no disposal.
+    const navArrow=new THREE.Group();
+    navArrow.rotation.order='YXZ';
+    const arrowShaftGeo=new THREE.CylinderGeometry(0.07,0.07,0.62,10);
+    arrowShaftGeo.rotateX(Math.PI/2); // cylinder Y axis -> Z
+    const arrowShaft=new THREE.Mesh(arrowShaftGeo,
+      new THREE.MeshStandardMaterial({color:'#ff2d95',
+        emissive:'#ff2d95',emissiveIntensity:1.6,transparent:true,
+        opacity:0.92,depthTest:false}));
+    arrowShaft.position.z=0.18; arrowShaft.renderOrder=50;
+    const arrowHeadGeo=new THREE.ConeGeometry(0.21,0.5,14);
+    arrowHeadGeo.rotateX(-Math.PI/2); // cone +Y tip -> -Z (forward)
+    const arrowHead=new THREE.Mesh(arrowHeadGeo,
+      new THREE.MeshStandardMaterial({color:'#ffc440',
+        emissive:'#ffc440',emissiveIntensity:1.8,transparent:true,
+        opacity:0.95,depthTest:false}));
+    arrowHead.position.z=-0.38; arrowHead.renderOrder=50;
+    navArrow.add(arrowShaft,arrowHead);
+    navArrow.visible=false; scene.add(navArrow);
+    const navMarker=new THREE.Group();
+    const navRingGeo=new THREE.TorusGeometry(1.6,0.09,10,40);
+    navRingGeo.rotateX(Math.PI/2); // lie flat on the ground plane
+    const navRing=new THREE.Mesh(navRingGeo,
+      new THREE.MeshStandardMaterial({color:'#ffc440',
+        emissive:'#ffc440',emissiveIntensity:1.7,transparent:true,
+        opacity:0.9,depthTest:false}));
+    navRing.position.y=0.25; navRing.renderOrder=49;
+    const navBeamMat=new THREE.MeshBasicMaterial({color:'#ff2d95',
+      transparent:true,opacity:0.16,side:THREE.DoubleSide,
+      depthWrite:false,depthTest:false,
+      blending:THREE.AdditiveBlending});
+    const navBeam=new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55,0.55,16,20,1,true),navBeamMat);
+    navBeam.position.y=8; navBeam.renderOrder=49;
+    navMarker.add(navRing,navBeam);
+    navMarker.visible=false; scene.add(navMarker);
+    let arrowState:ArrowState=createArrowState(0,0,0,0);
+    let navArrowWasVisible=false;
+    const navAnchor={x:0,y:0,z:0}; // reused, no per-frame allocation
+    const updateNavArrow=(dt:number)=>{
+      const wp=currentWaypoint();
+      const dist=wp?Math.hypot(wp.x-player.pos.x,wp.z-player.pos.z):0;
+      const show=!!wp&&this.mode==='play'&&!this.overlay
+        &&!cine.active&&dist>6;
+      navArrow.visible=show; navMarker.visible=show;
+      if(!show||!wp){navArrowWasVisible=false;return}
+      // Anchor ~2.6m ahead of the player, ~2.3m above their feet.
+      navAnchor.x=player.pos.x-Math.sin(player.yaw)*2.6;
+      navAnchor.y=player.pos.y+2.3;
+      navAnchor.z=player.pos.z-Math.cos(player.yaw)*2.6;
+      const targetYaw=arrowTargetYaw(wp.x-player.pos.x,
+        wp.z-player.pos.z);
+      if(!navArrowWasVisible){ // snap on (re)appear, no swoop-in
+        arrowState=createArrowState(navAnchor.x,navAnchor.y,
+          navAnchor.z,targetYaw);
+        navArrowWasVisible=true;
+      }
+      arrowState=stepArrowPhysics(arrowState,{dt,anchor:navAnchor,
+        targetYaw,timeSec:elapsed,beatPhase:(match.timeMs%500)/500,
+        reducedMotion:opts.reducedMotion});
+      navArrow.position.set(arrowState.x,
+        arrowState.y+arrowState.bob,arrowState.z);
+      // roll>0 banks right; THREE +z rotation banks left on screen.
+      navArrow.rotation.set(0,arrowState.yaw,-arrowState.roll);
+      navArrow.scale.setScalar(arrowState.scale);
+      navMarker.position.set(wp.x,wp.y,wp.z);
+      const ringPulse=opts.reducedMotion?1
+        :1+Math.sin(elapsed*4)*0.12;
+      navRing.scale.set(ringPulse,1,ringPulse);
+      navRing.rotation.y=elapsed*0.8;
+      navBeamMat.opacity=opts.reducedMotion?0.16
+        :0.13+0.06*(0.5+0.5*Math.sin(elapsed*4));
+    };
+
     let frameAvg=16,qualityTier=initialQualityTier(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,navigator.hardwareConcurrency||8,(navigator as {deviceMemory?:number}).deviceMemory||8),qualityMs=0;post.setTier(qualityTier);
     const loop=(now:number)=>{
       this.raf=requestAnimationFrame(loop);
@@ -2307,6 +2426,7 @@ if(monumentObj==='bell'){
           post.setTier(q.tier);}
       }
       const dt=frameMs/1000;
+      updateNavArrow(dt); // self-hides in menu/cinematic/finished
       if(this.mode==='play'&&this.overlay&&this.kind==='campaign'){
         this.acc=0; // no banked sim time: resume never fast-forwards
         input.poll(match.tick); // still read gamepad Start so it can unpause

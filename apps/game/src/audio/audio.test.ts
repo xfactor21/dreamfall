@@ -360,3 +360,152 @@ describe('weapons pack v3 sampled cues',()=>{
       .not.toThrow();
   });
 });
+
+import {vi,afterEach} from 'vitest';
+import {playableIndex,clampStepTime} from './engine';
+describe('0.24.19 audio audit: pure helpers',()=>{
+  it('playableIndex skips failed tracks, -1 when all failed',()=>{
+    const list=['a.mp3','b.mp3','c.mp3'];
+    expect(playableIndex(list,new Set(),1)).toBe(1);
+    expect(playableIndex(list,new Set(['b.mp3']),1)).toBe(0);
+    expect(playableIndex(list,new Set(list),0)).toBe(-1);
+    expect(playableIndex([],new Set(),0)).toBe(-1);
+    expect(playableIndex(list,new Set(),-1)).toBe(2); // wraps
+    expect(playableIndex(list,new Set(['c.mp3']),-1)).toBe(0);
+  });
+  it('clampStepTime resyncs after a hidden-tab gap, keeps normal steps',()=>{
+    expect(clampStepTime(10,10.05,0.125)).toBe(10); // slightly behind: ok
+    expect(clampStepTime(10,70,0.125)).toBeCloseTo(70.02); // 60s gap
+    expect(clampStepTime(10.1,10,0.125)).toBe(10.1); // ahead: untouched
+  });
+  it('wonderland approxSec covers measured file durations',()=>{
+    // ffprobe durations Dec 26: busy-window must not cut lines off.
+    const measured:Record<string,number>={'alice-help':3.10,
+      'alice-thanks':3.92,'hatter-tea':5.0,'hatter-riddle':4.85,
+      'cheshire-grin':4.09,'cheshire-vanish':3.96,'knight-halt':3.53,
+      'knight-paint':2.73};
+    for(const [id,sec] of Object.entries(measured))
+      expect(WONDERLAND_VOICE_LINES[id as keyof typeof
+        WONDERLAND_VOICE_LINES].approxSec).toBeGreaterThanOrEqual(sec);
+  });
+});
+
+// Fake WebAudio + media elements: enough surface for start/crossfade/
+// visibility/stop paths, which pure tests cannot reach.
+class FakeParam{value=0;setValueAtTime(){}linearRampToValueAtTime(){}
+  exponentialRampToValueAtTime(){}setTargetAtTime(){}
+  cancelScheduledValues(){}}
+class FakeNode{gain=new FakeParam();frequency=new FakeParam();
+  pan=new FakeParam();
+  Q=new FakeParam();threshold=new FakeParam();ratio=new FakeParam();
+  type='';buffer:unknown=null;loop=false;onended:unknown=null;
+  connect(){}disconnect(){}start(){}stop(){}}
+class FakeAudio{
+  static instances:FakeAudio[]=[];
+  src='';paused=true;loop=false;preload='';crossOrigin='';
+  private listeners=new Map<string,(()=>void)[]>();
+  constructor(){FakeAudio.instances.push(this)}
+  addEventListener(t:string,fn:()=>void){
+    this.listeners.set(t,[...(this.listeners.get(t)??[]),fn])}
+  fire(t:string){for(const fn of this.listeners.get(t)??[])fn()}
+  play(){this.paused=false;this.fire('playing');return Promise.resolve()}
+  pause(){this.paused=true}
+}
+class FakeCtx{
+  static instances:FakeCtx[]=[];
+  currentTime=0;state='running';sampleRate=48000;destination={};
+  oscillators=0;
+  constructor(){FakeCtx.instances.push(this)}
+  private node(){return new FakeNode()}
+  createGain(){return this.node()} createDynamicsCompressor(){return this.node()}
+  createConvolver(){return this.node()} createBiquadFilter(){return this.node()}
+  createStereoPanner(){return this.node()}
+  createMediaElementSource(){return this.node()}
+  createOscillator(){this.oscillators++;return this.node()}
+  createBufferSource(){return this.node()}
+  createBuffer(_c:number,len:number){
+    return{getChannelData:()=>new Float32Array(len),
+      copyToChannel(){}}}
+  resume(){this.state='running';return Promise.resolve()}
+  suspend(){this.state='suspended';return Promise.resolve()}
+}
+describe('0.24.19 audio audit: deck/visibility/stop behaviour',()=>{
+  let visHandler:(()=>void)|null=null;
+  const doc={hidden:false,addEventListener:(t:string,fn:()=>void)=>{
+    if(t==='visibilitychange')visHandler=fn}};
+  const setup=()=>{
+    FakeAudio.instances=[];FakeCtx.instances=[];visHandler=null;
+    doc.hidden=false;
+    vi.useFakeTimers();
+    vi.stubGlobal('AudioContext',FakeCtx);
+    vi.stubGlobal('Audio',FakeAudio);
+    vi.stubGlobal('document',doc);
+    const a=new AudioEngine();
+    expect(a.start()).toBe(true);
+    return a;
+  };
+  afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()});
+
+  it('A->B->A crossfade inside fade window does not pause active deck',()=>{
+    const a=setup(); // menu theme on deck B
+    a.setMusicMode('game'); // gameplay on deck A
+    a.setMusicMode('menu'); // back to deck B (dreamworld entry)
+    vi.advanceTimersByTime(3000); // all fade-out pause timers fire
+    const [deckA,deckB]=FakeAudio.instances;
+    expect(deckB!.src).toContain('menu-dreamworld');
+    expect(deckB!.paused).toBe(false); // active deck still playing
+    expect(deckA!.paused).toBe(true); // faded deck paused
+    a.stop();
+  });
+  it('hidden pauses both decks; visible resumes only the active one',()=>{
+    const a=setup();
+    a.setMusicMode('game'); // deck A active, deck B fading (unpaused)
+    const [deckA,deckB]=FakeAudio.instances;
+    expect(deckA!.paused).toBe(false);
+    doc.hidden=true; visHandler!();
+    expect(deckA!.paused).toBe(true);
+    expect(deckB!.paused).toBe(true);
+    doc.hidden=false; visHandler!();
+    expect(deckA!.paused).toBe(false);
+    expect(deckB!.paused).toBe(true);
+    a.stop();
+  });
+  it('stop() blocks visibility resume; start() resumes track + beat loop',()=>{
+    const a=setup();
+    const deckB=FakeAudio.instances[1]!;
+    expect(deckB.paused).toBe(false);
+    a.setMusicMode('off'); a.stop();
+    doc.hidden=false; visHandler!();
+    expect(deckB.paused).toBe(true); // stopped: no resurrection
+    const ctx=FakeCtx.instances[0]!;
+    const before=ctx.oscillators;
+    ctx.currentTime+=2; vi.advanceTimersByTime(500);
+    expect(ctx.oscillators).toBe(before); // beat timer dead while stopped
+    a.start();
+    ctx.currentTime+=2; vi.advanceTimersByTime(500);
+    expect(ctx.oscillators).toBeGreaterThan(before); // loop restarted
+    a.stop();
+  });
+  it('menu Dreamworld cap is not reset by re-asserting start()',()=>{
+    const a=setup();
+    a.setMusicMode('game'); a.setMusicMode('menu'); // dreamworld, cap armed
+    vi.advanceTimersByTime(60000);
+    a.start(); // gesture re-assert (App kick) must not push cap out
+    vi.advanceTimersByTime(46000+3000); // cap (105s) + fade pause
+    const playing=FakeAudio.instances.filter(e=>!e.paused);
+    expect(playing).toHaveLength(1);
+    expect(playing[0]!.src).toContain('menu-theme');
+    a.stop();
+  });
+  it('failed menu track is skipped on later menu entries',()=>{
+    const a=setup(); // menu-theme on deck B
+    const deckB=FakeAudio.instances[1]!;
+    expect(deckB.src).toContain('menu-theme');
+    deckB.fire('error'); // theme fails -> advance to dreamworld
+    a.setMusicMode('game'); a.setMusicMode('menu'); // entry lands on theme
+    const playing=FakeAudio.instances.filter(e=>!e.paused);
+    expect(playing.some(e=>e.src.includes('menu-dreamworld'))).toBe(true);
+    expect(playing.some(e=>e.src.includes('menu-theme'))).toBe(false);
+    a.stop();
+  });
+});

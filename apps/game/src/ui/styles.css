@@ -469,16 +469,35 @@ button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
 .vg-fire b{font-size:42px}.vg-small{width:calc(52px*var(--vg-scale));height:calc(52px*var(--vg-scale));border-radius:50%}
 .vg-small b{font-size:19px}.vg-small small{font-size:7px}
 .sec-badge{background:rgba(255,45,149,.85);color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;letter-spacing:.06em}
-.relic-chip{position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:7;background:rgba(7,3,15,.72);border:1px solid rgba(255,196,64,.75);color:#ffd97a;border-radius:999px;padding:3px 12px;font-weight:800;font-size:12px;pointer-events:none;max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.relic-chip{position:fixed;top:132px;left:50%;transform:translateX(-50%);z-index:7;background:rgba(7,3,15,.72);border:1px solid rgba(255,196,64,.75);color:#ffd97a;border-radius:999px;padding:3px 12px;font-weight:800;font-size:12px;pointer-events:none;max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .relic-chip.locked{border-color:rgba(160,160,190,.5);color:#b9b9d6}
 .relic-pause-line{border:1px solid rgba(255,196,64,.45);border-radius:10px;padding:8px 10px}
-@media(max-width:640px){.relic-chip{top:80px;font-size:11px}}
-.objective-tracker{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:7;background:rgba(7,3,15,.72);border:1px solid rgba(34,211,238,.7);border-radius:999px;padding:6px 14px;font-weight:900;font-size:13px;pointer-events:none;max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mission-popup{position:fixed;top:18%;left:50%;transform:translateX(-50%);z-index:8;background:rgba(7,3,15,.88);border:1px solid #ff2d95;border-radius:16px;padding:12px 18px;text-align:center;pointer-events:none;max-width:min(440px,88vw);animation:missionpop 4.5s forwards}
-.mission-popup b{display:block;font-size:17px}.mission-popup small{color:#cbb8ff}
+@media(max-width:640px){.relic-chip{top:122px;font-size:11px}}
+.objective-tracker{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:7;background:rgba(7,3,15,.78);border:1px solid rgba(34,211,238,.7);border-radius:18px;padding:8px 18px;font-weight:900;pointer-events:none;max-width:min(560px,92vw);display:flex;gap:12px;align-items:center;text-shadow:0 2px 8px #000}
+.obj-arrow{color:#ffc440;font-size:20px;flex:none}
+.obj-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.obj-main{font-size:21px;line-height:1.15;white-space:normal;overflow-wrap:break-word}
+.obj-sub{font-size:12px;color:#cbb8ff;font-weight:800}
+.mission-popup{position:fixed;top:18%;left:50%;transform:translateX(-50%);z-index:8;background:rgba(7,3,15,.88);border:1px solid #ff2d95;border-radius:16px;padding:14px 20px;text-align:center;pointer-events:none;max-width:min(480px,88vw);animation:missionpop 4.5s forwards}
+.mission-popup b{display:block;font-size:24px;line-height:1.15;margin:4px 0}
+.mission-popup small{display:block;color:#cbb8ff;font-size:13px;line-height:1.35}
 @keyframes missionpop{0%{opacity:0;transform:translate(-50%,-12px)}8%,82%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;visibility:hidden}}
+/* Corner radar (facing-up): top-right, drops below the MP roster. */
+.radar{position:fixed;top:64px;right:14px;width:132px;height:132px;z-index:7;pointer-events:none;filter:drop-shadow(0 4px 14px rgba(0,0,0,.65))}
+.radar.below-mp{top:228px}
+.radar-bg{fill:rgba(7,3,15,.78);stroke:rgba(34,211,238,.8);stroke-width:1.4}
+.radar-ring{fill:none;stroke:rgba(139,92,246,.45);stroke-width:1}
+.radar-cross{stroke:rgba(139,92,246,.35);stroke-width:1}
+.radar-cone{fill:rgba(34,211,238,.14)}
+.radar-enemy{fill:#ff3b30;stroke:rgba(0,0,0,.55);stroke-width:.8}
+.radar-boss{fill:#ff2d95;stroke:#fff;stroke-width:1.2}
+.radar-objective{fill:#ffc440;stroke:#fff3d6;stroke-width:1}
+.radar-objective.edge{animation:radar-edge-pulse 1s ease-in-out infinite}
+@keyframes radar-edge-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.radar-player{fill:#fff;stroke:#22d3ee;stroke-width:1.2}
+@media(prefers-reduced-motion:reduce){.radar-objective.edge{animation:none}}
 .br-minimal{position:fixed;top:12px;left:14px;z-index:7;display:flex;gap:14px;font-weight:900;text-shadow:0 2px 8px #000;pointer-events:none}
-@media(max-width:640px){.objective-tracker{top:48px;font-size:11px}.mission-popup{top:14%}}
+@media(max-width:640px){.objective-tracker{top:48px;left:10px;transform:none;padding:6px 12px;max-width:calc(100vw - 132px)}.obj-main{font-size:19px}.obj-sub{font-size:11px}.mission-popup{top:14%}.mission-popup b{font-size:22px}.radar{top:56px;right:10px;width:104px;height:104px}.radar.below-mp{top:204px}.relic-chip{top:auto;bottom:196px}}
 
 /* Wonderland Ch.4 loading screen — Queen holding Alice's cage keyframe */
 .wonderland-loading{position:fixed;inset:0;z-index:30;pointer-events:none;background:#0a0212 url('/brand/wonderland-loading.jpg') center/cover no-repeat;animation:wonderlandload 3.6s ease forwards}

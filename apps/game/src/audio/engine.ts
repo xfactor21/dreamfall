@@ -307,6 +307,25 @@ export function nextPlaylistIndex(current:number,length:number,
   if(next===current)next=(next+1)%length;
   return next;
 }
+/** Index of a playable (not previously failed) track, preferring
+ *  `preferred`; -1 when every track has failed (synth fallback).
+ *  Without this, randomly landing on a failed track early-returned
+ *  in crossfadeTo with no error event to advance from — silence. */
+export function playableIndex(list:readonly string[],
+    failed:ReadonlySet<string>,preferred:number):number{
+  if(!list.length)return -1;
+  const p=((preferred%list.length)+list.length)%list.length;
+  if(!failed.has(list[p]!))return p;
+  return list.findIndex(t=>!failed.has(t));
+}
+/** Scheduler catch-up clamp (pure): after a hidden tab throttles the
+ *  25 ms interval, nextStepTime can be minutes behind ctx time;
+ *  scheduling every missed 16th in the past fires them all at once
+ *  (burst/clip on return). Resync to now instead. */
+export function clampStepTime(next:number,now:number,
+    stepDur:number):number{
+  return next<now-stepDur*2?now+0.02:next;
+}
 /** Menu rotation (Chris Dec 24): DREAMFALL theme alternates with his
  *  Dreamworld song on menu returns; Dreamworld plays ~1m45s then fades
  *  back to the DREAMFALL theme. */
@@ -321,6 +340,8 @@ export function menuTrackForEntry(entry:number){
 }
 
 /** Wonderland character voices (0.23): Alice / Hatter / Cheshire /
+ *  approxSec = measured file duration (ffprobe) — under-estimates
+ *  let the next line cut the previous one off mid-sentence.
  *  Card Knight. The female boss voice is the RED QUEEN (above) — never
  *  leXy. Files in public/voice/wonderland/. */
 export type WonderlandVoiceId='alice-help'|'alice-thanks'|'hatter-tea'|
@@ -330,28 +351,28 @@ export const WONDERLAND_VOICE_LINES:Record<WonderlandVoiceId,
   {src:string;speaker:string;text:string;approxSec:number;
    cooldownMs:number}> = {
   'alice-help':{src:'voice/wonderland/alice-help.mp3',speaker:'ALICE',
-    approxSec:3,cooldownMs:60000,
+    approxSec:3.2,cooldownMs:60000,
     text:'Dreamer! Up here — the cage key, please, hurry!'},
   'alice-thanks':{src:'voice/wonderland/alice-thanks.mp3',speaker:'ALICE',
-    approxSec:3,cooldownMs:60000,
+    approxSec:4,cooldownMs:60000,
     text:'You came back for me. I knew the dream would.'},
   'hatter-tea':{src:'voice/wonderland/hatter-tea.mp3',speaker:'MAD HATTER',
-    approxSec:4,cooldownMs:60000,
+    approxSec:5,cooldownMs:60000,
     text:'No room! No room! …Oh, very well. One cup, then chaos.'},
   'hatter-riddle':{src:'voice/wonderland/hatter-riddle.mp3',
-    speaker:'MAD HATTER',approxSec:3.5,cooldownMs:60000,
+    speaker:'MAD HATTER',approxSec:4.9,cooldownMs:60000,
     text:'Why is a dream like a writing desk? Because both bite.'},
   'cheshire-grin':{src:'voice/wonderland/cheshire-grin.mp3',
-    speaker:'CHESHIRE',approxSec:3,cooldownMs:60000,
+    speaker:'CHESHIRE',approxSec:4.1,cooldownMs:60000,
     text:"We're all mad here. You fit right in."},
   'cheshire-vanish':{src:'voice/wonderland/cheshire-vanish.mp3',
-    speaker:'CHESHIRE',approxSec:2.5,cooldownMs:60000,
+    speaker:'CHESHIRE',approxSec:4,cooldownMs:60000,
     text:"Now you see me… now you don't."},
   'knight-halt':{src:'voice/wonderland/knight-halt.mp3',
-    speaker:'CARD KNIGHT',approxSec:2.5,cooldownMs:25000,
+    speaker:'CARD KNIGHT',approxSec:3.6,cooldownMs:25000,
     text:'Halt! By order of the Red Queen!'},
   'knight-paint':{src:'voice/wonderland/knight-paint.mp3',
-    speaker:'CARD KNIGHT',approxSec:2.5,cooldownMs:25000,
+    speaker:'CARD KNIGHT',approxSec:2.8,cooldownMs:25000,
     text:'Paint them red! For the Queen!'},
 };
 
@@ -505,6 +526,9 @@ export class AudioEngine{
   private adaptiveState:AdaptiveState|null=null;
   private levelTrackIndex=0;
   private musicPlaying=false;   // track confirmed playing (synth off)
+  private stopped=false;        // stop() called: no playback until start()
+  private crossfadeGen=0;       // stale play() promises must not flip state
+  private sampleFailed=new Set<string>(); // failed pack/tea fetches
   private musicFailed=new Set<string>(); // failed track srcs
   private brTrackIndex=Math.floor(Math.random()*BR_PLAYLIST.length);
   private voiceEl:HTMLAudioElement|null=null;
@@ -538,8 +562,18 @@ export class AudioEngine{
   /** Create/resume the context and start the beat loop. Call from a user
    *  gesture. Returns false (no throw) when WebAudio is unavailable. */
   start():boolean{
+    this.stopped=false;
     if(this.ctx){
-      if(this.ctx.state==='suspended')void this.ctx.resume();
+      // 'interrupted' (iOS) as well as 'suspended' needs resume().
+      if(this.ctx.state!=='running')
+        void this.ctx.resume().catch(()=>{});
+      if(!this.timer){ // stop() cleared it: restart the beat loop
+        this.step=0;
+        this.nextStepTime=this.ctx.currentTime+0.08;
+        this.startedAtCtx=this.nextStepTime;
+        this.timer=setInterval(()=>this.schedule(),25);
+        this.schedule();
+      }
       this.applyMusicMode();
       return true;
     }
@@ -576,7 +610,7 @@ export class AudioEngine{
     this.applyVolume(); this.applyIntensity();
     this.applyChapter();
     this.startBed();
-    if(ctx.state==='suspended')void ctx.resume();
+    if(ctx.state!=='running')void ctx.resume().catch(()=>{});
     this.step=0;
     this.nextStepTime=ctx.currentTime+0.08;
     this.startedAtCtx=this.nextStepTime;
@@ -587,8 +621,20 @@ export class AudioEngine{
   }
   /** Suspend the loop (context kept for a fast restart via start()). */
   stop(){
+    this.stopped=true;
     this.musicEl?.pause(); this.deckB?.el.pause();
     this.voiceEl?.pause(); this.musicPlaying=false;
+    this.voiceBusyUntil=0;
+    // Ambience/beam loops are buffer sources: suspending the context
+    // only silences them — they'd resume looping on the next start()
+    // even outside their section. Kill them outright.
+    for(const loop of[this.teaLoop,this.castleLoop]){
+      if(!loop)continue;
+      try{loop.src.stop()}catch{/* already stopped */}
+      try{loop.gain.disconnect()}catch{/* noop */}
+    }
+    this.teaLoop=null; this.castleLoop=null;
+    this.stopPackBeam();
     if(this.menuCapTimer){clearTimeout(this.menuCapTimer);
       this.menuCapTimer=null}
     if(this.timer){clearInterval(this.timer);this.timer=null}
@@ -618,8 +664,12 @@ export class AudioEngine{
     this._musicMode='game';
     if(changed){
       const list=state==='battle'?def.battle:def.calm;
-      this.levelTrackIndex=nextPlaylistIndex(-1,list.length);
-      this.crossfadeTo(list[this.levelTrackIndex]!,
+      this.levelTrackIndex=playableIndex(list,this.musicFailed,
+        nextPlaylistIndex(-1,list.length));
+      if(this.levelTrackIndex<0){this.musicPlaying=false;
+        this.currentSrc='';
+        this.musicEl?.pause();this.deckB?.el.pause()}
+      else this.crossfadeTo(list[this.levelTrackIndex]!,
         state==='battle'?def.battleGain:def.calmGain,false);
     }
     return true;
@@ -645,11 +695,20 @@ export class AudioEngine{
         this.wireDeck(this.musicEl,0);
         if(typeof document!=='undefined')
           document.addEventListener('visibilitychange',()=>{
+            if(document.hidden){
+              // Both decks: the fading-out deck is still audible.
+              this.musicEl?.pause(); this.deckB?.el.pause();
+              this.voiceEl?.pause(); this.voiceBusyUntil=0;
+              return;
+            }
+            if(this.stopped||this._musicMode==='off'||!this.currentSrc)
+              return;
+            // Browsers may suspend/interrupt the context in the
+            // background; playing into it advances the track silently.
+            if(this.ctx&&this.ctx.state!=='running')
+              void this.ctx.resume().catch(()=>{});
             const el=this.activeDeck===0?this.musicEl:this.deckB?.el;
-            if(!el)return;
-            if(document.hidden)el.pause();
-            else if(this._musicMode!=='off')
-              void el.play().catch(()=>{});
+            if(el)void el.play().catch(()=>{});
           });
       }
       if(!this.deckB){
@@ -684,22 +743,17 @@ export class AudioEngine{
     if(this.levelKey&&this.adaptiveState){
       const def=levelMusicFor(this.levelKey)!;
       const list=this.adaptiveState==='battle'?def.battle:def.calm;
-      const ok=list.filter(t=>!this.musicFailed.has(t));
-      if(!ok.length)return; // synth fallback
-      this.levelTrackIndex=nextPlaylistIndex(this.levelTrackIndex,
-        list.length);
-      if(this.musicFailed.has(list[this.levelTrackIndex]!))
-        this.levelTrackIndex=list.indexOf(ok[0]!);
+      this.levelTrackIndex=playableIndex(list,this.musicFailed,
+        nextPlaylistIndex(this.levelTrackIndex,list.length));
+      if(this.levelTrackIndex<0)return; // synth fallback
       this.crossfadeTo(list[this.levelTrackIndex]!,
         this.adaptiveState==='battle'?def.battleGain:def.calmGain,false);
       return;
     }
     if(this._musicMode==='br'){
-      if(!BR_PLAYLIST.some(t=>!this.musicFailed.has(t)))return;
-      this.brTrackIndex=nextBrTrackIndex(this.brTrackIndex);
-      if(this.musicFailed.has(BR_PLAYLIST[this.brTrackIndex]!))
-        this.brTrackIndex=BR_PLAYLIST.findIndex(
-          t=>!this.musicFailed.has(t));
+      this.brTrackIndex=playableIndex(BR_PLAYLIST,this.musicFailed,
+        nextBrTrackIndex(this.brTrackIndex));
+      if(this.brTrackIndex<0)return; // synth fallback
       this.crossfadeTo(BR_PLAYLIST[this.brTrackIndex]!,
         MUSIC_TRACKS.br.gain,false);
       return;
@@ -712,51 +766,94 @@ export class AudioEngine{
   /** Dual-deck crossfade (2.5s): fade the idle deck in, old deck out. */
   private crossfadeTo(src:string,gain:number,loop:boolean){
     if(!this.ensureDecks()||!this.ctx)return;
-    if(this.menuCapTimer){clearTimeout(this.menuCapTimer);
-      this.menuCapTimer=null}
-    if(this.musicFailed.has(src)){this.musicPlaying=false;return}
+    if(this.musicFailed.has(src)){
+      // Pause whatever is playing: leaving the old track audible
+      // while musicPlaying=false double-plays it under the synth.
+      this.musicEl?.pause(); this.deckB?.el.pause();
+      this.musicPlaying=false; this.currentSrc=''; return;
+    }
     const url=this.trackUrl(src);
-    const curEl=this.activeDeck===0?this.musicEl!:this.deckB!.el;
-    if(this.currentSrc===src&&curEl.src===url&&!curEl.paused){
-      const g=this.activeDeck===0?this.musicGain!:this.deckB!.gain;
-      g.gain.setTargetAtTime(gain,this.ctx.currentTime,0.6);
+    const curDeck=this.activeDeck;
+    const curEl=curDeck===0?this.musicEl!:this.deckB!.el;
+    const curGain=curDeck===0?this.musicGain!:this.deckB!.gain;
+    const t=this.ctx.currentTime;
+    // Never start playback in a hidden tab or after stop(): the
+    // visibility handler / start() resumes the active deck instead.
+    const canPlay=!this.stopped&&
+      !(typeof document!=='undefined'&&document.hidden);
+    if(this.currentSrc===src&&curEl.src===url){
+      // Same track already on the active deck: keep position (resume
+      // if paused by visibility/stop/ended), just retarget gain.
+      // Deliberately leaves menuCapTimer alone — applyMusicMode is
+      // re-asserted on every user gesture and must not reset the cap.
+      curEl.loop=loop;
+      curGain.gain.cancelScheduledValues(t);
+      curGain.gain.setValueAtTime(curGain.gain.value,t);
+      curGain.gain.setTargetAtTime(gain,t,0.6);
+      if(curEl.paused&&canPlay){
+        const gen=++this.crossfadeGen;
+        void curEl.play()
+          .then(()=>{if(gen===this.crossfadeGen)this.musicPlaying=true})
+          .catch(()=>{if(gen===this.crossfadeGen)this.musicPlaying=false});
+      }
       return;
     }
-    const nextDeck=this.activeDeck===0?1:0;
+    if(this.menuCapTimer){clearTimeout(this.menuCapTimer);
+      this.menuCapTimer=null}
+    const gen=++this.crossfadeGen;
+    const nextDeck=curDeck===0?1:0;
     const nextEl=nextDeck===0?this.musicEl!:this.deckB!.el;
     const nextGain=nextDeck===0?this.musicGain!:this.deckB!.gain;
-    const oldEl=curEl;
-    const oldGain=this.activeDeck===0?this.musicGain!:this.deckB!.gain;
+    const oldEl=curEl,oldGain=curGain;
     this.activeDeck=nextDeck; this.currentSrc=src;
     nextEl.loop=loop;
     if(nextEl.src!==url)nextEl.src=url;
-    const t=this.ctx.currentTime;
     nextGain.gain.cancelScheduledValues(t);
     nextGain.gain.setValueAtTime(0,t);
     nextGain.gain.linearRampToValueAtTime(gain,t+2.5);
     oldGain.gain.cancelScheduledValues(t);
     oldGain.gain.setValueAtTime(oldGain.gain.value,t);
     oldGain.gain.linearRampToValueAtTime(0,t+2.5);
-    void nextEl.play().then(()=>{this.musicPlaying=true})
-      .catch(()=>{this.musicPlaying=false});
-    setTimeout(()=>{if(this.activeDeck!==nextDeck||oldEl!==nextEl)
-      oldEl.pause()},2700);
+    if(canPlay)void nextEl.play()
+      .then(()=>{if(gen===this.crossfadeGen)this.musicPlaying=true})
+      .catch(()=>{if(gen===this.crossfadeGen)this.musicPlaying=false});
+    // Pause the faded deck — unless a newer crossfade made it the
+    // active deck again (A->B->A inside 2.7s: battle/calm flip,
+    // menu->game->menu). Pausing it then silenced all music while
+    // musicPlaying stayed true, suppressing the synth fallback too.
+    setTimeout(()=>{if(this.activeDeck!==curDeck)oldEl.pause()},2700);
   }
   private applyMusicMode(){
     if(this.levelKey&&this.adaptiveState){
       const def=levelMusicFor(this.levelKey)!;
       const list=this.adaptiveState==='battle'?def.battle:def.calm;
-      this.crossfadeTo(list[this.levelTrackIndex%list.length]!,
+      this.levelTrackIndex=playableIndex(list,this.musicFailed,
+        this.levelTrackIndex);
+      if(this.levelTrackIndex<0){this.musicPlaying=false;
+        this.currentSrc='';
+        this.musicEl?.pause();this.deckB?.el.pause();return}
+      this.crossfadeTo(list[this.levelTrackIndex]!,
         this.adaptiveState==='battle'?def.battleGain:def.calmGain,false);
       return;
     }
     if(this._musicMode==='menu'){
       if(this.menuEntry<0)this.menuEntry=0;
-      const track=menuTrackForEntry(this.menuEntry);
+      let track=menuTrackForEntry(this.menuEntry);
+      if(this.musicFailed.has(track.src)){
+        // Skip a failed menu track instead of going silent until the
+        // next menu entry happens to land on the other one.
+        const other=menuTrackForEntry(this.menuEntry+1);
+        if(!this.musicFailed.has(other.src)){
+          this.menuEntry++; track=other;
+        }
+      }
       this.crossfadeTo(track.src,track.gain,false);
-      if(track.capSec>0&&typeof setTimeout!=='undefined'){
+      if(track.capSec>0&&!this.menuCapTimer){
         // Dreamworld ~1m45s, then fade back to the DREAMFALL theme.
+        // Armed once per track: re-asserting menu mode on every
+        // gesture must not keep pushing the cap out.
         this.menuCapTimer=setTimeout(()=>{
+          this.menuCapTimer=null;
           if(this._musicMode!=='menu')return;
           this.menuEntry++;
           this.applyMusicMode();
@@ -769,8 +866,12 @@ export class AudioEngine{
       this.musicEl?.pause(); this.deckB?.el.pause();
       this.musicPlaying=false; this.currentSrc=''; return;
     }
+    if(this._musicMode==='br')
+      this.brTrackIndex=playableIndex(BR_PLAYLIST,this.musicFailed,
+        this.brTrackIndex);
     const src=this._musicMode==='br'
-      ?BR_PLAYLIST[this.brTrackIndex]!:baseTrack.src;
+      ?(this.brTrackIndex>=0?BR_PLAYLIST[this.brTrackIndex]!:baseTrack.src)
+      :baseTrack.src;
     this.crossfadeTo(src,baseTrack.gain,this._musicMode==='game');
   }
   /** Chapter 1-6 or world id: ambient bed, reverb tail, motif. */
@@ -859,6 +960,7 @@ export class AudioEngine{
         this.voiceGain.gain.value=1.15;
         src.connect(this.voiceGain); this.voiceGain.connect(this.sfxBus);
       }
+      if(this.voiceGain)this.voiceGain.gain.value=1.15;
       const base=(typeof import.meta!=='undefined'&&
         (import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL)||'./';
       this.voiceEl.src=new URL(line.src,new URL(base,
@@ -895,6 +997,7 @@ export class AudioEngine{
         this.voiceGain.gain.value=1.1;
         src.connect(this.voiceGain); this.voiceGain.connect(this.sfxBus);
       }
+      if(this.voiceGain)this.voiceGain.gain.value=1.1;
       this.voiceEl.src=this.trackUrl(line.src);
       this.voiceLastAt.set(id,now);
       this.voiceBusyUntil=now+line.approxSec*1000;
@@ -999,7 +1102,8 @@ export class AudioEngine{
   // ---- Tea Party sampled cues (0.24.3) --------------------------------
   private preloadTeaFile(path:string){
     if(!this.ctx||typeof fetch==='undefined')return;
-    if(this.teaBuffers.has(path)||this.teaLoading.has(path))return;
+    if(this.teaBuffers.has(path)||this.teaLoading.has(path)||
+      this.sampleFailed.has(path))return;
     this.teaLoading.add(path);
     const ctx=this.ctx;
     void fetch(this.trackUrl(path))
@@ -1007,7 +1111,8 @@ export class AudioEngine{
         return r.arrayBuffer()})
       .then(buf=>ctx.decodeAudioData(buf))
       .then(decoded=>{this.teaBuffers.set(path,decoded)})
-      .catch(()=>{/* synth flavour SFX remains the fallback */})
+      .catch(()=>{this.sampleFailed.add(path);
+        /* synth flavour SFX remains the fallback; no refetch spam */})
       .finally(()=>{this.teaLoading.delete(path)});
   }
   /** Warm the defend/cutscene cues (call on Ch.4 section enter so
@@ -1047,9 +1152,11 @@ export class AudioEngine{
    *  clink/stir one-shots up close. Game calls per frame with the
    *  distance to the table, or null when the section is inactive. */
   teaPartyAmbience(dist:number|null){
-    if(!this.ctx||!this.sfxBus||dist===null||dist>=22){
+    if(!this.ctx||!this.sfxBus||this.stopped||dist===null||
+        dist>=22){
       if(this.teaLoop){
         try{this.teaLoop.src.stop()}catch{/* already stopped */}
+        try{this.teaLoop.gain.disconnect()}catch{/* noop */}
         this.teaLoop=null;
       }
       return;
@@ -1110,9 +1217,11 @@ export class AudioEngine{
    *  centre (full <=8 m, silent >=26 m). Game calls per frame with
    *  the distance while inside the hall, or null outside it. */
   castleAmbience(dist:number|null){
-    if(!this.ctx||!this.sfxBus||dist===null||dist>=26){
+    if(!this.ctx||!this.sfxBus||this.stopped||dist===null||
+        dist>=26){
       if(this.castleLoop){
         try{this.castleLoop.src.stop()}catch{/* already stopped */}
+        try{this.castleLoop.gain.disconnect()}catch{/* noop */}
         this.castleLoop=null;
       }
       return;
@@ -1142,6 +1251,8 @@ export class AudioEngine{
   private schedule(){
     if(!this.ctx)return;
     const stepDur=60/BPM/4; // 0.125s
+    this.nextStepTime=clampStepTime(this.nextStepTime,
+      this.ctx.currentTime,stepDur);
     while(this.nextStepTime<this.ctx.currentTime+0.14){
       this.scheduleStep(this.step,this.nextStepTime);
       this.nextStepTime+=stepDur;
@@ -1338,14 +1449,15 @@ export class AudioEngine{
     const path=packAudioCuePath(weaponId,this.weaponSkin(weaponId),cue);
     if(!path)return;
     const key=this.packCueKey(weaponId,cue);
-    if(this.packBuffers.has(key)||this.packLoading.has(key))return;
+    if(this.packBuffers.has(key)||this.packLoading.has(key)||
+      this.sampleFailed.has(key))return;
     const ctx=this.ctx;
     const p=fetch(this.trackUrl(path))
       .then(r=>{if(!r.ok)throw new Error(String(r.status));
         return r.arrayBuffer()})
       .then(buf=>ctx.decodeAudioData(buf))
       .then(decoded=>{this.packBuffers.set(key,decoded);return decoded})
-      .catch(()=>null)
+      .catch(()=>{this.sampleFailed.add(key);return null})
       .finally(()=>{this.packLoading.delete(key)});
     this.packLoading.set(key,p);
   }

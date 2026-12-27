@@ -39,6 +39,32 @@ function Slider({label,value,min,max,step,format,onChange}:{
       onChange={e=>onChange(Number(e.target.value))}/>
     <b>{format(value)}</b></label>);
 }
+/** Corner radar: facing-up (top = where you look), player-centred.
+ *  Red dots = enemies in range, bigger pink = boss, gold diamond =
+ *  objective (pulsing on the rim when it's beyond radar range). */
+function RadarView({radar,belowMp}:{radar:NonNullable<HudState['radar']>;
+    belowMp:boolean}){
+  const R=46; // normalized -1..1 -> SVG units (viewBox -50..50)
+  const obj=radar.objective;
+  return(<svg className={`radar${belowMp?' below-mp':''}`}
+    viewBox="-50 -50 100 100" role="img"
+    aria-label={`Radar, facing up: ${radar.enemies.length} `+
+      `${radar.enemies.length===1?'enemy':'enemies'} within `+
+      `${radar.rangeM} metres${obj?', gold diamond is the objective':''}`}>
+    <circle cx="0" cy="0" r="49" className="radar-bg"/>
+    <circle cx="0" cy="0" r="32.7" className="radar-ring"/>
+    <circle cx="0" cy="0" r="16.3" className="radar-ring"/>
+    <line x1="-49" y1="0" x2="49" y2="0" className="radar-cross"/>
+    <line x1="0" y1="-49" x2="0" y2="49" className="radar-cross"/>
+    <path d="M0 0 L-13 -47 A49 49 0 0 1 13 -47 Z" className="radar-cone"/>
+    {radar.enemies.map((e,i)=>(<circle key={i} cx={e.x*R} cy={e.y*R}
+      r={e.boss?4.4:2.8} className={e.boss?'radar-boss':'radar-enemy'}/>))}
+    {obj&&(<rect x={obj.x*R-4} y={obj.y*R-4} width="8" height="8"
+      transform={`rotate(45 ${obj.x*R} ${obj.y*R})`}
+      className={`radar-objective${obj.edge?' edge':''}`}/>)}
+    <path d="M0 -6.5 L4.5 5 L0 2.4 L-4.5 5 Z" className="radar-player"/>
+  </svg>);
+}
 /** Full controls map — pause menu + main-menu overlay (A1/A5). */
 function ControlsMap({device}:{device:DeviceKind}){
   return(<div className="controls-map">
@@ -251,11 +277,18 @@ export function App(){
   // Menu theme: browsers need a gesture before audio; first tap/key
   // anywhere starts the engine + vocal menu track (settings respected).
   useEffect(()=>{
+    // 0.24.20: mode is asserted on the FIRST gesture only. Re-asserting
+    // on every click/key cleared Wonderland adaptive battle/calm music
+    // (mode 'br' for BR/arena/MP) and forced two crossfades per input;
+    // start() owns mode changes after that. Volume/mute still re-apply
+    // (cheap, and covers a suspended-context resume on gesture).
+    let kicked=false;
     const kick=()=>{audio.start();
       audio.setVolume(saveRef.current.audioVolume);
       audio.setMuted(saveRef.current.muted);
-      audio.setMusicMode(stateRef.current.playing
-        ?musicModeForKind(stateRef.current.kind):'menu')};
+      if(!kicked){kicked=true;
+        audio.setMusicMode(stateRef.current.playing
+          ?musicModeForKind(stateRef.current.kind):'menu')}};
     addEventListener('pointerdown',kick); addEventListener('keydown',kick);
     return()=>{removeEventListener('pointerdown',kick);
       removeEventListener('keydown',kick)};
@@ -1508,11 +1541,16 @@ export function App(){
         {!completion&&<button className="pause-btn" aria-label={device==='keyboard'?'Pause (Esc or P)':'Pause'}
           onClick={()=>setPaused(true)}>❚❚ <span>PAUSE</span></button>}
       </div>)}
-      {hud.campaign&&!completion&&(<>
+      {hud.campaign&&!completion&&!hud.cinematic&&(<>
         <div className="objective-tracker">
           <span className="obj-arrow" style={{transform:`rotate(${hud.campaign.bearingRad}rad)`}}>◆</span>
-          {' '}{hud.campaign.secLabel&&<b className="sec-badge">{hud.campaign.secLabel}</b>}
-          {' '}{hud.campaign.progress} · {Math.round(hud.campaign.distM)}m · {hud.campaign.label}
+          <span className="obj-text">
+            <span className="obj-main">{hud.campaign.simpleLabel}</span>
+            <span className="obj-sub">
+              {hud.campaign.secLabel&&<b className="sec-badge">{hud.campaign.secLabel}</b>}
+              {' '}{hud.campaign.progress} · {Math.round(hud.campaign.distM)}m
+            </span>
+          </span>
         </div>
         {hud.campaign.relicName&&(
           <div className={`relic-chip ${hud.campaign.relicOwned?'owned':'locked'}`}
@@ -1522,7 +1560,7 @@ export function App(){
           </div>)}
         <div key={`${hud.campaign.chapter}-${hud.campaign.objectiveIndex}`} className="mission-popup">
           <small>CHAPTER {hud.campaign.chapter} · OBJECTIVE {hud.campaign.objectiveIndex}/{hud.campaign.objectiveTotal}</small>
-          <b>{hud.campaign.label}</b><small>{hud.campaign.hint}</small>
+          <b>{hud.campaign.simpleLabel}</b><small>{hud.campaign.hint}</small>
         </div>
       </>)}
       {hud.boss&&!completion&&(
@@ -1573,6 +1611,8 @@ export function App(){
               :` — ${pl.kills}K / ${pl.deaths}D`}</div>))}
         {hud.mp.feed.slice(0,3).map((f,i)=><div key={i} style={{opacity:0.75}}>{f}</div>)}
       </div>)}
+      {hud.radar&&!paused&&!completion&&!hud.cinematic&&(
+        <RadarView radar={hud.radar} belowMp={!!hud.mp}/>)}
       {hud.envPrompt&&!paused&&!completion&&(
         <div className={`env-prompt${hud.inCover?' cover':''}${hud.inRiver?' river':''}`}>
           {hud.envPrompt}

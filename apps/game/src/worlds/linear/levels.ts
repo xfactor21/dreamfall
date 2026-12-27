@@ -23,7 +23,17 @@ export type {LevelSchematic,SchematicSection,SchematicUnlockable} from './schema
  *  Red Queen. leXy = comms, EGO = tactics, beats on every section.
  *
  *  Completion rules live in director.ts (pure, tested). Map geometry is
- *  derived from this data (route/gates/platforms), so data and map agree. */
+ *  derived from this data (route/gates/platforms), so data and map agree.
+ *
+ *  Enemy redistribution (Chris Dec 26): placements no longer cluster
+ *  on the route spine while the 0.24.16 flank/bridge/loop wings sit
+ *  empty. A meaningful subset per section (rushers/snipers/flyers
+ *  first) now holds the flank lanes, bridge decks (y = deck height)
+ *  and loop wings inside the same section z-band, south of its
+ *  divider gate. Counts per section/wave/type, bosses, monument
+ *  phase areas and Ch.4 set-pieces are unchanged — difficulty is
+ *  identical, only the ground it is fought over is wider.
+ *  redistribution.test.ts pins the counts + spread metrics. */
 export type SectionKind='clear'|'resonant'|'reach'|'defend'|'charge'|'collect'|'monument'
   /** 0.17: shootable-target missions (gameplay/missions.ts owns the
    *  target list/order; director counts objectiveHits). destroy = any
@@ -127,9 +137,12 @@ export const CH1_GEARHEART_RUN:LinearLevel={
      label:'Survive three tolls of the Gear Yard',hint:'Wave elimination: the portcullis winds a third per wave — three waves, flankers through the east side door. Hide behind the gear crates; shoot a gear pillar stem and it falls on them.',
      waypoint:{x:-6,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'Yard portcullis winds open once all three waves are down.',
-     placements:[p('gear-rusher',-13,38),p('gear-rusher',1,38),p('brass-lancer',-6,34.5),
-       p('gear-rusher',-10,42,0,1),p('gear-rusher',4,42,0,1),p('brass-lancer',-6,39.5,0,1),
-       p('gear-rusher',-2,44,0,2),p('gear-rusher',-12,37,0,2),p('brass-lancer',2,36,0,2)],
+     // Redistribution: wave rushers hold the east gear-bridge deck
+     // (y3.2 vertex), the west yard curve and both yard wings;
+     // lancers + one rusher keep the spine each toll.
+     placements:[p('gear-rusher',-13,38),p('gear-rusher',24,37,3.2),p('brass-lancer',-6,34.5),
+       p('gear-rusher',-21,40,0,1),p('gear-rusher',20,44,0,1),p('brass-lancer',-6,39.5,0,1),
+       p('gear-rusher',-19,48,0,2),p('gear-rusher',-12,37,0,2),p('brass-lancer',2,36,0,2)],
      beats:{enter:[beat('leXy','South gate, dreamer. Point A. Somewhere north is a key that winds every locked door in the Dream.'),
                    beat('EGO','Gearheart Key. The Red Queen has been locking dreamers in. We start by stealing her spare.')],
             complete:[beat('leXy','Yard clear. South door of the tower ahead — in we go, dreamer.')]}},
@@ -153,11 +166,14 @@ export const CH1_GEARHEART_RUN:LinearLevel={
         hint:'Shoot the great bell when the ring turns gold. Off-beat strikes clang and wind nothing. Rushers swarm the rafters between strikes — and every strike rattles the Tower Warden waiting on the stairs beyond.',
         waypoint:{x:0,z:-21,y:8.4,radius:6},checkpoint:{x:0,z:-17,y:4.2}},
      ],
+     // Tower interior is narrow by design (side lanes are the
+     // gear-tooth hazards): spread stays inside each phase area —
+     // north-deck west end + bell-deck west edge.
      placements:[
        p('brass-lancer',-7,16),p('gear-rusher',7,14),p('brass-lancer',0,9),
        p('brass-lancer',-8,-2,4.2,1),p('brass-lancer',8,-16,4.2,1),
-       p('gear-rusher',0,-15,4.2,1),
-       p('gear-rusher',-6,-22,8.4,2),p('gear-rusher',2,-24,8.4,2),
+       p('gear-rusher',-6,-19,4.2,1),
+       p('gear-rusher',-9.5,-18,8.4,2),p('gear-rusher',2,-24,8.4,2),
        {typeId:'brass-lancer',x:0,z:-25,y:8.4,wave:2,health:190},
      ],
      beats:{enter:[beat('leXy','There it is, dreamer. The Gearheart Clocktower — and we are going up through its ribs.'),
@@ -168,9 +184,12 @@ export const CH1_GEARHEART_RUN:LinearLevel={
      label:'Break the Tower Warden',hint:'Boss duel: kite it around the pillar — or shoot the pillar stem out and drop the whole gear on it. Rusher adds trickle in; the west wall-ledge overlooks the deck.',
      waypoint:{x:6,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-31,y:0},gateZ:-46,
      gate:'The tower door unseals when its Warden and adds fall.',
+     // Warden keeps the deck; adds trickle from the NW approach
+     // and east of the curve wall (west of it is a sealed pocket,
+     // the west lane itself is authored-district solids).
      placements:[{typeId:'tower-warden',x:6,z:-44,y:3.4,health:300},
-       p('gear-rusher',0,-34),p('gear-rusher',12,-34),
-       p('gear-rusher',-2,-36,0,1),p('gear-rusher',16,-36,0,1)],
+       p('gear-rusher',-13,-31),p('gear-rusher',12,-34),
+       p('gear-rusher',19,-40,0,1),p('gear-rusher',16,-36,0,1)],
      beats:{enter:[beat('leXy','That is the Warden. Big, slow, furious, and wearing our key like a trophy.')],
             complete:[beat('EGO','Warden down. Key secured — and the tower is calling every gear it has left.')]}},
     {id:'crooked-gearworks',title:'The Crooked Gearworks',kind:'clear',
@@ -179,8 +198,10 @@ export const CH1_GEARHEART_RUN:LinearLevel={
      hint:'East gate open: clear three waves among the checkpoint shrines, then follow the gold route north-east and west along the rim. The Queen\'s shadow watches the door — a warning, not her yet.',
      waypoint:{x:34,z:-56,y:0,radius:8},checkpoint:{x:24,z:-36,y:0},gateZ:-58,
      gate:'The north-rim gate winds open when the Gearworks waves fall.',
-     placements:[p('gear-rusher',34.2,-40),p('brass-lancer',41,-44),
-       p('gear-rusher',29,-50),
+     // Already the widest district; wave 0 now triangles the
+     // Gearworks (NW shrine, NE rim, SW S-wall corner).
+     placements:[p('gear-rusher',34.2,-40),p('brass-lancer',54,-36),
+       p('gear-rusher',26,-54),
        p('gear-rusher',57,-44,0,1),p('brass-lancer',48.7,-51.6,0,1),
        p('gear-rusher',34.2,-56,0,1),
        {typeId:'tower-warden',x:42,z:-56,y:0,wave:2,health:260},
@@ -195,9 +216,9 @@ export const CH1_GEARHEART_RUN:LinearLevel={
      gate:'The door winds open over 45 seconds of held ground. Point B is through it.',
      placements:[p('brass-lancer',51,-81),p('gear-rusher',29.8,-85.2),
        p('brass-lancer',-10,-63),p('gear-rusher',10,-63),
-       p('gear-rusher',-14,-68,0,1),p('gear-rusher',12,-66,0,1),p('brass-lancer',0,-60.5,0,1),
+       p('gear-rusher',-14,-68,0,1),p('gear-rusher',19,-64,0,1),p('brass-lancer',-19,-62,0,1),
        p('gear-rusher',12,-60,0,1),
-       {typeId:'tower-warden',x:0,z:-60,y:0,wave:2,health:240},p('gear-rusher',-4,-60.5,0,2),
+       {typeId:'tower-warden',x:0,z:-60,y:0,wave:2,health:240},p('gear-rusher',20,-61,0,2),
        p('brass-lancer',-15,-61,0,2)],
      beats:{enter:[beat('EGO','Forty-five seconds. Hold the ring, watch both flanks. Her shadow does not get a vote.'),
                    beat('leXy','I will keep time. You keep standing. Deal?')],
@@ -227,8 +248,10 @@ export const CH2_CODEFALL_RUN:LinearLevel={
      label:'Read the glyphs low to high',hint:'Sequence puzzle: shoot the three glyph pylons in rising order — low (west), mid, high (east). The next pylon pulses big; wrong order does not count. Stalkers strafe wide — lead your shots.',
      waypoint:{x:7,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'Causeway firewall drops when the glyph sequence is read.',
-     placements:[p('glyph-stalker',1,37),p('glyph-stalker',13,37),p('code-sniper',7,33.5),
-       p('glyph-stalker',7,42,0,1)],
+     // Stalkers strafe in from both causeway wings; sniper +
+     // east stalker keep pressure on the glyph lane.
+     placements:[p('glyph-stalker',-20,40),p('glyph-stalker',13,37),p('code-sniper',7,33.5),
+       p('glyph-stalker',21,38,0,1)],
      beats:{enter:[beat('EGO','The Void runs at 120 BPM. So do I. So, apparently, do you.'),
                    beat('leXy','And somewhere in this static is a girl humming off-key. That is Alice, dreamer. Follow her.')],
             complete:[beat('leXy','Causeway clear. The basin ahead is glowing — that is the lake, dreamer.')]}},
@@ -254,8 +277,11 @@ export const CH2_CODEFALL_RUN:LinearLevel={
         hint:'Stand in the pylon ring for 15 seconds. Stalkers climb to push you out; stepping out pauses the charge, never resets it.',
         waypoint:{x:0,z:-14,y:11,radius:5.5},checkpoint:{x:0,z:-12.5,y:11}},
      ],
+     // Lake phase: west-shore stalker + sniper on the east lake
+     // bridge deck (y2.6 vertex) covering the shard water;
+     // climb/summit waves keep their platform areas.
      placements:[
-       p('glyph-stalker',-8,10),p('glyph-stalker',8,6),p('code-sniper',13,18),
+       p('glyph-stalker',-22,8),p('glyph-stalker',8,6),p('code-sniper',28,10,2.6),
        p('code-sniper',-8,-5,1.2,1),p('code-sniper',4.8,-6.5,3.8,1),
        p('glyph-stalker',2,-7,6.2,1),
        p('glyph-stalker',-5,-16,11,2),p('glyph-stalker',5,-16,11,2),
@@ -269,8 +295,10 @@ export const CH2_CODEFALL_RUN:LinearLevel={
      label:'Bring down the Null Brute',hint:'Boss duel with stalker reinforcements. Never trade with the Brute in the open. Use cover and dash, or drop a crystal pillar on it.',
      waypoint:{x:-6,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-26,y:0},
      gate:'The Null Gate opens over the Brute\'s body, once its adds are down.',
-     placements:[p('null-brute',-6,-44,3.4),p('glyph-stalker',-12,-34),p('glyph-stalker',0,-34),
-       p('glyph-stalker',-13,-30,0,1),p('glyph-stalker',0,-38,0,1)],
+     // Brute keeps the deck; stalkers reinforce from the west
+     // wing and the east ledge side instead of the stair foot.
+     placements:[p('null-brute',-6,-44,3.4),p('glyph-stalker',-22,-32),p('glyph-stalker',0,-34),
+       p('glyph-stalker',-13,-30,0,1),p('glyph-stalker',22,-38,0,1)],
      beats:{enter:[beat('leXy','That one deletes things. Walls, plans, confidence. Keep moving.')],
             complete:[beat('EGO','Null Brute down. Spire is yours to overload.')]}},
     {id:'spire-overload',title:'Spire Overload',kind:'charge',
@@ -278,10 +306,12 @@ export const CH2_CODEFALL_RUN:LinearLevel={
      label:'Overload the Codefall Spire',hint:'Stand in the ring to charge. Stepping out pauses it — stalkers will try to push you out.',
      waypoint:{x:0,z:-64,y:0.8,radius:5.5},checkpoint:{x:0,z:-52,y:0},
      gate:'The spire door (Point B) opens at full overload.',
-     placements:[p('glyph-stalker',-10,-63),p('glyph-stalker',10,-63),
+     // Ring-wide pressure: NW approach, west ring and an east-ring
+     // sniper, with spine stalkers still pushing the ring itself.
+     placements:[p('glyph-stalker',-17,-56),p('glyph-stalker',10,-63),
        p('glyph-stalker',-8,-68,0,1),p('glyph-stalker',8,-68,0,1),
-       p('glyph-stalker',-12,-60,0,1),
-       p('code-sniper',12,-62,0,2),p('glyph-stalker',6,-69,0,2)],
+       p('glyph-stalker',-15,-52,0,1),
+       p('code-sniper',18,-58,0,2),p('glyph-stalker',6,-69,0,2)],
      beats:{enter:[beat('EGO','Twenty-five seconds in the ring. I will watch the approaches.'),
                    beat('leXy','Stand your ground and hum with it. She is almost through.')],
             complete:[beat('leXy','Alice, clear as a bell: "Rabbit hole. Mushroom forest. Hurry." Point B, dreamer.')]}},
@@ -312,7 +342,9 @@ export const CH3_ROOTWAY:LinearLevel={
      gate:'Root curtain parts for gathered light, not for kills.',
      pickups:[{x:-14,z:42,y:0.6},{x:-2,z:44,y:0.6},{x:-12,z:34,y:0.6},
        {x:2,z:36,y:0.6},{x:-16,z:38,y:0.6},{x:14,z:38,y:0.6}],
-     placements:[p('spore-runner',-14,38),p('spore-runner',0,38),p('root-ambusher',-7,33),
+     // East-flank runner guards the spare shard lane; ambusher
+     // holds the west pickups. West runner + wave-1 centre stay.
+     placements:[p('spore-runner',-14,38),p('spore-runner',21,40),p('root-ambusher',-18,33.5),
        p('spore-runner',-4,42,0,1)],
      beats:{enter:[beat('leXy','Alice ran this trail, dreamer. Small footprints, big trouble behind them.'),
                    beat('EGO','Runners first. One close blast ends the zigzag.')],
@@ -338,9 +370,12 @@ export const CH3_ROOTWAY:LinearLevel={
         hint:'Hold the heart ring for 40 seconds while it wakes. Stepping out pauses the waking, never resets it.',
         waypoint:{x:0,z:-18,y:8,radius:6},checkpoint:{x:0,z:-13,y:8}},
      ],
+     // Cathedral ambushers hold the west/east ground loop inside
+     // the root ring; canopy runner harasses from the east branch
+     // bridge deck (y7 vertex). Heart wave unchanged.
      placements:[
-       p('root-ambusher',-6,6),p('root-ambusher',7,2),p('spore-runner',0,-4),
-       p('spore-runner',-1,-11,8,1),p('spore-runner',-3,-16,8,1),
+       p('root-ambusher',-24,6),p('root-ambusher',22,0),p('spore-runner',0,-4),
+       p('spore-runner',16,-12,7,1),p('spore-runner',-3,-16,8,1),
        p('root-ambusher',-8,3,7.2,1),
        p('spore-runner',-4,-20,8,2),p('root-ambusher',4,-20,8,2),
        {typeId:'mother-guardian',x:0,z:-16.5,y:8,wave:2,health:260},
@@ -352,8 +387,10 @@ export const CH3_ROOTWAY:LinearLevel={
      label:'Wake the roots on the beat',hint:'Stairs to the root deck. Three Resonance kills wake the old roots — or clear everyone.',
      waypoint:{x:7,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-26,y:0},
      gate:'Awakened roots pull the final curtain aside.',
-     placements:[p('root-ambusher',1,-44,3.4),p('spore-runner',13,-36),
-       p('spore-runner',3,-32),p('root-ambusher',13,-44,3.4)],
+     // Ambushers keep both deck ends; runners zigzag in from the
+     // east wing and the west secret-ledge approach.
+     placements:[p('root-ambusher',1,-44,3.4),p('spore-runner',22,-34),
+       p('spore-runner',-21,-30),p('root-ambusher',13,-44,3.4)],
      beats:{enter:[beat('leXy','The roots remember music. Play them three notes on the beat.')],
             complete:[beat('leXy','They are awake — and pointing north. Something huge guards the Mother.')]}},
     {id:'mother-guardian',title:'The Mother Guardian',kind:'clear',
@@ -361,9 +398,11 @@ export const CH3_ROOTWAY:LinearLevel={
      label:'Defeat the Mother Guardian',hint:'Boss duel with runner waves. Use the mushroom stem as a pillar — or shoot it out from under the cap. Kill its runners first.',
      waypoint:{x:0,z:-64,y:0.8,radius:7},checkpoint:{x:0,z:-52,y:0},
      gate:'Point B — the Mother wakes when her Guardian and brood yield.',
+     // Guardian keeps the Mother; runners work the grove ring
+     // (west wall, NE entry, NW approach), ambushers hold flanks.
      placements:[{typeId:'mother-guardian',x:0,z:-68,y:0,health:420},
-       p('spore-runner',-10,-63),p('spore-runner',10,-63),p('root-ambusher',-13,-62),
-       p('spore-runner',-9,-56,0,1),p('spore-runner',6,-58,0,1),
+       p('spore-runner',-18,-58),p('spore-runner',17,-53),p('root-ambusher',-13,-62),
+       p('spore-runner',-16,-54,0,1),p('spore-runner',6,-58,0,1),
        p('root-ambusher',13,-62,0,2)],
      beats:{enter:[beat('leXy','She is not angry, dreamer. She is protective. There is a difference, and it is mostly size.')],
             complete:[beat('leXy','The Mother wakes, spores spiral down — there. The Rabbit Hole. Alice, we are coming.')]}},
@@ -407,11 +446,15 @@ export const CH4_WONDERLAND:LinearLevel={
      // the whole section, so placements north of it (the old z32..26)
      // vanished before the player ever reached them — Chris never saw
      // the teapot. Teapot dead ahead on the route, knights flanking.
+     // Redistribution within canon: wave-1 Cheshire grins from
+     // the east balcony bridge deck (y2.6 vertex), wave-2 knight
+     // reinforces from the west hall wing. Teapots, door-ring
+     // south cluster and the 12th Cheshire are untouched.
      placements:[p('card-knight',3,48),p('card-knight',18,54),
        {...teapotPlacement(-8,42,0,1)},
-       cheshirePlacement(16,46,0,1,0),cheshirePlacement(5,47,0,1,1),
+       cheshirePlacement(27,49,2.6,1,0),cheshirePlacement(5,47,0,1,1),
        {...teapotPlacement(-8,52,2,2)},
-       p('card-knight',8,44,0,2),p('card-knight',14,47,0,2),
+       p('card-knight',8,44,0,2),p('card-knight',-18,54,0,2),
        // 0.24.15: restored 12th Cheshire (0.18.1 hall wave-2 grin,
        // lost in the v4 placement pass; test pinned 12 throughout).
        // South of the door ring, off the route spine, floats over
@@ -431,9 +474,12 @@ export const CH4_WONDERLAND:LinearLevel={
      // secret cache at (-26,32) between the guards (map.ts).
      placements:[{...teapotPlacement(-29,63,0,2)}, // Chris v4: medium teapot, south entry
        p('card-knight',-28,36),p('card-knight',-22,36),
-       cheshirePlacement(-28,31,0,1,3),cheshirePlacement(-15,33,0,1,4),
+       // Wave 1 is the east flank wave: grins intercept the gate
+       // approach from the east maze ground + teacup bridge deck
+       // (y1.4 vertex) instead of stacking in the west wing.
+       cheshirePlacement(-28,31,0,1,3),cheshirePlacement(19,33,0,1,4),
        p('card-knight',-24,18,0,2),cheshirePlacement(-22,24,2.6,2,5),
-       cheshirePlacement(-29,48,0,0,6),cheshirePlacement(-12,16,0,1,7),
+       cheshirePlacement(-29,48,0,0,6),cheshirePlacement(21,21,1.4,1,7),
        cheshirePlacement(-27,14,0,2,8)],
      beats:{enter:[beat('EGO','Cheshire drones blink sideways. Lead them, or drop a mushroom on the grin.')],
             complete:[beat('leXy','Forest clear. Is that… a tea party? Of course it is. Defend the table, dreamer.')]}},
@@ -446,8 +492,11 @@ export const CH4_WONDERLAND:LinearLevel={
      // 9 -> 5. Arrival cutscene: Hatter+Hare demand the minions
      // attack (wave 0/1); wave 2 mad cutscene, they attack
      // themselves with the giant teapot.
+     // Thinned count + Hatter/teapots untouched; knight holds the
+     // west tea-river flank, Cheshire the teacup bridge deck
+     // (y2.2 vertex) east of the table.
      placements:[{...p('mad-hatter',7,5)},
-       p('card-knight',-3,15),cheshirePlacement(16,15,0,0,4),
+       p('card-knight',-13,-4),cheshirePlacement(25,14,2.2,0,4),
        // 0.24.3: wave-2 teapot spawn south of the new table
        // (was (4,8.5), inside the table solid/footprint; spec
        // (4,10.3) sits inside a pole solid's audit radius at
@@ -480,16 +529,20 @@ export const CH4_WONDERLAND:LinearLevel={
         hint:'Defeat the Red Queen through all 3 rounds AND wind the Gearheart Key in the ring — the cage only opens when she falls. Each round she gains new attacks; cage drops a notch per round.',
         waypoint:{x:0,z:-64,y:0.8,radius:5.5},checkpoint:{x:0,z:-54,y:0}},
      ],
+     // Phase areas kept: rampart knights + Queen untouched;
+     // Cheshire probes the west moat bank, courtyard knights hold
+     // the hedge lanes, wave-1 Cheshire dives from the west
+     // rampart walkway (y5 deck lane), hall knights flank the cage.
      placements:[
        p('card-knight',-6,-38.1,5),p('card-knight',6,-38.1,5),
-       cheshirePlacement(0,-34,0,0,6),
-       p('card-knight',-4,-50,0,1),p('card-knight',4,-50,0,1),
-       p('card-knight',0,-53,0,1),cheshirePlacement(-8,-43,0,1,7),
+       cheshirePlacement(-16,-28,0,0,6),
+       p('card-knight',-8,-52,0,1),p('card-knight',8.8,-43,0,1),
+       p('card-knight',0,-53,0,1),cheshirePlacement(-11.6,-48,5,1,7),
        // tier-3 teapot: courtyard mini-brute in the centre hedge lane
        {...teapotPlacement(0,-46,1,4)}, // 0.24 occasional scaled-up brute
        {...p('phantom-trickster',7,-52,0,1)},
        {typeId:'red-queen',x:0,z:-70,y:0,wave:2,health:900,boss:true},
-       p('card-knight',-6,-62,0,2),p('card-knight',6,-62,0,2),
+       p('card-knight',-8,-64,0,2),p('card-knight',8,-64,0,2),
      ],
      beats:{enter:[beat('leXy','There it is, dreamer. Her castle, her moat, her temper. Alice is in the great hall.'),
                    beat('EGO','Winch, courtyard, cage. She will not watch quietly — phases, dreamer. Watch her crown.')],
@@ -520,8 +573,10 @@ export const CH5_LOOM:LinearLevel={
      label:'Silence the garden statues',hint:'Destroy mission: shatter the 3 echo statues (west, heart, east — any order) holding the garden gate. Thread Wraiths strafe in sine waves; Use the statue lanes and dash for cover here.',
      waypoint:{x:6,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'The garden gate threads open when the statues sleep again.',
-     placements:[p('thread-wraith',0,32),p('thread-wraith',12,37),
-       p('echo-archer',6,33),p('thread-wraith',2,43,0,1)],
+     // Wraiths cut in from both garden wings; statue lane keeps
+     // its east wraith + archer.
+     placements:[p('thread-wraith',-21,34),p('thread-wraith',12,37),
+       p('echo-archer',6,33),p('thread-wraith',20,44,0,1)],
      beats:{enter:[beat('leXy','Alice is free, dreamer, but her thread is cut. No thread, no way home. The Loom can re-spin it.'),
                    beat('EGO','Anyone can shoot. Dreamers build. This whole chapter is building under fire.')],
             complete:[beat('leXy','Gardens clear. Mind the chasm ahead — there is no bridge. There is you.')]}},
@@ -549,9 +604,13 @@ export const CH5_LOOM:LinearLevel={
         hint:'Frozen dreamers replay your last steps and block the heart deck. Shoot each statue to disperse its echo.',
         waypoint:{x:0,z:-19,y:5,radius:7},checkpoint:{x:0,z:-19,y:5}},
      ],
+     // Crossing phase fights ON the X: wraiths hold both thread
+     // bridge decks (A west y2.6, B east y3 vertices), archer
+     // snipes from bridge A's east deck (y1.6). Shuttle/statue
+     // waves keep their deck areas.
      placements:[
-       p('thread-wraith',-8,12),p('thread-wraith',4,10),
-       p('echo-archer',-4,4),
+       p('thread-wraith',-12,17,2.6),p('thread-wraith',12,15,3),
+       p('echo-archer',22,5,1.6),
        p('thread-wraith',-6,3,5,1),p('echo-archer',6,-16,5,1),
        p('thread-wraith',0,-20,5,2),p('echo-archer',-3,-21,5,2),
        {typeId:'spool-golem',x:3,z:-21,y:5,wave:2,health:300},
@@ -564,9 +623,11 @@ export const CH5_LOOM:LinearLevel={
      label:'The gallery wakes in waves',hint:'Wave elimination on the gallery deck: wraith/archer waves, then a second Spool Golem. Archers own the long lane; use cover to break it.',
      waypoint:{x:-6,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-28,y:0},
      gate:'The gallery threads part when every wave is silenced.',
-     placements:[p('spool-golem',-6,-44,3.4),p('thread-wraith',-10,-32),
+     // Golems keep the deck; wraiths work the west wing and
+     // wave-1 archer owns the east gallery bridge deck (y3.2).
+     placements:[p('spool-golem',-6,-44,3.4),p('thread-wraith',-22,-33),
        p('echo-archer',0,-34),
-       p('thread-wraith',-13,-30,0,1),p('echo-archer',6,-36,0,1),
+       p('thread-wraith',-18,-29,0,1),p('echo-archer',26,-39,3.2,1),
        p('thread-wraith',8,-30,0,1),
        p('thread-wraith',-2,-32,0,2),
        {typeId:'spool-golem',x:-6,z:-36,y:3.4,wave:2,health:260}],
@@ -578,8 +639,10 @@ export const CH5_LOOM:LinearLevel={
      hint:'Hold the heart ring for 35 seconds. Wraiths cut, Archers snipe, the Golem rolls — use cover to break their lanes.',
      waypoint:{x:0,z:-64,y:0.8,radius:7},checkpoint:{x:0,z:-52,y:0},
      gate:'Point B — Alice\'s thread re-spun, whole and gold.',
-     placements:[p('thread-wraith',-10,-63),p('thread-wraith',10,-63),
-       p('echo-archer',0,-58,0,1),p('thread-wraith',-8,-68,0,1),
+     // Cathedral-ring pressure: NW wraith, east-ring archer,
+     // SW wraith; east wraith + Golem keep the heart approach.
+     placements:[p('thread-wraith',-17,-56),p('thread-wraith',10,-63),
+       p('echo-archer',17,-56,0,1),p('thread-wraith',-13,-66,0,1),
        {typeId:'spool-golem',x:0,z:-70,y:0,wave:2,health:340}],
      beats:{enter:[beat('leXy','Thirty-five seconds, dreamer. I will sing her thread back together. You keep the scissors off us.')],
             complete:[beat('leXy','Whole. Gold. Hers. Now the last lock: the Black Door itself. Alice\'s thread is the key that unties.')]}},
@@ -610,8 +673,10 @@ export const CH6_BLACK_DOOR:LinearLevel={
      hint:'Sequence puzzle: shatter the three seam crystals in rising order — low (west), mid, high (east). The next crystal pulses big; wrong order does not count. Shard Bats dive fast and fold fast.',
      waypoint:{x:6,z:36,y:0,radius:6},checkpoint:{x:0,z:52,y:0},
      gate:'The shard field parts when the seam is untied.',
-     placements:[p('shard-bat',0,32),p('shard-bat',12,37),
-       p('monolith-acolyte',6,33),p('shard-bat',6,42,0,1)],
+     // Bats dive from both approach wings; crystal lane keeps
+     // its acolyte + east bat.
+     placements:[p('shard-bat',-22,33),p('shard-bat',12,37),
+       p('monolith-acolyte',6,33),p('shard-bat',20,43,0,1)],
      beats:{enter:[beat('EGO','That is not a nightmare, dreamer. That is the door they all come through.'),
                    beat('leXy','Alice\'s thread is gold in my hand. It does not turn in this lock. It unties it.')],
             complete:[beat('leXy','Approach clear. The Door is… looking at us. Climb its face, dreamer.')]}},
@@ -636,8 +701,10 @@ export const CH6_BLACK_DOOR:LinearLevel={
         hint:'Acolytes on the ring, Bats in the ember fall. The seam beam sweeps the centre lane — cross between sweeps.',
         waypoint:{x:0,z:-16,y:10.4,radius:8},checkpoint:{x:0,z:-13,y:10.4}},
      ],
+     // Climb bats roost on both gravity shard bridge decks
+     // (y3 vertices) flanking the face; summit waves unchanged.
      placements:[
-       p('shard-bat',-8,9,2.6),p('shard-bat',8,2,5.4),
+       p('shard-bat',-26,7,3),p('shard-bat',26,7,3),
        p('monolith-acolyte',0,-11,10.4),
        p('shard-bat',-7,-12,10.4,1),p('shard-bat',7,-12,10.4,1),
        p('monolith-acolyte',-5,-17,10.4,2),
@@ -652,9 +719,11 @@ export const CH6_BLACK_DOOR:LinearLevel={
      label:'Break the Husk on the Ring',hint:'Boss duel with shard-bat adds trickling over the jump stack. Stairs to the ring deck; the Husk Brute\'s ember core is the weak point.',
      waypoint:{x:-6,z:-40,y:3.4,radius:6},checkpoint:{x:0,z:-28,y:0},
      gate:'The ring gate opens over the Husk\'s shell, once its adds fall.',
-     placements:[p('husk-brute',-6,-44,3.4),p('shard-bat',-12,-34),
-       p('monolith-acolyte',0,-34),
-       p('shard-bat',-9,-31,0,1),p('shard-bat',0,-38,0,1)],
+     // Ring-wide duel: Husk on deck, bat west arc, acolyte east
+     // ring floor, wave-1 bat on the east arc bridge deck (y2.8).
+     placements:[p('husk-brute',-6,-44,3.4),p('shard-bat',-22,-35),
+       p('monolith-acolyte',20,-36),
+       p('shard-bat',-9,-31,0,1),p('shard-bat',25,-34,2.8,1)],
      beats:{enter:[beat('leXy','The ring the Door broke when it arrived. Mind the cracks, dreamer.')],
             complete:[beat('EGO','Ring clear. Warden north. Phases, nova, summons — everything at once.')]}},
     {id:'monolith-warden',title:'The Monolith Warden',kind:'untie',
@@ -666,8 +735,10 @@ export const CH6_BLACK_DOOR:LinearLevel={
      placements:[
        {typeId:'husk-brute',x:0,z:-68,y:0,health:950,boss:true,
         scale:1.9,assetId:'monolith-warden'},
-       p('monolith-acolyte',-10,-63),p('monolith-acolyte',10,-63),
-       p('shard-bat',-13,-57),p('shard-bat',13,-57),
+       // Warden keeps the Door; acolytes hold both ring walls,
+       // bats the NW/SE approaches to the seam ring.
+       p('monolith-acolyte',-17,-56),p('monolith-acolyte',19,-57),
+       p('shard-bat',-13,-57),p('shard-bat',15.5,-53),
      ],
      beats:{enter:[beat('leXy','Big, slow, furious — and wearing the lock like a crown. Untie it, dreamer.'),
                    beat('EGO','Break the shield, ride the beat, dodge the nova. This is the one they will sing about.')],
