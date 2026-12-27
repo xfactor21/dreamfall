@@ -827,6 +827,24 @@ export class Dummies{
     }
     return false;
   }
+  /** Mila god mode (0.24.22): amount that lands exactly half this
+   *  enemy's current pool after downstream multipliers (headshot x2,
+   *  queen/hatter damageMul, stun x1.6) — two hits always kill,
+   *  Red Queen round pool included. 0 if dead/unknown. */
+  twoHitAmount(hitMesh:THREE.Object3D,headshot:boolean):number{
+    const d=hitMesh.userData.dummy as Dummy|undefined;
+    if(!d||d.dead)return 0;
+    let mul=headshot?2:1;
+    if(d.hatter)mul*=d.hatter.brain.damageMul(headshot);
+    if(d.queen)mul*=d.queen.brain.damageMul(headshot);
+    if(d.stunMs>0)mul*=1.6;
+    return Math.max(1,(d.maxHealth/2)/Math.max(0.01,mul));
+  }
+  /** Pool max health for a hit mesh (plush bonk sizing). */
+  poolOf(hitMesh:THREE.Object3D):number{
+    const d=hitMesh.userData.dummy as Dummy|undefined;
+    return d&&!d.dead?d.maxHealth:0;
+  }
   /** Co-op: stable enemy index (spawn order matches on host/guest). */
   enemyIndex(hitMesh:THREE.Object3D):number{
     return this.list.findIndex(d=>d.hit===hitMesh);

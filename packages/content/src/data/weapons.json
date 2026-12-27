@@ -255,7 +255,7 @@
     "id": "nightmare-sword",
     "kick": 0.7,
     "kind": "melee",
-    "mag": 999,
+    "mag": 12,
     "maxRangeM": 2.6,
     "melee": {
       "arcDeg": 100,
@@ -934,7 +934,7 @@
     "rangeClass": "melee",
     "dmg": 68,
     "rateMs": 800,
-    "mag": 999,
+    "mag": 12,
     "reloadMs": 0,
     "auto": false,
     "spread": 0,
@@ -963,6 +963,46 @@
       "glow": "#ff2d95",
       "charm": "crown",
       "muzzle": "jaw-tip"
+    }
+  },
+  {
+    "id": "heart-x-finger-gun",
+    "name": "HEART-X FINGER GUN",
+    "signatureFor": "mila",
+    "kind": "projectile",
+    "rangeClass": "mid",
+    "dmg": 28,
+    "rateMs": 280,
+    "mag": 12,
+    "reloadMs": 900,
+    "auto": false,
+    "spread": 0.004,
+    "pellets": 1,
+    "effectiveRangeM": 42,
+    "maxRangeM": 90,
+    "falloffStartM": 60,
+    "falloffEndM": 90,
+    "falloffMinMul": 1,
+    "moveMul": 1.04,
+    "kick": 0.35,
+    "headshotMul": 1,
+    "projectile": {
+      "speedMps": 46,
+      "gravityMps2": 0,
+      "splashRadiusM": 2.2,
+      "splashDmg": 50,
+      "selfDmgMul": 0,
+      "armMs": 0
+    },
+    "role": "Mila's signature: finger-gun Heart-X blasts. God mode: every hit is half a health pool - exactly 2 hits, boss included. Unlimited ammo.",
+    "weakness": "None. She is Mila. (Limited character, testing-free.)",
+    "design": {
+      "silhouette": "heart-x",
+      "body": "#ff8fc7",
+      "trim": "#ff2d95",
+      "glow": "#ff2d95",
+      "charm": "heart",
+      "muzzle": "heart-x"
     }
   }
 ]

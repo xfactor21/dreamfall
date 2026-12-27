@@ -658,6 +658,11 @@ export class BrBots{
     const bot=this.match.botById(hitMesh.userData.brId as string);
     return !!bot&&bot.alive;
   }
+  /** Mila god mode: half the bot's health+shield pool, pre-divided
+   *  by the headshot x2 — exactly two hits kill. */
+  twoHitAmount(headshot:boolean):number{
+    return Math.max(1,((BR_MAX_HEALTH+BR_MAX_SHIELD)/2)/(headshot?2:1));
+  }
   /** Player shot into a bot; true on kill (placement via match/killFeed). */
   damage(hitMesh:THREE.Object3D,amount:number,headshot:boolean,
     weaponId?:string):boolean{

@@ -427,6 +427,7 @@ export const CHARACTER_CATCHPHRASES:Record<string,
   'alice-b':{ability:'Both of her!',kill:'Curiouser…',victory:'I found my way back.'},
   royal:{ability:'Paint them red!',kill:'Off with their heads!',victory:'The court is mine.'},
   chris:{ability:'Mic drop.',kill:'That is a wrap.',victory:'We built this dream.'},
+  mila:{ability:'Mini Mila, MAXIMUM!',kill:'Pew pew!',victory:"Skylar's gonna be SO jealous.",hurt:'That tickles!'},
 };
 /** Operator id -> catchphrase table key (0.24.3 bug fix): the table
  *  is keyed by display name (mischief/gearbound/…) but Game calls
@@ -436,7 +437,7 @@ export const CATCHPHRASE_ALIASES:Record<string,string> = {
   gremlin:'mischief', clock:'gearbound', void:'hex',
   'xfactor-stock':'xfactor', mono:'rockfall', keytar:'neonkeys',
   wanderer:'wanderer', royal:'royal', 'alice-b':'alice-b',
-  chris:'chris',
+  chris:'chris', mila:'mila',
 };
 export function catchphraseFor(operatorId:string,slot:CatchphraseSlot){
   const key=CATCHPHRASE_ALIASES[operatorId]??operatorId;
@@ -1002,6 +1003,32 @@ export class AudioEngine{
       this.voiceLastAt.set(id,now);
       this.voiceBusyUntil=now+line.approxSec*1000;
       this.duck(0.4,line.approxSec*0.8,1);
+      void this.voiceEl.play().catch(()=>{this.voiceBusyUntil=0});
+      return true;
+    }catch{return false}
+  }
+  /** Spunky Mila voice line (0.24.22, kit audio in public/voice/mila/).
+   *  Same one-at-a-time + duck rules; short per-line cooldown so hit
+   *  giggles can rotate. Safe pre-start / in Node (false). */
+  milaVoice(src:string,approxSec=1.6):boolean{
+    if(!this.ctx||!this.sfxBus||typeof Audio==='undefined')return false;
+    const now=typeof performance!=='undefined'?performance.now():Date.now();
+    if(now<this.voiceBusyUntil)return false;
+    if(now-(this.voiceLastAt.get(src)??-Infinity)<2500)return false;
+    try{
+      if(!this.voiceEl){
+        this.voiceEl=new Audio(); this.voiceEl.preload='auto';
+        this.voiceEl.crossOrigin='anonymous';
+        const node=this.ctx.createMediaElementSource(this.voiceEl);
+        this.voiceGain=this.ctx.createGain();
+        this.voiceGain.gain.value=1.15;
+        node.connect(this.voiceGain); this.voiceGain.connect(this.sfxBus);
+      }
+      if(this.voiceGain)this.voiceGain.gain.value=1.15;
+      this.voiceEl.src=this.trackUrl(src);
+      this.voiceLastAt.set(src,now);
+      this.voiceBusyUntil=now+approxSec*1000;
+      this.duck(0.45,approxSec*0.8,1);
       void this.voiceEl.play().catch(()=>{this.voiceBusyUntil=0});
       return true;
     }catch{return false}

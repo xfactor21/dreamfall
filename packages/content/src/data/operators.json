@@ -440,5 +440,31 @@
       "trim": "#ff2d95",
       "previewPose": "hero"
     }
+  },
+  {
+    "id": "mila",
+    "name": "Spunky Mila",
+    "rarity": "legendary",
+    "desc": "LIMITED TIME character, right beside Chris. God mode: hits only tickle, 2-hit Heart-X finger guns, exactly 3 autonomous plushies, unlimited ammo + grenades. Free during the limited window (indefinite for now).",
+    "coins": 0,
+    "shards": 0,
+    "usd": "FREE",
+    "c1": "#ff8fc7",
+    "c2": "#2a1030",
+    "accent": "#ff2d95",
+    "role": "Limited Avatar - God Mode",
+    "model": "assets/models/operators/mila.glb",
+    "status": "authored-glb",
+    "skin": {
+      "kind": "mila",
+      "headgear": "beanie + pink hair",
+      "back": "hood",
+      "chest": "\u2665\u2715",
+      "pattern": "spunky-pink",
+      "visor": "big painted eyes",
+      "silhouette": "slim",
+      "trim": "#ff2d95",
+      "previewPose": "hero"
+    }
   }
 ]

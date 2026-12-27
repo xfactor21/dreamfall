@@ -158,7 +158,11 @@ export type AvatarAvailability='core'|'unlockable'|'limited';
 export interface Avatar extends Operator{availability:AvatarAvailability;
   limited?:{slot:string;endsAt:string|null;freeForNow:true}}
 const LIMITED:Record<string,{slot:string}>={'alice-b':{slot:'wonderland'},
-  'royal':{slot:'wonderland'},'chris':{slot:'creator'}};
+  'royal':{slot:'wonderland'},'chris':{slot:'creator'},
+  // 0.24.22 (Chris Dec 27): Spunky Mila, limited right beside Chris,
+  // god mode (see gameplay/milaKit.ts). Order in operators.json puts
+  // her immediately after Chris in the LIMITED section.
+  'mila':{slot:'creator'}};
 /** BASE FREE (0.19, Chris): exactly the promo top 7, in promo order
  *  (Mischief, Gearbound, Hex, xFactor centre, Wanderer, Rockfall,
  *  NeonKeys) — owned from the first save, coins 0.
@@ -182,7 +186,7 @@ export const UNLOCKABLE_AVATARS=UNLOCKABLE_AVATAR_IDS.map(id=>
   AVATARS.find(a=>a.id===id)!);
 /** Back-compat: non-limited roster. */
 export const BASE_AVATARS=AVATARS.filter(a=>a.availability!=='limited');
-export const LIMITED_AVATARS=AVATARS.filter(a=>a.availability==='limited'); // exactly Alice/Card Knight/Chris
+export const LIMITED_AVATARS=AVATARS.filter(a=>a.availability==='limited'); // Alice/Card Knight/Chris/Mila
 export const AVATAR_SECTIONS=[
   {id:'core' as const,label:'BASE FREE',avatars:CORE_AVATARS,
    blurb:'The promo top 7 — Mischief, Gearbound, Hex, xFactor, Wanderer, Rockfall, NeonKeys. Free and owned from the start.'},
@@ -559,7 +563,7 @@ export const isSignatureWeapon=(weaponId:string)=>
  *  Everyone has melee [3]; sword/force-weapon characters swing
  *  faster + stronger. */
 export const AVATAR_HEIGHT_SCALE:Record<string,number>={
-  'xfactor-stock':1.06,'gremlin':0.82};
+  'xfactor-stock':1.06,'gremlin':0.82,'mila':0.68}; // 1.15m kid
 export const avatarHeightScale=(id:string)=>AVATAR_HEIGHT_SCALE[id]??1;
 export const GOGGLE_X_COLOR:Record<string,string>={
   gremlin:'#22d3ee',rookie:'#67e8f9',wanderer:'#f59e0b',host:'#ffc440',
@@ -670,6 +674,7 @@ export const SIGNATURE_POWERS:SignaturePower[]=[
   PWR('alice-b','Mirror Step Kit','🪞','decoy',1,9000,'Alice kit: Mirror Step blink + split-heart echo (legendary kit replaces generic [X]).',{durationMs:5000}),
   PWR('royal','Heart Nova','♥','nova',66,11000,'Card Knight — Crimson Heart shockwave (Shadow Spade suit: same nova, violet).',{radius:8}),
   PWR('chris','Mic Drop','🎙️','beat-blast',68,12000,'Chris drops the mic: sonic X blast + resonance amp.',{radius:8.5}),
+  PWR('mila','Giggle Shockwave','💗','nova',100,7000,'Mila giggles: Heart-X shockwave + her 3 plushies come alive and hunt on their own.',{radius:9}),
 ];
 export const signaturePowerForAvatar=(avatarId:string)=>
   SIGNATURE_POWERS.find(p=>p.avatarId===(avatarId==='ego'?'xfactor-stock':avatarId))

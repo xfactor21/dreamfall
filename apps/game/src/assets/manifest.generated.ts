@@ -713,6 +713,54 @@ export const ASSET_MANIFEST = {
         "Weapon_Idle",
         "Weapon_Reload"
       ]
+    },
+    "mila": {
+      "name": "Spunky Mila",
+      "kind": "mila",
+      "origin": "feet",
+      "forward": "+Z",
+      "path": "operators/mila.glb",
+      "url": "models/operators/mila.glb",
+      "bytes": 4039048,
+      "triangles": 61631,
+      "vertices": 40112,
+      "parts": 2,
+      "materials": 2,
+      "bounds": {
+        "min": [
+          -0.28913596272468567,
+          0.00009026475891005248,
+          -0.15739969909191132
+        ],
+        "max": [
+          0.2920694053173065,
+          1.1500250101089478,
+          0.14995627105236053
+        ],
+        "size": [
+          0.5812053680419922,
+          1.1499347453500377,
+          0.30735597014427185
+        ]
+      },
+      "authored": true,
+      "animations": [
+        "idle",
+        "skip",
+        "run",
+        "jump",
+        "double_jump",
+        "giggle",
+        "hit_reaction_giggle_tickles",
+        "victory",
+        "finger_gun_heart_x",
+        "fan_burst",
+        "heart_x_ricochet",
+        "squishy_toy_cluster",
+        "giggle_shockwave",
+        "confetti_taunt_beam",
+        "mini_mila_god_mode"
+      ]
     }
   },
   "weapons": {
@@ -1685,6 +1733,38 @@ export const ASSET_MANIFEST = {
         "idle",
         "execute"
       ]
+    },
+    "heart-x-finger-gun": {
+      "name": "HEART-X FINGER GUN",
+      "finish": "standard",
+      "origin": "grip",
+      "forward": "-Z",
+      "path": "weapons/heart-x-finger-gun.glb",
+      "url": "models/weapons/heart-x-finger-gun.glb",
+      "bytes": 34256,
+      "triangles": 1260,
+      "vertices": 736,
+      "parts": 1,
+      "materials": 3,
+      "bounds": {
+        "min": [
+          -0.07039999961853027,
+          -0.07470934838056564,
+          -0.029500000178813934
+        ],
+        "max": [
+          0.07039999961853027,
+          0.05245582386851311,
+          0.029500000178813934
+        ],
+        "size": [
+          0.14079999923706055,
+          0.12716517224907875,
+          0.05900000035762787
+        ]
+      },
+      "authored": true,
+      "animations": []
     }
   },
   "weaponLooks": {
@@ -4523,7 +4603,108 @@ export const ASSET_MANIFEST = {
         "animations": []
       }
     },
-    "operatorPreviews": {}
+    "operatorPreviews": {},
+    "milaProps": {
+      "mila-plush-cat": {
+        "name": "mila-plush-cat",
+        "origin": "base",
+        "forward": "+Z",
+        "path": "props/mila-plush-cat.glb",
+        "url": "models/props/mila-plush-cat.glb",
+        "bytes": 145752,
+        "triangles": 5824,
+        "vertices": 3237,
+        "parts": 1,
+        "materials": 6,
+        "bounds": {
+          "min": [
+            -0.10424015671014786,
+            -0.0026031360030174255,
+            -0.08915988355875015
+          ],
+          "max": [
+            0.10424018651247025,
+            0.25004857778549194,
+            0.10153570771217346
+          ],
+          "size": [
+            0.2084803432226181,
+            0.25265171378850937,
+            0.19069559127092361
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Animation"
+        ]
+      },
+      "mila-plush-bear": {
+        "name": "mila-plush-bear",
+        "origin": "base",
+        "forward": "+Z",
+        "path": "props/mila-plush-bear.glb",
+        "url": "models/props/mila-plush-bear.glb",
+        "bytes": 281856,
+        "triangles": 11096,
+        "vertices": 6445,
+        "parts": 1,
+        "materials": 8,
+        "bounds": {
+          "min": [
+            -0.09954898804426193,
+            -0.0007219985127449036,
+            -0.06933705508708954
+          ],
+          "max": [
+            0.09954928606748581,
+            0.2712542712688446,
+            0.09600000083446503
+          ],
+          "size": [
+            0.19909827411174774,
+            0.2719762697815895,
+            0.16533705592155457
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Animation"
+        ]
+      },
+      "mila-plush-star": {
+        "name": "mila-plush-star",
+        "origin": "base",
+        "forward": "+Z",
+        "path": "props/mila-plush-star.glb",
+        "url": "models/props/mila-plush-star.glb",
+        "bytes": 148464,
+        "triangles": 5732,
+        "vertices": 3339,
+        "parts": 1,
+        "materials": 6,
+        "bounds": {
+          "min": [
+            -0.1268966645002365,
+            0.00299999862909317,
+            -0.03700000047683716
+          ],
+          "max": [
+            0.1268966645002365,
+            0.2734270691871643,
+            0.05074820667505264
+          ],
+          "size": [
+            0.253793329000473,
+            0.27042707055807114,
+            0.0877482071518898
+          ]
+        },
+        "authored": true,
+        "animations": [
+          "Animation"
+        ]
+      }
+    }
   },
   "assets": {
     "operator:gremlin": "operators/gremlin.glb",
@@ -4543,6 +4724,7 @@ export const ASSET_MANIFEST = {
     "operator:host": "operators/host.glb",
     "operator:alice-b": "operators/alice-b.glb",
     "operator:chris": "operators/chris.glb",
+    "operator:mila": "operators/mila.glb",
     "weapon:pulse-rifle": "weapons/pulse-rifle.glb",
     "weapon:scattergun": "weapons/scattergun.glb",
     "weapon:keytar-blaster": "weapons/keytar-blaster.glb",
@@ -4570,6 +4752,7 @@ export const ASSET_MANIFEST = {
     "weapon:chrono-loom": "weapons/chrono-loom.glb",
     "weapon:void-aquarium": "weapons/void-aquarium.glb",
     "weapon:crown-of-teeth": "weapons/crown-of-teeth.glb",
+    "weapon:heart-x-finger-gun": "weapons/heart-x-finger-gun.glb",
     "weaponLook:w-neonx": "weapons/w-neonx.glb",
     "weaponLook:w-gold": "weapons/w-gold.glb",
     "weaponLook:w-keytar": "weapons/w-keytar.glb",
@@ -4628,6 +4811,9 @@ export const ASSET_MANIFEST = {
     "weaponView:chrono-loom": "weapons/chrono-loom-view.glb",
     "weaponView:void-aquarium": "weapons/void-aquarium-view.glb",
     "weaponView:crown-of-teeth": "weapons/crown-of-teeth-view.glb",
+    "prop:mila-plush-cat": "props/mila-plush-cat.glb",
+    "prop:mila-plush-bear": "props/mila-plush-bear.glb",
+    "prop:mila-plush-star": "props/mila-plush-star.glb",
     "skin:xfactor-alt": "operators/xfactor-alt.glb",
     "terrain:wonderland-mushroom": "props/terrain/wonderland-mushroom.glb",
     "terrain:wonderland-castle": "props/terrain/wonderland-castle.glb",
@@ -4655,16 +4841,16 @@ export const ASSET_MANIFEST = {
     "enemy:dreamworld-wraith": "enemies/dreamworld-wraith.glb"
   },
   "counts": {
-    "operators": 17,
-    "weapons": 27,
+    "operators": 18,
+    "weapons": 28,
     "weaponLooks": 16,
     "enemies": 9,
     "props": 6,
     "banners": 6,
     "terrain": 8,
     "extras": 38,
-    "total": 75,
-    "grandTotal": 127
+    "total": 77,
+    "grandTotal": 132
   }
 } as const;
 export type AssetManifest = typeof ASSET_MANIFEST;

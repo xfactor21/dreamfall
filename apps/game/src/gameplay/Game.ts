@@ -52,6 +52,10 @@ import {CinematicDirector,levelStartShot,castleDialogueShot,teaPartyArrivalShot,
 import {cheshireVariant} from '../worlds/linear/enemies';
 import {ALICE_OPERATOR_ID,createAliceKit,castAliceKit,aliceNextAbility,
   aliceDamageMul,aliceRegenPerSec} from './aliceKit';
+import {DemoPilot,type DemoObjectiveKind} from './demoPilot';
+import {isMila,MilaHitReactions,milaVoiceLine,tossPlush,stepPlush,
+  plushBonkAmount,PLUSH_MODEL_IDS,type PlushState} from './milaKit';
+import {assets} from '../assets/loader';
 
 /** Campaign HUD snapshot (Ch.1 Gearheart Run linear A→B). */
 export interface CampaignHud{
@@ -104,6 +108,15 @@ export interface HudState{
   /** Corner radar (hudNav): facing-up, player-centred, normalized
    *  -1..1. Null during cinematics / after finish; play only. */
   radar:RadarHud|null;
+  /** DEMO MODE (0.24.22): autonomous pilot state for HUD badge. */
+  demo:DemoHud|null;
+}
+export interface DemoHud{
+  enabled:boolean;
+  active:boolean; /** pilot driving right now */
+  takeover:boolean; /** human grabbed control; resume available */
+  speed:1|2|4; camera:'follow'|'cinematic';
+  action:string; objective:string;
 }
 export interface CinematicHud{
   kind:string;title:string;speaker:string;line:string;
@@ -126,7 +139,9 @@ export interface BrHud{
 /** arena = legacy alias for br (Quick Play headline). practice = waves. */
 export type SessionKind='arena'|'campaign'|'br'|'practice'|'mp';
 export interface BrResult{placement:number;kills:number;coins:number}
-export interface CampaignResult{chapter:number;timeSec:number;kills:number;deaths:number}
+export interface CampaignResult{chapter:number;timeSec:number;kills:number;deaths:number;
+  /** Demo-mode run: App must NOT pay coins/stars/unlocks for it. */
+  demo?:boolean}
 export interface GameOptions{
   worldId:string; operatorId:string; weaponLookId?:string|null;
   /** Equipped avatar skin id (0.18): model + attack variant. */
@@ -161,6 +176,9 @@ export interface GameOptions{
   /** Private-room multiplayer client: kind 'mp' arena (server bots
    *  fill) or kind 'campaign' with a campaign-mode room = co-op. */
   mp?:MpClient;
+  /** DEMO MODE start state (menu/loadout/settings toggle). */
+  demo?:{enabled:boolean;speed?:1|2|4;camera?:'follow'|'cinematic'};
+  onDemoChange?:(d:DemoHud)=>void;
 }
 const STEP_MS=1000/60; // client steps sim at 60 Hz; server authority 30 Hz (P4)
 
@@ -201,6 +219,13 @@ export class Game{
   dismissPrompt:()=>void=()=>{};
   previewOperator:(operatorId:string,skinId?:string)=>void=()=>{};
   previewWeaponLook:(lookId:string)=>void=()=>{};
+  /** DEMO MODE controls (assigned in constructor). */
+  setDemo:(enabled:boolean)=>void=()=>{};
+  resumeDemo:()=>void=()=>{};
+  setDemoSpeed:(speed:1|2|4)=>void=()=>{};
+  cycleDemoSpeed:()=>void=()=>{};
+  setDemoCamera:(camera:'follow'|'cinematic')=>void=()=>{};
+  demoHud:()=>DemoHud|null=()=>null;
 
   constructor(private canvas:HTMLCanvasElement,opts:GameOptions){
     const {worldId,kind,onHud}=opts;
@@ -214,6 +239,42 @@ export class Game{
     const coop=isCampaign&&!!opts.mp
       &&opts.mp.session?.mode==='campaign';
     const mp=(isMp||coop)?opts.mp!:null;
+    // --- DEMO MODE + MILA GOD MODE (0.24.22) ---
+    const mila=isMila(opts.operatorId);
+    let demoEnabled=!!opts.demo?.enabled;
+    let demoTakeover=false;
+    let demoSpeed:1|2|4=opts.demo?.speed??1;
+    let demoCamera:'follow'|'cinematic'=opts.demo?.camera??'follow';
+    let demoAction=''; let demoWasUsed=demoEnabled;
+    const pilot=new DemoPilot();
+    const demoActive=()=>demoEnabled&&!demoTakeover&&this.mode==='play'
+      &&!this.overlay;
+    /** God mode: Mila always; Demo pilot while driving. Client-owned
+     *  HP only — MP arena health stays server-authoritative. */
+    const godMode=()=>(mila||demoActive())&&!(mp&&!coop);
+    const milaReactions=new MilaHitReactions();
+    let milaGiggleCdMs=0;
+    const demoHudState=():DemoHud|null=>demoEnabled?{
+      enabled:true,
+      active:demoActive(),takeover:demoTakeover,speed:demoSpeed,
+      camera:demoCamera,action:demoTakeover?'you have control':demoAction,
+      objective:''}:null;
+    const emitDemo=()=>{opts.onDemoChange?.(demoHudState()??{
+      enabled:false,active:false,takeover:false,speed:demoSpeed,
+      camera:demoCamera,action:'off',objective:''})};
+    this.setDemo=(enabled:boolean)=>{
+      demoEnabled=enabled;demoTakeover=false;
+      if(enabled){demoWasUsed=true;pilot.reset();
+        toast='▶ DEMO MODE — pilot driving · any input = takeover · [T] off';
+      }else toast='■ DEMO MODE OFF — you have control';
+      toastSeq++;emitDemo();emitHud();};
+    this.resumeDemo=()=>{if(demoEnabled){demoTakeover=false;
+      toast='▶ DEMO RESUMED';toastSeq++;emitDemo();emitHud()}};
+    this.setDemoSpeed=(sp)=>{demoSpeed=sp;emitDemo();emitHud()};
+    this.cycleDemoSpeed=()=>{demoSpeed=demoSpeed===1?2:demoSpeed===2?4:1;
+      toast=`▶ DEMO SPEED ${demoSpeed}×`;toastSeq++;emitDemo();emitHud()};
+    this.setDemoCamera=(c)=>{demoCamera=c;emitDemo();emitHud()};
+    this.demoHud=demoHudState;
     let coopHost=coop&&!!opts.mp?.session?.host;
     const coopGuest=()=>coop&&!coopHost;
     const chapterId=opts.chapterId??1;
@@ -329,8 +390,14 @@ export class Game{
     const enemyAlive=(h:THREE.Object3D)=>br?br.isAlive(h):dummies.isAlive(h);
     const enemyPositions=()=>br?br.positions():dummies.positions();
     let coopResonantNext=false;
-    const damageEnemy=(h:THREE.Object3D,amt:number,head:boolean)=>{
+    const damageEnemy=(h:THREE.Object3D,amt:number,head:boolean,raw=false)=>{
       if(op.id===ALICE_OPERATOR_ID)amt*=aliceDamageMul(aliceKit);
+      // MILA GOD MODE: exactly 2 hits kill anything (boss round pool
+      // included) — amount sized to half the pool, never 1-hit.
+      if(mila&&!raw&&!(mp&&!coop)){
+        const two=br?br.twoHitAmount(head):dummies.twoHitAmount(h,head);
+        if(two>0)amt=Math.max(amt,two);
+      }
       if(coopGuest()&&mp){
         // Host owns enemy health: send intent, snapshot confirms.
         const idx=dummies.enemyIndex(h);
@@ -749,7 +816,7 @@ export class Game{
       matter:100,goalLabel:'',envPrompt:'',envPromptId:'',
       envPromptKind:'',loadoutIndices:carried,
       inCover:false,inRiver:false,
-      mp:null,br:null,boss:null,cinematic:null,radar:null};
+      mp:null,br:null,boss:null,cinematic:null,radar:null,demo:null};
     const campaignHud=():CampaignHud|null=>{
       if(!isCampaign)return null;
       if(linear&&director){
@@ -979,7 +1046,7 @@ export class Game{
           hud.hurtAngle=Math.atan2(from.x-player.pos.x,
             from.z-player.pos.z)-(player.yaw+Math.PI);
           hud.hurtSeq++;emitHud();
-          if(player.health<=0)respawnPlayer();
+          if(player.health<=0&&!godMode())respawnPlayer();
         },
         spark:spawnSpark,burst:spawnBurst,
         blocked:(a,b)=>losBlocked(a,b),
@@ -1150,7 +1217,7 @@ export class Game{
                   hud.hurtAngle=Math.atan2(payload.from.x-player.pos.x,
                     payload.from.z-player.pos.z)-(player.yaw+Math.PI);
                   hud.hurtSeq++;emitHud();
-                  if(player.health<=0)respawnPlayer();
+                  if(player.health<=0&&!godMode())respawnPlayer();
                 }
                 break;
               case 'finish':
@@ -1348,7 +1415,7 @@ if(monumentObj==='bell'){
           toast='SECONDARY DRY — signature unlimited · find an ammo pad';
           toastSeq++;audio.hit();switchWeapon(carried[0]);emitHud();}
         return}
-      if(w.kind!=='melee')ammo[weaponIndex]!--;
+      if(w.kind!=='melee'&&!mila)ammo[weaponIndex]!--; // Mila: unlimited ammo
       if(!burstRound)fireCooldownMs=w.kind==='melee'
         ?w.rateMs*meleeProfileForAvatar(opts.operatorId,opts.skinId).rateMul:w.rateMs;
       if(w.burst&&!burstRound)for(let i=1;i<w.burst.count;i++)
@@ -1553,7 +1620,7 @@ if(monumentObj==='bell'){
                 if(pd>0){const ab=Math.min(player.shield,pd);
                   player.shield-=ab;player.health-=pd-ab;
                   hud.hurtSeq++;lastHurtMs=match.timeMs;
-                  if(player.health<=0)respawnPlayer()}};
+                  if(player.health<=0&&!godMode())respawnPlayer()}};
               hurt(state);
               for(const c of res.chained??[])
                 hurt(built.destructibles?.find(d=>d.id===c.id));
@@ -1752,10 +1819,10 @@ if(monumentObj==='bell'){
           const k=(1-pd/def.radiusM)*6.5;
           const dx=player.pos.x-at.x,dz=player.pos.z-at.z;
           const dl=Math.hypot(dx,dz)||1;
-          player.vel.x+=dx/dl*k;player.vel.z+=dz/dl*k;
-          player.vel.y=Math.max(player.vel.y,k*0.55);
-          player.grounded=false;
-          if(player.health<=0)respawnPlayer();
+          if(!godMode()){player.vel.x+=dx/dl*k;player.vel.z+=dz/dl*k;
+            player.vel.y=Math.max(player.vel.y,k*0.55);
+            player.grounded=false;}
+          if(player.health<=0&&!godMode())respawnPlayer();
         }
       }
       if(def.slow&&anyHit){ // freeze: radius-gated global slow
@@ -1800,7 +1867,8 @@ if(monumentObj==='bell'){
       if(!next){
         toast=`NO ${grenadeById(grenadeCarry.typeId).name} LEFT — grenade pads refill [G]`;
         toastSeq++;audio.hit();emitHud();return;}
-      grenadeCarry=next;grenadeCooldownMs=450;
+      grenadeCarry=mila?{...next,count:GRENADE_CARRY_MAX}:next;
+      grenadeCooldownMs=450;
       const def=grenadeById(grenadeCarry.typeId);
       const dir=new THREE.Vector3(0,0,-1)
         .applyQuaternion(camera.quaternion);
@@ -1939,7 +2007,7 @@ if(monumentObj==='bell'){
           const ab=Math.min(player.shield,dmg);
           player.shield-=ab;player.health-=dmg-ab;
           lastHurtMs=match.timeMs;
-          if(player.health<=0)respawnPlayer();
+          if(player.health<=0&&!godMode())respawnPlayer();
         }
         if(Math.random()<dt*14)spawnSpark(z.pos.clone().add(
           new THREE.Vector3((Math.random()-0.5)*z.radiusM*1.4,0.4,
@@ -2178,6 +2246,10 @@ if(monumentObj==='bell'){
       // unwired, noted in docs/MODELS-0.24.17.md.
       if(opts.operatorId==='chris'&&ability.kind==='beat-blast')
         playerAvatar.playClip('Music_Overdrive');
+      if(mila){tossMilaPlush();
+        playerAvatar.playClip('giggle_shockwave');
+        playerAvatar.setExpression('laugh',2);
+        audio.milaVoice(milaVoiceLine('mini-maximum').src,2);}
       const eye=new THREE.Vector3(player.pos.x,player.pos.y+1.4,player.pos.z);
       switch(ability.kind){
         case 'nova': case 'beat-blast':{
@@ -2205,6 +2277,97 @@ if(monumentObj==='bell'){
           player.matter=MATTER_MAX;player.shield=Math.min(100,player.shield+40);break;
       }
       toast=`${ability.name.toUpperCase()}!`;toastSeq++;emitHud();
+    };
+    // --- MILA PLUSH TRIO (0.24.22): exactly 3 autonomous plushies ---
+    let plushies:PlushState[]=[];
+    const plushMeshes=new Map<string,THREE.Group>();
+    let plushTossedOnce=false;
+    const plushFallback=(id:string)=>{
+      const g=new THREE.Group();
+      const color=id==='pink-cat-x-eye'?'#ff8fc7'
+        :id==='cute-bear'?'#b07a4a':'#17141c';
+      const body=new THREE.Mesh(new THREE.SphereGeometry(0.3,18,14),
+        new THREE.MeshStandardMaterial({color,roughness:0.9}));
+      body.position.y=0.3;body.castShadow=true;g.add(body);
+      const trim=new THREE.Mesh(new THREE.TorusGeometry(0.16,0.045,8,20),
+        new THREE.MeshBasicMaterial({color:'#ff2d95'}));
+      trim.position.set(0,0.42,0.24);g.add(trim);
+      return g;
+    };
+    const tossMilaPlush=()=>{
+      if(!mila)return;
+      for(const m of plushMeshes.values())scene.remove(m);
+      plushMeshes.clear();
+      plushies=tossPlush(player.pos,player.yaw,player.pitch);
+      for(const p of plushies){
+        const holder=new THREE.Group();
+        holder.add(plushFallback(p.id));
+        holder.position.set(p.x,p.y,p.z);
+        scene.add(holder);plushMeshes.set(p.id,holder);
+        void assets.loadProp(PLUSH_MODEL_IDS[p.id]).then(loaded=>{
+          if(loaded.source!=='glb'||plushMeshes.get(p.id)!==holder)return;
+          holder.clear();
+          const glb=loaded.group;glb.scale.setScalar(2.3);
+          glb.traverse(o=>{if(o instanceof THREE.Mesh)o.castShadow=true});
+          holder.add(glb);
+        }).catch(()=>{/* fallback plush stays */});
+      }
+      toast='💗 PLUSH TRIO — they hunt on their own!';
+      toastSeq++;emitHud();
+    };
+    const updateMilaPlush=(dt:number)=>{
+      if(!mila)return;
+      if(!plushTossedOnce&&this.mode==='play'&&!this.overlay){
+        plushTossedOnce=true;tossMilaPlush();
+        audio.milaVoice(milaVoiceLine('again-again').src,1.4);
+        playerAvatar.setExpression('happy_grin',2);
+      }
+      if(!plushies.length)return;
+      const meshes=enemyHitMeshes();
+      const foes=meshes.map(m=>{
+        const v=m.getWorldPosition(new THREE.Vector3());
+        return{x:v.x,y:v.y,z:v.z,alive:enemyAlive(m)};});
+      const events=stepPlush(plushies,foes,dt,
+        (x,z)=>groundFn(x,z,player.pos.y+3));
+      for(const ev of events){
+        if(ev.type==='bonk'){
+          const mesh=meshes[ev.foeIndex];
+          if(mesh&&enemyAlive(mesh)){
+            const pool=br?200:dummies.poolOf(mesh);
+            if(damageEnemy(mesh,plushBonkAmount(pool),false,true)){
+              campaignKills++;audio.kill();
+              playerAvatar.setExpression('giggling',1.6);
+            }
+            const p=plushies.find(q=>q.id===ev.id);
+            if(p)spawnBurst(new THREE.Vector3(p.x,p.y+0.5,p.z),
+              '#ff8fc7',8,3);
+            audio.hit();
+          }
+        }else if(ev.type==='landed'){
+          const p=plushies.find(q=>q.id===ev.id);
+          if(p)spawnSpark(new THREE.Vector3(p.x,p.y+0.4,p.z),'#ff2d95',1.2);
+        }
+      }
+      // Aggro: enemies chase the nearest living plush, not Mila.
+      const alivePlush=plushies.filter(p=>p.alive&&!p.airborne);
+      if(alivePlush.length){
+        const p=alivePlush[0]!;
+        dummies.setDecoy(new THREE.Vector3(p.x,p.y+0.4,p.z));
+        br?.setDecoy(new THREE.Vector3(p.x,p.y+0.4,p.z));
+      }
+      for(const p of plushies){
+        const holder=plushMeshes.get(p.id);if(!holder)continue;
+        holder.visible=p.alive;
+        const hop=p.airborne?0:Math.abs(Math.sin(p.hopPhase))*0.22;
+        holder.position.set(p.x,p.y+hop,p.z);
+        if(p.airborne)holder.rotation.x+=dt*7;
+        else{
+          holder.rotation.x=0;
+          const foe=foes[p.targetIndex];
+          if(foe)holder.rotation.y=Math.atan2(foe.x-p.x,foe.z-p.z);
+        }
+      }
+      if(plushies.every(p=>!p.alive))plushies=[];
     };
     const offAim=input.onAimChange(a=>{
       hud.locked=a.locked;hud.aimMode=a.mode;hud.lockFailed=a.lockFailed;
@@ -2290,7 +2453,7 @@ if(monumentObj==='bell'){
       toast=`${chapter.title.toUpperCase()} COMPLETE`;toastSeq++;
       audio.checkpoint();emitHud();
       if(!finishFired){finishFired=true;
-        opts.onCampaignComplete?.({chapter:chapter.id,
+        opts.onCampaignComplete?.({demo:demoWasUsed,chapter:chapter.id,
           timeSec:match.timeMs/1000,kills:campaignKills,deaths});}
     };
     const checkCampaign=()=>{
@@ -2321,7 +2484,7 @@ if(monumentObj==='bell'){
         emitHud();
         if(!finishFired){
           finishFired=true;
-          opts.onCampaignComplete?.({chapter:chapter.id,
+          opts.onCampaignComplete?.({demo:demoWasUsed,chapter:chapter.id,
             timeSec:match.timeMs/1000,kills:campaignKills,deaths});
         }
         return;
@@ -2412,10 +2575,58 @@ if(monumentObj==='bell'){
         :0.13+0.06*(0.5+0.5*Math.sin(elapsed*4));
     };
 
+    // --- DEMO pilot frame: build live input, apply like real input ---
+    const demoStep=()=>{
+      const wp=currentWaypoint()
+        ??{x:0,y:player.pos.y,z:br?0:-20};
+      const sec=director?.section,phase=director?.monumentPhase;
+      const kind=(phase?.kind??sec?.kind
+        ??(br?'br':isPractice?'practice':'clear')) as DemoObjectiveKind;
+      const radius=phase?.waypoint.radius??sec?.waypoint.radius??6;
+      const bell=phase?.id==='bell-chamber';
+      const eye={x:player.pos.x,y:player.pos.y+1.62,z:player.pos.z};
+      const enemies=enemyHitMeshes().map(m=>{
+        const v=m.getWorldPosition(new THREE.Vector3());
+        return{x:v.x,y:v.y,z:v.z,alive:enemyAlive(m),
+          boss:!!(m.userData.dummy as {boss?:boolean}|undefined)?.boss,
+          los:!losBlocked(eye,{x:v.x,y:v.y+1.1,z:v.z})};});
+      const w=effWeapons[weaponIndex]!;
+      const out=pilot.step({
+        dtSec:STEP_MS/1000,pos:{...player.pos},yaw:player.yaw,
+        pitch:player.pitch,grounded:player.grounded,
+        waypoint:{...wp,radius},objectiveKind:kind,
+        route:linear?.route??[],enemies,
+        pickups:shardMeshes.filter(m=>m.visible)
+          .map(m=>({x:m.position.x,y:m.position.y,z:m.position.z})),
+        shootTarget:bell?wp:null,shootOnBeatOnly:bell,
+        onBeat:resonanceAt(match.timeMs).onBeat,
+        ammo:ammo[weaponIndex]!,mag:w.mag,
+        weaponRangeM:Math.min(w.maxRangeM,46),
+        grenades:grenadeCarry.count,
+        abilityReady:abilityCooldownMs<=0,
+        goalKey:`${chapterId}:${director?.sectionIndex??0}:`+
+          `${director?.monumentPhaseIndex??0}:${kind}`});
+      demoAction=out.action;
+      for(const line of out.log){
+        console.info(line);
+        toast=`▶ ${line}`;toastSeq++;
+      }
+      if(out.teleportTo){
+        player.pos={x:out.teleportTo.x,
+          y:groundFn(out.teleportTo.x,out.teleportTo.z,
+            out.teleportTo.y+3),
+          z:out.teleportTo.z};
+        player.vel={x:0,y:0,z:0};
+      }
+      return out;
+    };
     let frameAvg=16,qualityTier=initialQualityTier(typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches,navigator.hardwareConcurrency||8,(navigator as {deviceMemory?:number}).deviceMemory||8),qualityMs=0;post.setTier(qualityTier);
     const loop=(now:number)=>{
       this.raf=requestAnimationFrame(loop);
-      const frameMs=Math.min(100,now-this.last); this.last=now;
+      const rawFrameMs=Math.min(100,now-this.last); this.last=now;
+      // DEMO speed 1x/2x/4x: scale the whole frame clock (sim steps,
+      // enemies, timers) — capped acc below prevents spiral-of-death.
+      const frameMs=rawFrameMs*(demoActive()?demoSpeed:1);
       frameAvg=frameAvg*0.95+frameMs*0.05; qualityMs+=frameMs;
       if(qualityMs>750&&this.mode==='play'){
         qualityMs=0;
@@ -2530,7 +2741,7 @@ if(monumentObj==='bell'){
         post.render(scene,camera);
         return;
       }
-      playerAvatar.group.visible=false;
+      playerAvatar.group.visible=demoActive()&&demoCamera==='cinematic';
       if(finished){ // completion overlay up: world renders, sim halted
         queenArena?.update(frameMs,{playerPos:new THREE.Vector3(
           player.pos.x,player.pos.y,player.pos.z),
@@ -2567,14 +2778,40 @@ if(monumentObj==='bell'){
           audio.setIntensity(state==='battle'?0.85:0.35);
         }
       }
-      const awaitingClick=!this.overlay&&input.device==='keyboard'
-        &&hud.aimMode==='click';
+      const awaitingClick=!demoActive()&&!this.overlay
+        &&input.device==='keyboard'&&hud.aimMode==='click';
       if(awaitingClick)input.poll(match.tick); // device detect (pad/touch)
       this.acc+=awaitingClick?0:frameMs;
+      if(this.acc>STEP_MS*20)this.acc=STEP_MS*20;
       let lookX=0,lookY=0;
       while(this.acc>=STEP_MS){
         this.acc-=STEP_MS;
-        const {frame,pressed,weapon}=input.poll(match.tick);
+        const raw=input.poll(match.tick);
+        let {frame,pressed,weapon}=raw;
+        if(demoActive()){
+          // Instant takeover: ANY real input grabs control back.
+          const b=raw.frame.buttons;
+          const human=Math.abs(raw.frame.moveX)>0.12
+            ||Math.abs(raw.frame.moveY)>0.12
+            ||Math.abs(raw.frame.lookX)>2.5||Math.abs(raw.frame.lookY)>2.5
+            ||b.fire||b.jump||b.grenade||b.melee||b.ability||b.reload
+            ||raw.pressed.size>0||raw.weapon>=0;
+          if(human&&!this.overlay){
+            demoTakeover=true;
+            toast='✋ YOU HAVE CONTROL — DEMO paused · [T] resume demo';
+            toastSeq++;emitDemo();emitHud();
+          }else{
+            const out=demoStep();
+            frame={...raw.frame,moveX:out.moveX,moveY:out.moveY,
+              lookX:out.lookX,lookY:out.lookY,
+              buttons:{...raw.frame.buttons,fire:out.fire,ads:out.ads,
+                jump:out.jump,sprint:out.sprint,dash:out.dash,
+                slide:false,grenade:false,melee:false,ability:false,
+                reload:false}};
+            pressed=new Set(out.pressed);
+            weapon=-1;
+          }
+        }
         match.tick++; match.timeMs+=STEP_MS;
         const prevPos={...player.pos};
         // Linear maps: sim movement only; terrain/solids resolved here so
@@ -2705,7 +2942,7 @@ if(monumentObj==='bell'){
             const ab=Math.min(player.shield,dmg);
             player.shield-=ab;player.health-=dmg-ab;
             hud.hurtSeq++;lastHurtMs=match.timeMs;
-            if(player.health<=0)respawnPlayer();
+            if(player.health<=0&&!godMode())respawnPlayer();
           }
           const destId=hit?.object.userData.destructibleId as string|undefined;
           if(destId)built.damageDestructible?.(destId,wp.dmg);
@@ -2737,7 +2974,22 @@ if(monumentObj==='bell'){
         }else{r.mesh.position.add(step);
           if(r.weaponId==='x-shuriken-launcher'||r.weaponId==='throwable-axes')r.mesh.rotation.z+=dt*22;}
       }
-      if(!awaitingClick){updateGrenades(dt);updateGrenadePads(dt);}
+      if(!awaitingClick){updateGrenades(dt);updateGrenadePads(dt);
+        updateMilaPlush(dt);}
+      // GOD MODE clamp: any damage that landed this frame is undone;
+      // for Mila it becomes a giggle + voice line, never a wound.
+      if(godMode()&&(player.health<100||player.shield<100)){
+        if(mila&&match.timeMs>=milaGiggleCdMs){
+          milaGiggleCdMs=match.timeMs+1600;
+          const r=milaReactions.next();
+          audio.milaVoice(r.line.src,1.5);
+          playerAvatar.playClip(r.anim);
+          playerAvatar.setExpression('giggling',1.5);
+          toast=`💗 ${r.line.text}`;toastSeq++;
+        }
+        player.health=100;player.shield=100;
+        if(confusionMs>0)confusionMs=0;
+      }
       // pickups (Pass 5)
       if(built.collectPickups&&!player.dead&&!awaitingClick){
         for(const pk of built.collectPickups(player.pos,elapsed)){
@@ -2856,9 +3108,9 @@ if(monumentObj==='bell'){
             const absorbed=Math.min(player.shield,dmg);
             player.shield-=absorbed;player.health-=dmg-absorbed;
             lastHurtMs=match.timeMs;
-            if(player.health<=0)respawnPlayer();
+            if(player.health<=0&&!godMode())respawnPlayer();
           }
-          if(volFx.knockback.x||volFx.knockback.z){
+          if(!godMode()&&(volFx.knockback.x||volFx.knockback.z)){ // no knockback in god mode
             player.vel.x+=volFx.knockback.x*dt*3.2;
             player.vel.z+=volFx.knockback.z*dt*3.2;
           }
@@ -2963,7 +3215,7 @@ if(monumentObj==='bell'){
           lastHurtMs=match.timeMs;zoneHurtMs+=frameMs;
           if(zoneHurtMs>900){zoneHurtMs=0;hud.hurtSeq++;
             toast='⚠ OUTSIDE THE DREAM RING';toastSeq++}
-          if(player.health<=0){lastBrAttacker=undefined;respawnPlayer()}
+          if(player.health<=0&&!godMode()){lastBrAttacker=undefined;respawnPlayer()}
         }
         for(const shot of shots){
           const from=new THREE.Vector3(shot.from.x,shot.from.y,shot.from.z);
@@ -2983,7 +3235,7 @@ if(monumentObj==='bell'){
             hud.hurtAngle=Math.atan2(from.x-player.pos.x,from.z-player.pos.z)
               -(player.yaw+Math.PI);
             hud.hurtSeq++;emitHud();
-            if(player.health<=0)respawnPlayer();
+            if(player.health<=0&&!godMode())respawnPlayer();
           }
         }
         if(br.lastEvents.length)emitHud();
@@ -3025,7 +3277,7 @@ if(monumentObj==='bell'){
           const bearing=Math.atan2(shot.from.x-player.pos.x,shot.from.z-player.pos.z);
           hud.hurtAngle=bearing-(player.yaw+Math.PI);
           hud.hurtSeq++; emitHud();
-          if(player.health<=0)respawnPlayer();
+          if(player.health<=0&&!godMode())respawnPlayer();
         }
       }
       for(const ev of dummies.hatterEvents.splice(0)){
@@ -3033,7 +3285,7 @@ if(monumentObj==='bell'){
           toast='🎩 "WHY IS A RAVEN LIKE A WRITING-DESK?" — SHOOT HIM TO ANSWER';
           toastSeq++;emitHud();
         }else if(ev.type==='riddle-confusion'){
-          confusionMs=ev.amount??2000;
+          if(!godMode())confusionMs=ev.amount??2000; // Mila/demo: no stun
           toast='🎩 NO ANSWER! CONTROLS INVERTED';toastSeq++;emitHud();
         }else if(ev.type==='watch-shot'){
           toast='⌚ WATCH SHOT — TIME STUTTERS, RIDDLE BROKEN';
@@ -3207,7 +3459,7 @@ if(monumentObj==='bell'){
             const dmg=bossEnraged?26:18;lastHurtMs=match.timeMs;
             const absorbed=Math.min(player.shield,dmg);
             player.shield-=absorbed;player.health-=dmg-absorbed;
-            hud.hurtSeq++;if(player.health<=0)respawnPlayer();
+            hud.hurtSeq++;if(player.health<=0&&!godMode())respawnPlayer();
           }
           emitHud();
         }
@@ -3237,10 +3489,10 @@ if(monumentObj==='bell'){
               const dmg=9*envDamageMul();
               const ab=Math.min(player.shield,dmg);
               player.shield-=ab;player.health-=dmg-ab;
-              player.vel.z+=5;hud.hurtSeq++;lastHurtMs=match.timeMs;
+              if(!godMode())player.vel.z+=5;hud.hurtSeq++;lastHurtMs=match.timeMs;
               toast='⚡ FLICKER GATE — GLITCH-DASH THROUGH IT';
               toastSeq++;emitHud();
-              if(player.health<=0)respawnPlayer();
+              if(player.health<=0&&!godMode())respawnPlayer();
             }
           }
         }
@@ -3304,6 +3556,17 @@ if(monumentObj==='bell'){
         player.pos.z-sin*bobX);
       camera.rotation.set(player.pitch+recoilPitch,player.yaw,
         strafeRoll+(player.sliding?0.05:0),'YXZ');
+      if(demoActive()&&demoCamera==='cinematic'){
+        // Cinematic follow: slow orbit behind/above the avatar.
+        const a=player.yaw+Math.PI+Math.sin(elapsed*0.24)*0.55;
+        camera.position.set(
+          player.pos.x-Math.sin(a)*7.5,
+          player.pos.y+3.4+Math.sin(elapsed*0.17)*0.7,
+          player.pos.z-Math.cos(a)*7.5);
+        camera.lookAt(player.pos.x-Math.sin(player.yaw)*6,
+          player.pos.y+1.5,player.pos.z-Math.cos(player.yaw)*6);
+        weaponView.group.visible=false;
+      }else weaponView.group.visible=true;
       const targetFov=lastButtons.ads?(w.adsFov??64)
         :78+(player.sprinting?6:0)+(player.dashMs>0?9:0)+(player.sliding?4:0);
       fov+=(targetFov-fov)*Math.min(1,dt*9);
@@ -3331,6 +3594,8 @@ if(monumentObj==='bell'){
       if(this.hudTimer<=0){
         this.hudTimer=66;
         const res=resonanceAt(match.timeMs);
+        hud.demo=demoHudState();
+        if(hud.demo)hud.demo.objective=hud.campaign?.simpleLabel??'';
         Object.assign(hud,{
           health:Math.max(0,Math.round(player.health)),
           shield:Math.round(player.shield),

@@ -250,6 +250,27 @@ export function App(){
   const panelRef=useRef<HTMLElement>(null);
   const [completion,setCompletion]=useState<Completion|null>(null);
   const [settings,setSettings]=useState<ControlSettings>(input.settings);
+  // DEMO MODE prefs (0.24.22): menu/pause/HUD toggles, [T] in game.
+  const [demoPrefs,setDemoPrefs]=useState<{enabled:boolean;
+    speed:1|2|4;camera:'follow'|'cinematic'}>(()=>{
+    try{const raw=localStorage.getItem('dreamfall-demo');
+      if(raw){const saved=JSON.parse(raw);
+        return{speed:1,camera:'follow',...saved,
+          enabled:PARAMS.get('demo')==='1'||!!saved.enabled}}
+    }catch{/* fresh */}
+    return{enabled:PARAMS.get('demo')==='1',speed:1,camera:'follow'}});
+  const demoPrefsRef=useRef(demoPrefs);demoPrefsRef.current=demoPrefs;
+  const patchDemo=(patch:Partial<typeof demoPrefs>)=>{
+    setDemoPrefs(prev=>{const next={...prev,...patch};
+      try{localStorage.setItem('dreamfall-demo',JSON.stringify(next))}catch{}
+      return next});};
+  const toggleDemo=()=>{
+    const g=gameRef.current;
+    if(playing&&g){
+      if(hud?.demo?.takeover){g.resumeDemo();return}
+      g.setDemo(!demoPrefsRef.current.enabled);
+    }else patchDemo({enabled:!demoPrefsRef.current.enabled});
+  };
   const [previewOp,setPreviewOp]=useState(
     PARAMS.get('previewOperator')??save.equippedSkin);
   const [loadoutPanel,setLoadoutPanel]=useState<'characters'|'weapons'|'grenades'|'power'>('characters');
@@ -299,6 +320,12 @@ export function App(){
   useEffect(()=>{persistSave(save)},[save]);
 
   const onCampaignComplete=(result:CampaignResult)=>{
+    if(result.demo){ // DEMO run: marked, pays nothing, unlocks nothing
+      setCompletion({result,rewardCoins:0,newlyUnlockedArenas:[],
+        stars:0});
+      input.setOverlayOpen(true);
+      return;
+    }
     const s=saveRef.current;
     const done=completeChapter(s.campaign,result.chapter,result.timeSec);
     const relic=relicForChapter(result.chapter);
@@ -348,6 +375,11 @@ export function App(){
         coins:prev.coins+reward,bestWave:Math.max(prev.bestWave,wave)})),
       onBrComplete:r=>setSave(prev=>({...prev,coins:prev.coins+r.coins,
         totalKills:prev.totalKills+r.kills})),
+      demo:{enabled:demoPrefsRef.current.enabled,
+        speed:demoPrefsRef.current.speed,
+        camera:demoPrefsRef.current.camera},
+      onDemoChange:d=>patchDemo({enabled:d.enabled,speed:d.speed,
+        camera:d.camera}),
       mp:st.kind==='mp'||(st.kind==='campaign'
         &&mpRef.current?.session?.mode==='campaign')
         ?mpRef.current??undefined:undefined});
@@ -391,7 +423,7 @@ export function App(){
     // Any fine pointer (mouse/trackpad/pen) → pointer lock, even on a
     // touchscreen PC and even if touch was used earlier. Pure-touch
     // devices skip it and use the virtual pad + drag-look.
-    if(hasFinePointer()||device==='keyboard')input.requestAim();
+    if(!demoPrefsRef.current.enabled&&(hasFinePointer()||device==='keyboard'))input.requestAim();
   };
   const quickPlay=()=>arenaUnlocked?start('br')
     :start('campaign',next?.id??1);
@@ -534,6 +566,23 @@ export function App(){
   }),[playing,paused,rearrange,device,kind,completion]);
 
   const patchSettings=(patch:Partial<ControlSettings>)=>input.updateSettings(patch);
+  // DEMO hotkeys: T toggle/resume, Y speed 1/2/4x, V camera.
+  useEffect(()=>{
+    if(!playing)return;
+    const onKey=(e:KeyboardEvent)=>{
+      const t=e.target as HTMLElement|null;
+      if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'
+        ||t.tagName==='TEXTAREA'||t.isContentEditable))return;
+      if(e.repeat)return;
+      if(e.code==='KeyT')toggleDemo();
+      else if(e.code==='KeyY')gameRef.current?.cycleDemoSpeed();
+      else if(e.code==='KeyV')gameRef.current?.setDemoCamera(
+        demoPrefsRef.current.camera==='follow'?'cinematic':'follow');
+    };
+    addEventListener('keydown',onKey);
+    return()=>removeEventListener('keydown',onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[playing,hud?.demo?.takeover]);
   const claim=(id:string)=>setSave(s=>({...s,owned:[...new Set([...s.owned,id])]}));
   const equipSkin=(id:string)=>{ // equip AVATAR (legacy name)
     setSave(s=>({...s,equippedSkin:id,loadout:normalizeLoadout(s.loadout,id,undefined,s.owned),owned:[...new Set([...s.owned,id])]}));
@@ -552,7 +601,9 @@ export function App(){
     setSave(s=>({...s,coins:owned?s.coins:s.coins-cost,
       owned:[...new Set([...s.owned,id])],equippedSkin:id,
       loadout:normalizeLoadout(s.loadout,id,undefined,s.owned)}));
-    setPreviewOp(id);setEquipNotice(`✓ EQUIPPED — ${a.name}. This is who you will play.`);
+    setPreviewOp(id);setEquipNotice(id==='mila'
+      ?'✓ EQUIPPED — Spunky Mila 💗 GOD MODE: hits tickle, 2-hit Heart-X, 3 plushies [X], unlimited ammo/grenades.'
+      :`✓ EQUIPPED — ${a.name}. This is who you will play.`);
     gameRef.current?.setOperator(id,cur.equippedAvatarSkin[id]??defaultSkinId(id));
     return true;
   };
@@ -713,6 +764,12 @@ export function App(){
           <b>🏰 CAMPAIGN — {next?`CHAPTER ${next.id}: ${next.title.toUpperCase()}`:'ALL 6 COMPLETE — REPLAY'}</b>
           <small>{next?`${next.sub} · ${next.goal.label}`
             :'Replay any chapter from the Campaign tab for faster times'}</small></button>
+        <button className="tile" onClick={toggleDemo}
+          aria-pressed={demoPrefs.enabled}>
+          <b>▶ DEMO MODE — {demoPrefs.enabled?'ON':'OFF'}</b>
+          <small>{demoPrefs.enabled
+            ?'Pilot plays for you (god mode, objective-aware). Any input = instant takeover. [T] toggle · [Y] 1×/2×/4× · [V] cinematic camera. Demo runs pay no coins/stars.'
+            :'Watch the pilot play the campaign hands-free — attract/tour/testing. Toggle here, in pause, or [T] in game.'}</small></button>
         <h3 className="section-head">👑 BATTLE ROYALE — PICK YOUR ARENA</h3>
         <p className="sub">Tap a map to select it, ▶ to drop straight in.
           12 dreamers, player-avatar bots, shrinking dream ring — last
@@ -1635,6 +1692,21 @@ export function App(){
               :` — ${pl.kills}K / ${pl.deaths}D`}</div>))}
         {hud.mp.feed.slice(0,3).map((f,i)=><div key={i} style={{opacity:0.75}}>{f}</div>)}
       </div>)}
+      {hud.demo&&!paused&&!completion&&(
+        <div className="demo-badge" role="status">
+          <b>{hud.demo.takeover?'✋ DEMO PAUSED — YOU HAVE CONTROL'
+            :`▶ DEMO ${hud.demo.speed}× · ${hud.demo.camera.toUpperCase()}`}</b>
+          <span>{hud.demo.action}{hud.demo.objective
+            ?` · ${hud.demo.objective}`:''}</span>
+          <span className="demo-btns">
+            {hud.demo.takeover
+              ?<button onClick={()=>gameRef.current?.resumeDemo()}>▶ RESUME DEMO</button>
+              :<button onClick={()=>gameRef.current?.setDemo(false)}>■ STOP</button>}
+            <button onClick={()=>gameRef.current?.cycleDemoSpeed()}>{hud.demo.speed}×</button>
+            <button onClick={()=>gameRef.current?.setDemoCamera(
+              hud.demo!.camera==='follow'?'cinematic':'follow')}>🎥</button>
+          </span>
+        </div>)}
       {hud.radar&&!paused&&!completion&&!hud.cinematic&&(
         <RadarView radar={hud.radar} belowMp={!!hud.mp}/>)}
       {hud.envPrompt&&!paused&&!completion&&(
@@ -1755,6 +1827,15 @@ export function App(){
           {pauseSection==='main'&&(<>
           <button className="tile" onClick={()=>start(kind)}><b>↻ RESTART {kind==='campaign'?'CHAPTER':'ARENA'}</b>
             <small>{kind==='campaign'?'Back to Point A — checkpoints reset':kind==='br'?'Fresh 12-dreamer lobby, full shield':'Fresh waves, full shield'}</small></button>
+          <button className="tile" onClick={()=>{toggleDemo();resume()}}>
+            <b>▶ DEMO MODE — {demoPrefs.enabled?(hud?.demo?.takeover?'RESUME PILOT':'ON (tap = off)'):'OFF (tap = on)'}</b>
+            <small>Pilot drives, god mode, objective-aware · any input takes over · [Y] speed {demoPrefs.speed}× · [V] {demoPrefs.camera} camera</small></button>
+          <div className="pause-actions">
+            <button onClick={()=>gameRef.current?.cycleDemoSpeed()}>DEMO SPEED {demoPrefs.speed}×</button>
+            <button onClick={()=>gameRef.current?.setDemoCamera(
+              demoPrefs.camera==='follow'?'cinematic':'follow')}>
+              CAMERA: {demoPrefs.camera.toUpperCase()}</button>
+          </div>
           <button className="tile" onClick={()=>setPauseSection('controls')}><b>🎮 CONTROLS</b>
             <small>Halo layout · sensitivity · every button</small></button>
           <button className="tile" onClick={()=>setPauseSection('settings')}><b>⚙ SETTINGS</b>

@@ -29,7 +29,7 @@ const TABLES: Record<AssetCategory, Record<string, AssetEntry>> = {
   weapon: ASSET_MANIFEST.weapons,
   weaponLook: ASSET_MANIFEST.weaponLooks,
   enemy: ASSET_MANIFEST.enemies,
-  prop: ASSET_MANIFEST.props,
+  prop: {...ASSET_MANIFEST.props, ...(EXTRAS.milaProps ?? {})},
   banner: ASSET_MANIFEST.banners,
   terrain: {...ASSET_MANIFEST.terrain, ...(EXTRAS.wonderlandProps ?? {})},
   // 0.18 skin models live in manifest extras (not canonical counts):

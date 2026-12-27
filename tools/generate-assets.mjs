@@ -2787,7 +2787,7 @@ function main() {
       'counts.grandTotal includes supplemental.',
     operators: {}, weapons: {}, weaponLooks: {}, enemies: {}, props: {},
     banners: {}, terrain: {},
-    extras: {limitedOperators: {}, wonderlandEnemies: {}, skinOperators: {}, weaponViews: {}, packWeapons: {}, wonderlandProps: {}, operatorPreviews: {}},
+    extras: {limitedOperators: {}, wonderlandEnemies: {}, skinOperators: {}, weaponViews: {}, packWeapons: {}, wonderlandProps: {}, operatorPreviews: {}, milaProps: {}},
     assets: {},
   };
   const written = [];
@@ -3000,6 +3000,13 @@ function main() {
     if (view) manifest.extras.weaponViews[id] = view;
   }
   // Dec 24: xFactor-2 v.03 alt skin (authored only; no procedural twin).
+  // 0.24.22 Spunky Mila (Chris v4 kit): exactly 3 autonomous plush
+  // GLBs, runtime via prop table (manifest.ts merges extras.milaProps).
+  for (const id of ['mila-plush-cat', 'mila-plush-bear', 'mila-plush-star']) {
+    const plush = emitAuthored('props', id,
+      {name: id, origin: 'base', forward: '+Z'}, `prop:${id}`);
+    if (plush) manifest.extras.milaProps[id] = plush;
+  }
   const xfAlt = emitAuthored('operators', 'xfactor-alt',
     {name: 'xFactor — Alt v.03', kind: 'xfactor-stock', origin: 'feet',
       forward: '+Z'}, 'skin:xfactor-alt');

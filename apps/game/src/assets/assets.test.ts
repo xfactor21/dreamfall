@@ -15,15 +15,15 @@ const meshCount = (g: THREE.Object3D) => {
 };
 
 describe('asset manifest', () => {
-  it('covers 17 operators, 27 weapons, 16 looks, 9 enemies, 6 props', () => {
-    expect(assetIds('operator')).toHaveLength(17);
-    expect(assetIds('weapon')).toHaveLength(27);
+  it('covers 18 operators, 28 weapons, 16 looks, 9 enemies, 9 props', () => {
+    expect(assetIds('operator')).toHaveLength(18); // +Mila 0.24.22
+    expect(assetIds('weapon')).toHaveLength(28); // +Heart-X
     expect(assetIds('weaponLook')).toHaveLength(16);
     expect(assetIds('enemy')).toHaveLength(9);
-    expect(assetIds('prop')).toHaveLength(6);
+    expect(assetIds('prop')).toHaveLength(9); // +3 Mila plushies
     expect(assetIds('banner')).toHaveLength(6);
     expect(assetIds('terrain')).toHaveLength(22); // + 8 castle shell LODs 0.24.12
-    expect(ASSET_MANIFEST.counts.total).toBe(75);
+    expect(ASSET_MANIFEST.counts.total).toBe(77); // +Mila +Heart-X 0.24.22
   });
   it('matches content ids (operators, weapons, looks)', () => {
     expect(assetIds('operator').sort()).toEqual(OPERATORS.map((o) => o.id).sort());
@@ -208,7 +208,7 @@ describe('asset manifest', () => {
     expect(resolveAssetUrl({category:'skin',id:'alice-mirror'},'/models/'))
       .toBe('/models/enemies/alice-mirror.glb');
     expect(extraAssetEntry('red-queen')?.path).toBe('enemies/red-queen.glb');
-    expect(ASSET_MANIFEST.counts.total).toBe(75);
+    expect(ASSET_MANIFEST.counts.total).toBe(77); // +Mila +Heart-X 0.24.22
   });
   it('parses asset ids and resolves urls', () => {
     expect(parseAssetId('operator:ego')).toEqual({category: 'operator', id: 'ego'});
@@ -354,6 +354,6 @@ describe('sculta props (0.10)', () => {
     expect(scultaPropUrl('dream-crate', '/models/'))
       .toBe('/models/props/sculta/dream-crate.glb');
     expect(scultaPropUrl('nope')).toBeUndefined();
-    expect(ASSET_MANIFEST.counts.total).toBe(75); // canonical untouched
+    expect(ASSET_MANIFEST.counts.total).toBe(77); // +Mila +Heart-X 0.24.22 // canonical untouched
   });
 });

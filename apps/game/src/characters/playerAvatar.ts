@@ -22,12 +22,12 @@ const STOCK_CLIP_PREFS:Record<StockClipRole,string[]> = {
   // xFactor v0.02 only Death_* + Unsorted_* (honest fallback until
   // idle/run/jump/weapon clips are authored — never idle on Death).
   idle:['Idle','IDLE','idle','Weapon_Idle','gun_idle','cage_idle_somber','Unsorted_Gesture'],
-  walk:['walk','Walk','walk_somber','Unsorted_Move','Run'],
+  walk:['walk','Walk','skip','walk_somber','Unsorted_Move','Run'], // Mila skips
   run:['Run','RUN','run','Unsorted_Move','walk'],
   jump:['Jump_Start','Jump','JUMP','jump','Unsorted_Step'],
-  hit:['Hurt','HURT','hit','Hit','hurt','Unsorted_Gesture'],
+  hit:['Hurt','HURT','hit_reaction_giggle_tickles','hit','Hit','hurt','Unsorted_Gesture'],
   death:['Death','death','Death_Fall','Death_Kneel','die','Hurt','HURT','hurt'],
-  gun:['Weapon_Fire','ShardFan_Ranged','SPRAY_BLASTER_ATTACK','shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack','Unsorted_Gesture'],
+  gun:['Weapon_Fire','finger_gun_heart_x','ShardFan_Ranged','SPRAY_BLASTER_ATTACK','shard_fan','key_turn','mirror_step','shoot','gun_fire','fire','attack','Attack','Unsorted_Gesture'],
   aim:['Weapon_Aim','Idle','IDLE','aim','gun_idle','idle','Unsorted_Gesture'],
 };
 const STOCK_CLIP_PATTERNS:Record<StockClipRole,RegExp> = {
@@ -60,13 +60,13 @@ export function mapStockClips(clipNames:string[]):
 // tower, Mischief/Burrow stay petite by design.
 export const AUTHORED_OPERATORS=new Set(['gremlin','clock','void',
   'xfactor-stock','wanderer','mono','keytar','rookie','host','singer',
-  'surfer','burrow','nightmare','alice-b','royal','chris']);
+  'surfer','burrow','nightmare','alice-b','royal','chris','mila']);
 /** Authored body height per operator/skin model (metres). */
 export const AUTHORED_HEIGHT_M:Record<string,number>={
   gremlin:1.79, // kit bbox incl. twin-tails; body ~1.52
   clock:2.04,void:1.84,'xfactor-stock':1.80,wanderer:1.88,
   mono:2.20,keytar:1.80,rookie:1.76,host:1.86,singer:1.82,surfer:1.84,
-  burrow:1.58,nightmare:1.98,'alice-b':1.68,royal:2.70,chris:1.70}; // 0.24 knights 2-3x volume, towering
+  burrow:1.58,nightmare:1.98,'alice-b':1.68,royal:2.70,chris:1.70,mila:1.15}; // Mila 1.15m kid (v4 kit)
 export const authoredHeightM=(operatorId:string,skinId?:string)=>
   skinId==='alice-mirror-skin'?1.68
   :skinId==='xfactor-alt-v03'?1.80 // v.03 kit-native, same as base xFactor
@@ -139,6 +139,12 @@ export class PlayerAvatar{
   private loadSeq=0;
   private gogglesT=0; private gogglesTarget=0;
   private disposed=false;
+  // Mila v4 face plate (MilaFace mesh, face_swap material): expression
+  // = texture swap from brand/mila-faces/<name>.jpg (11 plates).
+  private faceMat:THREE.MeshStandardMaterial|null=null;
+  private faceTexCache=new Map<string,THREE.Texture>();
+  private expression='rest'; private expressionHoldSec=0;
+  private blinkInSec=2.4; private blinkSec=0;
 
   constructor(operatorId:string,skinId?:string){
     this.operatorId=operatorId;this.skinId=skinId;
@@ -186,6 +192,14 @@ export class PlayerAvatar{
       this.inner=glb;
       this.group.add(glb);
       this.source='glb';
+      this.faceMat=null;
+      if(this.operatorId==='mila'){
+        glb.traverse(o=>{
+          if(o.name==='MilaFace'&&o instanceof THREE.Mesh)
+            this.faceMat=o.material as THREE.MeshStandardMaterial;
+        });
+        if(this.faceMat)this.setExpression('rest');
+      }
       attachSignatureWeapon(glb,this.operatorId);
       const clips=loaded.animations??[];
       if(clips.length){
@@ -226,6 +240,29 @@ export class PlayerAvatar{
     this.current=name;this.holdSec=holdSec??a.getClip().duration;
     return true;
   }
+  /** Mila expression plate swap (rest/blink/wink/giggling/laugh/
+   *  happy_grin/surprised/determined/smug_smirk/tongue_out/sleepy).
+   *  No-op for other operators / before the GLB lands. */
+  setExpression(name:string,holdSec=1.4){
+    if(this.operatorId!=='mila')return;
+    this.expression=name;
+    if(name!=='rest'&&name!=='blink')this.expressionHoldSec=holdSec;
+    if(!this.faceMat)return;
+    const apply=(tex:THREE.Texture)=>{
+      if(!this.faceMat)return;
+      tex.colorSpace=THREE.SRGBColorSpace;
+      tex.flipY=false; // glTF UV convention
+      this.faceMat.map=tex;this.faceMat.needsUpdate=true;
+    };
+    const cached=this.faceTexCache.get(name);
+    if(cached){apply(cached);return}
+    const base=(import.meta as {env?:{BASE_URL?:string}}).env?.BASE_URL??'/';
+    new THREE.TextureLoader().load(
+      `${base}brand/mila-faces/${name}.jpg`,
+      tex=>{this.faceTexCache.set(name,tex);
+        if(this.expression===name)apply(tex)},
+      undefined,()=>{/* plate missing: rest face stays */});
+  }
   /** Gun one-shot (shoot clip / procedural fire recoil). */
   fire(){
     if(this.mixer&&this.roles?.gun)this.playRole('gun',false,0.45);
@@ -242,6 +279,19 @@ export class PlayerAvatar{
       this.gogglesT+=Math.sign(this.gogglesTarget-this.gogglesT)*dt*2.2;
       this.gogglesT=Math.min(1,Math.max(0,this.gogglesT));
       setGogglesDown(this.inner,this.gogglesT);}
+    if(this.operatorId==='mila'&&this.faceMat){
+      if(this.expressionHoldSec>0){
+        this.expressionHoldSec-=dt;
+        if(this.expressionHoldSec<=0)this.setExpression('rest');
+      }else if(this.blinkSec>0){
+        this.blinkSec-=dt;
+        if(this.blinkSec<=0)this.setExpression('rest');
+      }else{
+        this.blinkInSec-=dt;
+        if(this.blinkInSec<=0){this.blinkInSec=2.6+Math.random()*2.4;
+          this.blinkSec=0.13;this.setExpression('blink')}
+      }
+    }
     if(this.mixer&&this.roles){
       this.holdSec=Math.max(0,this.holdSec-dt);
       if(st.dead){

@@ -774,3 +774,9 @@ html,body{overflow-x:hidden;max-width:100dvw}
 /* 0.24.11 pad focus: programmatic focus may not match :focus-visible */
 .pause-panel button:focus,.pause-panel input:focus,.pause-panel select:focus,.online-panel button:focus{outline:3px solid #22d3ee!important;outline-offset:2px;box-shadow:0 0 0 5px rgba(255,45,149,.45)}
 .pause-panel .tile:focus{background:rgba(34,211,238,.22)}
+/* DEMO MODE badge (0.24.22) */
+.demo-badge{position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;gap:2px;align-items:center;background:rgba(20,4,28,.86);border:1px solid #ff2d95;border-radius:10px;padding:7px 14px;font-size:12px;font-weight:800;color:#ffd7ee;pointer-events:auto;text-align:center;max-width:min(92vw,520px)}
+.demo-badge b{color:#ff2d95;letter-spacing:2px}
+.demo-badge span{opacity:.92}
+.demo-btns{display:flex;gap:6px;margin-top:3px}
+.demo-btns button{background:#2a1030;color:#ffd7ee;border:1px solid #ff2d95;border-radius:6px;padding:4px 10px;font-weight:900;cursor:pointer}
