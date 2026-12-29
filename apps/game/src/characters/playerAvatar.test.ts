@@ -39,7 +39,7 @@ describe('xFactor stock avatar',()=>{
       jump:'JUMP',hit:'HURT',death:'HURT',gun:'SPRAY_BLASTER_ATTACK',
       aim:'IDLE'});
   });
-  it('maps Mischief kit v5 weapon clips (WEAPON_FIRE/AIM, real DEATH)',()=>{
+  it('maps Mischief kit v6 weapon clips (WEAPON_FIRE/AIM, real DEATH)',()=>{
     const roles=mapStockClips(['CROUCH_SLIDE','DEATH','DODGE_ROLL',
       'GOGGLES_PULL_DOWN','GRAFFITI_TAG','HURT','IDLE','JUMP','MELEE',
       'RUN','SPARKLER_BURST','SPRAY_BLASTER_ATTACK','VICTORY',

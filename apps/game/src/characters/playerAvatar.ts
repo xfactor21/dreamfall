@@ -107,7 +107,7 @@ export function attachSignatureWeapon(glb:THREE.Group,
   let bakedWeapon=false;
   glb.traverse(o=>{
     if(o.name==='WeaponSocket_R')socket=o;
-    // Mischief kit v5 ships her Chaos Sparkler baked into the GLB
+    // Mischief kit v6 ships her Chaos Sparkler baked into the GLB
     // (weapon_root scale-animated by WEAPON_* clips) — attaching the
     // signature weapon GLB too would double-gun her.
     if(o.name==='chaos_sparkler')bakedWeapon=true;
@@ -152,7 +152,7 @@ export class PlayerAvatar{
   private faceTexCache=new Map<string,THREE.Texture>();
   private expression='rest'; private expressionHoldSec=0;
   private blinkInSec=2.4; private blinkSec=0;
-  // Mischief kit v5 face blendshapes (grin/laugh/focus/surprised/hurt
+  // Mischief kit v6 face blendshapes (grin/laugh/focus/surprised/hurt
   // on the `face` mesh): grin on fire, hurt on hit, focus while aiming.
   private morphMesh:THREE.Mesh|null=null;
   private morphHoldSec=0;

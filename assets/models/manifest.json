@@ -11,9 +11,9 @@
       "forward": "+Z",
       "path": "operators/gremlin.glb",
       "url": "models/operators/gremlin.glb",
-      "bytes": 3410516,
-      "triangles": 79140,
-      "vertices": 65178,
+      "bytes": 3420004,
+      "triangles": 82268,
+      "vertices": 67642,
       "parts": 19,
       "materials": 8,
       "bounds": {
