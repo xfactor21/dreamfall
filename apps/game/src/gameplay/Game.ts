@@ -2381,6 +2381,7 @@ if(monumentObj==='bell'){
     let eyeHeight=MOVE.eyeStand,bobPhase=0,lastStepCycle=0,recoilPitch=0,fov=78;
     let elapsed=0,lookSmoothX=0,lookSmoothY=0,lastHurtSeqSeen=0;
     let lastAdaptiveCheck=-9,lastEngagedAt=-99;
+    let lastRustleAt=-9; // 0.24.25 Tree Path edge cue throttle
     const menuCamPos=new THREE.Vector3(0,9.5,30);
     const menuLook=new THREE.Vector3(0,4.6,0);
 
@@ -2841,6 +2842,26 @@ if(monumentObj==='bell'){
             audio.checkpoint();
         }
         prevDashMs=player.dashMs;
+        // 0.24.25 Tree Path soft guidance (Ch.4 only, built.boundary):
+        // inside 2.5 m of the forest edge the world steers you back
+        // toward the path — acceleration + ground glow + foliage
+        // rustle — before the visible front-row trunks/hedges stop
+        // you. The bounds clamp below is now only an escape failsafe
+        // ~6 m outside the edge, never felt in normal play.
+        if(linear&&built.boundary){
+          const push=built.boundary.pushbackAt(player.pos.x,player.pos.z);
+          if(push.intensity>0){
+            player.vel.x+=push.ax*(STEP_MS/1000);
+            player.vel.z+=push.az*(STEP_MS/1000);
+            if(push.intensity>0.25&&elapsed-lastRustleAt>0.9){
+              lastRustleAt=elapsed;
+              audio.wonderlandSfx('rustle',
+                {x:player.pos.x,y:player.pos.y+1,z:player.pos.z},
+                push.intensity);
+            }
+          }
+          built.boundary.setGlow(push.intensity);
+        }
         if(linear&&built.bounds){
           player.pos.x=Math.max(built.bounds.minX??-built.bounds.x,
             Math.min(built.bounds.maxX??built.bounds.x,player.pos.x));

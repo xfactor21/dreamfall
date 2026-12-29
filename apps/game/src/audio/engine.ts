@@ -1036,8 +1036,8 @@ export class AudioEngine{
   /** Wonderland flavour SFX (synth, positional): teapot whistle,
    *  mushroom bounce, teacup clink, card flutter, cage rattle,
    *  door creak. Moderate use — section beats, not every step. */
-  wonderlandSfx(kind:'teapot'|'mushroom'|'cup'|'cards'|'cage'|'door'|'mushroom-fall'|'bridge-lower'|'bounce'|'splash',
-      pos?:Vec3Like){
+  wonderlandSfx(kind:'teapot'|'mushroom'|'cup'|'cards'|'cage'|'door'|'mushroom-fall'|'bridge-lower'|'bounce'|'splash'|'rustle',
+      pos?:Vec3Like,intensity=1){
     const {pan,gain}=this.spatial(pos);
     const t=this.now();
     const variant=sfxVariant(this.sfxVariantLast.get(kind)??-1,3);
@@ -1116,6 +1116,17 @@ export class AudioEngine{
             reverb:0.55});
         this.noise({dur:0.35,gain:0.05*gain,filterType:'highpass',
           freq:3800,pan,reverb:0.5});
+        break;
+      case 'rustle': // 0.24.25 Tree Path edge: foliage swell + leaf
+        // ticks as the forest guides you back to the path. Gain
+        // scales with pushback intensity; Game throttles repeats.
+        this.noise({dur:0.55,gain:0.11*gain*intensity,
+          filterType:'bandpass',freq:1900*vp,freqEnd:1100,q:0.8,
+          pan,reverb:0.35});
+        for(let i=0;i<4;i++)
+          this.noise({dur:0.05,gain:0.05*gain*intensity,
+            filterType:'highpass',freq:3400+i*350,pan,
+            when:t+0.06+i*0.11,reverb:0.3});
         break;
       case 'door': // creak + latch
         this.tone({type:'sawtooth',freq:140,freqEnd:210,dur:0.5,

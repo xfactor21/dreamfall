@@ -81,8 +81,17 @@ describe('draw-call census (headless scene build)',()=>{
       // child merging + transparent batching (was 507/261/337/392/
       // 335/347). Ch.1 authored district + Ch.4 castle are the two
       // legitimately bigger scenes; budget = measured + ~5%.
+      // 0.24.25: Ch.4 castle shell had already grown census to 515
+      // at 0.24.24 (stale 390 budget failing pre-Tree-Path); the
+      // Tree Path forest adds 44 (21 instanced draws + arch decor,
+      // front-row shadows only) = 559 measured, budget 575.
+      // 0.24.26 quality pass: thinned mid/back rows + interior,
+      // castle scatter/lantern/landmark exclusions, near-detail
+      // instanced geometry = 553 total / 404k tris (was 559/338k;
+      // tris +19% spent on near canopy/trunk/stem smoothness,
+      // draws down). Budget unchanged.
       expect(c.total).toBeLessThanOrEqual(
-        ch===1?430:ch===4?390:365);
+        ch===1?430:ch===4?575:365);
       expect(()=>built.update(0.016,1)).not.toThrow();
     }
   },60000);

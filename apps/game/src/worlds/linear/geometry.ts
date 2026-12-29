@@ -282,19 +282,32 @@ export const GEOMETRY_BY_CHAPTER:Record<number,ChapterGeometry>={
         +'(exploration loop; cage still through the gate)',loop:true,
        points:[p(2,-23),p(16,-26),p(24,-32),p(27,-48),p(22,-64),
          p(16,-68),p(24,-54),p(26,-38),p(16,-27),p(2,-23)]},
+      // 0.24.25 Tree Path: east tea loop around the maze wall,
+      // using the widened strip between maze and forest edge.
+      // Rejoins the route at (24,14) before the z6 divider, so it
+      // can never bypass a closed gate.
+      {id:'ch4-tea-east-loop',label:'Tea east forest loop '
+        +'(around the maze wall, rejoins before the divider)',
+       points:[p(18,24),p(25,30),p(31,26),p(31,12),p(24,14)]},
     ],
     walls:[
       // East hall maze (canon items west/centre untouched).
+      // 0.24.25 widened: cross-wall mouth +2 m, inner wall moved
+      // east/shortened so the start→hall funnel is a combat space,
+      // not a pinch (anchors/placements unmoved).
       ...polyWalls([[24,62],[24,50]],3,'Hall maze east wall'),
-      ...polyWalls([[20,44],[30,44]],3,'Hall maze cross wall'),
+      ...polyWalls([[22,44],[30,44]],3,'Hall maze cross wall'),
       ...polyWalls([[30,52],[30,38]],3,'Hall maze outer wall'),
-      ...polyWalls([[14,58],[14,52]],3,'Hall maze inner wall'),
-      // East tea maze.
+      ...polyWalls([[16,58],[16,53]],3,'Hall maze inner wall'),
+      // East tea maze (0.24.25: cross mouth +2 m, SE wall eased
+      // east so the tea fight's east flank is a real lane).
       ...polyWalls([[27,28],[27,16]],3,'Tea maze east wall'),
-      ...polyWalls([[20,10],[29,10]],3,'Tea maze cross wall'),
-      ...polyWalls([[29,2],[24,-12]],3,'Tea maze south-east wall'),
+      ...polyWalls([[22,10],[29,10]],3,'Tea maze cross wall'),
+      ...polyWalls([[30,2],[26,-12]],3,'Tea maze south-east wall'),
       // West tea flank partitions (west of canon banquet x-3).
-      ...polyWalls([[-21.5,24],[-21.5,9]],2.6,'Tea west flank wall'),
+      // 0.24.25: north end shortened z24→20, opening the flank
+      // entry from the mushroom deck side.
+      ...polyWalls([[-21.5,20],[-21.5,9]],2.6,'Tea west flank wall'),
       ...polyWalls([[-20,-3],[-14,-16]],2.6,'Tea west flank south wall'),
       // Castle east outer lane boundary.
       ...polyWalls([[22,-22],[29,-34],[29,-54],[23,-68]],3.2,

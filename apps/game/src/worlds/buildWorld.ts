@@ -82,6 +82,19 @@ export interface BuiltWorld{
    *  chair_tip on the table GLB. Game fires it with the wave-2
    *  cutscene; no-op on other levels / before the GLB loads (queued). */
   teaPartyMad?:()=>void;
+  /** 0.24.25 natural boundary (Ch.4 Tree Path only): soft steering
+   *  inside the edge band + ground-glow feedback. Game applies the
+   *  acceleration each fixed step and drives setGlow with the
+   *  intensity; the hard stop is the visible front-row colliders
+   *  in `solids`, and `bounds` is only the escape failsafe. */
+  boundary?:{
+    pushbackAt:(x:number,z:number)=>
+      {ax:number;az:number;intensity:number};
+    setGlow:(intensity:number)=>void;
+    /** Audit/perf counts (props per row, front colliders). */
+    stats:{props:number;front:number;mid:number;back:number;
+      colliders:number;interiorTrees:number};
+  };
   /** 0.10 static-batching report (draw calls before/after merge). */
   batchReport?:BatchReport;
 }

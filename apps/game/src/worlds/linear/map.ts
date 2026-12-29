@@ -25,7 +25,9 @@ import {assets,normalizeToHeight} from '../../assets/loader';
 import {missionFor,secretForSection,secretPickupId,
   type SecretPath} from '../../gameplay/missions';
 import {relicAnchorsForChapter} from './schematic';
-import {geometryForChapter} from './geometry';
+import {geometryForChapter,distToPolyline,distToWall} from './geometry';
+import {treePathPlan,treePathPushback,interiorForest,
+  type PerimeterProp} from './boundary';
 
 /** TRUE linear campaign maps (Mega Upgrade A2/B1-B4): ~135 m winding A→B
  *  routes on their own themed maps — S-curve divider walls with offset
@@ -47,6 +49,13 @@ import {geometryForChapter} from './geometry';
  *  lathed, bushes/ferns/canopies are displaced blobs — no Minecraft
  *  blocks. SolidBox dims are unchanged. */
 export const LINEAR_BOUNDS={x:20.4,zMin:-74,zMax:60};
+/** 0.24.26 boss-arena floor top (visual). The generic finale
+ *  platform solid tops at 0.8; its old pink slab visual topped at
+ *  0.95 and buried every arena prop based at 0.8 (card covers,
+ *  croquet hoops, throne seat — Chris screenshot Dec 27). The
+ *  Wonderland inlay now sits flush: visual top 0.81, props based
+ *  at 0.81, feet (ground 0.8) sink 1 cm, nothing buried. */
+export const WONDERLAND_ARENA_FLOOR_TOP=0.81;
 /** 0.24.18 card-castle hall COL column solids (world coords, anchor
  *  (0,0,-56)): the modeled hall columns at x±7. Procedural column
  *  solids are relocated onto these only when the hall shell loads
@@ -175,6 +184,13 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const spinners:THREE.Object3D[]=[];
   const pulsers:{m:THREE.MeshStandardMaterial;phase:number}[]=[];
   const terrain=(x:number,z:number)=>terrainHeight(theme,x,z);
+  // 0.24.26 buried-item audit: generic scatter/lanterns/landmark
+  // pillars/signposts were terrain-based and landed INSIDE the
+  // castle (hall/arena floors at 0.1/0.81) — black poles and
+  // half-buried cards in the boss arena. Castle interior is
+  // built architecture; generic dressing stays out.
+  const inCastle=(x:number,z:number)=>
+    theme==='wonderland'&&z<-38&&Math.abs(x)<16.5;
   const std=(o:THREE.MeshStandardMaterialParameters)=>
     new THREE.MeshStandardMaterial({envMapIntensity:0.7,...o});
   const glow=(c:string,i=1.5)=>glowMaterial(c,i);
@@ -183,7 +199,11 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   const wallTex=theme==='clock'?plateTex('#4a3470',3)
     :theme==='void'||theme==='monolith'?codeTex(2)
     :theme==='burrow'?mossTex('#3a2a18',3)
-    :theme==='weave'?mossTex('#3a2060',3):checkerTex(3);
+    :theme==='weave'?mossTex('#3a2060',3)
+    // 0.24.25 Tree Path: Wonderland divider/maze walls read as
+    // sculpted hedge, not checker slab (castle/hall interior use
+    // their own materials and stay built architecture).
+    :mossTex('#234d33',3);
   const matWall=std({map:wallTex,...pbr,roughness:0.8,
     metalness:theme==='clock'?0.55:0.12,
     envMapIntensity:theme==='clock'?0.95:0.6});
@@ -271,6 +291,498 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     return mesh;
   };
 
+  // =====================================================================
+  // 0.24.25 WONDERLAND TREE PATH (Ch.4 only): the checker slab
+  // perimeter is replaced by a twisted forest in 3 staggered rows
+  // (boundary.ts plan) — card topiary hedges, rose thickets, giant
+  // mushrooms, castle-garden ruins graduating in at the north end —
+  // plus interior forest cover, a canopy tunnel over the route,
+  // monumental arches and a readable checker path. Everything is
+  // instanced (one draw per part type; front row casts shadows,
+  // mid/back rows are shadow-off silhouettes). Front-row colliders
+  // overlap with no gaps; soft pushback/glow/rustle live in
+  // boundary.ts + Game.ts; the bounds clamp is a 6 m failsafe.
+  // Hall of Doors + castle interior walls are untouched.
+  // =====================================================================
+  const isTreePath=level.id==='ch4-wonderland';
+  let treeBoundary:BuiltWorld['boundary'];
+  let treeGlowMat:THREE.MeshBasicMaterial|null=null;
+  let treeGlowTarget=0,treeGlowLevel=0;
+  const buildWonderlandTreePath=()=>{
+    const geo=geometryForChapter(4);
+    const plan=treePathPlan(B);
+    solids.push(...plan.colliders);
+    const anchors:{x:number;z:number}[]=[level.start.spawn,level.finish,
+      {x:-26,z:32},{x:28,z:58},{x:-12,z:-12},{x:-29,z:12},
+      // bounce pads (dressSection lane formula) stay unburied
+      {x:-16,z:45.4},{x:-16,z:12.4},
+      level.schematic.unlockable.grant.shrine];
+    for(const s of level.sections){
+      anchors.push(s.checkpoint,s.waypoint);
+      for(const ph of s.phases??[])anchors.push(ph.checkpoint,ph.waypoint);
+      for(const pl of s.placements)anchors.push(pl);
+    }
+    const gateZs=level.sections.slice(0,-1).map((s,i)=>
+      gateZBetween(s,level.sections[i+1]!));
+    const interior=interiorForest({route:geo.route,
+      flanks:geo.flanks.map(f=>f.points),
+      bridges:geo.bridges.map(br=>br.points),walls:geo.walls,
+      anchors,gateZs,bounds:B});
+    for(const t of interior){
+      const gy=terrain(t.x,t.z);
+      solids.push(t.kind==='hedge'
+        ?solid(t.x,t.z,2.7,2.7,gy-1,gy+t.height+1,'cover')
+        :solid(t.x,t.z,1.7,1.7,gy-1,gy+t.height+1,'prop'));
+    }
+    // Canopy-tunnel trees astride the route (offset ±7.5 m,
+    // alternating sides): the path reads as a tunnel through
+    // forest, widest where the route goes. Same clearance rules
+    // as the interior forest; skipped on the west deck wing and
+    // inside the castle.
+    interface TunnelTree{x:number;z:number;height:number;
+      canopyR:number;ry:number;lean:number}
+    const tunnel:TunnelTree[]=[];
+    {
+      const r=rng(9025);
+      let travelled=0,nextAt=14,side=1;
+      for(let i=1;i<geo.route.length;i++){
+        const a=geo.route[i-1]!,bb=geo.route[i]!;
+        const len=Math.hypot(bb.x-a.x,bb.z-a.z);
+        while(nextAt<travelled+len){
+          const t=(nextAt-travelled)/len;
+          const cx=a.x+(bb.x-a.x)*t,cz=a.z+(bb.z-a.z)*t;
+          const cy=a.y+(bb.y-a.y)*t;
+          const px=-(bb.z-a.z)/(len||1),pz=(bb.x-a.x)/(len||1);
+          // 0.24.26: tunnel thinned (13→17 m), pushed out to
+          // ±8.5 m and raised — canopy overhead, not in the face.
+          const x=cx+px*8.5*side,z=cz+pz*8.5*side;
+          side*=-1;nextAt+=17;
+          if(cy>0.5||cx<-18||cz>58||cz<-36)continue;
+          if(x<B.minX+3.5||x>B.maxX-3.5||z<B.minZ+3.5||z>B.maxZ-3.5)
+            continue;
+          if(z<-36&&x>-17&&x<17)continue;
+          if(x>-6.5&&x<2&&z>-14&&z<25)continue;
+          if(distToPolyline(x,z,geo.route)<5.5)continue;
+          if(geo.flanks.some(f=>distToPolyline(x,z,f.points)<4))continue;
+          if(geo.walls.some(w=>distToWall(x,z,w)<3.2))continue;
+          if(anchors.some(an=>Math.hypot(x-an.x,z-an.z)<4.5))continue;
+          if(gateZs.some(gz=>Math.abs(z-gz)<3))continue;
+          if(interior.some(tr=>Math.hypot(x-tr.x,z-tr.z)<7))continue;
+          // focals breathe (same clearances as interiorForest)
+          if(Math.hypot(x-4.5,z-25)<11)continue;
+          if(Math.hypot(x,z+18.5)<10)continue;
+          tunnel.push({x,z,height:10+r()*3,canopyR:2.7+r()*0.7,
+            ry:r()*Math.PI*2,lean:(r()-0.5)*0.12});
+          solids.push(solid(x,z,1.7,1.7,terrain(x,z)-1,
+            terrain(x,z)+11,'prop'));
+        }
+        travelled+=len;
+      }
+    }
+    // --- instanced part collections ---
+    interface InstItem{x:number;y:number;z:number;sx:number;sy:number;
+      sz:number;ry:number;tiltX?:number;tiltZ?:number;
+      color?:string;shadow:boolean}
+    const parts=new Map<string,{geo:THREE.BufferGeometry;
+      mat:THREE.Material;items:InstItem[];collide:boolean}>();
+    const part=(name:string,geo2:THREE.BufferGeometry,
+        mat:THREE.Material,collide=true)=>{
+      let p=parts.get(name);
+      if(!p){p={geo:geo2,mat,items:[],collide};parts.set(name,p)}
+      return p.items;
+    };
+    // 0.24.26 low-poly upgrade: near (front/interior/tunnel)
+    // instances get detail-2 displaced blobs + smooth shading;
+    // far rows keep detail-1 silhouettes (same instancing, +6
+    // draws, tris spent only where the player stands close).
+    const displaced=(seed:number,detail=1)=>{
+      const g=new THREE.IcosahedronGeometry(1,detail);
+      const pos=g.attributes.position as THREE.BufferAttribute;
+      const v=new THREE.Vector3();
+      for(let i=0;i<pos.count;i++){
+        v.fromBufferAttribute(pos,i);
+        const n=1+0.13*Math.sin(v.x*3.1+seed)*Math.cos(v.z*2.6-seed)
+          +0.06*Math.sin(v.y*4.3+seed*2);
+        pos.setXYZ(i,v.x*n,v.y*n,v.z*n);
+      }
+      g.computeVertexNormals();return g;
+    };
+    // Tapered, root-flared, gently bent trunk (unit height, base
+    // at y0): bend/flare baked in unit space, instanced scale
+    // stretches it — no two rows read as straight poles.
+    const trunkGeoOf=(seg:number)=>{
+      const g=new THREE.CylinderGeometry(0.3,0.58,1,seg,4);
+      g.translate(0,0.5,0);
+      const pos=g.attributes.position as THREE.BufferAttribute;
+      for(let i=0;i<pos.count;i++){
+        const y=pos.getY(i);
+        const flare=1+0.55*Math.exp(-y*7);
+        pos.setX(i,pos.getX(i)*flare+0.14*y*y);
+        pos.setZ(i,pos.getZ(i)*flare);
+      }
+      g.computeVertexNormals();return g;
+    };
+    const branchGeo=new THREE.CylinderGeometry(0.07,0.18,1,9,2);
+    branchGeo.translate(0,0.5,0);
+    // Lathed mushroom stem (waist + flare) and cap with a rolled
+    // underside lip, so caps read solid from below, not shells.
+    const stemGeoOf=(seg:number)=>new THREE.LatheGeometry(
+      [[0.72,0],[0.58,0.22],[0.45,0.55],[0.47,0.82],[0.62,1]]
+        .map(([r=0,h=0])=>new THREE.Vector2(r,h)),seg);
+    const capGeoOf=(seg:number)=>new THREE.LatheGeometry(
+      [[0.01,0.06],[0.5,0.02],[0.88,0.05],[1,0.17],[0.9,0.38],
+       [0.62,0.55],[0.28,0.64],[0.01,0.66]]
+        .map(([r=0,h=0])=>new THREE.Vector2(r,h)),seg);
+    const ruinGeo=new RoundedBoxGeometry(1,1,1,2,0.07);
+    ruinGeo.translate(0,0.5,0);
+    const roseGeo=new THREE.SphereGeometry(0.17,10,8);
+    const suitGeo=new THREE.PlaneGeometry(1.5,1.9);
+    const barkM=std({color:'#4a2c3a',...barkPbr(2),roughness:0.95});
+    const canopyM=std({color:'#ffffff',roughness:0.92,
+      emissive:'#3d0a2e',emissiveIntensity:0.28});
+    const hedgeM=std({color:'#ffffff',roughness:0.95,
+      emissive:'#0b3520',emissiveIntensity:0.26});
+    const stemM=std({color:'#ffffff',roughness:0.8});
+    const capM=std({color:'#ffffff',roughness:0.55,
+      emissive:PINK,emissiveIntensity:0.2});
+    const ruinM=std({color:'#6e5a7a',...barkPbr(2),roughness:0.85});
+    const roseM=glow(RED,0.95);
+    const suitHeartM=std({map:cardTex('♥',RED),side:THREE.DoubleSide,
+      roughness:0.55,emissive:'#ffffff',
+      emissiveMap:cardTex('♥',RED),emissiveIntensity:0.3});
+    const suitSpadeM=std({map:cardTex('♠','#1c1030'),
+      side:THREE.DoubleSide,roughness:0.55,emissive:'#ffffff',
+      emissiveMap:cardTex('♠','#1c1030'),emissiveIntensity:0.3});
+    const canopyCols=['#9b2d6e','#7a2d9b','#b83a7a','#5e2d8b','#c44a8a'];
+    const hedgeCols=['#1e6e3e','#2c8a4a','#14532d','#3aa85e'];
+    const capCols=[RED,'#ff2d95','#a855f7','#e11d48'];
+    const trunks=part('trunk',trunkGeoOf(12),barkM);
+    const trunksFar=part('trunk-far',trunkGeoOf(8),barkM);
+    const branches=part('branch',branchGeo,barkM,false);
+    const canopies=part('canopy',displaced(3,2),canopyM);
+    const canopiesFar=part('canopy-far',displaced(3,1),canopyM);
+    const hedges=part('hedge',displaced(7,2),hedgeM);
+    const hedgesFar=part('hedge-far',displaced(7,1),hedgeM);
+    const stems=part('mushroom-stem',stemGeoOf(18),stemM);
+    const stemsFar=part('mushroom-stem-far',stemGeoOf(12),stemM);
+    const caps=part('mushroom-cap',capGeoOf(24),capM);
+    const capsFar=part('mushroom-cap-far',capGeoOf(16),capM);
+    // bark/stem instance tints (multiplied into material colour)
+    const barkTints=['#ffffff','#e8d8f0','#cdb4d8','#f5e6da'];
+    const stemTints=['#e8dcc8','#f2e4ce','#e2d2e8','#efe0c0'];
+    const ruins=part('ruin',ruinGeo,ruinM);
+    const roses=part('rose',roseGeo,roseM,false);
+    const suitHearts=part('suit-heart',suitGeo,suitHeartM,false);
+    const suitSpades=part('suit-spade',suitGeo,suitSpadeM,false);
+    const rr=rng(777);
+    const addTree=(x:number,z:number,height:number,canopyR:number,
+        scale:number,ry:number,lean:number,shadow:boolean,
+        colIdx:number)=>{
+      const gy=terrain(x,z);
+      (shadow?trunks:trunksFar).push({x,y:gy-0.4,z,sx:1.5*scale,
+        sy:height+0.4,sz:1.5*scale,ry,tiltZ:lean,tiltX:lean*0.6,
+        shadow,color:barkTints[colIdx%barkTints.length]});
+      for(let k=0;k<2;k++){
+        const ba=ry+k*2.4+0.7;
+        branches.push({x:x+Math.sin(ba)*0.3,
+          y:gy+height*(0.58+k*0.16),z:z+Math.cos(ba)*0.3,
+          sx:scale,sy:2.8*scale,sz:scale,ry:ba,
+          tiltZ:0.75,shadow:false});
+      }
+      (shadow?canopies:canopiesFar).push(
+        {x:x+lean*height*0.7,y:gy+height+canopyR*0.42,z,
+        sx:canopyR,sy:canopyR*0.78,sz:canopyR,ry,shadow,
+        color:canopyCols[colIdx%canopyCols.length]});
+      (shadow?canopies:canopiesFar).push(
+        {x:x-canopyR*0.55,y:gy+height*0.82,
+        z:z+canopyR*0.4,sx:canopyR*0.62,sy:canopyR*0.5,
+        sz:canopyR*0.62,ry:ry+1.3,shadow,
+        color:canopyCols[(colIdx+2)%canopyCols.length]});
+    };
+    const addHedge=(x:number,z:number,height:number,canopyR:number,
+        scale:number,ry:number,shadow:boolean,colIdx:number,
+        suit:'heart'|'spade'|null,faceRy:number)=>{
+      const gy=terrain(x,z);
+      (shadow?hedges:hedgesFar).push(
+        {x,y:gy+height*0.52,z,sx:canopyR,sy:height*0.62,
+        sz:canopyR,ry,shadow:false, // canopy above casts the shadow
+        color:hedgeCols[colIdx%hedgeCols.length]});
+      // canopy ball on top: the forest wall stays continuous
+      // overhead even where the hedge itself is garden height.
+      (shadow?canopies:canopiesFar).push(
+        {x,y:gy+height+canopyR*0.55,z,sx:canopyR*0.95,
+        sy:canopyR*0.72,sz:canopyR*0.95,ry:ry+0.6,shadow,
+        color:canopyCols[(colIdx+1)%canopyCols.length]});
+      if(suit){
+        const ix=Math.sin(faceRy),iz=Math.cos(faceRy);
+        (suit==='heart'?suitHearts:suitSpades).push({
+          x:x+ix*canopyR*1.2,y:gy+2.7,z:z+iz*canopyR*1.2,
+          sx:scale,sy:scale,sz:1,ry:faceRy,shadow:false});
+      }
+      void scale;
+    };
+    const addMushroom=(x:number,z:number,height:number,
+        canopyR:number,scale:number,ry:number,shadow:boolean,
+        colIdx:number)=>{
+      const gy=terrain(x,z);
+      (shadow?stems:stemsFar).push({x,y:gy-0.3,z,sx:1.35*scale,
+        sy:height+0.3,sz:1.35*scale,ry,tiltZ:(rr()-0.5)*0.08,
+        shadow:false,color:stemTints[colIdx%stemTints.length]});
+      (shadow?caps:capsFar).push({x,y:gy+height,z,sx:canopyR,
+        sy:canopyR*0.94,sz:canopyR,ry,shadow:false,
+        color:capCols[colIdx%capCols.length]});
+      (shadow?canopies:canopiesFar).push(
+        {x:x+canopyR*0.7,y:gy+height+canopyR*0.85,
+        z:z-canopyR*0.4,sx:canopyR*0.7,sy:canopyR*0.52,
+        sz:canopyR*0.7,ry:ry+2,shadow,
+        color:canopyCols[(colIdx+3)%canopyCols.length]});
+    };
+    const addRoseThicket=(p:PerimeterProp,colIdx:number)=>{
+      const gy=terrain(p.x,p.z),shadow=p.row===0;
+      (shadow?hedges:hedgesFar).push(
+        {x:p.x,y:gy+1.15,z:p.z,sx:p.canopyR,sy:1.5,
+        sz:p.canopyR,ry:p.ry,shadow:false,
+        color:hedgeCols[colIdx%hedgeCols.length]});
+      // arching canes + canopy above: thicket, not a lawn ornament
+      (shadow?canopies:canopiesFar).push(
+        {x:p.x,y:gy+p.height+2.2,z:p.z,
+        sx:p.canopyR*1.05,sy:p.canopyR*0.7,sz:p.canopyR*1.05,
+        ry:p.ry+0.4,shadow,
+        color:canopyCols[(colIdx+4)%canopyCols.length]});
+      if(p.row<2)for(let k=0;k<5;k++){
+        const a=rr()*Math.PI*2,rad=p.canopyR*(0.55+rr()*0.4);
+        roses.push({x:p.x+Math.cos(a)*rad,
+          y:gy+0.8+rr()*1.6,z:p.z+Math.sin(a)*rad,
+          sx:1,sy:1,sz:1,ry:0,shadow:false});
+      }
+    };
+    const addRuin=(p:PerimeterProp,colIdx:number)=>{
+      const gy=terrain(p.x,p.z),shadow=p.row===0;
+      ruins.push({x:p.x,y:gy-0.4,z:p.z,sx:2.3*p.scale,
+        sy:p.height+0.4,sz:1.7*p.scale,ry:p.faceRy,shadow:false});
+      ruins.push({x:p.x,y:gy+p.height,z:p.z,sx:2.8*p.scale,sy:0.55,
+        sz:2.1*p.scale,ry:p.faceRy,shadow:false});
+      // ivy/hedge cap + canopy behind: ruins grow out of the forest
+      (shadow?hedges:hedgesFar).push(
+        {x:p.x,y:gy+p.height+0.75,z:p.z,sx:p.canopyR*0.8,
+        sy:0.8,sz:p.canopyR*0.8,ry:p.ry,shadow:false,
+        color:hedgeCols[colIdx%hedgeCols.length]});
+      (shadow?canopies:canopiesFar).push(
+        {x:p.x,y:gy+p.height+2.6,z:p.z,
+        sx:p.canopyR*1.15,sy:p.canopyR*0.8,sz:p.canopyR*1.15,
+        ry:p.ry+1,shadow,
+        color:canopyCols[colIdx%canopyCols.length]});
+    };
+    plan.props.forEach((p,i)=>{
+      const shadow=p.row===0;
+      if(p.kind==='tree')addTree(p.x,p.z,p.height,p.canopyR,p.scale,
+        p.ry,p.lean,shadow,i);
+      else if(p.kind==='hedge')addHedge(p.x,p.z,p.height,p.canopyR,
+        p.scale,p.ry,shadow,i,p.row===0?p.suit:null,p.faceRy);
+      else if(p.kind==='mushroom')addMushroom(p.x,p.z,p.height,
+        p.canopyR,p.scale,p.ry,shadow,i);
+      else if(p.kind==='rose')addRoseThicket(p,i);
+      else addRuin(p,i);
+    });
+    interior.forEach((t,i)=>{
+      if(t.kind==='tree')addTree(t.x,t.z,t.height,t.canopyR,1,t.ry,
+        t.lean,true,i+11);
+      else if(t.kind==='mushroom')addMushroom(t.x,t.z,t.height,
+        t.canopyR,1,t.ry,true,i+11);
+      else addHedge(t.x,t.z,t.height,t.canopyR,1,t.ry,true,i+11,
+        t.suit,t.faceRy);
+    });
+    tunnel.forEach((t,i)=>addTree(t.x,t.z,t.height,t.canopyR,1.05,
+      t.ry,t.lean,true,i+31));
+    // --- checker path tiles (route + flanks): the readable trail
+    // through the forest. Instanced, alternating cream/violet. ---
+    const tileItems:InstItem[]=[];
+    const samplePath=(pts:readonly {x:number;z:number;y:number}[],
+        spacing:number,offsets:number[],size:number)=>{
+      let travelled=0,nextAt=0,idx=0;
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1]!,bb=pts[i]!;
+        const len=Math.hypot(bb.x-a.x,bb.z-a.z);
+        while(nextAt<travelled+len){
+          const t=(nextAt-travelled)/(len||1);
+          const cx=a.x+(bb.x-a.x)*t,cz=a.z+(bb.z-a.z)*t;
+          const cy=a.y+(bb.y-a.y)*t;
+          nextAt+=spacing;idx++;
+          if(cy>1.2)continue; // decks keep their own floor read
+          if(cz<-38&&Math.abs(cx)<15.5)continue; // castle interior
+          if(cz>-34.5&&cz<-29.5&&Math.abs(cx)<16)continue; // moat
+          const px=-(bb.z-a.z)/(len||1),pz=(bb.x-a.x)/(len||1);
+          const ry=Math.atan2(bb.x-a.x,bb.z-a.z);
+          offsets.forEach((off,oi)=>{
+            const x=cx+px*off,z=cz+pz*off;
+            // 0.24.26: deck-approach route heights left tiles
+            // floating ~1 m over terrain; skip those samples.
+            if(cy>terrain(x,z)+0.35)return;
+            tileItems.push({x,y:Math.max(terrain(x,z),cy)+0.1,z,
+              sx:size,sy:0.12,sz:size,ry,shadow:false,
+              color:(idx+oi)%2?'#2a0a2e':'#f5e6f0'});
+          });
+        }
+        travelled+=len;
+      }
+    };
+    samplePath(geo.route,1.75,[-0.88,0.88],1.7);
+    for(const flank of geo.flanks)
+      samplePath(flank.points,2.1,[0],1.45);
+    parts.set('checker-path',{geo:new THREE.BoxGeometry(1,1,1),
+      mat:std({color:'#ffffff',roughness:0.5,metalness:0.08}),
+      items:tileItems,collide:false});
+    // --- emit instanced meshes (shadow split = guardrail) ---
+    const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),
+      e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3(),
+      col=new THREE.Color();
+    for(const [name,p] of parts){
+      for(const shadow of[true,false]){
+        const items=p.items.filter(it=>it.shadow===shadow);
+        if(!items.length)continue;
+        const inst=new THREE.InstancedMesh(p.geo,p.mat,items.length);
+        inst.name=`treepath-${name}${shadow?'-front':''}`;
+        items.forEach((it,i)=>{
+          e.set(it.tiltX??0,it.ry,it.tiltZ??0);q.setFromEuler(e);
+          v.set(it.x,it.y,it.z);sc.set(it.sx,it.sy,it.sz);
+          m4.compose(v,q,sc);inst.setMatrixAt(i,m4);
+          if(it.color)inst.setColorAt(i,col.set(it.color));
+        });
+        inst.instanceMatrix.needsUpdate=true;
+        if(inst.instanceColor)inst.instanceColor.needsUpdate=true;
+        inst.castShadow=shadow;inst.receiveShadow=true;
+        scene.add(inst);
+        if(p.collide)colliders.push(inst);
+      }
+    }
+    // --- monumental focal arches ---
+    const capMatArch=std({color:RED,roughness:0.6,emissive:PINK,
+      emissiveIntensity:0.3});
+    { // Giant Mushroom Arch astride the route into the Tea Party
+      const cx=4.5,cz=25;
+      for(const [sx,sz] of [[7.8,21.3],[1.2,28.8]] as const){
+        // 0.24.26 (Chris circled these): stems ~30% slimmer with
+        // a waist curve, 28-seg smooth lathe — arch reads as two
+        // elegant stems, not two crowded pillars.
+        const stem=latheMesh([[0.84,0],[0.64,2.2],[0.5,4.6],
+          [0.54,6.8],[0.74,8.2]],
+          std({color:'#e8dcc8',roughness:0.8}),
+          sx,terrain(sx,sz)-0.3,sz,28);
+        stem.name='ch4-mushroom-arch-stem';
+        solids.push(solid(sx,sz,2,2,terrain(sx,sz)-1,
+          terrain(sx,sz)+8.2,'prop'));
+      }
+      const cap=blob(5.0,capMatArch,cx,9.3,cz,5,0.4);
+      cap.name='ch4-mushroom-arch';
+      const spotM=std({color:'#fff6ec',roughness:0.8});
+      for(let i=0;i<9;i++){
+        const a=i*2.4,rad=1.3+(i%3)*1.4;
+        const spot=new THREE.Mesh(new THREE.SphereGeometry(0.42,14,10),
+          spotM);
+        spot.scale.y=0.5;
+        spot.position.set(cx+Math.cos(a)*rad,
+          9.3+Math.sqrt(Math.max(0,5.0*5.0-rad*rad))*0.38,
+          cz+Math.sin(a)*rad);
+        scene.add(spot);
+      }
+    }
+    { // Castle Vista Arch: twisted trees + rose garland framing
+      // the divider gate, drawbridge and castle beyond.
+      for(const sx of[-7.5,7.5]){
+        const trunk=latheMesh([[0.86,0],[0.62,2.6],[0.47,5.4],
+          [0.44,8],[0.6,10.2]],barkM,sx,terrain(sx,-18.5)-0.3,-18.5,28);
+        trunk.rotation.z=sx<0?-0.14:0.14;
+        trunk.name='ch4-castle-vista-arch';
+        solids.push(solid(sx,-18.5,1.9,1.9,terrain(sx,-18.5)-1,
+          terrain(sx,-18.5)+10,'prop'));
+        blob(3.4,std({color:'#7a1c5e',roughness:0.92,
+          emissive:'#3d0a2e',emissiveIntensity:0.35}),
+          sx*0.72,11.2,-18.5,sx,0.72);
+      }
+      blob(3.8,std({color:'#5e1c7a',roughness:0.92,
+        emissive:'#3d0a2e',emissiveIntensity:0.35}),0,12.6,-18.5,9,0.66);
+      const garland=new THREE.Mesh(
+        new THREE.TorusGeometry(7.5,0.2,8,36,Math.PI),
+        std({color:'#14532d',roughness:0.95}));
+      garland.position.set(0,1.2,-18.5);garland.scale.y=1.28;
+      scene.add(garland); // decor: no shadow draw
+      for(let i=0;i<=12;i++){
+        const a=i/12*Math.PI;
+        const rose=new THREE.Mesh(new THREE.SphereGeometry(0.3,12,10),
+          glow(i%2?RED:PINK,1.1));
+        rose.position.set(Math.cos(a)*7.5,1.2+Math.sin(a)*9.6,-18.5);
+        scene.add(rose);
+      }
+    }
+    { // West-wing giant mushroom cluster (focal + cover, north of
+      // the z6 divider so the wing fight has a landmark).
+      for(const [mx,mz,mh,mr] of [[-27,2,7.5,3.4],[-24,-4,6,2.8],
+          [-29,-10,8.5,3.8]] as const){
+        latheMesh([[0.78,0],[0.58,1.8],[0.46,mh*0.6],[0.54,mh]],
+          std({color:'#e8dcc8',roughness:0.8}),
+          mx,terrain(mx,mz)-0.3,mz,24);
+        const cap=new THREE.Mesh(
+          new THREE.SphereGeometry(mr,28,16,0,Math.PI*2,0,Math.PI/2),
+          capMatArch);
+        cap.position.set(mx,terrain(mx,mz)+mh,mz);
+        cap.scale.y=0.62;cap.castShadow=true;scene.add(cap);
+        cap.name='ch4-west-mushroom-cluster';
+        solids.push(solid(mx,mz,1.9,1.9,terrain(mx,mz)-1,
+          terrain(mx,mz)+mh,'prop'));
+      }
+    }
+    // --- ground glow band inside the edge (brightens on approach;
+    // north segment splits around the castle footprint) ---
+    {
+      const segs:[number,number,number,number][]=[
+        [B.minX+1.25,B.minZ,B.minX+1.25,B.maxZ],
+        [B.maxX-1.25,B.minZ,B.maxX-1.25,B.maxZ],
+        [B.minX,B.maxZ-1.25,B.maxX,B.maxZ-1.25],
+        [B.minX,B.minZ+1.25,-16,B.minZ+1.25],
+        [16,B.minZ+1.25,B.maxX,B.minZ+1.25],
+      ];
+      const positions:number[]=[],indices:number[]=[];
+      let vi=0;
+      for(const [ax,az,bx,bz] of segs){
+        const len=Math.hypot(bx-ax,bz-az);
+        const px=-(bz-az)/len,pz=(bx-ax)/len;
+        const steps=Math.max(2,Math.round(len/4));
+        for(let i=0;i<=steps;i++){
+          const t=i/steps,cx=ax+(bx-ax)*t,cz=az+(bz-az)*t;
+          for(const off of[-1.25,1.25]){
+            const x=cx+px*off,z=cz+pz*off;
+            positions.push(x,terrain(x,z)+0.09,z);
+          }
+          if(i>0){
+            const a0=vi+(i-1)*2;
+            indices.push(a0,a0+1,a0+2,a0+1,a0+3,a0+2);
+          }
+        }
+        vi+=(steps+1)*2;
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',
+        new THREE.Float32BufferAttribute(positions,3));
+      g.setIndex(indices);
+      treeGlowMat=new THREE.MeshBasicMaterial({color:PINK,
+        transparent:true,opacity:0.06,blending:THREE.AdditiveBlending,
+        depthWrite:false,side:THREE.DoubleSide});
+      const band=new THREE.Mesh(g,treeGlowMat);
+      band.name='treepath-glow-band';band.renderOrder=2;
+      scene.add(band);
+    }
+    treeBoundary={
+      pushbackAt:(x,z)=>treePathPushback(B,x,z),
+      setGlow:(intensity)=>{treeGlowTarget=intensity},
+      stats:{props:plan.props.length,
+        front:plan.props.filter(p=>p.row===0).length,
+        mid:plan.props.filter(p=>p.row===1).length,
+        back:plan.props.filter(p=>p.row===2).length,
+        colliders:plan.colliders.length,
+        interiorTrees:interior.length+tunnel.length},
+    };
+  };
+
   // --- terrain mesh (displaced by the same fn that grounds everyone) ---
   {
     const spanZ=B.maxZ-B.minZ,midZ=(B.minZ+B.maxZ)/2;
@@ -287,8 +799,11 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       posA.setZ(i,z);
       const h=terrain(x,z);posA.setY(i,h);
       tmp.copy(cB).lerp(cA,Math.min(1,Math.max(0,(h+0.6)/2.6)));
-      if(theme==='wonderland'&&((Math.floor(x/3)+Math.floor(z/3))%2===0))
-        tmp.lerp(new THREE.Color('#e8d8ee'),0.35);
+      // 0.24.25: ground checker calmed (bigger cells, lower
+      // contrast) so the checker PATH tiles carry the readability
+      // and the forest floor reads as forest floor.
+      if(theme==='wonderland'&&((Math.floor(x/4.5)+Math.floor(z/4.5))%2===0))
+        tmp.lerp(new THREE.Color('#e8d8ee'),0.16);
       if(Math.abs(z-rz)<RIVER_HALF+1.6)tmp.lerp(cSand,0.55);
       colors[i*3]=tmp.r;colors[i*3+1]=tmp.g;colors[i*3+2]=tmp.b;
     }
@@ -297,7 +812,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const groundTex=theme==='clock'?plateTex('#ffffff',14)
       :theme==='void'||theme==='monolith'?codeTex(10)
       :theme==='burrow'||theme==='weave'?mossTex('#ffffff',12)
-      :checkerTex(12);
+      :checkerTex(6); // wonderland: calmer ground, path tiles pop
     const ground=new THREE.Mesh(geo,std({vertexColors:true,map:groundTex,
       roughness:0.92,metalness:theme==='clock'?0.35:0.05}));
     ground.receiveShadow=true;scene.add(ground);colliders.push(ground);
@@ -315,17 +830,21 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     seg.position.set(mx,Math.max(terrain(mx,mz),(a.y+b.y)/2)+0.07,mz);
     scene.add(seg);
   }
-  // side + end walls with trim caps and themed pillars
-  for(const side of[-1,1]){
-    const wx=side<0?B.minX-1.6:B.maxX+1.6;
-    for(let z=B.maxZ-2;z>=B.minZ;z-=8){
-      box(1.4,16,8.2,matWall,wx,7.6,z-4);
-      box(1.6,0.4,8.2,side<0?matTrimA:matTrimB,wx,15.8,z-4,
-        {solid:false,collide:false});
+  // Perimeter: Ch.4 gets the Tree Path forest (0.24.25); every
+  // other chapter keeps the slab side + end walls with trim caps.
+  if(isTreePath)buildWonderlandTreePath();
+  else{
+    for(const side of[-1,1]){
+      const wx=side<0?B.minX-1.6:B.maxX+1.6;
+      for(let z=B.maxZ-2;z>=B.minZ;z-=8){
+        box(1.4,16,8.2,matWall,wx,7.6,z-4);
+        box(1.6,0.4,8.2,side<0?matTrimA:matTrimB,wx,15.8,z-4,
+          {solid:false,collide:false});
+      }
     }
+    box(spanX+6,8,1.4,matWall,midX,3.6,B.maxZ+2.4);
+    box(spanX+6,9,1.4,matWall,midX,4.1,B.minZ-2.4);
   }
-  box(spanX+6,8,1.4,matWall,midX,3.6,B.maxZ+2.4);
-  box(spanX+6,9,1.4,matWall,midX,4.1,B.minZ-2.4);
   box(9,1,1,matCyan,0,6.2,level.start.z,{solid:false,collide:false});
 
   // --- river + bridge + stepping stones ---
@@ -1159,8 +1678,8 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     }
     for(const cx of[-4,0,4]){
       const card=box(2.4,3.4,0.22,std({map:cardTex(cx===0?'♥':'♠',
-        cx===0?RED:'#1c1030'),roughness:0.55}),cx,1.7,-51.5,
-        {solid:'cover'});
+        cx===0?RED:'#1c1030'),roughness:0.55}),cx,1.8,-51.5,
+        {solid:'cover'}); // base on courtyard checker top (0.10)
       card.rotation.z=(cx===0?0:cx>0?-0.05:0.05);
     }
     const hallHideFrom=scene.children.length;
@@ -1209,7 +1728,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       {solid:'platform'}));
     for(const cx of[-10,-5,5,10])for(const cz of[-61,-68]){
       castleHallDressing.push(
-        cyl(0.55,0.7,11,castleM,cx,5.5,cz,14,'prop'));
+        cyl(0.55,0.7,11,castleM,cx,5.6,cz,20,'prop')); // base 0.10
       castleColumnSolids.push(solids[solids.length-1]!);
       castleHallDressing.push(box(1.6,0.6,1.6,roofM,cx,11.2,cz,
         {solid:false,collide:false}));
@@ -1234,11 +1753,18 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     // throne dais + card (solids stay; modeled dais/throne replace
     // the visuals when the hall shell loads — Queen ground stays the
     // procedural dais top 0.7, 0.2 under the modeled step top 0.9)
-    castleHallDressing.push(box(6,0.7,3,roofM,0,0.35,-70.5,
-      {solid:'platform'}));
+    // 0.24.26: old dais (top 0.7) sat wholly UNDER the finale
+    // platform (top 0.8) — invisible in procedural fallback. It
+    // is now a throne step ON the arena floor in front of the
+    // Queen (z-70); solid stays when the GLB hall hides the
+    // visual (modeled step top ~0.9, this tops 1.16, step-up).
+    const daisStep=box(6,0.35,1.6,roofM,0,
+      WONDERLAND_ARENA_FLOOR_TOP+0.175,-69.2,{solid:'platform'});
+    daisStep.name='ch4-arena-dais-step';
+    castleHallDressing.push(daisStep);
     castleHallDressing.push(box(2.2,3.6,0.6,
       std({map:cardTex('♥',RED),roughness:0.5}),
-      0,2.4,-71.6,{solid:'cover'}));
+      0,WONDERLAND_ARENA_FLOOR_TOP+1.8,-71.6,{solid:'cover'}));
     const hallLight=new THREE.PointLight('#ffb3d9',65,38,1.8);
     hallLight.position.set(0,7,-64);scene.add(hallLight);
     const courtLight=new THREE.PointLight(GOLD,45,34,1.8);
@@ -1667,6 +2193,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const geo=geometryForChapter(level.chapter);
     // SEC zone plates (terrain-following tint, visual only)
     for(const zone of geo.zones){
+      if(theme==='wonderland'&&zone.cz<-30)continue; // castle floor
       const segX=Math.max(4,Math.round(zone.w/4));
       const segZ=Math.max(4,Math.round(zone.d/4));
       const plateGeo=new THREE.PlaneGeometry(zone.w,zone.d,segX,segZ);
@@ -1768,6 +2295,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     // Landmark beacons: tall thin pillar + spinning gem, visible
     // across the widened footprint (visual only, no solid).
     for(const lm of geo.landmarks){
+      if(inCastle(lm.x,lm.z))continue; // no pole through the arena
       const baseY=terrain(lm.x,lm.z);
       const pillar=cyl(0.14,0.26,Math.max(2,lm.y-baseY),matDark,
         lm.x,baseY+Math.max(2,lm.y-baseY)/2,lm.z,8,false);
@@ -1799,6 +2327,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         const phase=ss.mapsTo.phaseId
           ?s.phases?.find(ph=>ph.id===ss.mapsTo.phaseId):undefined;
         const anchor=phase?.waypoint??wp;
+        if(inCastle(anchor.x,anchor.z))return; // arena stays clean
         const side=(i+k)%2?1:-1;
         const sx=Math.max(B.minX+2,Math.min(B.maxX-2,anchor.x+side*6.5));
         const sz=anchor.z+4.5+k*1.5;
@@ -2225,10 +2754,14 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       });
       scene.add(group);
     }).catch(()=>{/* procedural cover cups stay */});
-    const river=new THREE.Mesh(new THREE.PlaneGeometry(5.5,36),
+    const river=new THREE.Mesh(new THREE.PlaneGeometry(4.2,36),
       std({color:'#7a3a14',roughness:0.15,emissive:'#3a1a05',
         emissiveIntensity:0.5,transparent:true,opacity:0.92}));
-    river.rotation.x=-Math.PI/2;river.position.set(-2,0.16,7);
+    river.rotation.x=-Math.PI/2;
+    // 0.24.26: visual channel east of the banquet footprint
+    // (was slicing through the table legs); covert volume below
+    // keeps its authored extent.
+    river.position.set(-0.4,0.16,7);
     scene.add(river);
     monumentVolumes.push({id:'tea-river',kind:'water',minX:-4.75,
       maxX:0.75,minZ:-11,maxZ:25,bottom:-0.4,top:0.16,surfaceY:0.16,
@@ -2444,12 +2977,10 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         {solid:'cover',ry:deg*Math.PI/180});
       card.name='giant-playing-card-chris-v4';
     }
-    // Chris v4 west barrier exact (-34,73) 1x136 + new west-wing
-    // section (-27,30) 14x54: authored outer wall segment and zone
-    // tint. Built on: bounds perimeter stays, so the segment's
-    // northward offset never opens a hole out of the level.
-    box(1,16,136,matWall,-34,8,73);
-    box(1.2,0.4,136,matTrimA,-34,15.8,73,{solid:false,collide:false});
+    // Chris v4 west-wing section (-27,30) 14x54 zone tint. The v4
+    // west barrier slab (-34,73) 1x136 is REPLACED by the Tree
+    // Path forest front row (0.24.25, Chris full-authority
+    // reshape) — same containment line, readable as forest.
     const wing=new THREE.Mesh(new THREE.PlaneGeometry(14,54),
       new THREE.MeshBasicMaterial({color:'#1e3a5f',transparent:true,
         opacity:0.18,depthWrite:false}));
@@ -2458,6 +2989,14 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const cache=makePickup('ch4-grenade-mod-cache','ammo',-26,
       terrain(-26,32),32);
     cache.amount=2;cache.respawnSec=99999;pickupStates.push(cache);
+    // 0.24.25 flank-loop rewards in the widened spaces: hall east
+    // maze corner, tea west flank, mushroom west wing south.
+    pickupStates.push(makePickup('ch4-treepath-hall-east','coin',
+      28,terrain(28,58),58));
+    pickupStates.push(makePickup('ch4-treepath-tea-west','ammo',
+      -12,terrain(-12,-12),-12));
+    pickupStates.push(makePickup('ch4-treepath-wing-south','health',
+      -29,terrain(-29,12),12));
   }
 
   // Chris Ch.1 placement Dec 25 (editorVersion 6): authored city
@@ -2745,9 +3284,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       }
     }else if(th==='wonderland'){
       const suits:[string,string][]=[['♥',RED],['♠','#1c1030'],['♦',RED],['♣','#14532d']];
-      for(let k=0;k<6;k++){ // GIANT playing cards (0.24 bigger)
+      for(let k=0;k<4;k++){ // GIANT playing cards (0.24.26: 6→4, less crowding)
         const [suit,col]=suits[(i+k)%4]!;
-        const cx=wp.x+(k%2?14:-14),cz=wp.z-9+k*3.8;
+        const cx=wp.x+(k%2?14:-14),cz=wp.z-8+k*5.2;
         const card=box(3.4,5.1,0.24,std({map:cardTex(suit,col),
           roughness:0.55,emissive:'#ffffff',
           emissiveMap:cardTex(suit,col),emissiveIntensity:0.22}),
@@ -2770,7 +3309,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         std({color:'#7a3a14',roughness:0.15,emissive:'#3a1a05',emissiveIntensity:0.4}));
       tea.rotation.x=-Math.PI/2;
       tea.position.set(cupX,terrain(cupX,cupZ)+1.66,cupZ);scene.add(tea);
-      for(let k=0;k<6;k++){ // rose bushes
+      for(let k=0;k<4;k++){ // rose bushes (0.24.26: 6→4)
         const cx=wp.x+(r()-0.5)*30,cz=wp.z+(r()-0.5)*18;
         if(Math.abs(cx-wp.x)<5||nearAnchor(cx,cz))continue;
         blob(0.85,std({color:'#14532d',roughness:0.95}),
@@ -2845,7 +3384,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
 
   // instanced scatter (B4 density, one draw call)
   {
-    const N=150,r=rng(level.chapter*53);
+    const N=theme==='wonderland'?90:150,r=rng(level.chapter*53);
     const geo=theme==='clock'?new THREE.TorusGeometry(0.32,0.11,6,14)
       :theme==='void'||theme==='monolith'?new THREE.OctahedronGeometry(0.34)
       :theme==='burrow'?new THREE.ConeGeometry(0.4,1.1,6)
@@ -2861,7 +3400,11 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),
       e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();
     for(let i=0;i<N;i++){
-      const x=B.minX+r()*spanX,z=B.maxZ-r()*(B.maxZ-B.minZ);
+      let x=B.minX+r()*spanX,z=B.maxZ-r()*(B.maxZ-B.minZ);
+      for(let tries=0;tries<8&&(inCastle(x,z)
+          ||(theme==='wonderland'&&Math.hypot(x-4.5,z-25)<8));tries++){
+        x=B.minX+r()*spanX;z=B.maxZ-r()*(B.maxZ-B.minZ);
+      }
       const s=0.45+r()*0.95;
       e.set(r()*0.4,r()*Math.PI*2,r()*0.4);q.setFromEuler(e);
       v.set(x,terrain(x,z)+0.35*s,z);sc.setScalar(s);
@@ -2873,8 +3416,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   for(let i=0;i<level.route.length;i+=2){
     const pt=level.route[i]!;
     const lx=pt.x+(i%4?3.4:-3.4);
-    cyl(0.09,0.12,3.1,matDark,lx,terrain(lx,pt.z)+1.55,pt.z,8,'prop');
-    const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.3,12,10),
+    if(inCastle(lx,pt.z))continue; // buried pole in arena (0.24.26)
+    cyl(0.09,0.12,3.1,matDark,lx,terrain(lx,pt.z)+1.55,pt.z,12,'prop');
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.3,16,12),
       glow(kit.trimA,2.2));
     lamp.position.set(lx,terrain(lx,pt.z)+3.25,pt.z);scene.add(lamp);
     pulsers.push({m:lamp.material as THREE.MeshStandardMaterial,phase:i});
@@ -2898,6 +3442,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     const rz2=RIVER_Z[theme];
     const detail=scatterPoints(level.chapter*6100,230,r=>{
       const x=B.minX+r()*spanX,z=B.maxZ-r()*(B.maxZ-B.minZ);
+      if(inCastle(x,z))return null; // castle floors stay clean
       if(Math.abs(x-routeXAt(z))<2.4)return null; // keep route clear
       if(rz2!==null&&Math.abs(z-rz2)<RIVER_HALF+0.6)return null;
       const s=0.5+r()*1.05;
@@ -2916,15 +3461,16 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       for(let d=2;d<len;d+=4.5)for(const side of[-1,1]){
         const x=a.x+(b.x-a.x)*d/len+px*1.7*side;
         const z=a.z+(b.z-a.z)*d/len+pz*1.7*side;
-        if(x<B.minX||x>B.maxX)continue;
+        if(x<B.minX||x>B.maxX||inCastle(x,z))continue;
         studs.push({x,y:terrain(x,z)+0.14,z,s:0.3,sy:0.85,ry:d});
       }
     }
     scene.add(instancedScatter(new THREE.OctahedronGeometry(0.4),
       matTrimB,studs,'path-studs'));
     scatterCount+=studs.length;
-    // skyline silhouettes beyond both walls (chapter depth layer)
-    const skyGeo=theme==='clock'||theme==='wonderland'||theme==='weave'
+    // skyline silhouettes beyond both walls (chapter depth layer;
+    // wonderland = distant tree cones behind the Tree Path forest)
+    const skyGeo=theme==='clock'||theme==='weave'
       ?new THREE.BoxGeometry(1,1,1):new THREE.ConeGeometry(1,1,5);
     skyGeo.translate(0,0.5,0);
     const skyMat=std({color:theme==='burrow'?'#0a2416'
@@ -2943,7 +3489,23 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   // --- finale landmark (small original the BR arena enlarges) ---
   const f=level.finish;
   box(18,0.8,13,matWall,0,0.4,f.z+2,{solid:'platform'});
-  box(18.4,0.2,13.4,matPink,0,0.85,f.z+2,{solid:false,collide:false});
+  if(theme==='wonderland'){
+    // 0.24.26: flush checker inlay instead of the raised pink
+    // slab that buried covers/hoops (see floor-top constant).
+    const inlay=box(18.4,0.16,13.4,
+      std({map:checkerTex(9),roughness:0.42,metalness:0.18,
+        envMapIntensity:0.85}),
+      0,WONDERLAND_ARENA_FLOOR_TOP-0.08,f.z+2,
+      {solid:false,collide:false});
+    inlay.name='ch4-arena-floor';
+    const trim=box(18.7,0.1,13.7,matPink,0,
+      WONDERLAND_ARENA_FLOOR_TOP-0.14,f.z+2,
+      {solid:false,collide:false});
+    trim.name='ch4-arena-floor-trim';
+  }else{
+    box(18.4,0.2,13.4,matPink,0,0.85,f.z+2,
+      {solid:false,collide:false});
+  }
   stairs(0,0.8,f.z+8.5,5.4);
   if(theme==='clock'){
     box(8,15,8,matWall,0,7.5,f.z-7);
@@ -3026,26 +3588,38 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     // build a second ground cage with a procedural blocky Alice at the
     // ring centre, so Chris saw two Alices. Two card covers flank the
     // ring instead, replacing the old cage-bar cover vs Queen volleys.
-    for(const sx of[-3.6,3.6]){
+    // 0.24.25 boss-arena widening: card covers eased ±3.6→±5.2 so
+    // the cage ring centre is a real fighting lane vs the Queen
+    // (covers still flank the ring vs her volleys).
+    for(const sx of[-5.2,5.2]){
       const cover=box(2.4,1.5,0.35,std({map:cardTex(sx<0?'♥':'♦',RED),
         roughness:0.55,emissive:RED,emissiveIntensity:0.12}),
-        sx,1.55,f.z+1.5,{solid:'cover'});
+        sx,WONDERLAND_ARENA_FLOOR_TOP+0.75,f.z+1.5,{solid:'cover'});
       cover.rotation.z=sx<0?0.04:-0.04;
+      cover.name='ch4-arena-card-cover';
     }
     const aliceGlow=new THREE.PointLight('#8ecbff',22,13,1.8);
     aliceGlow.position.set(0,4.6,f.z-4.6);scene.add(aliceGlow);
-    box(7,9,1.6,std({map:cardTex('♥',RED),roughness:0.55,
-      emissive:RED,emissiveIntensity:0.16,envMapIntensity:0.8}),0,4.5,f.z-6);
-    box(2.4,0.8,1.8,std({color:'#8a1a3a',roughness:0.55,envMapIntensity:0.8}),
-      0,1.15,f.z-4.6,{solid:'prop'});
+    const giantCard=box(7,9,1.6,std({map:cardTex('♥',RED),
+      roughness:0.55,emissive:RED,emissiveIntensity:0.16,
+      envMapIntensity:0.8}),0,WONDERLAND_ARENA_FLOOR_TOP+4.5,f.z-6);
+    giantCard.name='ch4-arena-giant-card';
+    const throneSeat=box(2.4,0.8,1.8,
+      std({color:'#8a1a3a',roughness:0.55,envMapIntensity:0.8}),
+      0,WONDERLAND_ARENA_FLOOR_TOP+0.4,f.z-4.6,{solid:'prop'});
+    throneSeat.name='ch4-arena-throne-seat';
     const crown=new THREE.Mesh(new THREE.LatheGeometry(
       [[1.9,0],[1.7,0.5],[1.55,1.1],[1.5,1.4]]
         .map(([r=0,h=0])=>new THREE.Vector2(r,h)),26),glow(GOLD,1.25));
-    crown.position.set(0,9.8,f.z-6);scene.add(crown);spinners.push(crown);
+    crown.position.set(0,WONDERLAND_ARENA_FLOOR_TOP+9.8,f.z-6);scene.add(crown);spinners.push(crown);
     for(const hx of[-6,6]){
-      const hoop=new THREE.Mesh(new THREE.TorusGeometry(1.15,0.1,8,24,Math.PI),
+      const hoop=new THREE.Mesh(
+        new THREE.TorusGeometry(1.15,0.1,12,36,Math.PI),
         glow(RED,1.4));
-      hoop.position.set(hx,0.8,f.z+3);scene.add(hoop);
+      // feet exactly on the arena floor top (were buried 0.15 m
+      // under the old pink slab)
+      hoop.position.set(hx,WONDERLAND_ARENA_FLOOR_TOP,f.z+3);
+      hoop.name='ch4-arena-hoop';scene.add(hoop);
     }
   }else if(theme==='weave'){
     // Loom-heart finale: spool towers, gold heart-thread, kneeling echoes.
@@ -3336,6 +3910,11 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       p.m.emissiveIntensity=0.85+Math.sin(t*2.2+p.phase)*0.45;
     waterRig?.update(t);monumentWater?.update(t);
     ribbonMat.opacity=0.38+Math.sin(t*3.2)*0.16;
+    if(treeGlowMat){ // Tree Path edge glow: eased approach pulse
+      treeGlowLevel+=(treeGlowTarget-treeGlowLevel)*Math.min(1,dt*5);
+      treeGlowMat.opacity=0.05+0.5*treeGlowLevel
+        *(0.85+0.15*Math.sin(t*4));
+    }
     for(const fa of fallAnims){
       if(!fa.state.fallen||fa.t>=1)continue;
       fa.t=Math.min(1,fa.t+dt/0.95);
@@ -3362,7 +3941,15 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   return{scene,theme:world.theme,colliders,dummySpawns:[],batchReport,
     route:{levelId:level.id,beaconCount:beacons.length},
     setObjective,update,solids,terrain,terrainTheme:theme,
-    bounds:{x:Math.max(-B.minX,B.maxX)+0.4,minX:B.minX-0.4,maxX:B.maxX+0.4,zMin:B.minZ,zMax:B.maxZ},destructibles,damageDestructible,
+    // Clamp: slab chapters keep the tight 0.4 m box; Ch.4 Tree
+    // Path demotes it to a failsafe 6 m outside the forest edge.
+    bounds:isTreePath
+      ?{x:Math.max(-B.minX,B.maxX)+6,minX:B.minX-6,maxX:B.maxX+6,
+        zMin:B.minZ-6,zMax:B.maxZ+6}
+      :{x:Math.max(-B.minX,B.maxX)+0.4,minX:B.minX-0.4,maxX:B.maxX+0.4,
+        zMin:B.minZ,zMax:B.maxZ},
+    boundary:treeBoundary,
+    destructibles,damageDestructible,
     movingPlatforms:monumentPlatforms,
     volumes:[...monumentVolumes,...bounceVolumes],
     pickups:pickupStates,collectPickups:pickupRig.collect,

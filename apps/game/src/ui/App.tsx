@@ -133,6 +133,9 @@ const PARAMS=new URLSearchParams(location.search);
 const DEEP_PLAY=PARAMS.get('play')==='1';
 const DEEP_CAMPAIGN=PARAMS.get('campaign')==='1';
 const DEEP_PRACTICE=PARAMS.get('practice')==='1';
+// 0.24.26: ?shot= screenshot deep link renders canvas only
+// (no HUD/loading/click-to-play) for headless evidence captures.
+const SHOT_MODE=PARAMS.has('shot');
 interface Completion{result:CampaignResult;rewardCoins:number;
   newlyUnlockedArenas:string[];stars:number;relicName?:string}
 /** 0.18 music routing: BR/arena/MP = BR playlist, campaign/practice
@@ -159,7 +162,8 @@ export function App(){
   const [chapterId,setChapterId]=useState(()=>Number(PARAMS.get('chapter')??save.campaign.completed.at(-1)??1)||1); // recent level backdrop
   // Wonderland (Ch.4) loading screen: Queen holding Alice's cage keyframe.
   const [wonderlandLoading,setWonderlandLoading]=useState(
-    DEEP_CAMPAIGN&&(Number(PARAMS.get('chapter')??1)||1)===4);
+    !SHOT_MODE&&DEEP_CAMPAIGN
+    &&(Number(PARAMS.get('chapter')??1)||1)===4);
   useEffect(()=>{const img=new Image();img.src='/brand/wonderland-loading.jpg'},[]);
   useEffect(()=>{
     if(!wonderlandLoading)return;
@@ -1611,7 +1615,7 @@ export function App(){
           <i className="wonderland-loading-bar"><em/></i>
         </div>
       </div>)}
-    {playing&&hud&&(<>
+    {playing&&hud&&!SHOT_MODE&&(<>
       {hud.br&&!completion?(<div className="br-minimal">
         <span>👥 {hud.br.alive} LEFT</span><span>🎯 {hud.kills} KILLS</span>
         <span>♥ {hud.health}</span>

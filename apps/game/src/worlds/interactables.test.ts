@@ -234,8 +234,10 @@ describe('linear interactables + dressing (headless build)',()=>{
         'switch'] as const)
         expect(kinds.has(k),`ch${ch} missing ${k}`).toBe(true);
       // base rotation + 0.24.16 one pickup per geometry flank
+      // (+3 Ch.4 Tree Path edge pickups, 0.24.25)
       expect(built.pickups!.length,`ch${ch} pickups`)
-        .toBe((ch===1?37:10)+geometryForChapter(ch).flanks.length);
+        .toBe((ch===1?37:10)+geometryForChapter(ch).flanks.length
+          +(ch===4?3:0));
       expect(built.bouncePads!.length,`ch${ch} pads`).toBe(ch===1?5:2);
       expect(built.dressing!.sculta.length,`ch${ch} sculta`).toBe(ch===1?4:3);
       // no interactable solid blocks the route spine at ground level
