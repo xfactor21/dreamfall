@@ -2790,6 +2790,16 @@ function main() {
       writeFileSync(dest, Buffer.from(
         readFileSync(join(mediaDir, name), 'utf8'), 'base64'));
     }
+    // 0.24.28 castle bridge-thud MP3s: same text-only push constraint;
+    // .mp3.gz.b64 sits alongside in public/sfx/card-castle/ and decodes
+    // over the .mp3 at build time (encoded form canonical, like GLBs).
+    const sfxDir = join(ROOT, 'apps/game/public/sfx/card-castle');
+    if (existsSync(sfxDir)) for (const name of readdirSync(sfxDir)) {
+      if (!name.endsWith('.mp3.gz.b64')) continue;
+      writeFileSync(join(sfxDir, name.slice(0, -'.gz.b64'.length)),
+        gunzipSync(Buffer.from(
+          readFileSync(join(sfxDir, name), 'utf8'), 'base64')));
+    }
   }
   const manifest = {
     version: 2,
@@ -3048,7 +3058,13 @@ function main() {
       'wonderland-castle-exterior-lod0', 'wonderland-castle-exterior',
       'wonderland-castle-exterior-lod2', 'wonderland-castle-hall-lod0',
       'wonderland-castle-hall', 'wonderland-castle-hall-lod2',
-      'wonderland-castle-causeway', 'wonderland-castle-causeway-lod2']) {
+      'wonderland-castle-causeway', 'wonderland-castle-causeway-lod2',
+      // 0.24.28 castle pack v0.4.0 final pass: same 8 shell ids
+      // re-exported (lifted stone, cloth banners, heart pulse)
+      // plus animated drawbridge LOD0/1/2 (lower/raise clips).
+      'wonderland-castle-drawbridge-lod0',
+      'wonderland-castle-drawbridge',
+      'wonderland-castle-drawbridge-lod2']) {
     const prop = emitAuthored('props/terrain', id,
       {name: id, origin: 'base', forward: '-Z'}, `terrain:${id}`);
     if (prop) manifest.extras.wonderlandProps[id] = prop;

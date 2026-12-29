@@ -1131,6 +1131,9 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   // (gate_bars_drop) via this hook, wired when the exterior shell
   // loads; null in the procedural fallback (bars lerp by phase).
   let castleGateDrop:(()=>void)|null=null;
+  // 0.24.28 drawbridge: resetObjectives raises the modeled deck
+  // via this hook (drawbridge_raise), wired on shell load.
+  let castleBridgeRaise:(()=>void)|null=null;
   let monumentWater:WaterRig|null=null;
   let monumentPhaseVisual=0;
   const objectiveMeshes:{key:string;mesh:THREE.Object3D;
@@ -2823,14 +2826,17 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
     {
       type GateLevel={retract?:THREE.AnimationAction;
         drop?:THREE.AnimationAction;barsNode?:THREE.Object3D};
+      type BridgeLevel={lower?:THREE.AnimationAction;
+        raise?:THREE.AnimationAction;deckNode?:THREE.Object3D};
       const shellPiece=(ids:string[],dists:number[],
-          kind:'exterior'|'hall'|'causeway')=>
+          kind:'exterior'|'hall'|'causeway'|'drawbridge')=>
         Promise.all(ids.map(id=>assets.loadTerrain(id)))
         .then(loaded=>{
           if(loaded.some(l=>l.source!=='glb'))return null;
           const lod=new THREE.LOD();
           const mixers:THREE.AnimationMixer[]=[];
           const gateLevels:GateLevel[]=[];
+          const bridgeLevels:BridgeLevel[]=[];
           loaded.forEach((l,i)=>{
             l.group.traverse(o=>{
               if(o instanceof THREE.Mesh){
@@ -2844,9 +2850,14 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
             if(clips.length){
               const mixer=new THREE.AnimationMixer(l.group);
               mixers.push(mixer);
+              // 0.24.28 pack v0.4.0: banner_sway_P renamed
+              // banner_cloth_P; heart pulse + hall light shafts
+              // join the always-on loops.
               const loops=kind==='exterior'
-                ?['suit_spire_rotate','banner_sway_P']
-                :kind==='hall'?['chandelier_sway_P']:[];
+                ?['suit_spire_rotate','banner_cloth_P',
+                  'heart_crest_pulse']
+                :kind==='hall'?['chandelier_sway_P',
+                  'banner_cloth_P','light_shaft_breathe']:[];
               for(const name of loops){
                 const clip=clips.find(a=>a.name===name);
                 if(clip)mixer.clipAction(clip).play();
@@ -2868,6 +2879,30 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
                 }
                 gateLevels.push(gl);
               }
+              if(kind==='drawbridge'){
+                const bl:BridgeLevel={};
+                const lower=clips.find(
+                  a=>a.name==='drawbridge_lower');
+                const raise=clips.find(
+                  a=>a.name==='drawbridge_raise');
+                if(lower){
+                  bl.lower=mixer.clipAction(lower);
+                  bl.lower.setLoop(THREE.LoopOnce,1);
+                  bl.lower.clampWhenFinished=true;
+                }
+                if(raise){
+                  bl.raise=mixer.clipAction(raise);
+                  bl.raise.setLoop(THREE.LoopOnce,1);
+                  bl.raise.clampWhenFinished=true;
+                }
+                bridgeLevels.push(bl);
+              }
+            }else if(kind==='drawbridge'){
+              // LOD2 ships no clips; deck node lerps rotation so
+              // raised/lowered reads at range (rest = lowered).
+              const deckNode=l.group.getObjectByName(
+                'drawbridge_deck');
+              if(deckNode)bridgeLevels.push({deckNode});
             }else if(kind==='exterior'){
               // LOD2 has no clips: its gate_bars node (kept unmerged
               // by the optimize.ts name exemption) is lerped by the
@@ -2921,6 +2956,53 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
                   -gl.barsNode.position.y)*Math.min(1,dt*2.2);
               }
             });
+          }else if(kind==='drawbridge'){
+            // 0.24.28 animated drawbridge (pack v0.4.0): rest pose
+            // is lowered, so snap to raised (raise clip end,
+            // clamped) until the winch phase completes
+            // (monumentPhaseVisual>=1, same trigger as gate bars),
+            // then play drawbridge_lower; section reset plays
+            // drawbridge_raise via castleBridgeRaise. Loading
+            // after the phase completed stays lowered. The deck
+            // platform solid is unchanged (gate solid stays the
+            // authoritative block, as shipped).
+            let bridgeDown=false,raisePending=false;
+            const snapDown=monumentPhaseVisual>=1;
+            castleBridgeRaise=()=>{raisePending=true};
+            if(!snapDown)for(const bl of bridgeLevels){
+              if(bl.raise){bl.raise.reset().play();
+                bl.raise.time=bl.raise.getClip().duration;}
+              if(bl.deckNode)bl.deckNode.rotation.x=-1.13;
+            }
+            monumentAnims.push(dt=>{
+              for(const m of mixers)m.update(dt);
+              if(!bridgeDown&&monumentPhaseVisual>=1){
+                bridgeDown=true;
+                for(const bl of bridgeLevels){
+                  bl.raise?.stop();
+                  if(bl.lower){
+                    bl.lower.reset().play();
+                    if(snapDown)bl.lower.time=
+                      bl.lower.getClip().duration;
+                  }
+                }
+              }
+              if(raisePending){
+                raisePending=false;
+                if(bridgeDown){
+                  bridgeDown=false;
+                  for(const bl of bridgeLevels){
+                    bl.lower?.stop();
+                    bl.raise?.reset().play();
+                  }
+                }
+              }
+              for(const bl of bridgeLevels)if(bl.deckNode){
+                const target=bridgeDown?0:-1.13;
+                bl.deckNode.rotation.x+=(target
+                  -bl.deckNode.rotation.x)*Math.min(1,dt*1.4);
+              }
+            });
           }else if(mixers.length){
             monumentAnims.push(dt=>{
               for(const m of mixers)m.update(dt)});
@@ -2963,6 +3045,13 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
         if(!causeway)return;
         for(const o of bridgeProcedural)o.visible=false;
       });
+      // 0.24.28 modeled drawbridge deck+chains over the causeway
+      // (procedural bridge already hidden by causeway load; if
+      // this fails the causeway deck read remains).
+      void shellPiece(['wonderland-castle-drawbridge-lod0',
+        'wonderland-castle-drawbridge',
+        'wonderland-castle-drawbridge-lod2'],[0,25,60],
+        'drawbridge');
     }
     // Chris v4 special assets: giant playing cards at exact
     // centres/rotations (footprint 3x9 in editor; built on as
@@ -3699,6 +3788,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
       for(const ref of[bellGateSolidRef,castleGateSolidRef])
         if(ref&&!solids.includes(ref))solids.push(ref);
       castleGateDrop?.(); // 0.24.18 modeled bars drop with the reset
+      castleBridgeRaise?.(); // 0.24.28 deck raises with the reset
     }
     for(const rec of objectiveMeshes){
       rec.mesh.visible=true;

@@ -22,7 +22,7 @@ describe('asset manifest', () => {
     expect(assetIds('enemy')).toHaveLength(9);
     expect(assetIds('prop')).toHaveLength(9); // +3 Mila plushies
     expect(assetIds('banner')).toHaveLength(6);
-    expect(assetIds('terrain')).toHaveLength(22); // + 8 castle shell LODs 0.24.12
+    expect(assetIds('terrain')).toHaveLength(25); // +8 castle shell 0.24.12, +3 drawbridge 0.24.28
     expect(ASSET_MANIFEST.counts.total).toBe(77); // +Mila +Heart-X 0.24.22
   });
   it('matches content ids (operators, weapons, looks)', () => {
@@ -72,7 +72,7 @@ describe('asset manifest', () => {
     expect(chris?.animations).toEqual(expect.arrayContaining(
       ['Idle', 'Run', 'Jump_Start', 'Weapon_Aim', 'Weapon_Fire',
        'Weapon_Reload', 'Death', 'Code_Deploy', 'Music_Overdrive']));
-    expect(ASSET_MANIFEST.counts.extras).toBe(39); // 0.24.23: +march-hare
+    expect(ASSET_MANIFEST.counts.extras).toBe(42); // 0.24.28: +3 drawbridge LODs
     // 0.24.3 tea table (4 clips) + split cover cups.
     const props = ASSET_MANIFEST.extras.wonderlandProps as unknown as
       Record<string, {path: string; authored?: boolean;
@@ -84,41 +84,50 @@ describe('asset manifest', () => {
     expect(assetEntry('terrain','wonderland-tea-cups')?.path)
       .toBe('props/terrain/wonderland-tea-cups.glb');
     expect(assetIds('operatorPreview')).toEqual([]);
-    // 0.24.18 updated dark-gothic card castle (kit v0.3.0) under the
-    // same 8 shell ids. Manifest triangles count unique meshes
-    // (deduped chandeliers/banners share), kit draw tris are
-    // ext 60642/27340/2622, hall 19509/9693/2305, causeway 6700/474.
+    // 0.24.28 castle pack v0.4.0 final pass under the same 8
+    // shell ids + animated drawbridge LOD0/1/2. Manifest
+    // triangles count unique meshes; kit draw tris are ext
+    // 67142/31180/2628, hall 19775/9735/2317, causeway
+    // 1536/350, drawbridge 5712/1468/152.
     const castle=(id:string)=>assetEntry('terrain',id) as unknown as
       {authored?:boolean;animations?:readonly string[];
        triangles:number;bytes:number};
     for(const id of['wonderland-castle-exterior-lod0',
         'wonderland-castle-exterior'])
       expect(castle(id).animations,id).toEqual(expect.arrayContaining(
-        ['gate_bars_retract','gate_bars_drop','banner_sway_P',
-         'suit_spire_rotate']));
+        ['gate_bars_retract','gate_bars_drop','banner_cloth_P',
+         'heart_crest_pulse','suit_spire_rotate']));
     expect(castle('wonderland-castle-exterior-lod2').animations)
       .toEqual([]);
     for(const id of['wonderland-castle-hall-lod0',
         'wonderland-castle-hall'])
-      expect(castle(id).animations,id).toEqual(['chandelier_sway_P']);
+      expect(castle(id).animations,id).toEqual(expect.arrayContaining(
+        ['banner_cloth_P','chandelier_sway_P',
+         'light_shaft_breathe']));
     expect(castle('wonderland-castle-hall-lod2').animations)
       .toEqual([]);
     expect(castle('wonderland-castle-causeway').animations)
-      .toEqual([]); // kit causeway ships no drawbridge clip
+      .toEqual([]);
+    for(const id of['wonderland-castle-drawbridge-lod0',
+        'wonderland-castle-drawbridge'])
+      expect(castle(id).animations,id).toEqual(expect.arrayContaining(
+        ['drawbridge_lower','drawbridge_raise']));
+    expect(castle('wonderland-castle-drawbridge-lod2').animations)
+      .toEqual([]);
     expect(castle('wonderland-castle-exterior-lod0').triangles)
-      .toBe(60534);
+      .toBe(67142);
     expect(castle('wonderland-castle-exterior').triangles)
-      .toBe(27232);
+      .toBe(31180);
     expect(castle('wonderland-castle-exterior-lod2').triangles)
-      .toBe(2622);
+      .toBe(2628);
     expect(castle('wonderland-castle-hall-lod0').triangles)
-      .toBe(14001);
-    expect(castle('wonderland-castle-hall').triangles).toBe(7593);
+      .toBe(18815);
+    expect(castle('wonderland-castle-hall').triangles).toBe(7635);
     expect(castle('wonderland-castle-hall-lod2').triangles)
-      .toBe(2305);
-    expect(castle('wonderland-castle-causeway').triangles).toBe(6700);
+      .toBe(2317);
+    expect(castle('wonderland-castle-causeway').triangles).toBe(1536);
     expect(castle('wonderland-castle-causeway-lod2').triangles)
-      .toBe(474);
+      .toBe(350);
     // 0.24.10 Gearbound v3: playable clock, 16 clips, separated
     // Gear Repeater with Fire/Reload/Idle.
     const clock = assetEntry('operator', 'clock') as unknown as

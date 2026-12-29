@@ -705,6 +705,10 @@ export class Game{
             audio.castleCue('gate-open',gate,0.9);
             audio.castleCue('chain-rattle',gate,0.7);
             audio.castleCue('bridge-groan',{x:0,y:1,z:-32},0.8);
+            // 0.24.28: deck lands at the end of the 2.5s
+            // drawbridge_lower clip.
+            setTimeout(()=>audio.castleCue('bridge-thud',
+              {x:0,y:1,z:-32},0.85),2400);
             if(!sampled)
               audio.wonderlandSfx('bridge-lower',{x:0,y:1,z:-28});
           }

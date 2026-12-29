@@ -294,10 +294,10 @@ describe('bouncy SFX variants + catchphrases (Chris standard)',()=>{
       a.teaPartyAmbience(null)}).not.toThrow();
     expect(a.teaPartyCue('cup-rattle')).toBe(false); // pre-start
   });
-  it('card-castle cue table covers the 13 sampled files',()=>{
+  it('card-castle cue table covers the 16 sampled files',()=>{
     const files=Object.values(CARD_CASTLE_CUES).flat();
-    expect(files).toHaveLength(13);
-    expect(new Set(files).size).toBe(13);
+    expect(files).toHaveLength(16);
+    expect(new Set(files).size).toBe(16);
     for(const f of files)
       expect(f).toMatch(/^sfx\/card-castle\/card-castle_[\w-]+\.mp3$/);
     const a=new AudioEngine();

@@ -465,15 +465,16 @@ export const TEA_PARTY_CUES:Record<TeaPartyCue,string[]> = {
   'splash':teaFiles('splash',3),
   'pour':['sfx/tea-party/tea-party_pour.mp3'],
 };
-/** Card Castle sampled cues (0.24.18, Chris kit v0.3.0): 13 of the
- *  kit's 44 WAVs -> MP3 in public/sfx/card-castle/, mirroring the
- *  tea-party pattern. Wired: gate unlock/open/chain + bridge groan
- *  at the courtyard phase, hall ambience loop inside the great
- *  hall. The other 31 WAVs (slam/clang/steps/bell/thunder/torch/
+/** Card Castle sampled cues (0.24.18 kit v0.3.0, +bridge-thud
+ *  0.24.28 pack v0.4.0): 16 of the kit's 44 WAVs -> MP3 in
+ *  public/sfx/card-castle/, mirroring the tea-party pattern.
+ *  Wired: gate unlock/open/chain + bridge groan/thud at the
+ *  courtyard phase, hall ambience loop inside the great hall.
+ *  The other 28 WAVs (slam/clang/steps/bell/thunder/torch/
  *  war-horn/wind/hall-door/chandelier) ship unwired in the kit
  *  only — no trigger in the current phase flow; voice slots empty. */
 export type CardCastleCue='gate-unlock'|'gate-open'|'chain-rattle'|
-  'bridge-groan'|'hall-ambience';
+  'bridge-groan'|'bridge-thud'|'hall-ambience';
 const castleFiles=(base:string,n:number)=>Array.from({length:n},
   (_,i)=>`sfx/card-castle/card-castle_${base}_${String(i+1).padStart(2,'0')}.mp3`);
 export const CARD_CASTLE_CUES:Record<CardCastleCue,string[]> = {
@@ -481,6 +482,7 @@ export const CARD_CASTLE_CUES:Record<CardCastleCue,string[]> = {
   'gate-open':castleFiles('gate-open',3),
   'chain-rattle':castleFiles('chain-rattle',3),
   'bridge-groan':castleFiles('bridge-groan',3),
+  'bridge-thud':castleFiles('bridge-thud',3),
   'hall-ambience':castleFiles('hall-ambience-loop',1),
 };
 /** Bouncy variant picker (pure): cycles variants, never repeats last. */
