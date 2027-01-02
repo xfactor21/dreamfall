@@ -5,7 +5,8 @@ export interface WorldEntity {
   color:string;asset?:string;canon?:boolean;sectionId?:string;layer:string;
   source?:Record<string,unknown>;
 }
-export interface WorldDocument {\n  source?:{format:'dreamfall-level-placement/v1';payload:Record<string,unknown>};
+export interface WorldDocument {
+  source?:{format:'dreamfall-level-placement/v1';payload:Record<string,unknown>};
   schema:'worldx-world/v1';name:string;units:'meters';theme:string;
   entities:WorldEntity[];createdAt:string;updatedAt:string;
 }
