@@ -1,3 +1,12 @@
+## Build 17 — terrain texture and UV authoring — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.16-dev; Build 17 (dev).
+- Added project-local PNG, JPEG and WebP texture import into the shared asset registry.
+- Terrain heightfields now generate UVs and can load an attached project-relative texture while retaining the existing blended vertex-color material weights.
+- Terrain inspector exposes UV tile scale, rotation and X/Y offsets; values and asset references are validated and persisted in the world document.
+- Added texture path/MIME/UV validation tests and project asset import coverage. Build 17 has not yet been covered by CI; do not claim typecheck, Vite build or Windows packaging success until a fresh run passes.
+- Current texture support is one base texture across the terrain; per-material texture blending, normal/roughness maps, splat-map texture layers and advanced shader controls remain future work.
+
 ## Build 16 — synchronized quad viewport — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.15-dev; Build 16 (dev).
