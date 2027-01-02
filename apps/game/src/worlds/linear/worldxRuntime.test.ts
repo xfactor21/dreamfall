@@ -37,17 +37,23 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
   expect(applied.level.sections[1]?.kind).toBe('reach');
   expect(applied.level.sections[1]?.waypoint).toMatchObject({x:4,z:18});
  });
- it('executes bound objective, encounter, checkpoint and cutscene nodes in the live linear director',()=>{
+ it('executes bound objective, encounter, trigger, checkpoint, cutscene and finish nodes in the live director',()=>{
   const sectionNodes=level.sections.map(section=>({id:'node-'+section.id,type:'objective',title:section.title,data:{runtimeSectionId:section.id,runtimeKind:section.kind}}));
+  const objective={id:'objective-extra',type:'objective',title:'Reach the archive',entityId:'archive',data:{task:'Find the archive',runtimeEntity:{id:'archive',kind:'objective',x:1,y:0,z:12}}};
   const encounter={id:'encounter-extra',type:'encounter',title:'Editor Encounter',entityId:'enemy-editor',data:{runtimeEntity:{id:'enemy-editor',kind:'enemy',typeId:'card-knight',x:3,y:0,z:14}}};
+  const trigger={id:'trigger-extra',type:'trigger',title:'Ambush Trigger',entityId:'trigger-volume',data:{triggerRadius:6,runtimeEntity:{id:'trigger-volume',kind:'zone',x:6,y:0,z:16}}};
+  const checkpoint={id:'checkpoint-extra',type:'checkpoint',title:'Tea Garden Checkpoint',entityId:'checkpoint-marker',data:{runtimeEntity:{id:'checkpoint-marker',kind:'checkpoint',x:8,y:0,z:18}}};
   const cutscene={id:'cutscene-extra',type:'cutscene',title:'The Hatter Speaks',entityId:'tea-table',data:{dialogue:'The tea is ready.',runtimeEntity:{id:'tea-table',kind:'mesh',x:-3,y:0,z:5}}};
-  const nodes=[sectionNodes[0]!,encounter,cutscene,...sectionNodes.slice(1)],edges=nodes.slice(1).map((node,index)=>({from:nodes[index]!.id,to:node.id}));
+  const finish={id:'finish-extra',type:'finish',title:'Chapter Exit',entityId:'exit',data:{runtimeEntity:{id:'exit',kind:'finish',x:10,y:0,z:20}}};
+  const nodes=[sectionNodes[0]!,objective,encounter,trigger,checkpoint,cutscene,finish,...sectionNodes.slice(1)],edges=nodes.slice(1).map((node,index)=>({from:nodes[index]!.id,to:node.id}));
   const applied=applyWorldXRuntime(level,{...runtime,missionGraph:{nodes,edges}});
-  const encounterSection=applied.level.sections.find(section=>section.id==='worldx-node-encounter-extra')!;
-  expect(encounterSection.kind).toBe('clear');expect(encounterSection.placements[0]).toMatchObject({typeId:'card-knight',x:3,z:14});
-  const cutsceneSection=applied.level.sections.find(section=>section.id==='worldx-node-cutscene-extra')!;
-  expect(cutsceneSection.kind).toBe('reach');expect(cutsceneSection.beats.enter[0]?.line).toBe('The tea is ready.');
-  expect(applied.level.sections[1]?.id).toBe('worldx-node-encounter-extra');
+  const find=(id:string)=>applied.level.sections.find(section=>section.id==='worldx-node-'+id)!;
+  expect(find('objective-extra').kind).toBe('reach');expect(find('objective-extra').waypoint).toMatchObject({x:1,z:12});
+  expect(find('encounter-extra').kind).toBe('clear');expect(find('encounter-extra').placements[0]).toMatchObject({typeId:'card-knight',x:3,z:14});
+  expect(find('trigger-extra').trigger).toMatchObject({x:6,z:16,radius:6});
+  expect(find('checkpoint-extra').checkpoint).toMatchObject({x:8,z:18});
+  expect(find('cutscene-extra').beats.enter[0]?.line).toBe('The tea is ready.');
+  expect(find('finish-extra').kind).toBe('reach');expect(applied.level.finish).toMatchObject({x:10,z:20});
   const director=new LinearDirector(applied.level),events=director.start();expect(events[0]?.sectionId).toBe(applied.level.sections[0]?.id);
  });
  it('rejects unbound generic mission nodes instead of silently ignoring them',()=>{
