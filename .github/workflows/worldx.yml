@@ -16,6 +16,7 @@ on:
     paths:
       - 'apps/worldx/**'
       - 'apps/worldx-desktop/**'
+      - 'apps/game/**'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'package.json'
