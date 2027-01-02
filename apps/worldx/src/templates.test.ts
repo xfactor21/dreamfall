@@ -23,6 +23,11 @@ describe('WORLD.X authoring templates and generators',()=>{
    expect(entities.every(entity=>Object.values(entity.transform).every(Number.isFinite))).toBe(true);
   }
  });
+ it('places generated vertical asset-kit pieces at distinct 3D heights',()=>{
+  const gate=generateAssetTemplate('gothic-gate');
+  expect(Math.max(...gate.map(entity=>entity.transform.y))).toBeGreaterThan(3);
+  expect(new Set(gate.map(entity=>entity.transform.y)).size).toBeGreaterThan(1);
+ });
  it('generates HUD layouts with bounded normalized placement and a known schema',()=>{
   for(const template of hudTemplates){
    const hud=generateHudTemplate(template.id);
