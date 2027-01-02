@@ -37,3 +37,25 @@ jobs:
       - run: pnpm exec vitest run apps/worldx/src
       - run: pnpm --filter @planetx/worldx typecheck
       - run: pnpm --filter @planetx/worldx build
+
+  windows-package:
+    needs: validate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm --filter @planetx/worldx build
+      - run: pnpm --filter @planetx/worldx-desktop dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WORLD-X-Windows-Build
+          path: apps/worldx-desktop/release/*
+          if-no-files-found: error
+          retention-days: 14
