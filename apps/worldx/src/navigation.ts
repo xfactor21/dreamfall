@@ -50,21 +50,40 @@ function smoothPath(path:NavigationPoint[],cellSize:number,walkable:Uint8Array,c
  while(anchor<path.length-1){let candidate=path.length-1;while(candidate>anchor+1&&!clear(path[anchor]!,path[candidate]!))candidate--;output.push(path[candidate]!);anchor=candidate}
  return output;
 }
-function rectangleBake(walkable:Uint8Array,columns:number,rows:number,minX:number,minZ:number,size:number,terrain:WorldDocument['terrain'],maxStep:number):NavigationPolygon[]{
- const visited=new Uint8Array(walkable.length),polygons:NavigationPolygon[]=[];
+function rectangleBake(walkable:Uint8Array,edgeMask:Uint8Array,columns:number,rows:number,minX:number,minZ:number,size:number,terrain:WorldDocument['terrain'],maxStep:number):NavigationPolygon[]{
+ const visited=new Uint8Array(walkable.length),polygonForCell=new Int32Array(walkable.length).fill(-1),polygons:NavigationPolygon[]=[];
  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
   const origin=row*columns+col;if(!walkable[origin]||visited[origin])continue;
-  let endCol=col;while(endCol+1<columns&&walkable[row*columns+endCol+1]&&!visited[row*columns+endCol+1]&&(!terrain||Math.abs(terrainHeightAt(terrain,minX+(endCol+1)*size,minZ+row*size)-terrainHeightAt(terrain,minX+endCol*size,minZ+row*size))<=maxStep))endCol++;
+  let endCol=col;
+  while(endCol+1<columns&&walkable[row*columns+endCol+1]&&!visited[row*columns+endCol+1]&&(!terrain||Math.abs(terrainHeightAt(terrain,minX+(endCol+1)*size,minZ+row*size)-terrainHeightAt(terrain,minX+endCol*size,minZ+row*size))<=maxStep))endCol++;
   let endRow=row;
-  rowExpand:while(endRow+1<rows){for(let x=col;x<=endCol;x++){const index=(endRow+1)*columns+x;if(!walkable[index]||visited[index]||(terrain&&Math.abs(terrainHeightAt(terrain,minX+x*size,minZ+(endRow+1)*size)-terrainHeightAt(terrain,minX+x*size,minZ+endRow*size))>maxStep))break rowExpand}endRow++}
-  const polygonId=polygons.length;for(let y=row;y<=endRow;y++)for(let x=col;x<=endCol;x++){const index=y*columns+x;visited[index]=1;polygonForCell[index]=polygonId;}
+  rowExpand:while(endRow+1<rows){
+   for(let x=col;x<=endCol;x++){
+    const index=(endRow+1)*columns+x;
+    if(!walkable[index]||visited[index]||(terrain&&Math.abs(terrainHeightAt(terrain,minX+x*size,minZ+(endRow+1)*size)-terrainHeightAt(terrain,minX+x*size,minZ+endRow*size))>maxStep))break rowExpand;
+   }
+   endRow++;
+  }
+  const polygonId=polygons.length;
+  for(let y=row;y<=endRow;y++)for(let x=col;x<=endCol;x++){const index=y*columns+x;visited[index]=1;polygonForCell[index]=polygonId}
   const left=minX+(col-.5)*size,right=minX+(endCol+.5)*size,top=minZ+(row-.5)*size,bottom=minZ+(endRow+.5)*size;
   const height=(x:number,z:number)=>terrain?terrainHeightAt(terrain,x,z):0;
   const corners:[NavigationPoint,NavigationPoint,NavigationPoint,NavigationPoint]=[{x:left,y:height(left,top),z:top},{x:right,y:height(right,top),z:top},{x:right,y:height(right,bottom),z:bottom},{x:left,y:height(left,bottom),z:bottom}];
   const maxCornerStep=Math.max(...corners.map((point,index)=>Math.abs(point.y-corners[(index+1)%4]!.y)));
-  polygons.push({vertices:corners,cellCount:(endCol-col+1)*(endRow-row+1),maxCornerStep});
+  polygons.push({id:polygonId,vertices:corners,cellCount:(endCol-col+1)*(endRow-row+1),maxCornerStep,neighbors:[]});
  }
- return polygons;
+ const neighbors=polygons.map(()=>new Set<number>()),directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+ for(let index=0;index<walkable.length;index++){
+  const from=polygonForCell[index];if(from<0)continue;
+  const row=Math.floor(index/columns),col=index%columns;
+  for(let directionIndex=0;directionIndex<directions.length;directionIndex++){
+   if(!((edgeMask[index]??0)&(1<<directionIndex)))continue;
+   const [dx,dz]=directions[directionIndex]!,nx=col+dx,nz=row+dz;
+   if(nx<0||nz<0||nx>=columns||nz>=rows)continue;
+   const to=polygonForCell[nz*columns+nx];if(to>=0&&to!==from)neighbors[from]!.add(to);
+  }
+ }
+ return polygons.map((polygon,index)=>({...polygon,neighbors:[...neighbors[index]!].sort((left,right)=>left-right)}));
 }
 export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35,maxSlope=.9,agentHeight=1.8,maxStep=.45):NavigationResult{
  const size=Math.max(.5,Math.min(8,Number.isFinite(cellSize)?cellSize:2)),safeClearance=Math.max(0,Math.min(8,Number.isFinite(clearance)?clearance:.35)),safeMaxSlope=Math.max(.05,Math.min(2.5,Number.isFinite(maxSlope)?maxSlope:.9)),safeAgentHeight=Math.max(.5,Math.min(5,Number.isFinite(agentHeight)?agentHeight:1.8)),safeMaxStep=Math.max(.05,Math.min(2,Number.isFinite(maxStep)?maxStep:.45));
