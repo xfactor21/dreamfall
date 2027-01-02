@@ -117,6 +117,19 @@ test('imports audio files into the project asset registry with an audio MIME typ
   assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.relativePath), 'utf8'), 'fake-audio-bytes');
 });
 
+test('imports image textures into the project asset registry with an image MIME type', async () => {
+  const { root, projectFile } = await fixture();
+  const sourceRoot = path.join(root, 'source');
+  await fs.mkdir(sourceRoot);
+  const sourceFile = path.join(sourceRoot, 'terrain-albedo.png');
+  await fs.writeFile(sourceFile, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const asset = await importProjectAsset(sourceFile, projectFile);
+  assert.equal(asset.mimeType, 'image/png');
+  assert.deepEqual(asset.dependencies, []);
+  const stored = await fs.readFile(await resolveProjectAssetPath(projectFile, asset.relativePath));
+  assert.deepEqual(stored, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+});
+
 test('rejects remote and traversal glTF dependency URIs', async () => {
   const { root, projectFile } = await fixture();
   const sourceRoot = path.join(root, 'source');
