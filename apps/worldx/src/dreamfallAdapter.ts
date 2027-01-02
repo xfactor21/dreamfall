@@ -64,7 +64,7 @@ export function importDreamfallRuntime(raw:PlacementDoc,runtime:DreamfallRuntime
  }else doc.mission={nodes,edges};
  if(runtime.terrain)doc.terrain=runtime.terrain as TerrainDocument;
  runtime.audioZones?.forEach(zone=>{
-  const transform=identityTransform();transform.x=zone.x;transform.y=zone.y;transform.z=zone.z;transform.ry=zone.rotation;transform.sx=Math.max(.1,zone.width/3);transform.sy=Math.max(.1,zone.height/3);transform.sz=Math.max(.1,zone.depth/3);
+  const transform=identityTransform();transform.x=zone.x;transform.y=zone.y;transform.z=zone.z;transform.ry=zone.rotation*Math.PI/180;transform.sx=Math.max(.1,zone.width/3);transform.sy=Math.max(.1,zone.height/3);transform.sz=Math.max(.1,zone.depth/3);
   const source={audioZone:true,reverb:zone.reverb,decaySec:zone.decaySec,rolloff:zone.rolloff,ambience:zone.ambience,audioAsset:zone.audioAsset,audioFilename:zone.audioFilename,audioMimeType:zone.audioMimeType,audioDataUrl:zone.audioDataUrl,volume:zone.volume,loop:zone.loop};
   const existing=doc.entities.find(entity=>entity.id===zone.id);
   if(existing){existing.kind='zone';existing.transform=transform;existing.source={...(existing.source??{}),...source}}
