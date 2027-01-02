@@ -415,8 +415,8 @@ describe('0.24.19 audio audit: pure helpers',()=>{
 
 // Fake WebAudio + media elements: enough surface for start/crossfade/
 // visibility/stop paths, which pure tests cannot reach.
-class FakeParam{value=0;setValueAtTime(){}linearRampToValueAtTime(){}
-  exponentialRampToValueAtTime(){}setTargetAtTime(){}
+class FakeParam{value=0;lastTarget=0;setValueAtTime(value:number){this.value=value}linearRampToValueAtTime(){}
+  exponentialRampToValueAtTime(){}setTargetAtTime(value:number){this.lastTarget=value}
   cancelScheduledValues(){}}
 class FakeNode{static started=0;static stopped=0;gain=new FakeParam();frequency=new FakeParam();
   pan=new FakeParam();positionX=new FakeParam();positionY=new FakeParam();positionZ=new FakeParam();panningModel='';distanceModel='';refDistance=1;maxDistance=100;rolloffFactor=1;coneInnerAngle=360;coneOuterAngle=360;
@@ -465,8 +465,8 @@ describe('WORLD.X authored 3D ambience',()=>{
   expect(panner.panningModel).toBe('HRTF');expect(panner.distanceModel).toBe('inverse');
   expect(panner.refDistance).toBe(5);expect(panner.rolloffFactor).toBe(1.3);
   expect(panner.positionX.value).toBe(10);expect(panner.positionY.value).toBe(4);expect(panner.positionZ.value).toBe(8);
-  expect(ctx.listener.positionX.value).toBe(1);expect(ctx.listener.positionY.value).toBe(2);expect(ctx.listener.positionZ.value).toBe(3);
-  expect(ctx.listener.forwardX.value).toBeCloseTo(-1);expect(ctx.listener.forwardZ.value).toBeCloseTo(0);
+  expect(ctx.listener.positionX.lastTarget).toBe(1);expect(ctx.listener.positionY.lastTarget).toBe(2);expect(ctx.listener.positionZ.lastTarget).toBe(3);
+  expect(ctx.listener.forwardX.lastTarget).toBeCloseTo(-1);expect(ctx.listener.forwardZ.lastTarget).toBeCloseTo(0);
   audio.stop();
  });
 });
