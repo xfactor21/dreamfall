@@ -70,4 +70,19 @@ async function copyProjectAssets(sourceProjectFile, destinationProjectFile) {
   return true;
 }
 
-module.exports = { ensureProjectAssetDirectory, resolveProjectAssetPath, copyProjectAssets };
+async function createProjectBackup(projectFile, backupDirectory) {
+  const sourceFile = await fs.realpath(projectFile);
+  const backupRoot = path.resolve(backupDirectory);
+  await fs.mkdir(backupRoot, { recursive: false });
+  try {
+    const backupFile = path.join(backupRoot, path.basename(sourceFile));
+    await fs.copyFile(sourceFile, backupFile, fs.constants.COPYFILE_EXCL);
+    await copyProjectAssets(sourceFile, backupFile);
+    return backupFile;
+  } catch (error) {
+    await fs.rm(backupRoot, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+module.exports = { ensureProjectAssetDirectory, resolveProjectAssetPath, copyProjectAssets, createProjectBackup };
