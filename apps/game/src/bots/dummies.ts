@@ -1271,7 +1271,8 @@ export class Dummies{
         }
         if(separateX||separateZ){mx+=separateX*1.15;mz+=separateZ*1.15;const magnitude=Math.hypot(mx,mz)||1;mx/=magnitude;mz/=magnitude}
       }
-      if(this.navigation&&d.navBlocked){moveSpeed=0;mx=0;mz=0}\n      const leash=Math.max(d.spawn.patrol+14,26);
+      if(this.navigation&&d.navBlocked){moveSpeed=0;mx=0;mz=0}
+      const leash=Math.max(d.spawn.patrol+14,26);
       if(d.stunMs>0)moveSpeed=0; // staggered: rooted, core exposed
       let destX=pos.x+mx*moveSpeed*sdt, destZ=pos.z+mz*moveSpeed*sdt;
       const lx=destX-d.spawn.x, lz=destZ-d.spawn.z, ld=Math.hypot(lx,lz);
