@@ -59,7 +59,7 @@ function dependencyMimeType(filename) {
 
 async function importProjectAsset(sourceFile, projectFile) {
   const extension = path.extname(sourceFile).toLowerCase();
-  if (!['.glb', '.gltf', '.mp3', '.wav', '.ogg', '.flac', '.m4a', '.png', '.jpg', '.jpeg', '.webp', '.tif', '.tiff', '.bmp', '.ktx2'].includes(extension)) throw new Error('Choose a supported GLB, glTF or audio file.');
+  if (!['.glb', '.gltf', '.mp3', '.wav', '.ogg', '.flac', '.m4a', '.png', '.jpg', '.jpeg', '.webp'].includes(extension)) throw new Error('Choose a supported GLB, glTF or audio file.');
   const sourcePath = path.resolve(sourceFile);
   const sourceDirectory = await fs.realpath(path.dirname(sourcePath));
   const realSource = await fs.realpath(sourcePath);
