@@ -3,6 +3,8 @@ const path=require('node:path');
 const fs=require('node:fs/promises');
 const {randomUUID}=require('node:crypto');
 const {resolveProjectAssetPath,copyProjectAssets,createProjectBackup,importProjectAsset}=require('./projectPaths.cjs');
+const smokeTest=process.argv.includes('--worldx-smoke-test');
+if(smokeTest)app.commandLine.appendSwitch('disable-gpu');
 let win;
 let currentProjectPath=null;
 const recentProjectsFile=()=>path.join(app.getPath('userData'),'worldx-recent-projects.json');
@@ -20,6 +22,8 @@ function createWindow(){
  win=new BrowserWindow({width:1600,height:1000,minWidth:1100,minHeight:720,backgroundColor:'#090911',title:'WORLD.X — World Production Studio',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  const index=app.isPackaged?path.resolve(__dirname,'../worldx/dist/index.html'):path.resolve(__dirname,'../../worldx/dist/index.html');
  fs.access(index).then(()=>win.loadFile(index)).catch(()=>{dialog.showErrorBox('WORLD.X not built','Run the WORLD.X build before launching the desktop shell.');app.quit()});
+ win.webContents.once('did-finish-load',()=>{if(smokeTest)setTimeout(()=>app.quit(),700)});
+ win.webContents.on('did-fail-load',(_event,code,description)=>{if(smokeTest){console.error('WORLD.X renderer failed to load',code,description);app.exit(1)}});
  win.on('closed',()=>{win=null});
 }
 ipcMain.handle('worldx:open-project',async()=>{
