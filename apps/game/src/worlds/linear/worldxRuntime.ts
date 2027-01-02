@@ -2,6 +2,7 @@ import type {LinearLevel} from './levels';
 import type {ChapterGeometry} from './geometry';
 
 export interface WorldXAudioZone {id:string;name:string;x:number;y:number;z:number;rotation:number;width:number;depth:number;height:number;reverb:number;decaySec:number;rolloff:number;ambience:string;audioAsset:string;audioFilename:string}
+export interface WorldXNavigationGrid {schema:'worldx-navigation-grid/v3';origin:{x:number;z:number};walkableMask:number[];columns:number;rows:number;cellSize:number;agentRadius:number;agentHeight:number;maxSlope:number;maxStep:number;polygons?:unknown[];path?:unknown[]}
 export interface WorldXRuntimeExport {
  schema:'worldx-dreamfall-runtime/v1';
  version:1;
@@ -11,7 +12,7 @@ export interface WorldXRuntimeExport {
  relicAnchors?:unknown[];
  placement?:unknown;
 }
-export interface AppliedWorldXRuntime {level:LinearLevel;geometry:ChapterGeometry;audioZones:WorldXAudioZone[]}
+export interface AppliedWorldXRuntime {level:LinearLevel;geometry:ChapterGeometry;audioZones:WorldXAudioZone[];navigation?:WorldXNavigationGrid}
 const record=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
 const finite=(value:unknown)=>typeof value==='number'&&Number.isFinite(value);
 export function validateWorldXRuntime(raw:unknown):string[]{
@@ -37,6 +38,7 @@ export function validateWorldXRuntime(raw:unknown):string[]{
   for(const key of ['walls','bridges','flanks','zones','landmarks'])if(!Array.isArray(geometry[key]))issues.push('Runtime geometry '+key+' must be an array.');
   if(Array.isArray(geometry.walls))geometry.walls.forEach((wall,index)=>{if(!record(wall)||!['ax','az','bx','bz','h'].every(key=>finite(wall[key])))issues.push('Runtime wall '+index+' is malformed.')});
  }
+ if(raw.navigation!==undefined&&raw.navigation!==null){if(!record(raw.navigation)||raw.navigation.schema!=='worldx-navigation-grid/v3'||!record(raw.navigation.origin)||!finite(raw.navigation.origin.x)||!finite(raw.navigation.origin.z)||!Array.isArray(raw.navigation.walkableMask)||!Number.isInteger(raw.navigation.columns)||!Number.isInteger(raw.navigation.rows)||Number(raw.navigation.columns)<1||Number(raw.navigation.rows)<1||raw.navigation.walkableMask.length!==Number(raw.navigation.columns)*Number(raw.navigation.rows)||!finite(raw.navigation.cellSize)||Number(raw.navigation.cellSize)<=0||!finite(raw.navigation.agentRadius)||!finite(raw.navigation.agentHeight)||!finite(raw.navigation.maxSlope)||!finite(raw.navigation.maxStep))issues.push('Runtime navigation bake is malformed or unsupported.');else if(raw.navigation.walkableMask.some(value=>value!==0&&value!==1))issues.push('Runtime navigation walkability mask contains invalid values.');}
  if(raw.audioZones!==undefined){if(!Array.isArray(raw.audioZones))issues.push('Runtime audio zones must be an array.');else raw.audioZones.forEach((zone,index)=>{if(!record(zone)||typeof zone.id!=='string'||!['x','y','z','rotation','width','depth','height','reverb','decaySec','rolloff'].every(key=>finite(zone[key])))issues.push('Runtime audio zone '+index+' is malformed.');else if(Number(zone.width)<=0||Number(zone.depth)<=0||Number(zone.height)<=0||Number(zone.reverb)<0||Number(zone.reverb)>1||Number(zone.decaySec)<.35||Number(zone.decaySec)>8)issues.push('Runtime audio zone '+index+' has invalid dimensions or reverb settings.')})}
  if(raw.missionGraph!==undefined){if(!record(raw.missionGraph)||!Array.isArray(raw.missionGraph.nodes)||!Array.isArray(raw.missionGraph.edges))issues.push('Runtime mission graph must contain node and edge arrays.');}
  if(record(raw.level)&&record(raw.geometry)&&Number(raw.level.chapter)!==Number(raw.geometry.chapter))issues.push('Runtime level and geometry chapters do not match.');
@@ -60,5 +62,5 @@ export function applyWorldXRuntime(base:LinearLevel,raw:unknown):AppliedWorldXRu
    sections=order.map(id=>byId.get(id)!);
   }
  }
- return {level:{...data.level,sections},geometry:data.geometry,audioZones:data.audioZones??[]};
+ return {level:{...data.level,sections},geometry:data.geometry,audioZones:data.audioZones??[],navigation:data.navigation??undefined};
 }
