@@ -1,7 +1,9 @@
 const {app,BrowserWindow,dialog,ipcMain}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs/promises');
+const {randomUUID}=require('node:crypto');
 let win;
+let currentProjectPath=null;
 function createWindow(){
  win=new BrowserWindow({width:1600,height:1000,minWidth:1100,minHeight:720,backgroundColor:'#090911',title:'WORLD.X — World Production Studio',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  const index=app.isPackaged?path.resolve(__dirname,'../worldx/dist/index.html'):path.resolve(__dirname,'../../worldx/dist/index.html');
@@ -11,13 +13,43 @@ function createWindow(){
 ipcMain.handle('worldx:open-project',async()=>{
  const result=await dialog.showOpenDialog(win,{title:'Open WORLD.X project',properties:['openFile'],filters:[{name:'WORLD.X project',extensions:['json']}]});
  if(result.canceled||!result.filePaths[0])return null;
- try{return JSON.parse(await fs.readFile(result.filePaths[0],'utf8'))}catch(error){dialog.showErrorBox('Could not open project',String(error));return null}
+ try{currentProjectPath=result.filePaths[0];return JSON.parse(await fs.readFile(currentProjectPath,'utf8'))}catch(error){dialog.showErrorBox('Could not open project',String(error));return null}
 });
 ipcMain.handle('worldx:save-project',async(_event,document)=>{
  const result=await dialog.showSaveDialog(win,{title:'Save WORLD.X project',defaultPath:'worldx-project.json',filters:[{name:'WORLD.X project',extensions:['json']}]});
  if(result.canceled||!result.filePath)return {saved:false};
  await fs.writeFile(result.filePath,JSON.stringify(document,null,2),'utf8');
+ currentProjectPath=result.filePath;
  return {saved:true,path:result.filePath};
+});
+ipcMain.handle('worldx:import-asset',async()=>{
+ if(!currentProjectPath)return {saved:false,message:'Save the project first so the asset can be stored inside it.'};
+ const result=await dialog.showOpenDialog(win,{title:'Import GLB asset into WORLD.X project',properties:['openFile'],filters:[{name:'Binary glTF asset',extensions:['glb']}]});
+ if(result.canceled||!result.filePaths[0])return {saved:false,message:'Asset import cancelled.'};
+ const projectDir=path.dirname(currentProjectPath),assetDir=path.join(projectDir,'assets');
+ await fs.mkdir(assetDir,{recursive:true});
+ const source=result.filePaths[0],extension=path.extname(source).toLowerCase();
+ if(extension!=='.glb')return {saved:false,message:'Only self-contained GLB files are supported by the persistent asset importer.'};
+ const original=path.basename(source,path.extname(source)).replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')||'asset';
+ let filename=original+extension,sequence=1;
+ while(true){try{await fs.access(path.join(assetDir,filename));filename=original+'-'+sequence+++extension}catch{break}}
+ const destination=path.join(assetDir,filename);
+ await fs.copyFile(source,destination);
+ const manifestPath=path.join(assetDir,'worldx-assets.json');
+ let manifest={schema:'worldx-asset-registry/v1',assets:[]};
+ try{manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'))}catch{}
+ if(!Array.isArray(manifest.assets))manifest.assets=[];
+ const stat=await fs.stat(destination),asset={id:randomUUID(),filename,relativePath:'assets/'+filename,mimeType:'model/gltf-binary',size:stat.size,importedAt:new Date().toISOString()};
+ manifest.assets.push(asset);
+ await fs.writeFile(manifestPath,JSON.stringify(manifest,null,2),'utf8');
+ return {saved:true,...asset};
+});
+ipcMain.handle('worldx:read-asset',async(_event,relativePath)=>{
+ if(!currentProjectPath||typeof relativePath!=='string')return null;
+ const root=path.resolve(path.dirname(currentProjectPath)),target=path.resolve(root,relativePath);
+ if(!target.startsWith(root+path.sep))throw new Error('Asset path is outside the current project.');
+ const bytes=await fs.readFile(target);
+ return new Uint8Array(bytes);
 });
 app.whenReady().then(()=>{createWindow();app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow()})});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});
