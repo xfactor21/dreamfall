@@ -1,6 +1,7 @@
 import type {LinearLevel,LinearSection,SectionKind,Vec} from './levels';
 import type {EnemyPlacement} from './enemies';
 import type {ChapterGeometry} from './geometry';
+import type {WorldXRuntimeTerrain} from './worldxTerrain';
 
 export interface WorldXAudioZone {id:string;name:string;x:number;y:number;z:number;rotation:number;width:number;depth:number;height:number;reverb:number;decaySec:number;rolloff:number;ambience:string;audioAsset:string;audioFilename:string;audioMimeType?:string;audioDataUrl?:string;volume?:number;loop?:boolean}
 export interface WorldXNavigationGrid {schema:'worldx-navigation-grid/v4';origin:{x:number;z:number};walkableMask:number[];edgeMask:number[];columns:number;rows:number;cellSize:number;agentRadius:number;agentHeight:number;maxSlope:number;maxStep:number;polygons?:unknown[];path?:unknown[]}
@@ -16,11 +17,29 @@ export interface WorldXRuntimeExport {
  navigation?:WorldXNavigationGrid|null;
  placement?:unknown;
 }
-export interface AppliedWorldXRuntime {level:LinearLevel;geometry:ChapterGeometry;audioZones:WorldXAudioZone[];navigation?:WorldXNavigationGrid}
+export interface AppliedWorldXRuntime {level:LinearLevel;geometry:ChapterGeometry;audioZones:WorldXAudioZone[];navigation?:WorldXNavigationGrid;terrain?:WorldXRuntimeTerrain}
 const record=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
 const finite=(value:unknown)=>typeof value==='number'&&Number.isFinite(value);
+function validateRuntimeTerrain(raw:unknown):{issues:string[];embeddedChars:number}{
+ const issues:string[]=[],data=record(raw)?raw:null;if(!data)return {issues:['Runtime terrain must be an object.'],embeddedChars:0};
+ const resolution=Number(data.resolution),cellCount=resolution*resolution;
+ if(!finite(data.width)||Number(data.width)<=0||!finite(data.depth)||Number(data.depth)<=0||!Number.isInteger(resolution)||resolution<3||resolution>512||!finite(data.baseHeight)||!Array.isArray(data.heights)||data.heights.length!==cellCount||data.heights.some(value=>!finite(value)))issues.push('Runtime terrain dimensions or height samples are invalid.');
+ if(!Array.isArray(data.materials)||data.materials.length<1||data.materials.length>8)issues.push('Runtime terrain needs between one and eight material layers.');
+ const materials=Array.isArray(data.materials)?data.materials:[],validImage=(value:unknown)=>typeof value==='string'&&value.length<=15_000_000&&/^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]*={0,2}$/i.test(value);
+ let embeddedChars=0;
+ if(data.textureAsset!==undefined&&typeof data.textureAsset!=='string')issues.push('Runtime base terrain texture path is invalid.');
+ if(data.textureAsset&&typeof data.textureAsset==='string'&&!data.textureDataUrl)issues.push('Runtime base terrain texture is not bundled.');
+ if(data.textureDataUrl!==undefined){if(!validImage(data.textureDataUrl))issues.push('Runtime base terrain texture bundle is invalid.');else embeddedChars+=data.textureDataUrl.length}
+ if(data.weights!==undefined){if(!Array.isArray(data.weights)||data.weights.length!==cellCount)issues.push('Runtime terrain material weights do not match the heightfield.');else data.weights.forEach((weights,index)=>{if(!Array.isArray(weights)||weights.length!==materials.length||weights.some(value=>!finite(value)||Number(value)<0||Number(value)>1)||Math.abs(weights.reduce((sum,value)=>sum+Number(value),0)-1)>.01)issues.push('Runtime terrain material weights are invalid at cell '+index+'.')})}
+ if(data.paint!==undefined&&(!Array.isArray(data.paint)||data.paint.length!==cellCount||data.paint.some(value=>!Number.isInteger(value)||Number(value)<0||Number(value)>=materials.length)))issues.push('Runtime terrain paint indices are invalid.');
+ materials.forEach((material,index)=>{if(!record(material)||typeof material.id!=='string'||typeof material.name!=='string'||typeof material.color!=='string')issues.push('Runtime terrain material '+index+' is malformed.');else{if(material.uvScale!==undefined&&(!finite(material.uvScale)||Number(material.uvScale)<.1||Number(material.uvScale)>128))issues.push('Runtime terrain material '+index+' has an invalid UV scale.');if(material.textureAsset&&typeof material.textureAsset==='string'&&!material.textureDataUrl)issues.push('Runtime terrain material '+index+' texture is not bundled.');if(material.textureDataUrl!==undefined){if(!validImage(material.textureDataUrl))issues.push('Runtime terrain material '+index+' texture bundle is invalid.');else embeddedChars+=material.textureDataUrl.length}}});
+ for(const key of ['uvScale'])if(data[key]!==undefined&&(!finite(data[key])||Number(data[key])<.1||Number(data[key])>128))issues.push('Runtime terrain '+key+' is invalid.');
+ for(const key of ['uvRotation'])if(data[key]!==undefined&&(!finite(data[key])||Number(data[key])< -360||Number(data[key])>360))issues.push('Runtime terrain '+key+' is invalid.');
+ for(const key of ['uvOffsetX','uvOffsetY'])if(data[key]!==undefined&&(!finite(data[key])||Number(data[key])< -10||Number(data[key])>10))issues.push('Runtime terrain '+key+' is invalid.');
+ return {issues,embeddedChars};
+}
 export function validateWorldXRuntime(raw:unknown):string[]{
- const issues:string[]=[];
+ const issues:string[]=[];let embeddedChars=0;
  if(!record(raw))return ['WORLD.X runtime export must be a JSON object.'];
  if(raw.schema!=='worldx-dreamfall-runtime/v1')issues.push('Unsupported WORLD.X runtime schema.');
  if(raw.version!==1)issues.push('Unsupported WORLD.X runtime version.');
@@ -43,8 +62,8 @@ export function validateWorldXRuntime(raw:unknown):string[]{
   if(Array.isArray(geometry.walls))geometry.walls.forEach((wall,index)=>{if(!record(wall)||!['ax','az','bx','bz','h'].every(key=>finite(wall[key])))issues.push('Runtime wall '+index+' is malformed.')});
  }
  if(raw.navigation!==undefined&&raw.navigation!==null){if(!record(raw.navigation)||raw.navigation.schema!=='worldx-navigation-grid/v4'||!record(raw.navigation.origin)||!finite(raw.navigation.origin.x)||!finite(raw.navigation.origin.z)||!Array.isArray(raw.navigation.walkableMask)||!Array.isArray(raw.navigation.edgeMask)||!Number.isInteger(raw.navigation.columns)||!Number.isInteger(raw.navigation.rows)||Number(raw.navigation.columns)<1||Number(raw.navigation.rows)<1||Number(raw.navigation.columns)>512||Number(raw.navigation.rows)>512||raw.navigation.walkableMask.length!==Number(raw.navigation.columns)*Number(raw.navigation.rows)||raw.navigation.edgeMask.length!==Number(raw.navigation.columns)*Number(raw.navigation.rows)||!finite(raw.navigation.cellSize)||Number(raw.navigation.cellSize)<=0||!finite(raw.navigation.agentRadius)||!finite(raw.navigation.agentHeight)||!finite(raw.navigation.maxSlope)||!finite(raw.navigation.maxStep))issues.push('Runtime navigation bake is malformed or unsupported.');else if(raw.navigation.walkableMask.some(value=>value!==0&&value!==1)||raw.navigation.edgeMask.some(value=>!Number.isInteger(value)||value<0||value>255))issues.push('Runtime navigation walkability mask contains invalid values.');}
- if(raw.audioZones!==undefined){if(!Array.isArray(raw.audioZones)||raw.audioZones.length>2048)issues.push('Runtime audio zones must be an array with at most 2,048 entries.');else raw.audioZones.forEach((zone,index)=>{if(!record(zone)||typeof zone.id!=='string'||!['x','y','z','rotation','width','depth','height','reverb','decaySec','rolloff'].every(key=>finite(zone[key])))issues.push('Runtime audio zone '+index+' is malformed.');else if(Number(zone.width)<=0||Number(zone.depth)<=0||Number(zone.height)<=0||Number(zone.reverb)<0||Number(zone.reverb)>1||Number(zone.decaySec)<.35||Number(zone.decaySec)>8||(zone.volume!==undefined&&(!finite(zone.volume)||Number(zone.volume)<0||Number(zone.volume)>1))||(zone.loop!==undefined&&typeof zone.loop!=='boolean')||(zone.audioDataUrl!==undefined&&(typeof zone.audioDataUrl!=='string'||zone.audioDataUrl.length>15_000_000||!/^data:audio\/[a-z0-9.+-]+;base64,[a-z0-9+/]*={0,2}$/i.test(zone.audioDataUrl))))issues.push('Runtime audio zone '+index+' has invalid dimensions, reverb or bundled audio data.')})}
- if(raw.missionGraph!==undefined){
+ if(raw.terrain!==undefined&&raw.terrain!==null){const terrainResult=validateRuntimeTerrain(raw.terrain);issues.push(...terrainResult.issues);embeddedChars+=terrainResult.embeddedChars;}\n if(raw.audioZones!==undefined){if(!Array.isArray(raw.audioZones)||raw.audioZones.length>2048)issues.push('Runtime audio zones must be an array with at most 2,048 entries.');else raw.audioZones.forEach((zone,index)=>{if(!record(zone)||typeof zone.id!=='string'||!['x','y','z','rotation','width','depth','height','reverb','decaySec','rolloff'].every(key=>finite(zone[key])))issues.push('Runtime audio zone '+index+' is malformed.');else if(Number(zone.width)<=0||Number(zone.depth)<=0||Number(zone.height)<=0||Number(zone.reverb)<0||Number(zone.reverb)>1||Number(zone.decaySec)<.35||Number(zone.decaySec)>8||(zone.volume!==undefined&&(!finite(zone.volume)||Number(zone.volume)<0||Number(zone.volume)>1))||(zone.loop!==undefined&&typeof zone.loop!=='boolean')||(zone.audioDataUrl!==undefined&&(typeof zone.audioDataUrl!=='string'||zone.audioDataUrl.length>15_000_000||!/^data:audio\/[a-z0-9.+-]+;base64,[a-z0-9+/]*={0,2}$/i.test(zone.audioDataUrl))))issues.push('Runtime audio zone '+index+' has invalid dimensions, reverb or bundled audio data.')})}
+ if(Array.isArray(raw.audioZones))for(const zone of raw.audioZones)if(record(zone)&&typeof zone.audioDataUrl==='string')embeddedChars+=zone.audioDataUrl.length;\n if(embeddedChars>14_500_000)issues.push('Combined embedded terrain and audio assets exceed the 10 MB source-asset budget.');\n if(raw.missionGraph!==undefined){
   if(!record(raw.missionGraph)||!Array.isArray(raw.missionGraph.nodes)||!Array.isArray(raw.missionGraph.edges)||raw.missionGraph.nodes.length>20000||raw.missionGraph.edges.length>40000)issues.push('Runtime mission graph must contain bounded node and edge arrays.');
   else{
    const ids=new Set<string>(),supported=new Set(['start','objective','encounter','trigger','checkpoint','cutscene','finish']);
@@ -123,5 +142,5 @@ export function applyWorldXRuntime(base:LinearLevel,raw:unknown):AppliedWorldXRu
   if(includedSections.size!==level.sections.length)throw new Error('DREAMFALL mission graph must include every imported runtime section exactly once.');
   level={...level,sections};
  }
- return {level,geometry:data.geometry,audioZones:data.audioZones??[],navigation:data.navigation??undefined};
+ return {level,geometry:data.geometry,audioZones:data.audioZones??[],navigation:data.navigation??undefined,terrain:data.terrain??undefined};
 }
