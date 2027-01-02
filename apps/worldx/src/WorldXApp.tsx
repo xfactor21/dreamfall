@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {createWorld,identityTransform,type EntityKind,type WorldDocument,type WorldEntity} from './worldSchema';
 import {importDreamfallPlacement,exportDreamfallPlacement,importDreamfallRuntime,exportDreamfallRuntime} from './dreamfallAdapter';
 import {DREAMFALL_CH4_RUNTIME,type DreamfallRuntimeData} from './dreamfallRuntime';
-import {validateWorldXRuntime} from '../../game/src/worlds/linear/worldxRuntime';
+import {applyWorldXRuntime,validateWorldXRuntime} from '../../game/src/worlds/linear/worldxRuntime';
 import wonderlandPlacement from './fixtures/ch4-wonderland-placement.json';
 import {createTerrain,defaultTerrainMaterials,paintTerrain,sculptTerrain,updateTerrainTexture,updateTerrainMaterialTexture,type TerrainBrushMode,type TerrainMaterial} from './terrain';
 import {analyzeNavigation,type NavigationResult} from './navigation';
@@ -152,7 +152,7 @@ export function WorldXApp(){
       }));
       terrain={...terrain,...(textureDataUrl?{textureDataUrl}:{}),materials};
     }
-    const runtimePayload={...exported,audioZones,terrain};const runtimeIssues=validateWorldXRuntime(runtimePayload);if(runtimeIssues.length)throw new Error(runtimeIssues.join(' '));downloadJson(runtimePayload,'dreamfall-ch4-runtime-edited.json');
+    const runtimePayload={...exported,audioZones,terrain};const runtimeIssues=validateWorldXRuntime(runtimePayload);if(runtimeIssues.length)throw new Error(runtimeIssues.join(' '));applyWorldXRuntime(runtimePayload.level,runtimePayload);downloadJson(runtimePayload,'dreamfall-ch4-runtime-edited.json');
     notify('DREAMFALL runtime + navigation + '+(terrain?'terrain':'')+(totalBytes?' · '+Math.round(totalBytes/1024)+' KB bundled assets':'')+' exported');
   }catch(error){notify(error instanceof Error?error.message:'Import a DREAMFALL runtime first')}
 }; const routePoints=((world.source?.payload.route as Array<{x:number;z:number;sectionId?:string}>|undefined)??[]);
