@@ -130,6 +130,24 @@ test('imports image textures into the project asset registry with an image MIME 
   assert.deepEqual(stored, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 });
 
+test('preserves imported terrain textures and the asset registry through Save As', async () => {
+  const { root, projectFile } = await fixture();
+  const sourceRoot = path.join(root, 'source');
+  await fs.mkdir(sourceRoot);
+  const sourceFile = path.join(sourceRoot, 'ground.webp');
+  const imageBytes = Buffer.from('terrain-texture-bytes');
+  await fs.writeFile(sourceFile, imageBytes);
+  const asset = await importProjectAsset(sourceFile, projectFile);
+  const copyRoot = path.join(root, 'copy');
+  await fs.mkdir(copyRoot);
+  const copyFile = path.join(copyRoot, 'world-copy.json');
+  await fs.writeFile(copyFile, '{}');
+  await copyProjectAssets(projectFile, copyFile);
+  const copiedAsset = await resolveProjectAssetPath(copyFile, asset.relativePath);
+  assert.deepEqual(await fs.readFile(copiedAsset), imageBytes);
+  assert.ok(await fs.stat(path.join(copyRoot, 'assets', 'worldx-assets.json')));
+});
+
 test('rejects remote and traversal glTF dependency URIs', async () => {
   const { root, projectFile } = await fixture();
   const sourceRoot = path.join(root, 'source');
