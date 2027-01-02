@@ -1,6 +1,6 @@
 {
   "name": "@planetx/worldx-desktop",
-  "version": "0.1.3-dev",
+  "version": "0.1.4-dev",
   "private": true,
   "main": "src/main.cjs",
   "scripts": {
