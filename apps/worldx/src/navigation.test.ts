@@ -15,8 +15,10 @@ describe('WORLD.X navigation analysis',()=>{
   expect(result.path.length).toBeGreaterThan(2);
   expect(result.pathDistance).toBeGreaterThan(0);
   expect(result.reachablePercent).toBeGreaterThan(0);
-  expect(result.schema).toBe('worldx-navigation-grid/v1');
+  expect(result.schema).toBe('worldx-navigation-grid/v2');
   expect(result.walkableMask).toHaveLength(result.columns*result.rows);
+  expect(result.polygons.reduce((total,polygon)=>total+polygon.cellCount,0)).toBe(result.walkableCount);
+  expect(result.polygons.every(polygon=>polygon.vertices.length===4)).toBe(true);
   expect(result.agentRadius).toBe(.35);
   expect(result.maxSlope).toBe(.9);
  });
