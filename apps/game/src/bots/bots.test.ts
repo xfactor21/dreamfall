@@ -112,6 +112,15 @@ function run(d:Dummies,seconds:number,target=player){
 }
 
 describe('WORLD.X crowd avoidance',()=>{
+  it('holds position when the baked navigation graph has no route to the target',()=>{
+    const columns=11,rows=11,walkableMask=Array(columns*rows).fill(1),edgeMask=Array(columns*rows).fill(255);
+    for(let row=0;row<rows;row++)walkableMask[row*columns+5]=0;
+    const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:-5,z:-5},walkableMask,edgeMask,columns,rows,cellSize:1,agentRadius:.45,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    const d=new Dummies([{x:-3,z:0,y:0,patrol:5}],{respawn:false,navigation:grid});
+    run(d,1.5,new THREE.Vector3(3,1.6,0));
+    expect(d.positions()[0]!.x).toBeCloseTo(-3,1);
+    d.dispose();
+  });
   it('separates nearby agents while they share a baked navigation flow field',()=>{
     const columns=31,rows=31,grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:-15,z:-15},walkableMask:Array(columns*rows).fill(1),edgeMask:Array(columns*rows).fill(255),columns,rows,cellSize:1,agentRadius:.45,agentHeight:1.8,maxSlope:.9,maxStep:.45};
     const d=new Dummies([{x:0,z:0,y:0,patrol:5},{x:.15,z:0,y:0,patrol:5}],{respawn:false,navigation:grid});
