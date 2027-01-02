@@ -1,0 +1,18 @@
+import {createWorld,identityTransform,type EntityKind,type WorldDocument,type WorldEntity} from './worldSchema';
+type PlacementItem={id:string;type:string;label?:string;x?:number;y?:number;z?:number;w?:number;d?:number;rotDeg?:number;layer?:string;canon?:boolean;sectionId?:string;subtype?:string;[key:string]:unknown};
+type PlacementDoc={schema:'dreamfall-level-placement/v1';level:string;title?:string;units?:string;theme?:string;route?:unknown[];items:PlacementItem[];[key:string]:unknown};
+const kinds:Record<string,EntityKind>={asset:'mesh',enemy:'enemy',objective:'objective',trigger:'trigger',pickup:'pickup',cover:'cover',zone:'zone',secret:'secret',start:'start',finish:'finish',light:'light',camera:'camera'};
+const colors:Record<EntityKind,string>={mesh:'#9a8ba8',enemy:'#ff5b76',objective:'#ffc440',trigger:'#22d3ee',pickup:'#a855f7',cover:'#7f8ea3',zone:'#22d3ee',secret:'#ffc440',start:'#22d3ee',finish:'#ff2d95',light:'#fff1b8',camera:'#a855f7'};
+export function importDreamfallPlacement(raw:PlacementDoc):WorldDocument{
+ const doc=createWorld(raw.title??raw.level);doc.theme=raw.theme??'Dreamfall';
+ doc.source={format:'dreamfall-level-placement/v1',payload:raw as unknown as Record<string,unknown>};
+ doc.entities=raw.items.map(item=>{const kind=kinds[item.type]??'mesh';const t=identityTransform();t.x=Number(item.x??0);t.y=Number(item.y??0);t.z=Number(item.z??0);t.ry=(Number(item.rotDeg??0)*Math.PI)/180;t.sx=Math.max(.1,Number(item.w??1)/3);t.sz=Math.max(.1,Number(item.d??1)/3);
+ return {id:item.id,name:item.label??item.id,kind,transform:t,visible:true,locked:false,color:colors[kind],layer:item.layer??'World',canon:item.canon,sectionId:item.sectionId,source:item as Record<string,unknown>};});
+ return doc;
+}
+export function exportDreamfallPlacement(doc:WorldDocument):PlacementDoc{
+ const payload=doc.source?.payload as PlacementDoc|undefined;if(!payload)throw new Error('This project has no Dreamfall placement source.');
+ const current=new Map(doc.entities.map(e=>[e.id,e]));
+ const items=payload.items.map(item=>{const e=current.get(item.id);if(!e)return item;return {...item,label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,rotDeg:e.transform.ry*180/Math.PI,w:e.transform.sx*3,d:e.transform.sz*3,layer:e.layer,canon:e.canon,sectionId:e.sectionId};});
+ return {...payload,title:doc.name,items};
+}
