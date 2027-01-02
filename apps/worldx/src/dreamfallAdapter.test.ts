@@ -6,7 +6,7 @@ describe('Dreamfall placement adapter',()=>{
  it('imports the real Ch.4 placement with stable IDs and authoring metadata',()=>{
   const world=importDreamfallPlacement(placement as never);
   expect(world.schema).toBe('worldx-world/v1');
-  expect(world.entities).toHaveLength(placement.items.length);
+  expect(world.entities).toHaveLength(placement.items.length + placement.sections.length);\n  expect(world.entities.find(e=>e.id==='section:sec-castle')?.name).toContain('RED QUEEN');
   expect(world.entities.find(e=>e.id==='castle')?.canon).toBe(true);
   expect(world.entities.find(e=>e.id==='enemy0')?.kind).toBe('enemy');
   expect(world.entities.find(e=>e.id==='secret1')?.layer).toBe('secrets');
@@ -16,7 +16,7 @@ describe('Dreamfall placement adapter',()=>{
   const output=exportDreamfallPlacement(world);
   expect(output.schema).toBe('dreamfall-level-placement/v1');
   expect(output.level).toBe(placement.level);
-  expect(output.route).toEqual(placement.route);
+  expect(output.route).toEqual(placement.route);\n  expect(output.sections?.map(s=>s.id)).toEqual(placement.sections.map(s=>s.id));
   expect(output.items.map(i=>i.id)).toEqual(placement.items.map(i=>i.id));
   expect(output.items.find(i=>i.id==='castle')?.subtype).toBe('gothic-castle');
  });
