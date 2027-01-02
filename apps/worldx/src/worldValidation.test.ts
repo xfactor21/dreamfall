@@ -46,4 +46,11 @@ describe('WORLD.X project validation',()=>{
   world.mission={nodes:[{id:'objective',type:'objective',title:'Find key',entityId:'missing',data:{}}],edges:[]};
   expect(validateWorldDocument(world).issues.some(issue=>issue.includes('references missing entity'))).toBe(true);
  });
+ it('rejects out-of-range gameplay tuning values',()=>{
+  const world=createWorld();
+  world.entities=[{id:'enemy',name:'Enemy',kind:'enemy',transform:{x:0,y:0,z:0,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1},visible:true,locked:false,color:'#ff0000',layer:'Enemies',source:{aggression:1.5,spawnCount:0}}];
+  const issues=validateWorldDocument(world).issues;
+  expect(issues).toContain('Entity 0 aggression must be between 0 and 1.');
+  expect(issues).toContain('Entity 0 spawn count must be a positive integer.');
+ });
 });
