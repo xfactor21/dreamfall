@@ -34,3 +34,18 @@ Status: P0 foundation in progress; not merged; not deployed.
 3. Replace placeholder primitives with asset-backed preview and project asset registry.
 4. Build top-down/orthographic authoring, snapping and spline editing.
 5. Add persistence through desktop filesystem APIs, recovery journal and safe project-folder operations.
+
+## Follow-on foundation work — 01.02
+- Added branded project hub with New World, Open Project File, Import World/Map and a DREAMFALL sample entry.
+- Added a secure Electron preload bridge and native project open/save dialogs; renderer remains context-isolated with Node integration disabled.
+- Added local autosave recovery for browser sessions.
+- Imported the five authored Wonderland sections as editable translucent world volumes; checkpoint and cutscene types now have explicit marker identities.
+- Added a cyan authored-route preview, transform snapping, viewport drag-and-drop for 3D files, and expanded adapter tests.
+- Added CI workflow definition for adapter tests, editor typecheck and Vite build. GitHub has not reported a workflow run for this branch, so CI is currently unverified.
+
+## Updated QA blockers
+- No local build could be executed in the current environment because the runtime cannot resolve GitHub for repository checkout. GitHub Actions also has not produced a run record. Therefore the code is pushed but compile/test status remains unverified.
+- The section and route previews are read-only route data and basic section volumes; route spline editing and section-specific gameplay metadata editing are not complete.
+- Imported GLB models can be previewed in the current session, but the model file is not yet copied into a persistent project asset folder or reloaded from disk when reopening a project. Asset registry and project-relative asset management are still required.
+- The native desktop bridge currently supports project JSON open/save only. Asset folder management, project creation wizard, autosave journal, backups and recovery are not yet complete.
+- The landing page's recent-project entry is a sample fixture, not a dynamic project index.
