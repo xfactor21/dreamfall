@@ -93,7 +93,8 @@ describe('Dreamfall placement adapter',()=>{
   const removed=runtimeSpawns[1]!;
   world.entities=world.entities.filter(entity=>entity.id!==removed.id);
   const output=exportDreamfallRuntime(world);
-  expect(output.schema).toBe('worldx-dreamfall-runtime/v1');\n  expect(output.version).toBe(1);
+  expect(output.schema).toBe('worldx-dreamfall-runtime/v1');
+  expect(output.version).toBe(1);
   expect(output.missionGraph.nodes).toHaveLength(DREAMFALL_CH4_RUNTIME.level.sections.length);
   expect(output.audioZones).toEqual([]);
   expect(output.level.route).toEqual(DREAMFALL_CH4_RUNTIME.level.route);
