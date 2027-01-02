@@ -25,6 +25,18 @@ describe('Dreamfall placement adapter',()=>{
   expect(output.items.map(i=>i.id)).toEqual(placement.items.map(i=>i.id));
   expect(output.items.find(i=>i.id==='castle')?.subtype).toBe('gothic-castle');
  });
+ it('round-trips edited route waypoints without replacing the source route metadata',()=>{
+  const world=importDreamfallPlacement(placement as never);
+  const payload=world.source!.payload;
+  const route=[...(payload.route as Array<{x:number;z:number;sectionId?:string}>)];
+  route[0]={...route[0],x:18.25,z:70,sectionId:'sec-hall'};
+  route.push({x:4,z:-76,sectionId:'sec-castle'});
+  world.source={...world.source!,payload:{...payload,route}};
+  const output=exportDreamfallPlacement(world);
+  expect(output.route).toEqual(route);
+  expect(output.title).toBe(placement.title);
+  expect(output.items).toHaveLength(placement.items.length);
+ });
  it('exports intentional edits and additions while removing deleted objects',()=>{
   const world=importDreamfallPlacement(placement as never);
   const castle=world.entities.find(e=>e.id==='castle')!;
