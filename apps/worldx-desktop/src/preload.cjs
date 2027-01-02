@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('worldxDesktop',{
   saveProjectAs:(document)=>ipcRenderer.invoke('worldx:save-project-as',document),
   backupProject:()=>ipcRenderer.invoke('worldx:backup-project'),
   importAsset:()=>ipcRenderer.invoke('worldx:import-asset'),
+  importAudioAsset:()=>ipcRenderer.invoke('worldx:import-audio-asset'),
   readAsset:(relativePath)=>ipcRenderer.invoke('worldx:read-asset',relativePath),
   writeRecovery:(document)=>ipcRenderer.invoke('worldx:write-recovery',document),
   readRecovery:()=>ipcRenderer.invoke('worldx:read-recovery'),
