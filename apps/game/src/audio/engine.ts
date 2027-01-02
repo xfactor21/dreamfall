@@ -618,7 +618,8 @@ export class AudioEngine{
     for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     this.applyVolume(); this.applyIntensity();
     this.applyChapter();
-    this.startBed();\n    if(this.zoneAmbience)void this.loadZoneAmbience(this.zoneAmbienceToken);
+    this.startBed();
+    if(this.zoneAmbience)void this.loadZoneAmbience(this.zoneAmbienceToken);
     if(ctx.state!=='running')void ctx.resume().catch(()=>{});
     this.step=0;
     this.nextStepTime=ctx.currentTime+0.08;
