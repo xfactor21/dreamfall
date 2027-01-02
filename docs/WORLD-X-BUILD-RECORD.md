@@ -160,3 +160,12 @@ Status: P0 foundation in progress; not merged; not deployed.
 - The Three.js viewport now mounts when the user enters the editor and fully disposes when returning to the project hub.
 - Scene synchronization and terrain rendering are keyed to editor-screen activation, so the initial Home screen no longer prevents viewport initialization.
 - This fixes a structural lifecycle defect found during code review. Browser runtime verification is still pending.
+
+
+## Build 4 — project hub and asset browser — 01.02
+- App and Windows desktop package versions are v0.1.3-dev; Build 4 (dev) is visible in the hub and editor footer.
+- Desktop project hub now lists the 12 most recently opened/saved local projects and can reopen them directly; the list is persisted in Electron userData.
+- Assets panel now reads the validated project-local GLB manifest, displays registered assets and places a selected asset into the active world.
+- Desktop asset listing revalidates every manifest path against the project root and ignores missing, malformed or symlink-escaping files.
+- Recent project indexing and asset browser code are pushed; latest GitHub Actions/TypeScript/build verification has not yet run for these commits.
+- Remaining asset work includes thumbnails, search/collections, replacement, dependency bundles, reference repair and asset provenance.
