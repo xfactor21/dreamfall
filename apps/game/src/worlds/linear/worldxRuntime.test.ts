@@ -6,14 +6,14 @@ import {applyWorldXRuntime,validateWorldXRuntime} from './worldxRuntime';
 describe('DREAMFALL WORLD.X runtime adapter',()=>{
  const level=linearLevelByChapter(4)!;
  const geometry=geometryForChapter(4);
- const runtime={schema:'worldx-dreamfall-runtime/v1',version:1,level:{...level,title:'WORLD.X Wonderland Test'},geometry:{...geometry,shapeLabel:'WORLD.X authored geometry'},missionGraph:{nodes:level.sections.map(section=>({id:'node-'+section.id,data:{runtimeSectionId:section.id}})),edges:level.sections.slice(1).map((section,index)=>({from:'node-'+level.sections[index]!.id,to:'node-'+section.id}))},audioZones:[{id:'zone-1',name:'Reverb Hall',x:0,y:0,z:0,rotation:0,width:12,depth:14,height:8,reverb:.65,decaySec:3.2,rolloff:1,ambience:'hall',audioAsset:'',audioFilename:''}],navigation:{schema:'worldx-navigation-grid/v3',origin:{x:-5,z:-5},walkableMask:Array(121).fill(1),columns:11,rows:11,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45,polygons:[],path:[]}};
+ const runtime={schema:'worldx-dreamfall-runtime/v1',version:1,level:{...level,title:'WORLD.X Wonderland Test'},geometry:{...geometry,shapeLabel:'WORLD.X authored geometry'},missionGraph:{nodes:level.sections.map(section=>({id:'node-'+section.id,data:{runtimeSectionId:section.id}})),edges:level.sections.slice(1).map((section,index)=>({from:'node-'+level.sections[index]!.id,to:'node-'+section.id}))},audioZones:[{id:'zone-1',name:'Reverb Hall',x:0,y:0,z:0,rotation:0,width:12,depth:14,height:8,reverb:.65,decaySec:3.2,rolloff:1,ambience:'hall',audioAsset:'',audioFilename:''}],navigation:{schema:'worldx-navigation-grid/v4',origin:{x:-5,z:-5},walkableMask:Array(121).fill(1),edgeMask:Array(121).fill(255),columns:11,rows:11,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45,polygons:[],path:[]}};
  it('validates and applies an authored chapter runtime and geometry',()=>{
   expect(validateWorldXRuntime(runtime)).toEqual([]);
   const applied=applyWorldXRuntime(level,runtime);
   expect(applied.level.title).toBe('WORLD.X Wonderland Test');
   expect(applied.geometry.shapeLabel).toBe('WORLD.X authored geometry');
   expect(applied.audioZones[0]?.reverb).toBe(.65);
-  expect(applied.navigation?.schema).toBe('worldx-navigation-grid/v3');
+  expect(applied.navigation?.schema).toBe('worldx-navigation-grid/v4');
   expect(applied.level.sections.map(section=>section.id)).toEqual(level.sections.map(section=>section.id));
  });
  it('rejects malformed and cross-chapter runtime exports',()=>{
