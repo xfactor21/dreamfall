@@ -4,7 +4,7 @@
 - Added native project-local audio import for MP3, WAV, OGG, FLAC and M4A assets.
 - Audio zones can attach a registered audio file and preview/stop it locally; preview respects zone volume and loop settings. The audio asset remains project-relative and is preserved by Save As and backup.
 - Added a desktop test for audio import and MIME registration. Spatial playback, transition triggers and reverb processing in the actual game runtime remain outstanding.
-- Build 14 has not yet been covered by CI; do not claim test or Windows package success until the new run passes.
+- CI run 156 on Build 14 head 882d960 passed: 13 desktop path/asset tests, 41 WORLD.X tests, TypeScript typecheck and Vite production build. Windows all-target packaging is still running; no artifact or hands-on runtime acceptance is confirmed.
 
 ## Build 13 — engine-neutral navigation grid export — 01.02
 
