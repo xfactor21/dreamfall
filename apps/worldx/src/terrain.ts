@@ -1,7 +1,20 @@
 export type TerrainBrushMode='raise'|'lower'|'flatten'|'smooth';
 export interface TerrainMaterial {id:string;name:string;color:string}
 export const defaultTerrainMaterials:TerrainMaterial[]=[{id:'base',name:'Slate',color:'#31455c'},{id:'grass',name:'Grass',color:'#397a5b'},{id:'rock',name:'Rock',color:'#8a7b77'},{id:'sand',name:'Sand',color:'#b89a66'},{id:'ice',name:'Ice',color:'#7bc5d8'}];
-export interface TerrainDocument {width:number;depth:number;resolution:number;heights:number[];baseHeight:number;paint?:number[];weights?:number[][];materials?:TerrainMaterial[]}
+export interface TerrainDocument {width:number;depth:number;resolution:number;heights:number[];baseHeight:number;paint?:number[];weights?:number[][];materials?:TerrainMaterial[];textureAsset?:string;textureMimeType?:string;uvScale?:number;uvRotation?:number;uvOffsetX?:number;uvOffsetY?:number}
+export function updateTerrainTexture(terrain:TerrainDocument,settings:Pick<TerrainDocument,'textureAsset'|'textureMimeType'|'uvScale'|'uvRotation'|'uvOffsetX'|'uvOffsetY'>):TerrainDocument{
+ const asset=settings.textureAsset;
+ if(asset!==undefined&&asset!==''){
+  const parts=asset.split('/');
+  if(asset.startsWith('/')||asset.includes('\\')||parts.some(part=>!part||part==='.'||part==='..'||part.includes(':')))throw new Error('Terrain texture must use a safe project-relative asset path.');
+ }
+ if(settings.textureMimeType!==undefined&&!settings.textureMimeType.startsWith('image/'))throw new Error('Terrain texture must be an image asset.');
+ const scale=settings.uvScale??terrain.uvScale??4,rotation=settings.uvRotation??terrain.uvRotation??0,offsetX=settings.uvOffsetX??terrain.uvOffsetX??0,offsetY=settings.uvOffsetY??terrain.uvOffsetY??0;
+ if(!Number.isFinite(scale)||scale<.1||scale>128)throw new Error('Terrain UV scale must be between 0.1 and 128.');
+ if(!Number.isFinite(rotation)||rotation< -360||rotation>360)throw new Error('Terrain UV rotation must be between -360 and 360 degrees.');
+ if(!Number.isFinite(offsetX)||offsetX< -10||offsetX>10||!Number.isFinite(offsetY)||offsetY< -10||offsetY>10)throw new Error('Terrain UV offsets must be between -10 and 10.');
+ return {...terrain,...settings,uvScale:scale,uvRotation:rotation,uvOffsetX:offsetX,uvOffsetY:offsetY};
+}
 export function createTerrain(width=96,depth=96,resolution=49):TerrainDocument{
  const size=Math.max(3,Math.floor(resolution));
  const materials=defaultTerrainMaterials.map(material=>({...material}));return {width,depth,resolution:size,baseHeight:0,heights:Array(size*size).fill(0),paint:Array(size*size).fill(0),weights:Array.from({length:size*size},()=>materials.map((_,index)=>index===0?1:0)),materials};
