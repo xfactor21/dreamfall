@@ -28,14 +28,14 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
   expect(()=>applyWorldXRuntime(level,{...runtime,level:{...level,chapter:3},geometry:{...geometry,chapter:3}})).toThrow('does not match the selected DREAMFALL chapter');
  });
 
- it('collapses sequential generic mission nodes between runtime sections',()=>{
-  const sectionNodes=level.sections.map(section=>({id:'node-'+section.id,data:{runtimeSectionId:section.id}}));
-  const extraNode={id:'extra-objective',type:'objective',title:'Optional Intel',data:{task:'Collect the intel'}};
-  const edges:Array<{from:string;to:string}>=[];
-  edges.push({from:sectionNodes[0]!.id,to:extraNode.id},{from:extraNode.id,to:sectionNodes[1]!.id});
-  for(let index=2;index<sectionNodes.length;index++)edges.push({from:sectionNodes[index-1]!.id,to:sectionNodes[index]!.id});
-  const applied=applyWorldXRuntime(level,{...runtime,missionGraph:{nodes:[...sectionNodes,extraNode],edges}});
-  expect(applied.level.sections.map(section=>section.id)).toEqual(level.sections.map(section=>section.id));
+ it('executes a bound objective inserted between runtime sections',()=>{
+  const sectionNodes=level.sections.map(section=>({id:'node-'+section.id,type:'objective',title:section.title,data:{runtimeSectionId:section.id,runtimeKind:section.kind}}));
+  const extraNode={id:'extra-objective',type:'objective',title:'Optional Intel',entityId:'intel',data:{task:'Collect the intel',runtimeEntity:{id:'intel',kind:'objective',x:4,y:0,z:18}}};
+  const nodes=[sectionNodes[0]!,extraNode,...sectionNodes.slice(1)],edges=nodes.slice(1).map((node,index)=>({from:nodes[index]!.id,to:node.id}));
+  const applied=applyWorldXRuntime(level,{...runtime,missionGraph:{nodes,edges}});
+  expect(applied.level.sections.map(section=>section.id)).toContain('worldx-node-extra-objective');
+  expect(applied.level.sections[1]?.kind).toBe('reach');
+  expect(applied.level.sections[1]?.waypoint).toMatchObject({x:4,z:18});
  });
  it('executes bound objective, encounter, checkpoint and cutscene nodes in the live linear director',()=>{
   const sectionNodes=level.sections.map(section=>({id:'node-'+section.id,type:'objective',title:section.title,data:{runtimeSectionId:section.id,runtimeKind:section.kind}}));
