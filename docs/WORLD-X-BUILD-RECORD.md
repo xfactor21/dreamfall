@@ -171,3 +171,12 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Remaining asset work includes thumbnails, search/collections, replacement, dependency bundles, reference repair and asset provenance.
 
 - Follow-up: the Project Assets panel now filters by filename and can replace the selected mesh's GLB asset reference, or place a new instance when no mesh is selected.
+
+
+## Build 5 — terrain material painting — 01.02
+- App and Windows desktop package versions are v0.1.4-dev; Build 5 (dev) is visible on the hub and editor footer.
+- Heightfield documents now persist a material palette and per-sample paint indices alongside terrain heights.
+- Terrain viewport uses vertex colors to render Slate, Grass, Rock, Sand and Ice surface assignments.
+- Terrain panel adds a material-paint mode, palette selection and paint-specific strength controls while retaining raise/lower/flatten/smooth sculpt brushes.
+- Added tests for material palette creation, brush-radius painting and preservation of height data; project validation now checks paint sample count and material-index integrity.
+- This is an initial vertex-paint layer. Multiple blended material weights, texture authoring, UV/tiling, terrain chunking and export conditioning remain open.
