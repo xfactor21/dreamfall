@@ -47,4 +47,16 @@ describe('WORLD.X navigation analysis',()=>{
   expect(result.reachable).toBe(true);
   expect(result.issues).not.toContain('No walkable route connects the start and finish markers.');
  });
+ it('applies configurable agent slope limits',()=>{
+  const world=createWorld();
+  const terrain=createTerrain(20,20,11);
+  terrain.heights=terrain.heights.map((_,index)=>Math.floor(index%terrain.resolution)*2);
+  world.terrain=terrain;
+  world.entities=[
+   {id:'start',name:'Start',kind:'start',transform:{...identityTransform(),x:-4},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
+   {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:4},visible:true,locked:false,color:'#65e5be',layer:'Markers'}
+  ];
+  expect(analyzeNavigation(world,1,.35,.5).reachable).toBe(false);
+  expect(analyzeNavigation(world,1,.35,1.1).reachable).toBe(true);
+ });
 });
