@@ -26,6 +26,7 @@ export function sampleWorldXTerrainHeight(terrain:WorldXRuntimeTerrain,x:number,
  const at=(row:number,col:number)=>values[row*terrain.resolution+col]??terrain.baseHeight;
  return bilinear(at(z0,x0),at(z0,x1),at(z1,x0),at(z1,x1),tx,tz);
 }
+/** Bilinearly samples authored per-layer weights and renormalizes them for the runtime ground shader. */
 export function sampleWorldXTerrainWeights(terrain:WorldXRuntimeTerrain,x:number,z:number):number[]{
  const count=Math.max(1,terrain.materials?.length??1),fallback=Array.from({length:count},(_,index)=>index===0?1:0);
  const grid=gridPoint(terrain,x,z);if(!grid)return fallback;
