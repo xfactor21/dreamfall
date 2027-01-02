@@ -1,6 +1,6 @@
 import {createWorld,identityTransform,type EntityKind,type WorldDocument,type WorldEntity} from './worldSchema';
 type PlacementItem={id:string;type:string;label?:string;x?:number;y?:number;z?:number;w?:number;d?:number;rotDeg?:number;layer?:string;canon?:boolean;sectionId?:string;subtype?:string;[key:string]:unknown};
-type PlacementDoc={schema:'dreamfall-level-placement/v1';level:string;title?:string;units?:string;theme?:string;route?:unknown[];items:PlacementItem[];[key:string]:unknown};
+type PlacementDoc={schema:'dreamfall-level-placement/v1';level:string;title?:string;units?:string;theme?:string;route?:unknown[];items:PlacementItem[];sections?:Array<{id:string;label?:string;x?:number;z?:number;w?:number;d?:number;rotDeg?:number;color?:string;canon?:boolean;[key:string]:unknown}>;[key:string]:unknown};
 const kinds:Record<string,EntityKind>={asset:'mesh',enemy:'enemy',objective:'objective',trigger:'trigger',pickup:'pickup',cover:'cover',zone:'zone',secret:'secret',start:'start',finish:'finish',light:'light',camera:'camera',checkpoint:'checkpoint',cutscene:'cutscene'};
 const colors:Record<EntityKind,string>={mesh:'#9a8ba8',enemy:'#ff5b76',objective:'#ffc440',trigger:'#22d3ee',pickup:'#a855f7',cover:'#7f8ea3',zone:'#22d3ee',secret:'#ffc440',start:'#22d3ee',finish:'#ff2d95',light:'#fff1b8',camera:'#a855f7',checkpoint:'#65e5be',cutscene:'#f3a5ff'};
 export function importDreamfallPlacement(raw:PlacementDoc):WorldDocument{
