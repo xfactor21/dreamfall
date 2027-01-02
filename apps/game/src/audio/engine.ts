@@ -515,6 +515,7 @@ export class AudioEngine{
   private _muted=false;
   private _intensity=0.35;
   private _chapter='clock';
+  private zoneReverb:{wet:number;seconds:number}|null=null;
   private listener:Vec3Like&{yaw:number}={x:0,y:1.6,z:0,yaw:0};
   private stepSide=1;           // footstep alternation
   private _musicMode:MusicMode='menu';
@@ -888,6 +889,11 @@ export class AudioEngine{
   setListener(x:number,y:number,z:number,yaw:number){
     this.listener={x,y,z,yaw};
   }
+  /** Override chapter reverb while the listener occupies an authored audio zone. */
+  setZoneReverb(wet:number|null,seconds=2.2){
+    this.zoneReverb=wet===null?null:{wet:clamp01(wet),seconds:clamp(seconds,0.35,8)};
+    this.applyChapter();
+  }
   private applyVolume(){
     if(!this.ctx||!this.master)return;
     this.master.gain.setTargetAtTime(
@@ -904,11 +910,13 @@ export class AudioEngine{
     const ctx=this.ctx,t=ctx.currentTime;
     // regenerate IR for the chapter's space (tower hall vs forest…)
     if(this.reverb&&this.reverbReturn){
-      const [l,r]=impulseData(ctx.sampleRate,prof.reverbSec);
+      const seconds=this.zoneReverb?.seconds??prof.reverbSec;
+      const wet=this.zoneReverb?.wet??prof.reverbWet;
+      const [l,r]=impulseData(ctx.sampleRate,seconds);
       const ir=ctx.createBuffer(2,l.length,ctx.sampleRate);
       ir.copyToChannel(l,0); ir.copyToChannel(r,1);
       this.reverb.buffer=ir;
-      this.reverbReturn.gain.setTargetAtTime(prof.reverbWet,t,0.2);
+      this.reverbReturn.gain.setTargetAtTime(wet,t,0.2);
     }
     if(this.bedFilter&&this.bedGainNode){
       this.bedFilter.type=prof.bedType;
