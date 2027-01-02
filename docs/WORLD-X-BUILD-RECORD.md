@@ -101,3 +101,8 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Added ordered waypoint reordering (up/down) to the route authoring panel.
 - Expanded structural validation with minimum waypoint count, unresolved route-section references and zero-length adjacent segment checks.
 - Route editing now supports X/Z, section assignment, append, delete and reorder; route export remains source-preserving.
+
+
+## Viewport camera presets — 01.02
+- Added perspective camera presets for Perspective, Top, Front and Side, with an active-state indicator in the viewport toolbar.
+- These presets reposition the perspective camera; true orthographic projection and simultaneous multi-view layouts remain open.
