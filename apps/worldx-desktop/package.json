@@ -1,0 +1,8 @@
+{
+  "name":"@planetx/worldx-desktop",
+  "version":"0.1.0",
+  "private":true,
+  "main":"src/main.cjs",
+  "scripts":{"dev":"electron .","pack":"electron-builder --win --dir","dist:portable":"electron-builder --win portable","dist:win":"electron-builder --win nsis portable zip"},
+  "devDependencies":{"electron":"45.7.0","electron-builder":"26.18.0"}
+}
