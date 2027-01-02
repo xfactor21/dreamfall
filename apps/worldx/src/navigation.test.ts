@@ -1,0 +1,37 @@
+import {describe,it,expect} from 'vitest';
+import {analyzeNavigation} from './navigation';
+import {createTerrain} from './terrain';
+import {createWorld,identityTransform} from './worldSchema';
+
+describe('WORLD.X navigation analysis',()=>{
+ it('finds a walkable route between start and finish markers',()=>{
+  const world=createWorld();
+  world.entities=[
+   {id:'start',name:'Start',kind:'start',transform:{...identityTransform(),x:-6},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
+   {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:6},visible:true,locked:false,color:'#65e5be',layer:'Markers'}
+  ];
+  const result=analyzeNavigation(world,2);
+  expect(result.reachable).toBe(true);
+  expect(result.path.length).toBeGreaterThan(2);
+  expect(result.pathDistance).toBeGreaterThan(0);
+  expect(result.reachablePercent).toBeGreaterThan(0);
+ });
+ it('detects when a full-width barrier blocks the route',()=>{
+  const world=createWorld();
+  world.terrain=createTerrain(20,20,11);
+  world.entities=[
+   {id:'start',name:'Start',kind:'start',transform:{...identityTransform(),x:-5},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
+   {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:5},visible:true,locked:false,color:'#65e5be',layer:'Markers'},
+   {id:'wall',name:'Wall',kind:'barrier',transform:{...identityTransform(),ry:Math.PI/2,sx:7,sz:.1},visible:true,locked:false,color:'#8b5cf6',layer:'Walls'}
+  ];
+  const result=analyzeNavigation(world,1,.4);
+  expect(result.reachable).toBe(false);
+  expect(result.issues).toContain('No walkable route connects the start and finish markers.');
+ });
+ it('reports missing start and finish markers without crashing',()=>{
+  const result=analyzeNavigation(createWorld());
+  expect(result.reachable).toBe(false);
+  expect(result.issues).toContain('Add a start marker before navigation analysis.');
+  expect(result.issues).toContain('Add a finish marker before navigation analysis.');
+ });
+});
