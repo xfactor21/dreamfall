@@ -4,7 +4,7 @@
 - Navigation export is now `worldx-navigation-grid/v2` and includes a rectangular polygon decomposition of contiguous walkable cells, with four world-space vertices and cell coverage per polygon.
 - AI & Nav reports the baked polygon count and exports the walkability mask, polygons, path, agent radius, slope limit, dimensions and metrics as one JSON interchange document.
 - Added tests that polygon cell coverage exactly matches the walkable grid and that every polygon is a quad. This is a coarse rectangular bake, not a production engine navmesh with full agent avoidance/path smoothing.
-- CI run 174 on Build 15 head 32dc78f passed: 13 desktop path/asset tests, 41 WORLD.X tests, TypeScript typecheck and Vite production build. Windows NSIS + portable + ZIP packaging is running; no artifact or hands-on runtime acceptance is confirmed.
+- CI run 175 on functional-code head b2aee8c passed: 13 desktop path/asset tests, 41 WORLD.X tests, TypeScript typecheck and Vite production build. Run 174's Windows package was cancelled by a newer commit; run 175 Windows NSIS + portable + ZIP packaging is in progress. Latest head ff4abfe changes CI concurrency so new commits no longer cancel active package jobs.
 
 ## Build 14 — project-local audio preview — 01.02
 
