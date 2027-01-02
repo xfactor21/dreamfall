@@ -86,7 +86,7 @@ test('imports a glTF model with its external buffers and textures as a self-cont
   await fs.writeFile(path.join(sourceRoot, 'textures', 'albedo.png'), 'texture-data');
   await fs.writeFile(path.join(sourceRoot, 'scene.gltf'), JSON.stringify({
     asset: { version: '2.0' },
-    buffers: [{ uri: 'buffers/mesh.bin', byteLength: 11 }],
+    buffers: [{ uri: './buffers/mesh.bin', byteLength: 11 }],
     images: [{ uri: 'textures/albedo.png' }]
   }));
   const asset = await importProjectAsset(path.join(sourceRoot, 'scene.gltf'), projectFile);
@@ -94,14 +94,14 @@ test('imports a glTF model with its external buffers and textures as a self-cont
   assert.equal(asset.dependencies.length, 2);
   assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.relativePath), 'utf8'), JSON.stringify({
     asset: { version: '2.0' },
-    buffers: [{ uri: 'buffers/mesh.bin', byteLength: 11 }],
+    buffers: [{ uri: './buffers/mesh.bin', byteLength: 11 }],
     images: [{ uri: 'textures/albedo.png' }]
   }));
   for (const dependency of asset.dependencies) {
     const copied = await resolveProjectAssetPath(projectFile, dependency.relativePath);
     assert.ok((await fs.stat(copied)).isFile());
   }
-  assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.dependencies.find(item => item.uri === 'buffers/mesh.bin').relativePath), 'utf8'), 'buffer-data');
+  assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.dependencies.find(item => item.uri === './buffers/mesh.bin').relativePath), 'utf8'), 'buffer-data');
   assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.dependencies.find(item => item.uri === 'textures/albedo.png').relativePath), 'utf8'), 'texture-data');
 });
 
