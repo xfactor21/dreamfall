@@ -1,0 +1,39 @@
+import {describe,it,expect} from 'vitest';
+import placement from './fixtures/ch4-wonderland-placement.json';
+import {importDreamfallPlacement} from './dreamfallAdapter';
+import {createWorld} from './worldSchema';
+import {assertWorldDocument,validateWorldDocument} from './worldValidation';
+
+describe('WORLD.X project validation',()=>{
+ it('accepts a new blank world and the authored Wonderland fixture',()=>{
+  expect(validateWorldDocument(createWorld()).valid).toBe(true);
+  expect(validateWorldDocument(importDreamfallPlacement(placement as never)).valid).toBe(true);
+ });
+ it('rejects unknown schemas and missing document fields',()=>{
+  const result=validateWorldDocument({schema:'worldx-world/v99',entities:[]});
+  expect(result.valid).toBe(false);
+  expect(result.issues.some(issue=>issue.includes('Unsupported or missing world schema'))).toBe(true);
+  expect(result.issues.some(issue=>issue.includes('World name'))).toBe(true);
+ });
+ it('rejects duplicate IDs and invalid entity transforms',()=>{
+  const world=createWorld();
+  const entity={id:'same',name:'Object',kind:'mesh',transform:{x:0,y:0,z:0,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1},visible:true,locked:false,color:'#fff',layer:'World'};
+  world.entities=[entity as never,{...entity,transform:{...entity.transform,x:Number.NaN}} as never];
+  const result=validateWorldDocument(world);
+  expect(result.issues.some(issue=>issue.includes('Duplicate entity ID: same'))).toBe(true);
+  expect(result.issues.some(issue=>issue.includes('transform x must be a finite number'))).toBe(true);
+ });
+ it('rejects malformed terrain dimensions and samples',()=>{
+  const world=createWorld();
+  world.terrain={width:96,depth:96,resolution:3,baseHeight:0,heights:[0,0]};
+  expect(validateWorldDocument(world).issues).toContain('Terrain height sample count does not match its resolution.');
+ });
+ it('rejects malformed route waypoint coordinates',()=>{
+  const world=importDreamfallPlacement(placement as never);
+  world.source!.payload.route=[{x:0,z:Number.NaN}];
+  expect(validateWorldDocument(world).issues.some(issue=>issue.includes('Route waypoint 0'))).toBe(true);
+ });
+ it('throws a useful error when asserting an invalid project',()=>{
+  expect(()=>assertWorldDocument({})).toThrow(/Unsupported or missing world schema/);
+ });
+});
