@@ -3,6 +3,11 @@ import {terrainHeightAt} from './terrain';
 
 export interface NavigationPoint {x:number;y:number;z:number}
 export interface NavigationResult {
+  schema:'worldx-navigation-grid/v1';
+  origin:{x:number;z:number};
+  walkableMask:number[];
+  agentRadius:number;
+  maxSlope:number;
   reachable:boolean;
   path:NavigationPoint[];
   pathDistance:number;
@@ -70,5 +75,5 @@ export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35,m
   }
   let pathDistance=0;for(let i=1;i<path.length;i++)pathDistance+=Math.hypot(path[i]!.x-path[i-1]!.x,path[i]!.z-path[i-1]!.z);
   const reachableCount=parents.reduce((total,parent)=>total+(parent!==-1?1:0),0);
-  return {reachable:path.length>0,path,pathDistance,reachablePercent:walkableCount?reachableCount/walkableCount*100:0,walkableCount,blockedCount,columns,rows,cellSize:size,issues};
+  return {schema:'worldx-navigation-grid/v1',origin:{x:minX,z:minZ},walkableMask:Array.from(walkable),agentRadius:safeClearance,maxSlope:safeMaxSlope,reachable:path.length>0,path,pathDistance,reachablePercent:walkableCount?reachableCount/walkableCount*100:0,walkableCount,blockedCount,columns,rows,cellSize:size,issues};
 }
