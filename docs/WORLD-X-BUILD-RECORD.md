@@ -1,3 +1,13 @@
+## Build 8 — DREAMFALL schematic authoring — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.7-dev; Build 8 (dev).
+- Added Chapter 4 schematic data to the Mission Graph: each runtime section exposes its authored task, landmarks and enemy flavour for editing.
+- Added the Cheshire Blink unlockable/shrine to the scene and exposes its kind, effect, grant label, teach beat, required gates and no-relic fallback for editing.
+- Added relic traversal anchors as selectable trigger entities; shrine and anchor transforms export back to the schematic/relic-anchor data.
+- Added adapter tests covering task edits, landmark changes, unlockable instruction edits, shrine movement and relic-anchor movement.
+- Latest Linux CI on commit 4d1200c passed: 31 WORLD.X tests, 4 desktop asset-path security tests, TypeScript typecheck and Vite production build.
+- Windows portable/NSIS/ZIP packaging is being run against Build 7 while Build 8's versioned commits enter CI; no Build 8 Windows artifact or hands-on runtime acceptance is confirmed yet.
+
 ## Build 7 — DREAMFALL runtime geometry integration — 01.02
 
 - WORLD.X and Windows desktop package versions are v0.1.6-dev; Build 7 (dev) is visible on the project hub and editor footer.
