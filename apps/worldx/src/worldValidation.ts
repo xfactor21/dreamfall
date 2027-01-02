@@ -46,6 +46,8 @@ export function validateWorldDocument(input:unknown):WorldValidationResult {
    else if(typeof resolution==='number'&&terrain.heights.length!==resolution*resolution)issues.push('Terrain height sample count does not match its resolution.');
    else if(terrain.heights.some(value=>typeof value!=='number'||!Number.isFinite(value)))issues.push('Terrain height samples must all be finite numbers.');
    if(typeof terrain.baseHeight!=='number'||!Number.isFinite(terrain.baseHeight))issues.push('Terrain base height must be a finite number.');
+   if(terrain.materials!==undefined){if(!Array.isArray(terrain.materials)||terrain.materials.length===0)issues.push('Terrain material palette must be a non-empty array.');else{const materialIds=new Set<string>();terrain.materials.forEach((material,index)=>{if(!isRecord(material)||typeof material.id!=='string'||!material.id.trim()||typeof material.name!=='string'||!material.name.trim()||typeof material.color!=='string'||!material.color.trim())issues.push('Terrain material '+index+' is malformed.');else if(materialIds.has(material.id))issues.push('Duplicate terrain material ID: '+material.id+'.');else materialIds.add(material.id)})}}
+   if(terrain.paint!==undefined){if(!Array.isArray(terrain.paint))issues.push('Terrain paint data must be an array.');else if(typeof resolution==='number'&&terrain.paint.length!==resolution*resolution)issues.push('Terrain paint sample count does not match its resolution.');else{const paletteSize=Array.isArray(terrain.materials)?terrain.materials.length:5;if(terrain.paint.some(value=>!Number.isInteger(value)||value<0||value>=paletteSize))issues.push('Terrain paint references an invalid material index.')}}
   }
  }
  if(input.source!==undefined){
