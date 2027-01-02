@@ -16,6 +16,12 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
   expect(applied.navigation?.schema).toBe('worldx-navigation-grid/v4');
   expect(applied.level.sections.map(section=>section.id)).toEqual(level.sections.map(section=>section.id));
  });
+ it('accepts and preserves an embedded project-local zone audio bundle',()=>{
+  const bundled={...runtime,audioZones:[{...runtime.audioZones[0],audioMimeType:'audio/wav',audioDataUrl:'data:audio/wav;base64,AAAA',volume:.6,loop:true}]};
+  expect(validateWorldXRuntime(bundled)).toEqual([]);
+  expect(applyWorldXRuntime(level,bundled).audioZones[0]?.audioDataUrl).toBe('data:audio/wav;base64,AAAA');
+  expect(validateWorldXRuntime({...bundled,audioZones:[{...bundled.audioZones[0],audioDataUrl:'https://example.com/a.mp3'}]})).not.toEqual([]);
+ });
  it('rejects malformed and cross-chapter runtime exports',()=>{
   expect(validateWorldXRuntime({schema:'bad',version:3})).not.toEqual([]);
   expect(()=>applyWorldXRuntime(level,{...runtime,level:{...level,chapter:3},geometry:{...geometry,chapter:3}})).toThrow('does not match the selected DREAMFALL chapter');

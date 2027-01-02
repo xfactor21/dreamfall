@@ -369,6 +369,24 @@ describe('weapons pack v3 sampled cues',()=>{
 
 import {vi,afterEach} from 'vitest';
 import {playableIndex,clampStepTime} from './engine';
+describe('WORLD.X embedded spatial ambience',()=>{
+  afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()});
+  it('decodes a bundled zone loop, spatializes it and fades it on exit',async()=>{
+    FakeAudio.instances=[];FakeCtx.instances=[];FakeNode.started=0;FakeNode.stopped=0;
+    vi.stubGlobal('AudioContext',FakeCtx);vi.stubGlobal('Audio',FakeAudio);vi.stubGlobal('document',{hidden:false,addEventListener(){}});
+    vi.stubGlobal('fetch',async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)}));
+    const engine=new AudioEngine();expect(engine.start()).toBe(true);const before=FakeNode.started;
+    engine.setZoneAmbience('data:audio/wav;base64,AAAA',{position:{x:12,y:0,z:-4},volume:.65,rolloff:1.4,refDistance:8,loop:true,reverbSend:.3});
+    await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    expect(FakeNode.started).toBeGreaterThan(before);engine.setListener(2,1.6,1,Math.PI/3);engine.setZoneAmbience(null);
+    expect(FakeNode.stopped).toBeGreaterThan(0);engine.stop();
+  });
+  it('rejects remote or oversized ambience URLs',()=>{
+    const engine=new AudioEngine();
+    expect(()=>engine.setZoneAmbience('https://example.com/ambience.mp3')).toThrow('embedded audio data URL');
+    expect(()=>engine.setZoneAmbience('data:audio/wav;base64,'+'A'.repeat(16_000_001))).toThrow('under 16 MB');
+  });
+});
 describe('0.24.19 audio audit: pure helpers',()=>{
   it('playableIndex skips failed tracks, -1 when all failed',()=>{
     const list=['a.mp3','b.mp3','c.mp3'];
@@ -401,11 +419,11 @@ describe('0.24.19 audio audit: pure helpers',()=>{
 class FakeParam{value=0;setValueAtTime(){}linearRampToValueAtTime(){}
   exponentialRampToValueAtTime(){}setTargetAtTime(){}
   cancelScheduledValues(){}}
-class FakeNode{gain=new FakeParam();frequency=new FakeParam();
+class FakeNode{static started=0;static stopped=0;gain=new FakeParam();frequency=new FakeParam();
   pan=new FakeParam();
   Q=new FakeParam();threshold=new FakeParam();ratio=new FakeParam();
   type='';buffer:unknown=null;loop=false;onended:unknown=null;
-  connect(){}disconnect(){}start(){}stop(){}}
+  connect(){}disconnect(){}start(){FakeNode.started++}stop(){FakeNode.stopped++}}
 class FakeAudio{
   static instances:FakeAudio[]=[];
   src='';paused=true;loop=false;preload='';crossOrigin='';
@@ -428,7 +446,7 @@ class FakeCtx{
   createStereoPanner(){return this.node()}
   createMediaElementSource(){return this.node()}
   createOscillator(){this.oscillators++;return this.node()}
-  createBufferSource(){return this.node()}
+  createBufferSource(){return this.node()}\n  decodeAudioData(_data:ArrayBuffer){return Promise.resolve({duration:1} as AudioBuffer)}
   createBuffer(_c:number,len:number){
     return{getChannelData:()=>new Float32Array(len),
       copyToChannel(){}}}

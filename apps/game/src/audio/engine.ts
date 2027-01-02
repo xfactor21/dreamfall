@@ -517,6 +517,11 @@ export class AudioEngine{
   private _chapter='clock';
   private zoneReverb:{wet:number;seconds:number}|null=null;
   private listener:Vec3Like&{yaw:number}={x:0,y:1.6,z:0,yaw:0};
+  private zoneAmbience:{url:string;position:Vec3Like;volume:number;rolloff:number;refDistance:number;loop:boolean;reverbSend:number}|null=null;
+  private zoneAmbienceSource:AudioBufferSourceNode|null=null;
+  private zoneAmbienceGain:GainNode|null=null;
+  private zoneAmbiencePanner:StereoPannerNode|null=null;
+  private zoneAmbienceToken=0;
   private stepSide=1;           // footstep alternation
   private _musicMode:MusicMode='menu';
   private musicEl:HTMLAudioElement|null=null;
@@ -613,7 +618,7 @@ export class AudioEngine{
     for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
     this.applyVolume(); this.applyIntensity();
     this.applyChapter();
-    this.startBed();
+    this.startBed();\n    if(this.zoneAmbience)void this.loadZoneAmbience(this.zoneAmbienceToken);
     if(ctx.state!=='running')void ctx.resume().catch(()=>{});
     this.step=0;
     this.nextStepTime=ctx.currentTime+0.08;
@@ -625,7 +630,7 @@ export class AudioEngine{
   }
   /** Suspend the loop (context kept for a fast restart via start()). */
   stop(){
-    this.stopped=true;
+    this.stopped=true;\n    this.zoneAmbience=null;this.zoneAmbienceToken++;this.fadeZoneAmbience();
     this.musicEl?.pause(); this.deckB?.el.pause();
     this.voiceEl?.pause(); this.musicPlaying=false;
     this.voiceBusyUntil=0;
@@ -887,7 +892,38 @@ export class AudioEngine{
   }
   /** Listener pose for spatial SFX. Call per frame from Game. */
   setListener(x:number,y:number,z:number,yaw:number){
-    this.listener={x,y,z,yaw};
+    this.listener={x,y,z,yaw};this.updateZoneAmbienceSpatial();
+  }
+  /** Play an embedded WORLD.X zone loop through spatial and reverb buses. */
+  setZoneAmbience(dataUrl:string|null,options?:{position?:Vec3Like;volume?:number;rolloff?:number;refDistance?:number;loop?:boolean;reverbSend?:number}){
+    if(!dataUrl){this.zoneAmbience=null;this.zoneAmbienceToken++;this.fadeZoneAmbience();return}
+    if(!dataUrl.startsWith('data:audio/')||dataUrl.length>16_000_000)throw new Error('WORLD.X ambience must be an embedded audio data URL under 16 MB.');
+    const next={url:dataUrl,position:options?.position??{x:this.listener.x,y:this.listener.y,z:this.listener.z},volume:clamp01(options?.volume??0.7),rolloff:clamp(options?.rolloff??1,0,4),refDistance:clamp(options?.refDistance??8,1,40),loop:options?.loop??true,reverbSend:clamp01(options?.reverbSend??0.25)};
+    if(this.zoneAmbience?.url===next.url&&this.zoneAmbience.loop===next.loop){this.zoneAmbience=next;this.updateZoneAmbienceSpatial();return}
+    this.zoneAmbience=next;const token=++this.zoneAmbienceToken;this.fadeZoneAmbience();if(this.ctx)void this.loadZoneAmbience(token);
+  }
+  private async loadZoneAmbience(token:number){
+    const config=this.zoneAmbience,ctx=this.ctx,bus=this.ambientBus;if(!config||!ctx||!bus)return;
+    try{
+      const response=await fetch(config.url);if(!response.ok)throw new Error('Audio asset request failed');
+      const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+      if(token!==this.zoneAmbienceToken||this.ctx!==ctx||!this.zoneAmbience)return;
+      const source=ctx.createBufferSource();source.buffer=buffer;source.loop=config.loop;
+      const gain=ctx.createGain();gain.gain.value=0;const panner=ctx.createStereoPanner();
+      source.connect(gain);gain.connect(panner);panner.connect(bus);
+      if(config.reverbSend>0&&this.reverb){const send=ctx.createGain();send.gain.value=config.reverbSend;gain.connect(send);send.connect(this.reverb)}
+      source.onended=()=>{try{source.disconnect();gain.disconnect();panner.disconnect()}catch{/* already disconnected */}};
+      source.start();this.zoneAmbienceSource=source;this.zoneAmbienceGain=gain;this.zoneAmbiencePanner=panner;this.updateZoneAmbienceSpatial(true);
+    }catch{/* A missing or unsupported bundled ambience must not break gameplay audio. */}
+  }
+  private updateZoneAmbienceSpatial(fadeIn=false){
+    const config=this.zoneAmbience,ctx=this.ctx,gain=this.zoneAmbienceGain,panner=this.zoneAmbiencePanner;if(!config||!ctx||!gain||!panner)return;
+    const spatial=spatialize(this.listener,config.position,config.refDistance,90,config.rolloff),time=ctx.currentTime;
+    panner.pan.setTargetAtTime(spatial.pan,time,0.12);gain.gain.setTargetAtTime(config.volume*spatial.gain,time,fadeIn?0.35:0.12);
+  }
+  private fadeZoneAmbience(){
+    const source=this.zoneAmbienceSource,gain=this.zoneAmbienceGain,ctx=this.ctx;this.zoneAmbienceSource=null;this.zoneAmbienceGain=null;this.zoneAmbiencePanner=null;if(!source)return;
+    try{if(ctx&&gain){const now=ctx.currentTime;gain.gain.cancelScheduledValues(now);gain.gain.setTargetAtTime(0,now,0.08);source.stop(now+0.4)}else source.stop()}catch{/* source already ended */}
   }
   /** Override chapter reverb while the listener occupies an authored audio zone. */
   setZoneReverb(wet:number|null,seconds=2.2){
