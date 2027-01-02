@@ -936,7 +936,7 @@ export class AudioEngine{
   }
   private updateZoneAmbienceSpatial(fadeIn=false){
     const config=this.zoneAmbience,ctx=this.ctx,gain=this.zoneAmbienceGain,panner=this.zoneAmbiencePanner;if(!config||!ctx||!gain||!panner)return;
-    const time=ctx.currentTime;this.updateListenerPose();
+    const time=ctx.currentTime;this.updateListenerPose();panner.refDistance=config.refDistance;panner.maxDistance=90;panner.rolloffFactor=config.rolloff;
     panner.positionX.setTargetAtTime(config.position.x,time,.12);
     panner.positionY.setTargetAtTime(config.position.y,time,.12);
     panner.positionZ.setTargetAtTime(config.position.z,time,.12);
