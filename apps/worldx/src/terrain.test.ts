@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {createTerrain,sculptTerrain,terrainHeightAt} from './terrain';
+import {createTerrain,paintTerrain,sculptTerrain,terrainHeightAt} from './terrain';
 
 describe('WORLD.X terrain sculpt core',()=>{
  it('creates a valid flat heightfield',()=>{
