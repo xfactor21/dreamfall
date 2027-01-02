@@ -7,5 +7,7 @@ contextBridge.exposeInMainWorld('worldxDesktop',{
   writeRecovery:(document)=>ipcRenderer.invoke('worldx:write-recovery',document),
   readRecovery:()=>ipcRenderer.invoke('worldx:read-recovery'),
   clearRecovery:()=>ipcRenderer.invoke('worldx:clear-recovery'),
-  newProject:()=>ipcRenderer.invoke('worldx:new-project')
+  newProject:()=>ipcRenderer.invoke('worldx:new-project'),
+  listRecentProjects:()=>ipcRenderer.invoke('worldx:list-recent-projects'),
+  openRecentProject:(projectFile)=>ipcRenderer.invoke('worldx:open-recent-project',projectFile)
 });
