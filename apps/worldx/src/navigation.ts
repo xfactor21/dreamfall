@@ -17,7 +17,7 @@ export interface NavigationResult {
 
 function isBlocked(x:number,z:number,entities:WorldEntity[],clearance:number):boolean{
   return entities.some(entity=>{
-    if(entity.kind!=='barrier'&&entity.kind!=='cover')return false;
+    if(!entity.visible||(entity.kind!=='barrier'&&entity.kind!=='cover'))return false;
     const dx=x-entity.transform.x,dz=z-entity.transform.z,cos=Math.cos(entity.transform.ry),sin=Math.sin(entity.transform.ry);
     const localX=dx*cos+dz*sin,localZ=-dx*sin+dz*cos;
     const length=Math.max(.1,entity.transform.sx*3),width=Math.max(.1,entity.transform.sz*3);
