@@ -216,7 +216,7 @@ interface Dummy{
   dead:boolean; deadMs:number; shootMs:number; telegraph:THREE.Mesh;
   state:BotState; stateMs:number; alertedMs:number;
   waypoint:THREE.Vector3; waypointSeq:number; strafeDir:1|-1;
-  navWaypoint:THREE.Vector3|null;navRefreshMs:number;navTargetX:number;navTargetZ:number;
+  navWaypoint:THREE.Vector3|null;navBlocked:boolean;navRefreshMs:number;navTargetX:number;navTargetZ:number;
   crouch:number; novaMs:number;
   /** 0.24.15 bell-stun / seam-exposed: ms of stagger left (no move/fire, exposed damage). */
   stunMs:number;
@@ -512,7 +512,7 @@ export class Dummies{
         maxHealth:hp,phase:i*1.7,flashMs:0,dead:false,deadMs:0,
         shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*700,telegraph,mats:[],
         state:'patrol',stateMs:0,alertedMs:0,
-        waypoint:new THREE.Vector3(spawn.x,spawn.y,spawn.z),waypointSeq:i*13+1,navWaypoint:null,navRefreshMs:0,navTargetX:NaN,navTargetZ:NaN,
+        waypoint:new THREE.Vector3(spawn.x,spawn.y,spawn.z),waypointSeq:i*13+1,navWaypoint:null,navBlocked:false,navRefreshMs:0,navTargetX:NaN,navTargetZ:NaN,
         strafeDir:i%2?1:-1,crouch:0,novaMs:0,stunMs:0,
         mul:{speed:spawn.speedMul??1,fire:spawn.fireIntervalMul??1,
           damage:spawn.damageMul??1,aggro:spawn.aggroMul??1},
@@ -1171,6 +1171,8 @@ export class Dummies{
         if(d.navRefreshMs<=0||targetMoved||waypointReached){
           const point=findNavigationWaypoint(this.navigation,{x:pos.x,z:pos.z},{x:target.x,z:target.z});
           d.navWaypoint=point?new THREE.Vector3(point.x,pos.y,point.z):null;
+          const fromCol=Math.round((pos.x-this.navigation.origin.x)/this.navigation.cellSize),fromRow=Math.round((pos.z-this.navigation.origin.z)/this.navigation.cellSize),toCol=Math.round((target.x-this.navigation.origin.x)/this.navigation.cellSize),toRow=Math.round((target.z-this.navigation.origin.z)/this.navigation.cellSize);
+          d.navBlocked=!point&&(fromCol!==toCol||fromRow!==toRow);
           d.navRefreshMs=420;d.navTargetX=target.x;d.navTargetZ=target.z;
         }
         navWaypoint=d.navWaypoint;
@@ -1269,7 +1271,7 @@ export class Dummies{
         }
         if(separateX||separateZ){mx+=separateX*1.15;mz+=separateZ*1.15;const magnitude=Math.hypot(mx,mz)||1;mx/=magnitude;mz/=magnitude}
       }
-      const leash=Math.max(d.spawn.patrol+14,26);
+      if(this.navigation&&d.navBlocked){moveSpeed=0;mx=0;mz=0}\n      const leash=Math.max(d.spawn.patrol+14,26);
       if(d.stunMs>0)moveSpeed=0; // staggered: rooted, core exposed
       let destX=pos.x+mx*moveSpeed*sdt, destZ=pos.z+mz*moveSpeed*sdt;
       const lx=destX-d.spawn.x, lz=destZ-d.spawn.z, ld=Math.hypot(lx,lz);
