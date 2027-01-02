@@ -106,6 +106,17 @@ function run(d:Dummies,seconds:number,target=player){
   return shots;
 }
 
+describe('WORLD.X crowd avoidance',()=>{
+  it('separates nearby agents while they share a baked navigation flow field',()=>{
+    const columns=31,rows=31,grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:-15,z:-15},walkableMask:Array(columns*rows).fill(1),edgeMask:Array(columns*rows).fill(255),columns,rows,cellSize:1,agentRadius:.45,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    const d=new Dummies([{x:0,z:0,y:0,patrol:5},{x:.15,z:0,y:0,patrol:5}],{respawn:false,navigation:grid});
+    run(d,3,new THREE.Vector3(10,1.6,0));
+    const positions=d.positions();
+    expect(positions).toHaveLength(2);
+    expect(Math.hypot(positions[0]!.x-positions[1]!.x,positions[0]!.z-positions[1]!.z)).toBeGreaterThan(1);
+    d.dispose();
+  });
+});
 describe('Dummies integration behaviour',()=>{
   it('bots stay on the spawn ground plane (y never changes)',()=>{
     const d=new Dummies([{x:0,z:0,y:4.8,patrol:6}],{respawn:false});
