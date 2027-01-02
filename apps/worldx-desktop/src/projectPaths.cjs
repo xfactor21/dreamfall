@@ -47,6 +47,11 @@ async function resolveProjectAssetPath(projectFile, relativePath) {
   return realTarget;
 }
 
+function assetMimeType(filename) {
+  const extension = path.extname(filename).toLowerCase();
+  return ({ '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.m4a': 'audio/mp4' })[extension] || 'application/octet-stream';
+}
+
 function dependencyMimeType(filename) {
   const extension = path.extname(filename).toLowerCase();
   return ({ '.bin': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ktx2': 'image/ktx2', '.basis': 'image/basis' })[extension] || 'application/octet-stream';
@@ -54,7 +59,7 @@ function dependencyMimeType(filename) {
 
 async function importProjectAsset(sourceFile, projectFile) {
   const extension = path.extname(sourceFile).toLowerCase();
-  if (extension !== '.glb' && extension !== '.gltf') throw new Error('Choose a .glb or .gltf model file.');
+  if (!['.glb', '.gltf', '.mp3', '.wav', '.ogg', '.flac', '.m4a'].includes(extension)) throw new Error('Choose a supported GLB, glTF or audio file.');
   const sourcePath = path.resolve(sourceFile);
   const sourceDirectory = await fs.realpath(path.dirname(sourcePath));
   const realSource = await fs.realpath(sourcePath);
@@ -105,7 +110,7 @@ async function importProjectAsset(sourceFile, projectFile) {
     }
     await fs.copyFile(realSource, destination);
     const stat = await fs.stat(destination);
-    return { filename, relativePath: 'assets/' + bundleName + '/' + filename, mimeType: extension === '.glb' ? 'model/gltf-binary' : 'model/gltf+json', size: stat.size, dependencies };
+    return { filename, relativePath: 'assets/' + bundleName + '/' + filename, mimeType: assetMimeType(destination), size: stat.size, dependencies };
   } catch (error) {
     await fs.rm(bundleRoot, { recursive: true, force: true });
     throw error;
