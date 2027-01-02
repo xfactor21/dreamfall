@@ -2,7 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 function isWithin(parent, child) {
-  return child.startsWith(parent + path.sep);
+  const relative = path.relative(parent, child);
+  return relative !== '' && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 }
 
 async function ensureProjectAssetDirectory(projectFile) {
