@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import placement from './fixtures/ch4-wonderland-placement.json';
-import {importDreamfallPlacement,exportDreamfallPlacement} from './dreamfallAdapter';
+import {importDreamfallPlacement,exportDreamfallPlacement,importDreamfallRuntime,exportDreamfallRuntime} from './dreamfallAdapter';
+import {DREAMFALL_CH4_RUNTIME} from './dreamfallRuntime';
 
 describe('Dreamfall placement adapter',()=>{
  it('imports the real Ch.4 placement with stable IDs and authoring metadata',()=>{
@@ -60,5 +61,23 @@ describe('Dreamfall placement adapter',()=>{
   expect(output.barriers?.some(item=>item.id==='barrier-east')).toBe(false);
   expect(output.barriers?.some(item=>item.id==='barrier-new')).toBe(true);
   expect(output.items.map(item=>item.id)).toEqual(placement.items.map(item=>item.id));
+ });
+
+ it('imports and round-trips the live DREAMFALL Chapter 4 runtime independently of placement JSON',()=>{
+  const world=importDreamfallRuntime(placement as never,DREAMFALL_CH4_RUNTIME);
+  const runtimeSpawns=world.entities.filter(entity=>entity.source?.runtimeSpawn);
+  expect(world.mission?.nodes).toHaveLength(DREAMFALL_CH4_RUNTIME.level.sections.length);
+  expect(runtimeSpawns.length).toBe(DREAMFALL_CH4_RUNTIME.level.sections.reduce((count,section)=>count+section.placements.length,0));
+  expect(world.entities.filter(entity=>entity.source?.runtimeGeometry==='wall')).toHaveLength(DREAMFALL_CH4_RUNTIME.geometry.walls.length);
+  const moved=runtimeSpawns[0]!;
+  moved.transform.x+=3.5;
+  const removed=runtimeSpawns[1]!;
+  world.entities=world.entities.filter(entity=>entity.id!==removed.id);
+  const output=exportDreamfallRuntime(world);
+  expect(output.level.route).toEqual(DREAMFALL_CH4_RUNTIME.level.route);
+  expect(output.geometry.walls).toHaveLength(DREAMFALL_CH4_RUNTIME.geometry.walls.length);
+  const movedSection=output.level.sections.find(section=>section.id===String(moved.source?.runtimeSectionId));
+  expect(movedSection?.placements.some(spawn=>spawn.x===moved.transform.x&&spawn.z===moved.transform.z)).toBe(true);
+  expect(output.level.sections.reduce((count,section)=>count+section.placements.length,0)).toBe(runtimeSpawns.length-1);
  });
 });
