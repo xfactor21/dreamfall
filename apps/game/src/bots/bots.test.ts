@@ -12,7 +12,7 @@ describe('WORLD.X baked navigation steering',()=>{
   it('routes around a sealed wall opening instead of steering through it',()=>{
     const columns=11,rows=11,walkableMask=Array(columns*rows).fill(1);
     for(let row=0;row<10;row++)walkableMask[row*columns+5]=0;
-    const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,edgeMask:Array(columns*rows).fill(255),columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
     let current={x:2,z:2};const visited=[current];
     for(let step=0;step<80;step++){
       const next=findNavigationWaypoint(grid,current,{x:8,z:2});if(!next)break;
