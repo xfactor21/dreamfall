@@ -41,6 +41,11 @@ describe('WORLD.X project validation',()=>{
   world.terrain={width:8,depth:8,resolution:3,baseHeight:0,heights:Array(9).fill(0),paint:Array(9).fill(8),materials:[{id:'base',name:'Base',color:'#111111'}]};
   expect(validateWorldDocument(world).issues).toContain('Terrain paint references an invalid material index.');
  });
+ it('rejects malformed blended terrain weights',()=>{
+  const world=createWorld();
+  if(world.terrain?.weights?.[0])world.terrain.weights[0]=[.4,0,0,0,0];
+  expect(validateWorldDocument(world).issues).toContain('Terrain material weights must be finite, non-negative and sum to one.');
+ });
  it('rejects mission nodes bound to missing world entities',()=>{
   const world=createWorld();
   world.mission={nodes:[{id:'objective',type:'objective',title:'Find key',entityId:'missing',data:{}}],edges:[]};
