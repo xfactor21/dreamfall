@@ -72,6 +72,15 @@ describe('Dreamfall placement adapter',()=>{
   for(const kind of ['bridge','flank','zone','landmark'])expect(world.entities.filter(entity=>entity.source?.runtimeGeometry===kind)).toHaveLength(DREAMFALL_CH4_RUNTIME.geometry[kind==='bridge'?'bridges':kind==='flank'?'flanks':kind==='zone'?'zones':'landmarks'].length);
   const moved=runtimeSpawns[0]!;
   moved.transform.x+=3.5;
+  const mushroomNode=world.mission!.nodes.find(node=>node.data.schematicSectionId==='SEC-2')!;
+  expect(mushroomNode.data.task).toBe(DREAMFALL_CH4_RUNTIME.level.schematic.sections[1].task);
+  mushroomNode.data.task='Move through the forest flank, edited in WORLD.X';
+  mushroomNode.data.schematicLandmarks=['Edited landmark'];
+  mushroomNode.data.grantTeach='Edited teach beat';
+  const unlockable=world.entities.find(entity=>entity.source?.runtimeSchematic==='unlockable')!;
+  unlockable.transform.x+=2.25;
+  const relicAnchor=world.entities.find(entity=>entity.source?.runtimeSchematic==='relicAnchor')!;
+  relicAnchor.transform.y+=1.5;
   const originalBridge=world.entities.find(entity=>entity.source?.runtimeGeometry==='bridge')!;
   const bridgeData=originalBridge.source!.geometryData as typeof DREAMFALL_CH4_RUNTIME.geometry.bridges[number];
   originalBridge.transform.x+=4;
@@ -97,5 +106,10 @@ describe('Dreamfall placement adapter',()=>{
   const movedSection=output.level.sections.find(section=>section.id===String(moved.source?.runtimeSectionId));
   expect(movedSection?.placements.some(spawn=>spawn.x===moved.transform.x&&spawn.z===moved.transform.z)).toBe(true);
   expect(output.level.sections.reduce((count,section)=>count+section.placements.length,0)).toBe(runtimeSpawns.length-1);
+  expect(output.schematic.sections.find(section=>section.id==='SEC-2')?.task).toBe('Move through the forest flank, edited in WORLD.X');
+  expect(output.schematic.sections.find(section=>section.id==='SEC-2')?.landmarks).toEqual(['Edited landmark']);
+  expect(output.schematic.unlockable.grant.teach).toBe('Edited teach beat');
+  expect(output.schematic.unlockable.grant.shrine.x).toBeCloseTo(DREAMFALL_CH4_RUNTIME.level.schematic.unlockable.grant.shrine.x+2.25);
+  expect(output.relicAnchors.find(anchor=>anchor.id===String(relicAnchor.source?.geometryData && (relicAnchor.source.geometryData as {id:string}).id))?.y).toBeCloseTo(relicAnchor.transform.y);
  });
 });
