@@ -92,7 +92,7 @@ describe('Dreamfall placement adapter',()=>{
   originalLandmark.transform.y+=1;
   const removed=runtimeSpawns[1]!;
   world.entities=world.entities.filter(entity=>entity.id!==removed.id);
-  const output=exportDreamfallRuntime(world);
+  const output=exportDreamfallRuntime(world);\n  expect(output.schema).toBe('worldx-dreamfall-runtime/v1');\n  expect(output.version).toBe(1);
   expect(output.level.route).toEqual(DREAMFALL_CH4_RUNTIME.level.route);
   expect(output.geometry.walls).toHaveLength(DREAMFALL_CH4_RUNTIME.geometry.walls.length);
   const exportedBridge=output.geometry.bridges.find(bridge=>bridge.id===bridgeData.id)!;
