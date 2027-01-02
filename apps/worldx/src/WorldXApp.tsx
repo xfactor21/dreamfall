@@ -32,7 +32,7 @@ const createEntityLight=(entity:WorldEntity):THREE.Light=>{const source=entity.s
 const syncEntityLight=(root:THREE.Object3D,entity:WorldEntity)=>{let light=root.getObjectByName('WORLDX_LIGHT') as THREE.Light|undefined;const desired=String(entity.source?.lightType??'point'),type=desired==='directional'?'DirectionalLight':desired==='spot'?'SpotLight':'PointLight';if(!light||light.type!==type){if(light){root.remove(light);if(light instanceof THREE.DirectionalLight||light instanceof THREE.SpotLight)root.remove(light.target)}light=createEntityLight(entity);root.add(light);if(light instanceof THREE.DirectionalLight||light instanceof THREE.SpotLight){light.target.position.set(0,0,-8);root.add(light.target)}}else{const source=entity.source??{};light.color.set(String(source.lightColor??entity.color));light.intensity=Number(source.intensity??2);light.castShadow=Boolean(source.castShadows??false);if(light instanceof THREE.PointLight||light instanceof THREE.SpotLight)light.distance=Number(source.range??28);if(light instanceof THREE.SpotLight){light.angle=Number(source.angle??Math.PI/4);light.penumbra=Number(source.penumbra??.2)}}};
 
 type RegisteredAsset={id:string;filename:string;relativePath:string;mimeType:string;dependencies?:Array<{uri:string;relativePath:string;mimeType:string}>};
-const parseRegisteredAsset=async(asset:RegisteredAsset,onLoad:(gltf:Awaited<ReturnType<GLTFLoader['loadAsync']>>)=>void,onError:(error:unknown)=>void)=>{
+const parseRegisteredAsset=async(asset:RegisteredAsset,onLoad:(gltf:{scene:THREE.Group})=>void,onError:(error:unknown)=>void)=>{
  const bridge=window.worldxDesktop,urls=new Map<string,string>();
  const cleanup=()=>{for(const url of urls.values())URL.revokeObjectURL(url);urls.clear()};
  try{
