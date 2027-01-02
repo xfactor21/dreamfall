@@ -20,3 +20,5 @@
 .wx-mission-link{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,1fr) 28px;align-items:center;gap:6px;font-size:11px;color:#c8c5d9}
 .wx-mission-link input{min-width:0;width:100%;background:#11111d;border:1px solid #343047;border-radius:6px;color:#ddd;padding:6px;font-size:10px}
 .wx-mission-link button{padding:4px 7px}
+
+.wx-nav{overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none}.wx-nav::-webkit-scrollbar{display:none}.wx-nav button{flex:0 0 auto}
