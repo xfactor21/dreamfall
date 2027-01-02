@@ -241,7 +241,7 @@ export function WorldXApp(){
   palette.slice(0,5).forEach((material,index)=>{
     if(material.textureDataUrl){loadLayer(index,material,material.textureDataUrl);return}
     if(!material.textureAsset){setFallback(index);return}
-    if(!bridge?.readAsset){notify('Terrain layer '+material.name+' needs the desktop asset bridge.');return}
+    if(!bridge?.readAsset){setFallback(index);notify('Terrain layer '+material.name+' needs the desktop asset bridge.');return}
     void bridge.readAsset(material.textureAsset).then(bytes=>{if(cancelled||!bytes)return;const buffer=new ArrayBuffer(bytes.byteLength);new Uint8Array(buffer).set(bytes);const url=URL.createObjectURL(new Blob([buffer],{type:String(material.textureMimeType??'image/png')}));urls.push(url);loadLayer(index,material,url)}).catch(()=>{if(!cancelled){setFallback(index);notify('Could not read terrain layer '+material.name)}});
   });
   return()=>{cancelled=true;loaded.forEach(texture=>texture.dispose());urls.forEach(url=>URL.revokeObjectURL(url))};
