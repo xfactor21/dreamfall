@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { ensureProjectAssetDirectory, resolveProjectAssetPath, copyProjectAssets } = require('./projectPaths.cjs');
+const { ensureProjectAssetDirectory, resolveProjectAssetPath, copyProjectAssets, createProjectBackup } = require('./projectPaths.cjs');
 
 async function fixture() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'worldx-paths-'));
@@ -75,4 +75,14 @@ test('refuses to copy a project assets symlink that escapes the source folder', 
   await fs.writeFile(path.join(outside, 'escape.glb'), 'glb');
   await fs.symlink(outside, path.join(root, 'assets'), 'dir');
   await assert.rejects(copyProjectAssets(projectFile, path.join(root, 'copy', 'world-copy.json')), /outside the project root/);
+});
+
+test('creates a self-contained backup with the project JSON and assets', async () => {
+  const { root, projectFile } = await fixture();
+  await fs.mkdir(path.join(root, 'assets'));
+  await fs.writeFile(path.join(root, 'assets', 'castle.glb'), 'glb-data');
+  const backupDirectory = path.join(root, 'backups', 'backup-001');
+  const backupFile = await createProjectBackup(projectFile, backupDirectory);
+  assert.equal(await fs.readFile(backupFile, 'utf8'), '{}');
+  assert.equal(await fs.readFile(path.join(backupDirectory, 'assets', 'castle.glb'), 'utf8'), 'glb-data');
 });
