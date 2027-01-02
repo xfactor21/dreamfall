@@ -318,7 +318,7 @@ export class Game{
       b:{x:number;y:number;z:number})=>segmentBlocked(a,b,solids());
     const makeDummies=(spawns:DummySpawn[],o:DummiesOptions={})=>{
       const d=new Dummies(spawns,{...o,solids,
-        ground:linear?groundFn:undefined,losBlocked});
+        ground:linear?groundFn:undefined,losBlocked,navigation:authoredRuntime?.navigation});
       if(coopGuest())d.remoteMode=true;
       return d;
     };
