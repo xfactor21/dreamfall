@@ -54,7 +54,7 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
   expect(find('checkpoint-extra').checkpoint).toMatchObject({x:8,z:18});
   expect(find('cutscene-extra').beats.enter[0]?.line).toBe('The tea is ready.');
   expect(find('finish-extra').kind).toBe('reach');expect(applied.level.finish).toMatchObject({x:10,z:20});
-  const director=new LinearDirector(applied.level),events=director.start();expect(events[0]?.sectionId).toBe(applied.level.sections[0]?.id);
+  const director=new LinearDirector(applied.level),events=director.start();expect(events[0]).toMatchObject({type:'section-enter',sectionId:applied.level.sections[0]?.id});
  });
  it('rejects unbound generic mission nodes instead of silently ignoring them',()=>{
   const sectionNodes=level.sections.map(section=>({id:'node-'+section.id,type:'objective',title:section.title,data:{runtimeSectionId:section.id}}));
