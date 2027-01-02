@@ -3,6 +3,19 @@ Version: 0.1 planning baseline
 Date: 01.02
 Status: approved build programme; implementation begins on `worldx-editor-foundation-01`
 
+## Current implementation status — Build 18 — 01.02
+
+**Implementation is substantially complete; release validation is in progress.** Current workspace version: `v0.1.17-dev` (Build 18). Repository branch: `worldx-editor-foundation-01`; PR #1 targets `main`.
+
+- **World authoring:** synchronized Perspective/Top/Front/Side views; terrain sculpting and per-material five-layer diffuse texture blending driven by vertex weights; project-local asset references and UV tile scale; themes, PBR materials, lighting, audio-zone authoring.
+- **Navigation:** v4 ground-plane bake with walkable cells, directed step-safe edge mask, agent radius/height, slope and step limits, diagonal corner checks, A* route, path smoothing and rectangular world-space polygons. DREAMFALL enemy engage steering consumes the baked edge graph and replans around static authored obstacles.
+- **Generators:** five editable map blockouts (arena, linear shooter, stealth, boss arena, hub), six 3D prop/blockout kits, and five HUD layout templates with an interactive preview and versioned JSON export.
+- **DREAMFALL runtime:** versioned `worldx-dreamfall-runtime/v1` export includes authored level sections, geometry, mission graph, audio zones and optional navigation. Campaign import applies matching-chapter level/geometry, linear section order and navigation-aware enemy steering. Spatial listener updates run in solo and multiplayer; audio-zone reverb/decay drives the game convolver. Branching mission graphs are explicitly rejected by the current linear campaign director; non-section graph nodes are preserved but not independently executed. Custom imported audio clips remain project-local and are not yet bundled for game playback.
+- **Asset pipeline:** GLB/glTF external dependencies are bundled project-locally and resolve on reopen; imported textures/audio/models are registered once; Save As and backups preserve asset bundles; project-relative path and symlink escape checks are covered by tests.
+- **CI evidence:** latest fully completed validation run 281 passed desktop path tests, WORLD.X + DREAMFALL runtime/audio/AI tests, WORLD.X typecheck, game typecheck, WORLD.X production build and DREAMFALL production build. Windows package smoke-test is still running on that earlier head; latest v4 navigation/runtime hardening head is queued as run 284 and must pass before merge.
+- **Release gates:** verify latest run 284 Windows NSIS + portable + ZIP package and packaged startup smoke test; inspect artifact; run final PR diff/security/data-preservation audit; merge PR #1 to main; then build and inspect the main-branch installer bundle. No production deployment is included.
+
+
 ## Product definition
 
 WORLD.X is a standalone-first, engine-agnostic 3D world and level production environment. It is not a Dreamfall-only map editor and it is not a replacement game engine. Its job is to make the whole world-production loop coherent: block out space, shape terrain, assemble environments, manage/import assets, author gameplay, validate playability, and export a clean package to a target engine.
