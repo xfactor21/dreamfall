@@ -136,17 +136,17 @@ export function WorldXApp(){
       return 'data:'+mime+';base64,'+worldxBytesToBase64(bytes);
     };
     const audioZones=await Promise.all((exported.audioZones??[]).map(async zone=>{
-      const entity=world.entities.find(item=>item.id===zone.id),assetPath=String(entity?.source?.audioAsset??'');
-      if(!assetPath)return zone;
+      const entity=world.entities.find(item=>item.id===zone.id),assetPath=String(entity?.source?.audioAsset??''),embedded=String(entity?.source?.audioDataUrl??'');
+      if(!assetPath&&!embedded)return zone;
       const mime=String(entity?.source?.audioMimeType??zone.audioMimeType??'audio/mpeg');
-      const audioDataUrl=await embedAsset(assetPath,mime,'audio');
+      const audioDataUrl=embedded||await embedAsset(assetPath,mime,'audio');
       return {...zone,audioMimeType:mime,audioDataUrl};
     }));
     let terrain=exported.terrain;
     if(terrain){
-      const textureDataUrl=await embedAsset(terrain.textureAsset,terrain.textureMimeType??'image/png','image');
+      const textureDataUrl=terrain.textureDataUrl??await embedAsset(terrain.textureAsset,terrain.textureMimeType??'image/png','image');
       const materials=await Promise.all(terrain.materials.map(async material=>{
-        const dataUrl=await embedAsset(material.textureAsset,material.textureMimeType??'image/png','image');
+        const dataUrl=material.textureDataUrl??await embedAsset(material.textureAsset,material.textureMimeType??'image/png','image');
         return {...material,...(dataUrl?{textureDataUrl:dataUrl}:{})};
       }));
       terrain={...terrain,...(textureDataUrl?{textureDataUrl}:{}),materials};
