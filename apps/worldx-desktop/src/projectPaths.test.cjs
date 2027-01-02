@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { ensureProjectAssetDirectory, resolveProjectAssetPath } = require('./projectPaths.cjs');
+const { ensureProjectAssetDirectory, resolveProjectAssetPath, copyProjectAssets } = require('./projectPaths.cjs');
 
 async function fixture() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'worldx-paths-'));
@@ -38,4 +38,33 @@ test('rejects an assets symlink that points outside the project', async () => {
   await fs.symlink(outside, path.join(root, 'assets'), 'dir');
   await assert.rejects(ensureProjectAssetDirectory(projectFile), /outside the project root/);
   await assert.rejects(resolveProjectAssetPath(projectFile, 'assets/escape.glb'), /resolves outside the current project/);
+});
+
+test('copies project assets into a new project folder without changing relative paths', async () => {
+  const { root, projectFile } = await fixture();
+  const sourceAssets = path.join(root, 'assets');
+  await fs.mkdir(sourceAssets);
+  await fs.writeFile(path.join(sourceAssets, 'castle.glb'), 'glb-data');
+  await fs.writeFile(path.join(sourceAssets, 'worldx-assets.json'), JSON.stringify({ schema: 'worldx-asset-registry/v1', assets: [{ relativePath: 'assets/castle.glb' }] }));
+  const destinationRoot = path.join(root, 'copy');
+  const destinationFile = path.join(destinationRoot, 'world-copy.json');
+  assert.equal(await copyProjectAssets(projectFile, destinationFile), true);
+  assert.equal(await fs.readFile(path.join(destinationRoot, 'assets', 'castle.glb'), 'utf8'), 'glb-data');
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(destinationRoot, 'assets', 'worldx-assets.json'), 'utf8')).assets[0].relativePath, 'assets/castle.glb');
+});
+
+test('refuses Save As into a destination that already has project assets', async () => {
+  const { root, projectFile } = await fixture();
+  await fs.mkdir(path.join(root, 'assets'));
+  await fs.writeFile(path.join(root, 'assets', 'castle.glb'), 'source');
+  const destinationRoot = path.join(root, 'copy');
+  await fs.mkdir(path.join(destinationRoot, 'assets'), { recursive: true });
+  await fs.writeFile(path.join(destinationRoot, 'assets', 'castle.glb'), 'destination');
+  await assert.rejects(copyProjectAssets(projectFile, path.join(destinationRoot, 'world-copy.json')), /already contains an assets directory/);
+});
+
+test('does not copy assets when Save As stays in the same project folder', async () => {
+  const { root, projectFile } = await fixture();
+  await fs.mkdir(path.join(root, 'assets'));
+  assert.equal(await copyProjectAssets(projectFile, path.join(root, 'world-copy.json')), false);
 });
