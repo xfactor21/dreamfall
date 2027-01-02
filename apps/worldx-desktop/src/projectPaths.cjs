@@ -21,12 +21,11 @@ async function ensureProjectAssetDirectory(projectFile) {
 }
 
 function isSafeAssetRelativePath(relativePath) {
-  if (typeof relativePath !== 'string' || !relativePath.startsWith('assets/') || relativePath.includes('\\') || relativePath.includes('\\0') || path.posix.isAbsolute(relativePath)) return false;
+  if (typeof relativePath !== 'string' || !relativePath.startsWith('assets/') || relativePath.includes('\\') || relativePath.includes('\0') || path.posix.isAbsolute(relativePath)) return false;
   const parts = relativePath.split('/');
   if (parts.length < 2) return false;
-  return parts.every(part => part && part !== '.' && part !== '..' && /^[\\p{L}\\p{N}._ ()-]+$/u.test(part) && !/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(part));
+  return parts.every(part => part && part !== '.' && part !== '..' && /^[\p{L}\p{N}._ ()-]+$/u.test(part) && !/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(part));
 }
-
 async function resolveProjectAssetPath(projectFile, relativePath) {
   if (!isSafeAssetRelativePath(relativePath)) {
     throw new Error('Only safe project-relative asset paths can be read.');
@@ -86,9 +85,9 @@ async function importProjectAsset(sourceFile, projectFile) {
         if (/^[a-z][a-z0-9+.-]*:/i.test(uri) || uri.startsWith('//')) throw new Error('Remote glTF dependencies are not supported. Download them into the model folder first.');
         let decoded;
         try { decoded = decodeURIComponent(uri); } catch { throw new Error('glTF dependency URI is not valid percent-encoding: ' + uri); }
-        if (decoded.includes('?') || decoded.includes('#') || decoded.includes('\\\\') || path.isAbsolute(decoded) || path.win32.isAbsolute(decoded)) throw new Error('Unsafe glTF dependency URI: ' + uri);
+        if (decoded.includes('?') || decoded.includes('#') || decoded.includes('\\') || path.isAbsolute(decoded) || path.win32.isAbsolute(decoded)) throw new Error('Unsafe glTF dependency URI: ' + uri);
         const segments = decoded.split('/');
-        if (segments.some(part => !part || part === '.' || part === '..' || !/^[\\p{L}\\p{N}._ ()-]+$/u.test(part))) throw new Error('Unsafe glTF dependency URI: ' + uri);
+        if (segments.some(part => !part || part === '.' || part === '..' || !/^[\p{L}\p{N}._ ()-]+$/u.test(part))) throw new Error('Unsafe glTF dependency URI: ' + uri);
         const dependencySource = path.resolve(path.dirname(realSource), ...segments);
         if (!isWithin(sourceDirectory, dependencySource)) throw new Error('glTF dependency escapes the selected model folder: ' + uri);
         const realDependency = await fs.realpath(dependencySource);
