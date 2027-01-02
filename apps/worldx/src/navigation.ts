@@ -4,7 +4,7 @@ import {terrainHeightAt} from './terrain';
 export interface NavigationPoint {x:number;y:number;z:number}
 export interface NavigationPolygon {vertices:[NavigationPoint,NavigationPoint,NavigationPoint,NavigationPoint];cellCount:number;maxCornerStep:number}
 export interface NavigationResult {
- schema:'worldx-navigation-grid/v3';
+ schema:'worldx-navigation-grid/v4';
  origin:{x:number;z:number};
  walkableMask:number[];
  polygons:NavigationPolygon[];
@@ -88,17 +88,17 @@ export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35,m
  if(finish&&finishIndex<0)issues.push('Finish marker is outside the navigation bounds.');
  if(startIndex>=0&&!walkable[startIndex])issues.push('Start marker is blocked by an obstacle or steep terrain.');
  if(finishIndex>=0&&!walkable[finishIndex])issues.push('Finish marker is blocked by an obstacle or steep terrain.');
+ const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]],edgeMask=new Uint8Array(count);
+ for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){const current=row*columns+col;if(!walkable[current])continue;const heightA=terrain?terrainHeightAt(terrain,minX+col*size,minZ+row*size):0;for(let directionIndex=0;directionIndex<directions.length;directionIndex++){const direction=directions[directionIndex]!,dx=direction[0]!,dz=direction[1]!,nx=col+dx,nz=row+dz;if(nx<0||nz<0||nx>=columns||nz>=rows)continue;const next=nz*columns+nx;if(!walkable[next])continue;if(dx!==0&&dz!==0&&(!walkable[row*columns+nx]||!walkable[nz*columns+col]))continue;const heightB=terrain?terrainHeightAt(terrain,minX+nx*size,minZ+nz*size):0;if(Math.abs(heightB-heightA)>safeMaxStep)continue;edgeMask[current]=edgeMask[current]!|(1<<directionIndex)}}
  const gScore=new Float64Array(count).fill(Infinity),parents=new Int32Array(count).fill(-1),closed=new Uint8Array(count),open:Array<{index:number;f:number}>=[];
  const heuristic=(index:number)=>{const col=index%columns,row=Math.floor(index/columns),goalCol=finishIndex%columns,goalRow=Math.floor(finishIndex/columns),dx=Math.abs(goalCol-col),dz=Math.abs(goalRow-row);return size*(Math.max(dx,dz)+(Math.SQRT2-1)*Math.min(dx,dz))};
  const push=(item:{index:number;f:number})=>{open.push(item);let child=open.length-1;while(child>0){const parent=Math.floor((child-1)/2);if(open[parent]!.f<=item.f)break;open[child]=open[parent]!;child=parent}open[child]=item};
  const pop=()=>{const first=open[0]!,last=open.pop()!;if(open.length){let parent=0;while(true){let child=parent*2+1;if(child>=open.length)break;if(child+1<open.length&&open[child+1]!.f<open[child]!.f)child++;if(open[child]!.f>=last.f)break;open[parent]=open[child]!;parent=child}open[parent]=last}return first};
  if(startIndex>=0&&finishIndex>=0&&walkable[startIndex]&&walkable[finishIndex]){
   gScore[startIndex]=0;push({index:startIndex,f:heuristic(startIndex)});
-  const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
   while(open.length){const current=pop().index;if(closed[current])continue;closed[current]=1;const row=Math.floor(current/columns),col=current%columns;
-   for(const [dx,dz] of directions){const nx=col+dx,nz=row+dz;if(nx<0||nz<0||nx>=columns||nz>=rows)continue;const next=nz*columns+nx;if(!walkable[next]||closed[next])continue;if(dx!==0&&dz!==0&&(!walkable[row*columns+nx]||!walkable[nz*columns+col]))continue;
-    const heightA=terrain?terrainHeightAt(terrain,minX+col*size,minZ+row*size):0,heightB=terrain?terrainHeightAt(terrain,minX+nx*size,minZ+nz*size):0,step=Math.abs(heightB-heightA);if(step>safeMaxStep)continue;
-    const distance=size*(dx!==0&&dz!==0?Math.SQRT2:1),slope=distance?step/distance:0,cost=distance*(1+slope*.2),tentative=gScore[current]!+cost;if(tentative>=gScore[next]!)continue;parents[next]=current;gScore[next]=tentative;push({index:next,f:tentative+heuristic(next)});
+   for(let directionIndex=0;directionIndex<directions.length;directionIndex++){if(!(edgeMask[current]!&(1<<directionIndex)))continue;const direction=directions[directionIndex]!,dx=direction[0]!,dz=direction[1]!,nx=col+dx,nz=row+dz,next=nz*columns+nx;if(closed[next])continue;
+    const heightA=terrain?terrainHeightAt(terrain,minX+col*size,minZ+row*size):0,heightB=terrain?terrainHeightAt(terrain,minX+nx*size,minZ+nz*size):0,step=Math.abs(heightB-heightA),distance=size*(dx!==0&&dz!==0?Math.SQRT2:1),slope=distance?step/distance:0,cost=distance*(1+slope*.2),tentative=gScore[current]!+cost;if(tentative>=gScore[next]!)continue;parents[next]=current;gScore[next]=tentative;push({index:next,f:tentative+heuristic(next)});
    }
   }
  }
@@ -108,5 +108,5 @@ export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35,m
  }else if(startIndex>=0&&finishIndex>=0&&walkable[startIndex]&&walkable[finishIndex])issues.push('No walkable route connects the start and finish markers under the agent step and slope limits.');
  let pathDistance=0;for(let i=1;i<path.length;i++)pathDistance+=Math.hypot(path[i]!.x-path[i-1]!.x,path[i]!.z-path[i-1]!.z);
  const reachableCount=closed.reduce((total,value)=>total+(value?1:0),0),polygons=rectangleBake(walkable,columns,rows,minX,minZ,size,terrain,safeMaxStep);
- return {schema:'worldx-navigation-grid/v3',origin:{x:minX,z:minZ},walkableMask:Array.from(walkable),polygons,agentRadius:safeClearance,agentHeight:safeAgentHeight,maxSlope:safeMaxSlope,maxStep:safeMaxStep,reachable:path.length>0,path,pathDistance,reachablePercent:walkableCount?reachableCount/walkableCount*100:0,walkableCount,blockedCount,columns,rows,cellSize:size,issues};
+ return {schema:'worldx-navigation-grid/v4',origin:{x:minX,z:minZ},walkableMask:Array.from(walkable),edgeMask:Array.from(edgeMask),polygons,agentRadius:safeClearance,agentHeight:safeAgentHeight,maxSlope:safeMaxSlope,maxStep:safeMaxStep,reachable:path.length>0,path,pathDistance,reachablePercent:walkableCount?reachableCount/walkableCount*100:0,walkableCount,blockedCount,columns,rows,cellSize:size,issues};
 }
