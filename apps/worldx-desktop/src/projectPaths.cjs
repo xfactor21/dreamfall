@@ -21,7 +21,7 @@ async function ensureProjectAssetDirectory(projectFile) {
 }
 
 function isSafeAssetRelativePath(relativePath) {
-  if (typeof relativePath !== 'string' || !relativePath.startsWith('assets/') || relativePath.includes('\\\\') || relativePath.includes('\\0') || path.posix.isAbsolute(relativePath)) return false;
+  if (typeof relativePath !== 'string' || !relativePath.startsWith('assets/') || relativePath.includes('\\') || relativePath.includes('\\0') || path.posix.isAbsolute(relativePath)) return false;
   const parts = relativePath.split('/');
   if (parts.length < 2) return false;
   return parts.every(part => part && part !== '.' && part !== '..' && /^[\\p{L}\\p{N}._ ()-]+$/u.test(part) && !/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(part));
