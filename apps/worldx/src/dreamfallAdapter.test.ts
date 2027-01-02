@@ -124,6 +124,7 @@ describe('Dreamfall placement adapter',()=>{
   const world=importDreamfallRuntime(placement as never,runtime);
   expect(world.terrain?.textureDataUrl).toBe(terrain.textureDataUrl);
   expect(world.entities.find(entity=>entity.id==='runtime-zone-ambience')?.source?.audioDataUrl).toBe(audioZones[0]!.audioDataUrl);
+  expect(world.entities.find(entity=>entity.id==='runtime-zone-ambience')?.transform.ry).toBeCloseTo(Math.PI/12);
   expect(world.mission).toEqual(missionGraph);
   const exported=exportDreamfallRuntime(world);
   expect(exported.terrain?.textureDataUrl).toBe(terrain.textureDataUrl);
