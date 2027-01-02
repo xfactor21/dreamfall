@@ -144,3 +144,13 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Added viewport camera tests for projection type, axis orientation and resize/frustum behaviour.
 - Multi-view split layouts, camera bookmarks and viewport workspace persistence remain open.
 - The new camera tests are included in the WORLD.X Vitest suite but have not yet been executed by a GitHub Actions run for the latest commits.
+
+
+## Build 3 — project integrity and recovery — 01.02
+- Bumped the app and Windows desktop package to v0.1.2-dev; Build 3 (dev) is visible on the hub and editor footer.
+- Added a project document validator for schema, required document fields, entity IDs/kinds/transforms, typed metadata, terrain dimensions/sample counts and route coordinate integrity.
+- Project open/import, save and both export paths now reject invalid documents with an actionable first validation issue.
+- Added unit coverage for valid blank and Wonderland projects, unsupported schema, duplicate IDs, non-finite transforms, malformed terrain and malformed route points.
+- Browser autosave now runs after unsaved editor changes. The Electron desktop shell writes a project-adjacent recovery journal, prompts before restoring a newer recovery, and clears the journal after a successful save.
+- Desktop Save now writes back to the currently opened project file; first save still uses the native Save dialog. Starting a new world clears the active project path.
+- Recovery and validation code are pushed, but the latest GitHub Actions run still needs to execute against these commits. No desktop package or hands-on runtime verification is claimed.
