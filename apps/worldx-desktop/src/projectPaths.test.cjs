@@ -28,7 +28,7 @@ test('resolves an existing project-relative GLB asset', async () => {
 test('rejects paths outside the asset registry shape', async () => {
   const { projectFile } = await fixture();
   await assert.rejects(resolveProjectAssetPath(projectFile, '../secret.txt'), /Only safe project-relative asset paths/);
-  await assert.rejects(resolveProjectAssetPath(projectFile, 'world.json'), /Only registered project-relative GLB assets/);
+  await assert.rejects(resolveProjectAssetPath(projectFile, 'world.json'), /Only safe project-relative asset paths/);
 });
 
 test('rejects an assets symlink that points outside the project', async () => {
