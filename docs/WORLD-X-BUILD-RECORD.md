@@ -1,3 +1,14 @@
+## Current implementation status — Build 19 — 01.02
+
+**Build 19 implementation is committed; release validation is pending.** WORLD.X and its Windows desktop shell are v0.1.18-dev. Changes are on `worldx-build19-release-gates` for CI and review before merge.
+
+- **Per-material terrain:** five independent diffuse texture slots, project-local assets, independent UV tile scale, and normalized per-vertex paint weights are rendered by the terrain shader. Existing colour-palette fallback remains for untextured layers.
+- **Navigation:** editor bake now uses gradient-magnitude slope checks, explicit mesh `navObstacle` blocking, step-safe directed edges, A* path generation, path smoothing, rectangular polygon adjacency and per-polygon neighbor links. DREAMFALL AI now uses a cached reverse-Dijkstra flow field shared by agents pursuing the same target cell instead of one BFS per bot.
+- **Spatial audio:** runtime JSON can embed project-local audio assets (8 MB per clip / 10 MB total) as validated data URLs. DREAMFALL decodes and plays them through a spatial stereo panner, distance attenuation and the existing convolver reverb bus; listener pose updates each frame and zone transitions fade clips.
+- **Mission / AI runtime:** WORLD.X runtime import feeds edited sections, geometry, spawn placements, navigation and audio zones into DREAMFALL's LinearDirector, Dummies and audio engine. Mission graph supports sequential execution; branching remains unsupported and must be rejected, not silently ignored. Bound generic mission-node execution is being completed in this build.
+- **CI:** Build 18 main-branch run 207 passed Linux validation and Windows package smoke-test. Build 19 requires a fresh CI run for Linux tests/typechecks/builds and Windows NSIS/portable/ZIP plus packaged startup smoke-test.
+- **Release gates:** validate the Build 19 CI, inspect the Windows artifact, verify runtime JSON import with embedded audio, test navigation and mission execution in a real DREAMFALL session, and complete final data-preservation/security review. No production deployment is included.
+
 ## Build 18 — terrain layer blending, navigation and runtime integration — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.17-dev; Build 18 (dev).
