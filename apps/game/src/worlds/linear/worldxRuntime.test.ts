@@ -17,6 +17,14 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
   expect(applied.navigation?.schema).toBe('worldx-navigation-grid/v4');
   expect(applied.level.sections.map(section=>section.id)).toEqual(level.sections.map(section=>section.id));
  });
+ it('validates and applies the authored heightfield and five-layer terrain weights',()=>{
+  const terrain={width:12,depth:12,resolution:3,baseHeight:0,heights:[0,1,0,1,2,1,0,1,0],weights:Array.from({length:9},()=>[.2,.2,.2,.2,.2]),materials:Array.from({length:5},(_,index)=>({id:'mat-'+index,name:'Layer '+index,color:'#668855',uvScale:4}))};
+  const raw={...runtime,terrain};
+  expect(validateWorldXRuntime(raw)).toEqual([]);
+  expect(applyWorldXRuntime(level,raw).terrain).toEqual(terrain);
+  expect(validateWorldXRuntime({...raw,terrain:{...terrain,heights:[0]}})).not.toEqual([]);
+  expect(validateWorldXRuntime({...raw,terrain:{...terrain,weights:Array.from({length:9},()=>[1,1,1,1,1])}})).not.toEqual([]);
+ });
  it('accepts and preserves an embedded project-local zone audio bundle',()=>{
   const bundled={...runtime,audioZones:[{...runtime.audioZones[0],audioMimeType:'audio/wav',audioDataUrl:'data:audio/wav;base64,AAAA',volume:.6,loop:true}]};
   expect(validateWorldXRuntime(bundled)).toEqual([]);
