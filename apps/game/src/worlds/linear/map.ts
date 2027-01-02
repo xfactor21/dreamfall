@@ -830,7 +830,7 @@ export function buildLinearMap(world:World,level:LinearLevel,geometryOverride?:C
     if(terrainOverride){
       const layerMaterials=terrainOverride.materials.slice(0,5),loader=new THREE.TextureLoader();
       const textures=Array.from({length:5},(_,index)=>{
-        const source=layerMaterials[index]?.textureDataUrl??terrainOverride.textureDataUrl;
+        const source=layerMaterials[index]?.textureDataUrl??(index===0?terrainOverride.textureDataUrl:undefined);
         if(!source)return null;
         const texture=loader.load(source);texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;texture.colorSpace=THREE.SRGBColorSpace;return texture;
       });
