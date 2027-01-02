@@ -64,6 +64,17 @@ describe('WORLD.X terrain sculpt core',()=>{
   const painted=paintTerrain(terrain,0,0,4,4,.25);
   expect(painted.weights?.every(weights=>weights.length===5&&weights.every(weight=>weight>=0&&weight<=1)&&Math.abs(weights.reduce((sum,weight)=>sum+weight,0)-1)<1e-9)).toBe(true);
  });
+ it('preserves embedded runtime textures for UV edits and clears them when removed',()=>{
+  const base=createTerrain(),embedded={...base,textureDataUrl:'data:image/png;base64,AAAA',materials:base.materials?.map((material,index)=>index===1?{...material,textureDataUrl:'data:image/png;base64,BBBB'}:material)};
+  const uvEdited=updateTerrainTexture(embedded,{uvScale:8});
+  expect(uvEdited.textureDataUrl).toBe(embedded.textureDataUrl);
+  const baseCleared=updateTerrainTexture(uvEdited,{textureAsset:undefined,textureMimeType:undefined});
+  expect(baseCleared.textureDataUrl).toBeUndefined();
+  const layerUv=updateTerrainMaterialTexture(embedded,1,{uvScale:9});
+  expect(layerUv.materials?.[1]?.textureDataUrl).toBe(embedded.materials?.[1]?.textureDataUrl);
+  const layerCleared=updateTerrainMaterialTexture(layerUv,1,{textureAsset:undefined,textureMimeType:undefined});
+  expect(layerCleared.materials?.[1]?.textureDataUrl).toBeUndefined();
+ });
  it('rejects unsafe texture paths, non-image assets and invalid UV ranges',()=>{
   const terrain=createTerrain();
   expect(()=>updateTerrainTexture(terrain,{textureAsset:'../outside.png'})).toThrow('safe project-relative');
