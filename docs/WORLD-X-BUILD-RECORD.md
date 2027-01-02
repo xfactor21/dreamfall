@@ -88,3 +88,10 @@ Status: P0 foundation in progress; not merged; not deployed.
 - The browser-only path remains session preview; persistent project asset storage is currently a desktop capability.
 - External .gltf dependency bundles are not yet supported by the persistent importer; the native asset registry currently accepts self-contained GLB.
 - These changes are committed but not yet verified by a successful CI/build or hands-on Windows runtime test.
+
+
+## Gameplay metadata authoring milestone — 01.02
+- Added a contextual Gameplay inspector for entity subtype and mission ID metadata.
+- Enemy fields include wave ID, behaviour and health; objective fields include objective type and target count; trigger fields include action and target ID; checkpoint and cutscene entities expose their corresponding semantic fields.
+- Fields write into the entity source metadata so the DREAMFALL adapter can preserve and export the authored values.
+- This is an initial semantic layer, not a complete mission graph, encounter editor or fully typed runtime adapter. Validation and integration tests remain required.
