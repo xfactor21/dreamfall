@@ -631,7 +631,8 @@ export class AudioEngine{
   }
   /** Suspend the loop (context kept for a fast restart via start()). */
   stop(){
-    this.stopped=true;\n    this.zoneAmbience=null;this.zoneAmbienceToken++;this.fadeZoneAmbience();
+    this.stopped=true;
+    this.zoneAmbience=null;this.zoneAmbienceToken++;this.fadeZoneAmbience();
     this.musicEl?.pause(); this.deckB?.el.pause();
     this.voiceEl?.pause(); this.musicPlaying=false;
     this.voiceBusyUntil=0;
