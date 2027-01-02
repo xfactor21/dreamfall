@@ -1,4 +1,5 @@
 const fs = require('node:fs/promises');
+const fsConstants = require('node:fs').constants;
 const path = require('node:path');
 
 function isWithin(parent, child) {
@@ -77,7 +78,7 @@ async function createProjectBackup(projectFile, backupDirectory) {
   await fs.mkdir(backupRoot, { recursive: false });
   try {
     const backupFile = path.join(backupRoot, path.basename(sourceFile));
-    await fs.copyFile(sourceFile, backupFile, fs.constants.COPYFILE_EXCL);
+    await fs.copyFile(sourceFile, backupFile, fsConstants.COPYFILE_EXCL);
     await copyProjectAssets(sourceFile, backupFile);
     return backupFile;
   } catch (error) {
