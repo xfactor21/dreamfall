@@ -32,6 +32,19 @@ describe('WORLD.X terrain sculpt core',()=>{
   const painted=paintTerrain(terrain,0,0,2,1,1);
   expect(painted.paint?.[40]).toBe(1);
   expect(painted.paint?.[0]).toBe(0);
+  expect(painted.weights?.[40]).toEqual([0,1,0,0,0]);
   expect(painted.heights).toEqual(terrain.heights);
+ });
+ it('blends materials smoothly and keeps every vertex weight normalized',()=>{
+  const terrain=createTerrain(8,8,9),painted=paintTerrain(terrain,0,0,2,1,.5);
+  expect(painted.weights?.[40]?.[0]).toBeCloseTo(.5);
+  expect(painted.weights?.[40]?.[1]).toBeCloseTo(.5);
+  expect(painted.weights?.[41]?.[1]).toBeCloseTo(.25);
+  expect(painted.weights?.[41]?.[0]).toBeCloseTo(.75);
+  expect(painted.weights?.every(row=>row.reduce((sum,value)=>sum+value,0)===1)).toBe(true);
+  const layered=paintTerrain(painted,0,0,2,2,.5);
+  expect(layered.weights?.[40]?.[0]).toBeCloseTo(.25);
+  expect(layered.weights?.[40]?.[1]).toBeCloseTo(.25);
+  expect(layered.weights?.[40]?.[2]).toBeCloseTo(.5);
  });
 });
