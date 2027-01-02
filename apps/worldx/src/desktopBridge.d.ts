@@ -10,6 +10,8 @@ declare global {
    readRecovery:()=>Promise<{schema:string;savedAt:string;projectPath:string;document:unknown}|null>;
    clearRecovery:()=>Promise<boolean>;
    newProject:()=>Promise<boolean>;
+   listRecentProjects:()=>Promise<Array<{path:string;name:string;updatedAt:string;lastOpenedAt:string}>>;
+   openRecentProject:(projectFile:string)=>Promise<WorldDocument|null>;
   };
  }
 }
