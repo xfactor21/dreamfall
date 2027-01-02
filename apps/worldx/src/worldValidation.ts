@@ -1,7 +1,7 @@
 import type {EntityKind,WorldDocument} from './worldSchema';
 import {validateMissionGraph} from './missionGraph';
 
-const entityKinds:EntityKind[]=['mesh','enemy','objective','trigger','pickup','cover','zone','secret','start','finish','light','camera','checkpoint','cutscene'];
+const entityKinds:EntityKind[]=['mesh','enemy','objective','trigger','pickup','cover','barrier','zone','secret','start','finish','light','camera','checkpoint','cutscene'];
 const transformKeys=['x','y','z','rx','ry','rz','sx','sy','sz'] as const;
 type RecordValue=Record<string,unknown>;
 const isRecord=(value:unknown):value is RecordValue=>typeof value==='object'&&value!==null&&!Array.isArray(value);
