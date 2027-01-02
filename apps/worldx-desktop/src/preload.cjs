@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld('worldxDesktop',{
   clearRecovery:()=>ipcRenderer.invoke('worldx:clear-recovery'),
   newProject:()=>ipcRenderer.invoke('worldx:new-project'),
   listRecentProjects:()=>ipcRenderer.invoke('worldx:list-recent-projects'),
-  openRecentProject:(projectFile)=>ipcRenderer.invoke('worldx:open-recent-project',projectFile)
+  openRecentProject:(projectFile)=>ipcRenderer.invoke('worldx:open-recent-project',projectFile),
+  listAssets:()=>ipcRenderer.invoke('worldx:list-assets')
 });
