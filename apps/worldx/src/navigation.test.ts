@@ -15,6 +15,10 @@ describe('WORLD.X navigation analysis',()=>{
   expect(result.path.length).toBeGreaterThan(2);
   expect(result.pathDistance).toBeGreaterThan(0);
   expect(result.reachablePercent).toBeGreaterThan(0);
+  expect(result.schema).toBe('worldx-navigation-grid/v1');
+  expect(result.walkableMask).toHaveLength(result.columns*result.rows);
+  expect(result.agentRadius).toBe(.35);
+  expect(result.maxSlope).toBe(.9);
  });
  it('detects when a full-width barrier blocks the route',()=>{
   const world=createWorld();
