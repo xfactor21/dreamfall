@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {createTerrain,paintTerrain,sculptTerrain,terrainHeightAt,updateTerrainTexture} from './terrain';
+import {createTerrain,paintTerrain,sculptTerrain,terrainHeightAt,updateTerrainTexture,updateTerrainMaterialTexture} from './terrain';
 
 describe('WORLD.X terrain sculpt core',()=>{
  it('creates a valid flat heightfield',()=>{
@@ -64,4 +64,13 @@ describe('WORLD.X terrain sculpt core',()=>{
   expect(()=>updateTerrainTexture(terrain,{uvRotation:720})).toThrow('UV rotation');
  });
 
+
+ it('assigns independent project textures to terrain material layers',()=>{
+  const terrain=createTerrain(),textured=updateTerrainMaterialTexture(terrain,1,{textureAsset:'assets/grass/albedo.png',textureMimeType:'image/png',uvScale:6});
+  expect(textured.materials?.[1]?.textureAsset).toBe('assets/grass/albedo.png');
+  expect(textured.materials?.[1]?.uvScale).toBe(6);
+  expect(textured.materials?.[0]?.textureAsset).toBeUndefined();
+  expect(()=>updateTerrainMaterialTexture(terrain,2,{textureAsset:'../outside.png'})).toThrow('safe project-relative');
+  expect(()=>updateTerrainMaterialTexture(terrain,2,{textureAsset:'assets/rock.png',textureMimeType:'audio/mpeg'})).toThrow('image asset');
+ });
 });
