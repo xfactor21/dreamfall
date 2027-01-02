@@ -52,10 +52,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm --filter @planetx/worldx build
-      - run: pnpm --filter @planetx/worldx-desktop dist:win
+      - run: pnpm --filter @planetx/worldx-desktop dist:portable
       - uses: actions/upload-artifact@v4
         with:
-          name: WORLD-X-Windows-Packages
-          path: 'apps/worldx-desktop/release/*'
+          name: WORLD-X-Windows-Portable-EXE
+          path: 'apps/worldx-desktop/release/WORLD.X 0.1.10-dev.exe'
           if-no-files-found: error
           retention-days: 14
