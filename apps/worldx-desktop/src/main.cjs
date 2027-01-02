@@ -5,6 +5,17 @@ const {randomUUID}=require('node:crypto');
 const {ensureProjectAssetDirectory,resolveProjectAssetPath}=require('./projectPaths.cjs');
 let win;
 let currentProjectPath=null;
+const recentProjectsFile=()=>path.join(app.getPath('userData'),'worldx-recent-projects.json');
+async function readRecentProjects(){
+ try{const data=JSON.parse(await fs.readFile(recentProjectsFile(),'utf8'));return Array.isArray(data)?data:[]}catch{return []}
+}
+async function recordRecentProject(filePath,document){
+ const normalized=path.resolve(filePath),recent=await readRecentProjects();
+ const entry={path:normalized,name:typeof document?.name==='string'&&document.name.trim()?document.name:path.basename(normalized),updatedAt:typeof document?.updatedAt==='string'?document.updatedAt:'',lastOpenedAt:new Date().toISOString()};
+ const next=[entry,...recent.filter(item=>item.path!==normalized)].slice(0,12);
+ await fs.mkdir(path.dirname(recentProjectsFile()),{recursive:true});
+ await fs.writeFile(recentProjectsFile(),JSON.stringify(next,null,2),'utf8');
+}
 function createWindow(){
  win=new BrowserWindow({width:1600,height:1000,minWidth:1100,minHeight:720,backgroundColor:'#090911',title:'WORLD.X — World Production Studio',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
  const index=app.isPackaged?path.resolve(__dirname,'../worldx/dist/index.html'):path.resolve(__dirname,'../../worldx/dist/index.html');
@@ -14,14 +25,15 @@ function createWindow(){
 ipcMain.handle('worldx:open-project',async()=>{
  const result=await dialog.showOpenDialog(win,{title:'Open WORLD.X project',properties:['openFile'],filters:[{name:'WORLD.X project',extensions:['json']}]});
  if(result.canceled||!result.filePaths[0])return null;
- try{currentProjectPath=result.filePaths[0];return JSON.parse(await fs.readFile(currentProjectPath,'utf8'))}catch(error){dialog.showErrorBox('Could not open project',String(error));return null}
+ try{currentProjectPath=result.filePaths[0];const document=JSON.parse(await fs.readFile(currentProjectPath,'utf8'));await recordRecentProject(currentProjectPath,document);return document}catch(error){currentProjectPath=null;dialog.showErrorBox('Could not open project',String(error));return null}
 });
 ipcMain.handle('worldx:save-project',async(_event,document)=>{
- if(currentProjectPath){await fs.writeFile(currentProjectPath,JSON.stringify(document,null,2),'utf8');await fs.rm(currentProjectPath+'.worldx-recovery.json',{force:true});return {saved:true,path:currentProjectPath}}
+ if(currentProjectPath){await fs.writeFile(currentProjectPath,JSON.stringify(document,null,2),'utf8');await fs.rm(currentProjectPath+'.worldx-recovery.json',{force:true});await recordRecentProject(currentProjectPath,document);return {saved:true,path:currentProjectPath}}
  const result=await dialog.showSaveDialog(win,{title:'Save WORLD.X project',defaultPath:'worldx-project.json',filters:[{name:'WORLD.X project',extensions:['json']}]});
  if(result.canceled||!result.filePath)return {saved:false};
  await fs.writeFile(result.filePath,JSON.stringify(document,null,2),'utf8');
  currentProjectPath=result.filePath;
+ await recordRecentProject(currentProjectPath,document);
  return {saved:true,path:result.filePath};
 });
 ipcMain.handle('worldx:import-asset',async()=>{
@@ -50,6 +62,16 @@ ipcMain.handle('worldx:read-asset',async(_event,relativePath)=>{
  const target=await resolveProjectAssetPath(currentProjectPath,relativePath);
  const bytes=await fs.readFile(target);
  return new Uint8Array(bytes);
+});
+ipcMain.handle('worldx:list-recent-projects',async()=>{
+ const entries=await readRecentProjects(),available=[];
+ for(const entry of entries){try{await fs.access(entry.path);available.push(entry)}catch{}}
+ return available;
+});
+ipcMain.handle('worldx:open-recent-project',async(_event,projectFile)=>{
+ const entries=await readRecentProjects(),entry=entries.find(item=>item.path===projectFile);
+ if(!entry)return null;
+ try{currentProjectPath=entry.path;const document=JSON.parse(await fs.readFile(currentProjectPath,'utf8'));await recordRecentProject(currentProjectPath,document);return document}catch(error){currentProjectPath=null;dialog.showErrorBox('Could not open recent project',String(error));return null}
 });
 ipcMain.handle('worldx:write-recovery',async(_event,document)=>{
  if(!currentProjectPath||!document||typeof document!=='object')return {saved:false};
