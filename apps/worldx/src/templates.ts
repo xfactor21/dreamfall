@@ -31,7 +31,7 @@ export const hudTemplates:TemplateInfo<HudTemplateId>[]=[
  {id:'boss-fight',name:'Boss Fight',description:'Prominent boss health, player status and phase objective.',tags:['boss','combat']},
  {id:'minimal',name:'Minimal Immersive',description:'Small health and interaction hints with generous screen space.',tags:['immersive','minimal']}
 ];
-const makeEntity=(id:string,name:string,kind:EntityKind,x:number,z:number,scaleX=1,scaleZ=1,source:Record<string,unknown>={}):WorldEntity=>({id,name,kind,transform:{...identityTransform(),x,z,sx:scaleX,sz:scaleZ},visible:true,locked:false,color:({mesh:'#9a8ba8',enemy:'#ff5b76',objective:'#ffc440',trigger:'#22d3ee',pickup:'#a855f7',cover:'#7f8ea3',barrier:'#d97757',zone:'#22d3ee',secret:'#ffc440',start:'#22d3ee',finish:'#ff2d95',checkpoint:'#65e5be',light:'#fff1b8'} as Record<string,string>)[kind]??'#9a8ba8',layer:kind==='enemy'?'Enemies':kind==='cover'?'Cover':kind==='secret'?'Secrets':kind==='light'?'Lighting':'World',source});
+const makeEntity=(id:string,name:string,kind:EntityKind,x:number,z:number,scaleX=1,scaleZ=1,source:Record<string,unknown>={},y=0):WorldEntity=>({id,name,kind,transform:{...identityTransform(),x,y,z,sx:scaleX,sz:scaleZ},visible:true,locked:false,color:({mesh:'#9a8ba8',enemy:'#ff5b76',objective:'#ffc440',trigger:'#22d3ee',pickup:'#a855f7',cover:'#7f8ea3',barrier:'#d97757',zone:'#22d3ee',secret:'#ffc440',start:'#22d3ee',finish:'#ff2d95',checkpoint:'#65e5be',light:'#fff1b8'} as Record<string,string>)[kind]??'#9a8ba8',layer:kind==='enemy'?'Enemies':kind==='cover'?'Cover':kind==='secret'?'Secrets':kind==='light'?'Lighting':'World',source});
 const mission=(items:Array<{id:string;type:MissionNodeType;title:string;entityId?:string}>):WorldDocument['mission']=>{
  const graph=createMissionGraph();
  graph.nodes=items.map(item=>({...item,data:{generatedBy:'WORLD.X template generator'}}));
@@ -72,13 +72,13 @@ export function generateMapTemplate(id:MapTemplateId):WorldDocument{
 }
 export function generateAssetTemplate(id:AssetTemplateId,origin:{x?:number;z?:number}={}):WorldEntity[]{
  const x=origin.x??0,z=origin.z??0,items:WorldEntity[]=[];
- const add=(name:string,kind:EntityKind,dx:number,dz:number,sx=1,sz=1,source:Record<string,unknown>={})=>items.push(makeEntity(id+'-'+items.length,name,kind,x+dx,z+dz,sx,sz,source));
- if(id==='cover-kit'){add('Tall Cover','cover',-3,0,1,3);add('Low Cover','cover',0,0,2,1);add('Flank Cover','cover',3,0,1,2)}
- if(id==='gothic-gate'){add('Left Gate Pillar','mesh',-3,0,1,1);add('Right Gate Pillar','mesh',3,0,1,1);add('Gothic Arch Beam','mesh',0,-.5,3.5,.8);add('Gate Trigger','trigger',0,2,1.5,1.5,{triggerAction:'activate'})}
- if(id==='sci-fi-control'){add('Central Console','mesh',0,0,1.6,1);add('Left Terminal','mesh',-3,1,.6,.6);add('Right Terminal','mesh',3,1,.6,.6);add('Control Light','light',0,-2,1,1,{lightType:'point',intensity:3,range:12});add('Interact Trigger','trigger',0,0,2,2,{triggerAction:'activate'})}
- if(id==='bridge-kit'){for(let i=0;i<5;i++)add('Bridge Deck '+(i+1),'mesh',0,i*2,2.5,1);add('Left Rail','barrier',-2.6,4, .2,5);add('Right Rail','barrier',2.6,4,.2,5);add('Bridge Entry','checkpoint',0,-2)}
- if(id==='crate-stack'){add('Crate Base','mesh',0,0,1.4,1.4);add('Crate Upper Left','mesh',-.65,-.65,.75,.75);add('Crate Upper Right','mesh',.65,-.65,.75,.75)}
- if(id==='lamp-post'){add('Lamp Base','mesh',0,0,.5,.5);add('Lamp Post','mesh',0,0,.15,.15);add('Lamp Head','mesh',0,0,.6,.6);add('Light Anchor','light',0,0,.4,.4,{lightType:'point',intensity:2.5,range:18,castShadows:true})}
+ const add=(name:string,kind:EntityKind,dx:number,dz:number,sx=1,sz=1,source:Record<string,unknown>={},y=0)=>items.push(makeEntity(id+'-'+items.length,name,kind,x+dx,z+dz,sx,sz,source,y));
+ if(id==='cover-kit'){add('Tall Cover','cover',-3,0,1,3,{},1.5);add('Low Cover','cover',0,0,2,1,{},.55);add('Flank Cover','cover',3,0,1,2,{},1)}
+ if(id==='gothic-gate'){add('Left Gate Pillar','mesh',-3,0,1,1,{},2);add('Right Gate Pillar','mesh',3,0,1,1,{},2);add('Gothic Arch Beam','mesh',0,-.5,3.5,.8,{},4.2);add('Gate Trigger','trigger',0,2,1.5,1.5,{triggerAction:'activate'})}
+ if(id==='sci-fi-control'){add('Central Console','mesh',0,0,1.6,1,{},.8);add('Left Terminal','mesh',-3,1,.6,.6,{},.8);add('Right Terminal','mesh',3,1,.6,.6,{},.8);add('Control Light','light',0,-2,1,1,{lightType:'point',intensity:3,range:12},2.5);add('Interact Trigger','trigger',0,0,2,2,{triggerAction:'activate'})}
+ if(id==='bridge-kit'){for(let i=0;i<5;i++)add('Bridge Deck '+(i+1),'mesh',0,i*2,2.5,1,{},.2);add('Left Rail','barrier',-2.6,4,.2,5,{},1.2);add('Right Rail','barrier',2.6,4,.2,5,{},1.2);add('Bridge Entry','checkpoint',0,-2)}
+ if(id==='crate-stack'){add('Crate Base','mesh',0,0,1.4,1.4,{},.75);add('Crate Upper Left','mesh',-.65,-.65,.75,.75,{},2.25);add('Crate Upper Right','mesh',.65,-.65,.75,.75,{},2.25)}
+ if(id==='lamp-post'){add('Lamp Base','mesh',0,0,.5,.5,{},.25);add('Lamp Post','mesh',0,0,.15,.15,{},1.5);add('Lamp Head','mesh',0,0,.6,.6,{},3);add('Light Anchor','light',0,0,.4,.4,{lightType:'point',intensity:2.5,range:18,castShadows:true},3)}
  return items;
 }
 export function generateHudTemplate(id:HudTemplateId):HudTemplate{
