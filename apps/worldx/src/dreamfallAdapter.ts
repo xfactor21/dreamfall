@@ -15,16 +15,17 @@ export function importDreamfallPlacement(raw:PlacementDoc):WorldDocument{
  doc.entities.push(...(raw.sections??[]).map((section:any)=>({id:'section:'+section.id,name:section.label??section.id,kind:'zone' as EntityKind,transform:{...identityTransform(),x:Number(section.x??0),z:Number(section.z??0),sx:Math.max(.1,Number(section.w??1)/3),sz:Math.max(.1,Number(section.d??1)/3),ry:Number(section.rotDeg??0)*Math.PI/180},visible:true,locked:false,color:section.color??'#5b3d79',layer:'Sections',canon:!!section.canon,sectionId:section.id,source:section as Record<string,unknown>})));
  return doc;
 }
+const exportPlacementSource=(source?:Record<string,unknown>)=>{const {audioDataUrl,textureDataUrl,...rest}=source??{};return rest};
 export function exportDreamfallPlacement(doc:WorldDocument):PlacementDoc{
  const payload=doc.source?.payload as PlacementDoc|undefined;if(!payload)throw new Error('This project has no Dreamfall placement source.');
  const current=new Map(doc.entities.map(e=>[e.id,e]));
  const seen=new Set<string>();
  const sectionEntities=doc.entities.filter(e=>e.id.startsWith('section:'));
- const sections=sectionEntities.map(e=>({...((e.source??{}) as Record<string,unknown>),id:e.id.slice(8),label:e.name,x:e.transform.x,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,color:e.color,canon:e.canon}));
+ const sections=sectionEntities.map(e=>({...exportPlacementSource(e.source),id:e.id.slice(8),label:e.name,x:e.transform.x,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,color:e.color,canon:e.canon}));
  const items=payload.items.flatMap(item=>{const e=current.get(item.id);if(!e)return [];seen.add(item.id);return [{...item,label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,rotDeg:e.transform.ry*180/Math.PI,w:e.transform.sx*3,d:e.transform.sz*3,layer:e.layer,canon:e.canon,sectionId:e.sectionId}];});
  const barriers=(payload.barriers??[]).flatMap(item=>{const e=current.get(item.id);if(!e)return [];return [{...item,label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,rotDeg:e.transform.ry*180/Math.PI,w:e.transform.sx*3,h:e.transform.sy*3,d:e.transform.sz*3,layer:e.layer,canon:e.canon,sectionId:e.sectionId}]});
  const sourceTypes:Record<EntityKind,string>={mesh:'asset',enemy:'enemy',objective:'objective',trigger:'trigger',pickup:'pickup',cover:'cover',zone:'zone',secret:'secret',start:'start',finish:'finish',light:'asset',camera:'asset',checkpoint:'checkpoint',cutscene:'cutscene',barrier:'barrier'};
- for(const e of doc.entities){if(e.id.startsWith('section:')||seen.has(e.id)||e.kind==='barrier'||e.source?.runtimeSpawn||e.source?.runtimeGeometry)continue;items.push({id:e.id,type:sourceTypes[e.kind],label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,layer:e.layer,canon:e.canon,sectionId:e.sectionId,...(e.source??{})});}
+ for(const e of doc.entities){if(e.id.startsWith('section:')||seen.has(e.id)||e.kind==='barrier'||e.source?.runtimeSpawn||e.source?.runtimeGeometry)continue;items.push({id:e.id,type:sourceTypes[e.kind],label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,layer:e.layer,canon:e.canon,sectionId:e.sectionId,...exportPlacementSource(e.source)});}
  const seenBarriers=new Set((payload.barriers??[]).map(item=>item.id));for(const e of doc.entities){if(e.kind!=='barrier'||seenBarriers.has(e.id)||e.source?.runtimeGeometry)continue;barriers.push({id:e.id,type:'barrier',label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,w:e.transform.sx*3,h:e.transform.sy*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,layer:e.layer,canon:e.canon,sectionId:e.sectionId,...(e.source??{})})}
  return {...payload,title:doc.name,sections,items,barriers};
 }
