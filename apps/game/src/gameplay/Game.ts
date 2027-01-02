@@ -3085,7 +3085,8 @@ if(monumentObj==='bell'){
       const nextAudioZoneId=authoredAudioZone?.id??'';
       if(nextAudioZoneId!==activeWorldXAudioZoneId){
         activeWorldXAudioZoneId=nextAudioZoneId;
-        audio.setZoneReverb(authoredAudioZone?.reverb??null,authoredAudioZone?.decaySec??2.2);\n        audio.setZoneAmbience(authoredAudioZone?.audioDataUrl??null,authoredAudioZone?{position:{x:authoredAudioZone.x,y:authoredAudioZone.y,z:authoredAudioZone.z},volume:authoredAudioZone.volume??0.7,rolloff:authoredAudioZone.rolloff,refDistance:Math.max(4,Math.min(30,Math.max(authoredAudioZone.width,authoredAudioZone.depth)*.35)),loop:authoredAudioZone.loop??true,reverbSend:.3}:undefined);
+        audio.setZoneReverb(authoredAudioZone?.reverb??null,authoredAudioZone?.decaySec??2.2);
+        audio.setZoneAmbience(authoredAudioZone?.audioDataUrl??null,authoredAudioZone?{position:{x:authoredAudioZone.x,y:authoredAudioZone.y,z:authoredAudioZone.z},volume:authoredAudioZone.volume??0.7,rolloff:authoredAudioZone.rolloff,refDistance:Math.max(4,Math.min(30,Math.max(authoredAudioZone.width,authoredAudioZone.depth)*.35)),loop:authoredAudioZone.loop??true,reverbSend:.3}:undefined);
       }
       audio.setListener(player.pos.x,player.pos.y+1.6,player.pos.z,player.yaw);
 
