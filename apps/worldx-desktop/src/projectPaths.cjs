@@ -19,7 +19,7 @@ async function ensureProjectAssetDirectory(projectFile) {
 }
 
 async function resolveProjectAssetPath(projectFile, relativePath) {
-  if (typeof relativePath !== 'string' || !/^assets\\/[A-Za-z0-9._-]+\\.glb$/i.test(relativePath)) {
+  if (typeof relativePath !== 'string' || !/^assets\/[A-Za-z0-9._-]+\.glb$/i.test(relativePath)) {
     throw new Error('Only registered project-relative GLB assets can be read.');
   }
   const projectRoot = path.dirname(path.resolve(projectFile));
