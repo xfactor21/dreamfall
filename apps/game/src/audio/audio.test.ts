@@ -454,8 +454,9 @@ class FakeCtx{
   suspend(){this.state='suspended';return Promise.resolve()}
 }
 describe('WORLD.X authored 3D ambience',()=>{
+ afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()});
  it('uses HRTF panning, inverse-distance rolloff and listener elevation/orientation',async()=>{
-  FakeAudio.instances=[];FakeCtx.instances=[];vi.useFakeTimers();vi.stubGlobal('AudioContext',FakeCtx);vi.stubGlobal('Audio',FakeAudio);
+  FakeAudio.instances=[];FakeCtx.instances=[];vi.useFakeTimers();vi.stubGlobal('AudioContext',FakeCtx);vi.stubGlobal('Audio',FakeAudio);vi.stubGlobal('document',{hidden:false,addEventListener(){}});
   const audio=new AudioEngine();expect(audio.start()).toBe(true);
   audio.setListener(1,2,3,Math.PI/2);
   audio.setZoneAmbience('data:audio/wav;base64,AAAA',{position:{x:10,y:4,z:8},volume:.7,rolloff:1.3,refDistance:5});
