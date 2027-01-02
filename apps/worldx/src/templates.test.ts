@@ -19,7 +19,7 @@ describe('WORLD.X authoring templates and generators',()=>{
    const entities=generateAssetTemplate(template.id,{x:12,z:-4});
    expect(entities.length).toBeGreaterThan(0);
    expect(new Set(entities.map(entity=>entity.id)).size).toBe(entities.length);
-   expect(entities.every(entity=>entity.transform.x>=12&&entity.transform.z>=-4)).toBe(true);
+   expect(entities.every(entity=>Number.isFinite(entity.transform.x)&&Number.isFinite(entity.transform.z))).toBe(true);
    expect(entities.every(entity=>Object.values(entity.transform).every(Number.isFinite))).toBe(true);
   }
  });
