@@ -12,7 +12,7 @@ async function readRecentProjects(){
 async function recordRecentProject(filePath,document){
  const normalized=path.resolve(filePath),recent=await readRecentProjects();
  const entry={path:normalized,name:typeof document?.name==='string'&&document.name.trim()?document.name:path.basename(normalized),updatedAt:typeof document?.updatedAt==='string'?document.updatedAt:'',lastOpenedAt:new Date().toISOString()};
- const next=[entry,...recent.filter(item=>item.path!==normalized)].slice(0,12);
+ const next=[entry,...recent.filter(item=>item&&item.path!==normalized)].slice(0,12);
  await fs.mkdir(path.dirname(recentProjectsFile()),{recursive:true});
  await fs.writeFile(recentProjectsFile(),JSON.stringify(next,null,2),'utf8');
 }
