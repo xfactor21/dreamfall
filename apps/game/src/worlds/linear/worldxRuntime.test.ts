@@ -7,7 +7,7 @@ import {LinearDirector} from './director';
 describe('DREAMFALL WORLD.X runtime adapter',()=>{
  const level=linearLevelByChapter(4)!;
  const geometry=geometryForChapter(4);
- const runtime={schema:'worldx-dreamfall-runtime/v1',version:1,level:{...level,title:'WORLD.X Wonderland Test'},geometry:{...geometry,shapeLabel:'WORLD.X authored geometry'},missionGraph:{nodes:level.sections.map(section=>({id:'node-'+section.id,data:{runtimeSectionId:section.id}})),edges:level.sections.slice(1).map((section,index)=>({from:'node-'+level.sections[index]!.id,to:'node-'+section.id}))},audioZones:[{id:'zone-1',name:'Reverb Hall',x:0,y:0,z:0,rotation:0,width:12,depth:14,height:8,reverb:.65,decaySec:3.2,rolloff:1,ambience:'hall',audioAsset:'',audioFilename:''}],navigation:{schema:'worldx-navigation-grid/v4',origin:{x:-5,z:-5},walkableMask:Array(121).fill(1),edgeMask:Array(121).fill(255),columns:11,rows:11,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45,polygons:[],path:[]}};
+ const runtime={schema:'worldx-dreamfall-runtime/v1',version:1,level:{...level,title:'WORLD.X Wonderland Test'},geometry:{...geometry,shapeLabel:'WORLD.X authored geometry'},missionGraph:{nodes:level.sections.map(section=>({id:'node-'+section.id,type:'objective',data:{runtimeSectionId:section.id}})),edges:level.sections.slice(1).map((section,index)=>({from:'node-'+level.sections[index]!.id,to:'node-'+section.id}))},audioZones:[{id:'zone-1',name:'Reverb Hall',x:0,y:0,z:0,rotation:0,width:12,depth:14,height:8,reverb:.65,decaySec:3.2,rolloff:1,ambience:'hall',audioAsset:'',audioFilename:''}],navigation:{schema:'worldx-navigation-grid/v4',origin:{x:-5,z:-5},walkableMask:Array(121).fill(1),edgeMask:Array(121).fill(255),columns:11,rows:11,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45,polygons:[],path:[]}};
  it('validates and applies an authored chapter runtime and geometry',()=>{
   expect(validateWorldXRuntime(runtime)).toEqual([]);
   const applied=applyWorldXRuntime(level,runtime);
@@ -64,7 +64,7 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
  });
  it('uses the authored mission graph order and rejects branching mission flows',()=>{
   const reversed=[...level.sections].reverse();
-  const graph={nodes:reversed.map(section=>({id:'node-'+section.id,data:{runtimeSectionId:section.id}})),edges:reversed.slice(1).map((section,index)=>({from:'node-'+reversed[index]!.id,to:'node-'+section.id}))};
+  const graph={nodes:reversed.map(section=>({id:'node-'+section.id,type:'objective',data:{runtimeSectionId:section.id}})),edges:reversed.slice(1).map((section,index)=>({from:'node-'+reversed[index]!.id,to:'node-'+section.id}))};
   const applied=applyWorldXRuntime(level,{...runtime,missionGraph:graph});
   expect(applied.level.sections.map(section=>section.id)).toEqual(reversed.map(section=>section.id));
   const branching={nodes:[{id:'a',data:{runtimeSectionId:level.sections[0]!.id}},{id:'b',data:{runtimeSectionId:level.sections[1]!.id}},{id:'c',data:{runtimeSectionId:level.sections[2]!.id}}],edges:[{from:'a',to:'b'},{from:'a',to:'c'}]};
