@@ -3,6 +3,7 @@
 - WORLD.X and the Windows desktop package are now v0.1.13-dev; Build 14 (dev).
 - Added native project-local audio import for MP3, WAV, OGG, FLAC and M4A assets.
 - Audio zones can attach a registered audio file and preview/stop it locally; preview respects zone volume and loop settings. The audio asset remains project-relative and is preserved by Save As and backup.
+- Reopening a project now resolves registered GLB and glTF assets from the project asset manifest, including external glTF dependencies, instead of attempting to reload only standalone GLB files.
 - Added a desktop test for audio import and MIME registration. Spatial playback, transition triggers and reverb processing in the actual game runtime remain outstanding.
 - CI run 156 on Build 14 head 882d960 passed: 13 desktop path/asset tests, 41 WORLD.X tests, TypeScript typecheck and Vite production build. Windows all-target packaging is still running; no artifact or hands-on runtime acceptance is confirmed.
 
