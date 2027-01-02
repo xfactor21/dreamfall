@@ -1,4 +1,5 @@
 import type {EntityKind,WorldDocument} from './worldSchema';
+import {validateMissionGraph} from './missionGraph';
 
 const entityKinds:EntityKind[]=['mesh','enemy','objective','trigger','pickup','cover','zone','secret','start','finish','light','camera','checkpoint','cutscene'];
 const transformKeys=['x','y','z','rx','ry','rz','sx','sy','sz'] as const;
@@ -50,6 +51,7 @@ export function validateWorldDocument(input:unknown):WorldValidationResult {
    if(terrain.paint!==undefined){if(!Array.isArray(terrain.paint))issues.push('Terrain paint data must be an array.');else if(typeof resolution==='number'&&terrain.paint.length!==resolution*resolution)issues.push('Terrain paint sample count does not match its resolution.');else{const paletteSize=Array.isArray(terrain.materials)?terrain.materials.length:5;if(terrain.paint.some(value=>!Number.isInteger(value)||value<0||value>=paletteSize))issues.push('Terrain paint references an invalid material index.')}}
   }
  }
+ if(input.mission!==undefined){const entityIds=new Set<string>();if(Array.isArray(input.entities))input.entities.forEach(entity=>{if(isRecord(entity)&&typeof entity.id==='string')entityIds.add(entity.id)});issues.push(...validateMissionGraph(input.mission,entityIds))}
  if(input.source!==undefined){
   if(!isRecord(input.source))issues.push('Source adapter data must be an object.');
   else{
