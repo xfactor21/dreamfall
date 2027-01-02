@@ -20,7 +20,9 @@ describe('WORLD.X navigation analysis',()=>{
   expect(result.polygons.reduce((total,polygon)=>total+polygon.cellCount,0)).toBe(result.walkableCount);
   expect(result.polygons.every(polygon=>polygon.vertices.length===4&&polygon.maxCornerStep>=0)).toBe(true);
   expect(result.agentRadius).toBe(.35);
-  expect(result.maxSlope).toBe(.9);\n  expect(result.agentHeight).toBe(1.8);\n  expect(result.maxStep).toBe(.45);
+  expect(result.maxSlope).toBe(.9);
+  expect(result.agentHeight).toBe(1.8);
+  expect(result.maxStep).toBe(.45);
  });
  it('detects when a full-width barrier blocks the route',()=>{
   const world=createWorld();
