@@ -32,6 +32,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --no-frozen-lockfile
-      - run: pnpm exec vitest run apps/worldx/src/dreamfallAdapter.test.ts
+      - run: pnpm exec vitest run apps/worldx/src
       - run: pnpm --filter @planetx/worldx typecheck
       - run: pnpm --filter @planetx/worldx build
