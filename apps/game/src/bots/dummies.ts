@@ -85,7 +85,7 @@ type NavigationFlowField={nextHop:Int32Array;distance:Float64Array};
 const navigationFlowCache=new WeakMap<WorldXNavigationGrid,Map<number,NavigationFlowField>>();
 const NAV_DIRECTIONS=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]] as const;
 function directNavigationSegment(grid:WorldXNavigationGrid,from:number,to:number):boolean{
- const {columns,rows,cellSize}=grid,startCol=from%columns,startRow=Math.floor(from/columns),endCol=to%columns,endRow=Math.floor(to/columns);
+ const {columns,rows}=grid,startCol=from%columns,startRow=Math.floor(from/columns),endCol=to%columns,endRow=Math.floor(to/columns);
  const deltaCol=endCol-startCol,deltaRow=endRow-startRow,steps=Math.max(1,Math.ceil(Math.max(Math.abs(deltaCol),Math.abs(deltaRow))*4));
  let previous=from,previousCol=startCol,previousRow=startRow;
  for(let sample=1;sample<=steps;sample++){
