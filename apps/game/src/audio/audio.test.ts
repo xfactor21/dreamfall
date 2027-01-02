@@ -446,7 +446,8 @@ class FakeCtx{
   createStereoPanner(){return this.node()}
   createMediaElementSource(){return this.node()}
   createOscillator(){this.oscillators++;return this.node()}
-  createBufferSource(){return this.node()}\n  decodeAudioData(_data:ArrayBuffer){return Promise.resolve({duration:1} as AudioBuffer)}
+  createBufferSource(){return this.node()}
+  decodeAudioData(_data:ArrayBuffer){return Promise.resolve({duration:1} as AudioBuffer)}
   createBuffer(_c:number,len:number){
     return{getChannelData:()=>new Float32Array(len),
       copyToChannel(){}}}
