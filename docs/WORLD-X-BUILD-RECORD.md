@@ -95,3 +95,9 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Enemy fields include wave ID, behaviour and health; objective fields include objective type and target count; trigger fields include action and target ID; checkpoint and cutscene entities expose their corresponding semantic fields.
 - Fields write into the entity source metadata so the DREAMFALL adapter can preserve and export the authored values.
 - This is an initial semantic layer, not a complete mission graph, encounter editor or fully typed runtime adapter. Validation and integration tests remain required.
+
+
+## Route refinement milestone — 01.02
+- Added ordered waypoint reordering (up/down) to the route authoring panel.
+- Expanded structural validation with minimum waypoint count, unresolved route-section references and zero-length adjacent segment checks.
+- Route editing now supports X/Z, section assignment, append, delete and reorder; route export remains source-preserving.
