@@ -25,4 +25,13 @@ describe('WORLD.X terrain sculpt core',()=>{
  it('rejects invalid heightfield dimensions',()=>{
   expect(()=>sculptTerrain({...createTerrain(),heights:[0]},0,0,4,1,'raise')).toThrow('Invalid terrain heightfield');
  });
+ it('creates a persisted material palette and paints only within the brush radius',()=>{
+  const terrain=createTerrain(8,8,9);
+  expect(terrain.paint).toHaveLength(81);
+  expect(terrain.materials?.[1].name).toBe('Grass');
+  const painted=paintTerrain(terrain,0,0,2,1,1);
+  expect(painted.paint?.[40]).toBe(1);
+  expect(painted.paint?.[0]).toBe(0);
+  expect(painted.heights).toEqual(terrain.heights);
+ });
 });
