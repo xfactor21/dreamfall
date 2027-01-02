@@ -899,7 +899,7 @@ export class AudioEngine{
   /** Play an embedded WORLD.X zone loop through spatial and reverb buses. */
   setZoneAmbience(dataUrl:string|null,options?:{position?:Vec3Like;volume?:number;rolloff?:number;refDistance?:number;loop?:boolean;reverbSend?:number}){
     if(!dataUrl){this.zoneAmbience=null;this.zoneAmbienceToken++;this.fadeZoneAmbience();return}
-    if(!dataUrl.startsWith('data:audio/')||dataUrl.length>16_000_000)throw new Error('WORLD.X ambience must be an embedded audio data URL under 16 MB.');
+    if(!/^data:audio\/[a-z0-9.+-]+;base64,[a-z0-9+/]*={0,2}$/i.test(dataUrl)||dataUrl.length>16_000_000)throw new Error('WORLD.X ambience must be an embedded audio data URL under 16 MB.');
     const next={url:dataUrl,position:options?.position??{x:this.listener.x,y:this.listener.y,z:this.listener.z},volume:clamp01(options?.volume??0.7),rolloff:clamp(options?.rolloff??1,0,4),refDistance:clamp(options?.refDistance??8,1,40),loop:options?.loop??true,reverbSend:clamp01(options?.reverbSend??0.25)};
     if(this.zoneAmbience?.url===next.url&&this.zoneAmbience.loop===next.loop){this.zoneAmbience=next;this.updateZoneAmbienceSpatial();return}
     this.zoneAmbience=next;const token=++this.zoneAmbienceToken;this.fadeZoneAmbience();if(this.ctx)void this.loadZoneAmbience(token);
@@ -907,8 +907,10 @@ export class AudioEngine{
   private async loadZoneAmbience(token:number){
     const config=this.zoneAmbience,ctx=this.ctx,bus=this.ambientBus;if(!config||!ctx||!bus)return;
     try{
-      const response=await fetch(config.url);if(!response.ok)throw new Error('Audio asset request failed');
-      const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+      const separator=config.url.indexOf(',');if(separator<0)throw new Error('Invalid embedded audio data URL');
+      const binary=atob(config.url.slice(separator+1)),audioBytes=new Uint8Array(binary.length);
+      for(let index=0;index<binary.length;index++)audioBytes[index]=binary.charCodeAt(index);
+      const buffer=await ctx.decodeAudioData(audioBytes.buffer as ArrayBuffer);
       if(token!==this.zoneAmbienceToken||this.ctx!==ctx||!this.zoneAmbience)return;
       const source=ctx.createBufferSource();source.buffer=buffer;source.loop=config.loop;
       const gain=ctx.createGain();gain.gain.value=0;const panner=ctx.createStereoPanner();
