@@ -11,7 +11,9 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
   expect(validateWorldXRuntime(runtime)).toEqual([]);
   const applied=applyWorldXRuntime(level,runtime);
   expect(applied.level.title).toBe('WORLD.X Wonderland Test');
-  expect(applied.geometry.shapeLabel).toBe('WORLD.X authored geometry');\n  expect(applied.audioZones[0]?.reverb).toBe(.65);\n  expect(applied.level.sections.map(section=>section.id)).toEqual(level.sections.map(section=>section.id));
+  expect(applied.geometry.shapeLabel).toBe('WORLD.X authored geometry');
+  expect(applied.audioZones[0]?.reverb).toBe(.65);
+  expect(applied.level.sections.map(section=>section.id)).toEqual(level.sections.map(section=>section.id));
  });
  it('rejects malformed and cross-chapter runtime exports',()=>{
   expect(validateWorldXRuntime({schema:'bad',version:3})).not.toEqual([]);
