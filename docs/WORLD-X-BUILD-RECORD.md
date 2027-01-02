@@ -1,3 +1,13 @@
+## Build 7 — DREAMFALL runtime geometry integration — 01.02
+
+- WORLD.X and Windows desktop package versions are v0.1.6-dev; Build 7 (dev) is visible on the project hub and editor footer.
+- Added editor controls for importing the real DREAMFALL Chapter 4 runtime and exporting edited runtime data separately from placement JSON.
+- Runtime import now materializes mission sections, enemy spawns, wall barriers, bridge paths, flank routes, gameplay zones and landmarks as editable scene entities.
+- Bridges render as editable 3D path meshes; flank routes render as selectable path lines. Runtime geometry transforms export back to their source geometry records while preserving unknown fields.
+- Runtime export preserves the canonical Chapter 4 game route. Tests cover enemy spawn movement/deletion and bridge, flank, zone and landmark geometry round-trips.
+- Latest Linux CI on commit c6e8c90 passed: 31 WORLD.X tests, 4 desktop asset-path security tests, TypeScript typecheck and Vite production build.
+- Windows portable/NSIS/ZIP packaging is being validated by the new Windows CI job. A successful artifact and hands-on desktop/browser runtime QA are not yet claimed.
+
 # WORLD.X — Build Record
 Date: 01.02
 Branch: `worldx-editor-foundation-01`
