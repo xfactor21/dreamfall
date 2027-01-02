@@ -40,7 +40,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --no-frozen-lockfile
       - run: node --test apps/worldx-desktop/src/projectPaths.test.cjs
-      - run: pnpm exec vitest run apps/worldx/src apps/game/src/worlds/linear/worldxRuntime.test.ts apps/game/src/audio/audio.test.ts apps/game/src/bots/bots.test.ts
+      - run: pnpm exec vitest run apps/worldx/src apps/game/src/worlds/linear/worldxRuntime.test.ts apps/game/src/worlds/linear/worldxTerrain.test.ts apps/game/src/audio/audio.test.ts apps/game/src/bots/bots.test.ts
       - run: pnpm --filter @planetx/worldx typecheck
       - run: pnpm --filter @dreamfall/game typecheck
       - run: pnpm --filter @planetx/worldx build
