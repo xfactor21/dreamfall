@@ -12,6 +12,7 @@ import {proceduralEnemy,enemyVisualSpec,
 import {ASSET_MANIFEST} from '../assets/manifest';
 import {collectEnemyParts,animateEnemyParts,resetEnemyParts,
   disposeEnemySkin,type EnemyAnimPart} from '../characters/enemyRig';
+import type {WorldXNavigationGrid} from '../worlds/linear/worldxRuntime';
 
 /** Bot FSM enemies (upgraded from target dummies; class/exports kept for
  *  Game.ts compatibility). States: patrol → engage → strafe → cover →
