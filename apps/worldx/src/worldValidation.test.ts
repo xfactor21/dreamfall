@@ -53,4 +53,12 @@ describe('WORLD.X project validation',()=>{
   expect(issues).toContain('Entity 0 aggression must be between 0 and 1.');
   expect(issues).toContain('Entity 0 spawn count must be a positive integer.');
  });
+ it('rejects invalid material, light and audio values',()=>{
+  const world=createWorld();
+  world.entities=[{id:'zone',name:'Audio Zone',kind:'zone',transform:{x:0,y:0,z:0,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1},visible:true,locked:false,color:'#22d3ee',layer:'World',source:{volume:1.5,range:-2,material:{roughness:1.4}}}];
+  const issues=validateWorldDocument(world).issues;
+  expect(issues).toContain('Entity 0 audio volume must be between 0 and 1.');
+  expect(issues).toContain('Entity 0 source range cannot be negative.');
+  expect(issues).toContain('Entity 0 material roughness must be between 0 and 1.');
+ });
 });
