@@ -1,3 +1,10 @@
+## Build 13 — engine-neutral navigation grid export — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.12-dev; Build 13 (dev).
+- Navigation analysis now returns a versioned `worldx-navigation-grid/v1` document with grid origin, cell size, dimensions, walkable mask, agent radius, slope limit, reachable path, distance and issue metrics.
+- Added an EXPORT GRID action in AI & Nav so the analyzed grid can be consumed by an engine or further tooling.
+- Added schema assertions to navigation tests. Build 13 has not yet been covered by CI; do not claim validation or Windows packaging until a fresh run passes.
+
 ## Build 12 — self-contained glTF dependency bundles — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.11-dev; Build 12 (dev).
