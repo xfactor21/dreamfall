@@ -13,6 +13,9 @@ export function importDreamfallPlacement(raw:PlacementDoc):WorldDocument{
 export function exportDreamfallPlacement(doc:WorldDocument):PlacementDoc{
  const payload=doc.source?.payload as PlacementDoc|undefined;if(!payload)throw new Error('This project has no Dreamfall placement source.');
  const current=new Map(doc.entities.map(e=>[e.id,e]));
- const items=payload.items.map(item=>{const e=current.get(item.id);if(!e)return item;return {...item,label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,rotDeg:e.transform.ry*180/Math.PI,w:e.transform.sx*3,d:e.transform.sz*3,layer:e.layer,canon:e.canon,sectionId:e.sectionId};});
+ const seen=new Set<string>();
+ const items=payload.items.flatMap(item=>{const e=current.get(item.id);if(!e)return [];seen.add(item.id);return [{...item,label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,rotDeg:e.transform.ry*180/Math.PI,w:e.transform.sx*3,d:e.transform.sz*3,layer:e.layer,canon:e.canon,sectionId:e.sectionId}];});
+ const sourceTypes:Record<EntityKind,string>={mesh:'asset',enemy:'enemy',objective:'objective',trigger:'trigger',pickup:'pickup',cover:'cover',zone:'zone',secret:'secret',start:'start',finish:'finish',light:'asset',camera:'asset'};
+ for(const e of doc.entities){if(seen.has(e.id))continue;items.push({id:e.id,type:sourceTypes[e.kind],label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,layer:e.layer,canon:e.canon,sectionId:e.sectionId,...(e.source??{})});}
  return {...payload,title:doc.name,items};
 }
