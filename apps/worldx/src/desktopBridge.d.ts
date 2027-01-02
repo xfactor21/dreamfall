@@ -12,6 +12,7 @@ declare global {
    newProject:()=>Promise<boolean>;
    listRecentProjects:()=>Promise<Array<{path:string;name:string;updatedAt:string;lastOpenedAt:string}>>;
    openRecentProject:(projectFile:string)=>Promise<WorldDocument|null>;
+   listAssets:()=>Promise<Array<{id:string;filename:string;relativePath:string;mimeType:string;size:number;importedAt:string}>>;
   };
  }
 }
