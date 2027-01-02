@@ -2,10 +2,12 @@ import type {WorldDocument,WorldEntity} from './worldSchema';
 import {terrainHeightAt} from './terrain';
 
 export interface NavigationPoint {x:number;y:number;z:number}
+export interface NavigationPolygon {vertices:[NavigationPoint,NavigationPoint,NavigationPoint,NavigationPoint];cellCount:number}
 export interface NavigationResult {
-  schema:'worldx-navigation-grid/v1';
+  schema:'worldx-navigation-grid/v2';
   origin:{x:number;z:number};
   walkableMask:number[];
+  polygons:NavigationPolygon[];
   agentRadius:number;
   maxSlope:number;
   reachable:boolean;
@@ -75,5 +77,20 @@ export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35,m
   }
   let pathDistance=0;for(let i=1;i<path.length;i++)pathDistance+=Math.hypot(path[i]!.x-path[i-1]!.x,path[i]!.z-path[i-1]!.z);
   const reachableCount=parents.reduce((total,parent)=>total+(parent!==-1?1:0),0);
-  return {schema:'worldx-navigation-grid/v1',origin:{x:minX,z:minZ},walkableMask:Array.from(walkable),agentRadius:safeClearance,maxSlope:safeMaxSlope,reachable:path.length>0,path,pathDistance,reachablePercent:walkableCount?reachableCount/walkableCount*100:0,walkableCount,blockedCount,columns,rows,cellSize:size,issues};
+  const rectangles=new Map<string,{startCol:number;endCol:number;startRow:number;endRow:number}>(),completed:Array<{startCol:number;endCol:number;startRow:number;endRow:number}>=[];
+  for(let row=0;row<=rows;row++){
+    const runs:Array<{start:number;end:number}>=[];
+    if(row<rows){let col=0;while(col<columns){while(col<columns&&!walkable[row*columns+col])col++;if(col>=columns)break;const start=col;while(col+1<columns&&walkable[row*columns+col+1])col++;runs.push({start,end:col});col++}}
+    const next=new Map<string,{startCol:number;endCol:number;startRow:number;endRow:number}>();
+    for(const run of runs){const key=run.start+':'+run.end,previous=rectangles.get(key);next.set(key,previous?{...previous,endRow:row}:{startCol:run.start,endCol:run.end,startRow:row,endRow:row})}
+    for(const [key,rectangle] of rectangles)if(!next.has(key))completed.push(rectangle);
+    rectangles.clear();for(const [key,rectangle] of next)rectangles.set(key,rectangle);
+  }
+  for(const rectangle of rectangles.values())completed.push(rectangle);
+  const polygons:NavigationPolygon[]=completed.map(rectangle=>{
+    const left=minX+(rectangle.startCol-.5)*size,right=minX+(rectangle.endCol+.5)*size,top=minZ+(rectangle.startRow-.5)*size,bottom=minZ+(rectangle.endRow+.5)*size;
+    const height=(x:number,z:number)=>terrain?terrainHeightAt(terrain,x,z):0;
+    return {vertices:[{x:left,y:height(left,top),z:top},{x:right,y:height(right,top),z:top},{x:right,y:height(right,bottom),z:bottom},{x:left,y:height(left,bottom),z:bottom}],cellCount:(rectangle.endCol-rectangle.startCol+1)*(rectangle.endRow-rectangle.startRow+1)};
+  });
+  return {schema:'worldx-navigation-grid/v2',origin:{x:minX,z:minZ},walkableMask:Array.from(walkable),polygons,agentRadius:safeClearance,maxSlope:safeMaxSlope,reachable:path.length>0,path,pathDistance,reachablePercent:walkableCount?reachableCount/walkableCount*100:0,walkableCount,blockedCount,columns,rows,cellSize:size,issues};
 }
