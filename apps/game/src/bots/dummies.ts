@@ -96,6 +96,10 @@ function buildNavigationFlowField(grid:WorldXNavigationGrid,goal:number):Navigat
    if(fromCol<0||fromRow<0||fromCol>=grid.columns||fromRow>=grid.rows)continue;
    const from=fromRow*grid.columns+fromCol;
    if(grid.walkableMask[from]!==1||!((grid.edgeMask[from]??0)&(1<<directionIndex)))continue;
+   if(dx!==0&&dz!==0){
+    const sideX=fromRow*grid.columns+(fromCol+dx),sideZ=(fromRow+dz)*grid.columns+fromCol;
+    if(grid.walkableMask[sideX]!==1||grid.walkableMask[sideZ]!==1)continue;
+   }
    const step=grid.cellSize*(dx!==0&&dz!==0?Math.SQRT2:1),candidate=current.cost+step;
    if(candidate>=distance[from]!)continue;
    distance[from]=candidate;nextHop[from]=current.index;push({index:from,cost:candidate});
