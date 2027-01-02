@@ -10,6 +10,9 @@ export interface WorldXRuntimeExport {
  geometry:ChapterGeometry;
  schematic?:unknown;
  relicAnchors?:unknown[];
+ audioZones?:WorldXAudioZone[];
+ missionGraph?:unknown;
+ navigation?:WorldXNavigationGrid|null;
  placement?:unknown;
 }
 export interface AppliedWorldXRuntime {level:LinearLevel;geometry:ChapterGeometry;audioZones:WorldXAudioZone[];navigation?:WorldXNavigationGrid}
