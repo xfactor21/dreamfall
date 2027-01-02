@@ -845,7 +845,7 @@ export function App(){
         <div className="worldx-runtime-import">
           <input ref={worldxRuntimeInputRef} type="file" accept=".json,application/json" hidden
             onChange={event=>{importWorldXRuntimeFile(event.currentTarget.files?.[0]);event.currentTarget.value=''}}/>
-          <div><b>WORLD.X LEVEL OVERRIDE</b><small>{worldxRuntimeName?'Loaded: '+worldxRuntimeName+' · Chapter '+Number((worldxRuntime as {level:{chapter:number}}).level.chapter):'Import an authored WORLD.X runtime JSON to play its edited level, geometry and encounters.'}</small></div>
+          <div><b>WORLD.X LEVEL OVERRIDE</b><small>{worldxRuntime!==undefined&&worldxRuntime!==null?'Loaded: '+(worldxRuntimeName||'WORLD.X runtime')+' · Chapter '+Number((worldxRuntime as {level:{chapter:number}}).level.chapter):'Import an authored WORLD.X runtime JSON to play its edited level, geometry and encounters.'}</small></div>
           <button onClick={()=>worldxRuntimeInputRef.current?.click()}>IMPORT JSON</button>
           {worldxRuntime!==undefined&&<button onClick={clearWorldXRuntime}>CLEAR</button>}
         </div>
