@@ -34,7 +34,7 @@ describe('WORLD.X navigation analysis',()=>{
   ];
   const result=analyzeNavigation(world,1,.4);
   expect(result.reachable).toBe(false);
-  expect(result.issues).toContain('No walkable route connects the start and finish markers.');
+  expect(result.issues).toContain('No walkable route connects the start and finish markers under the agent step and slope limits.');
  });
  it('reports missing start and finish markers without crashing',()=>{
   const result=analyzeNavigation(createWorld());
@@ -70,7 +70,7 @@ describe('WORLD.X navigation analysis',()=>{
 
  it('blocks step discontinuities above the configured agent step height',()=>{
   const world=createWorld(),terrain=createTerrain(20,20,11);
-  terrain.heights=terrain.heights.map((_,index)=>Math.floor(index/terrain.resolution)<5?0:2);
+  terrain.heights=terrain.heights.map((_,index)=>index%terrain.resolution<5?0:2);
   world.terrain=terrain;
   world.entities=[
    {id:'start',name:'Start',kind:'start',transform:{...identityTransform(),x:-4,z:0},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
