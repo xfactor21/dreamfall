@@ -1,3 +1,12 @@
+## Build 19 — nav flow fields and embedded spatial audio — 01.02
+
+- WORLD.X + desktop shell v0.1.18-dev · Build 19.
+- Five per-material diffuse texture layers remain independently textured and blended from normalized vertex weights in the viewport shader.
+- Navigation adds explicit mesh obstacle flags, gradient-magnitude slope limits, directed polygon adjacency and a shared reverse-Dijkstra flow field for DREAMFALL bots. The editor still bakes a heightfield-derived grid/polygon graph, not a Recast/Detour navmesh; dynamic crowd avoidance and off-mesh links remain future work.
+- Audio-zone runtime export now embeds project-local clips (8 MB each / 10 MB total) in validated data URLs. DREAMFALL plays the clips with stereo spatialization, distance rolloff, looping, fade transitions and the existing convolver reverb.
+- Mission/AI execution is being hardened: runtime section order/spawns feed LinearDirector and Dummies; bound generic nodes and explicit branch rejection are the remaining mission graph gate.
+- Build 19 CI is pending; Build 18 main CI passed Linux validation and Windows package smoke-test.
+
 # WORLD.X — Game World Production Studio
 Version: 0.1 planning baseline
 Date: 01.02
