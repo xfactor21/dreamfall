@@ -7,6 +7,7 @@ declare global {
    saveProjectAs:(document:WorldDocument)=>Promise<{saved:boolean;path?:string;message?:string}>;
    backupProject:()=>Promise<{saved:boolean;path?:string;message?:string}>;
    importAsset:()=>Promise<{saved:boolean;message?:string;id?:string;filename?:string;relativePath?:string;mimeType?:string;size?:number;importedAt?:string;dependencies?:Array<{uri:string;relativePath:string;mimeType:string}>}>;
+   importAudioAsset:()=>Promise<{saved:boolean;message?:string;id?:string;filename?:string;relativePath?:string;mimeType?:string;size?:number;importedAt?:string}>;
    readAsset:(relativePath:string)=>Promise<Uint8Array|null>;
    writeRecovery:(document:WorldDocument)=>Promise<{saved:boolean}>;
    readRecovery:()=>Promise<{schema:string;savedAt:string;projectPath:string;document:unknown}|null>;
