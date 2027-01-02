@@ -92,6 +92,22 @@ ipcMain.handle('worldx:import-audio-asset',async()=>{
  }catch(error){return {saved:false,message:String(error)}}
 });
 
+ipcMain.handle('worldx:import-texture-asset',async()=>{
+ if(!currentProjectPath)return {saved:false,message:'Save the project first so textures can be stored inside it.'};
+ const result=await dialog.showOpenDialog(win,{title:'Import terrain texture into WORLD.X project',properties:['openFile'],filters:[{name:'Image textures',extensions:['png','jpg','jpeg','webp','tif','tiff','bmp','ktx2']}]});
+ if(result.canceled||!result.filePaths[0])return {saved:false,message:'Texture import cancelled.'};
+ try{
+  const imported=await importProjectAsset(result.filePaths[0],currentProjectPath);
+  const manifestPath=path.join(path.dirname(currentProjectPath),'assets','worldx-assets.json');
+  let manifest={schema:'worldx-asset-registry/v1',assets:[]};
+  try{manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'))}catch{}
+  if(!Array.isArray(manifest.assets))manifest.assets=[];
+  const asset={id:randomUUID(),...imported,importedAt:new Date().toISOString()};
+  manifest.assets.push(asset);
+  await fs.writeFile(manifestPath,JSON.stringify(manifest,null,2),'utf8');
+  return {saved:true,...asset};
+ }catch(error){return {saved:false,message:String(error)}}
+});
 ipcMain.handle('worldx:read-asset',async(_event,relativePath)=>{
  if(!currentProjectPath)return null;
  const target=await resolveProjectAssetPath(currentProjectPath,relativePath);
