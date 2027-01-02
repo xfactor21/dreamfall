@@ -115,3 +115,7 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Clicking the terrain surface applies an undoable sculpt operation; terrain data is included in WORLD.X project JSON.
 - This is the first terrain authoring slice. Paint/material layers, erosion, scatter, tiled terrain, collision and export conditioning remain open.
 - Automated terrain unit tests were added; CI verification is pending.
+
+
+## CI test coverage update — 01.02
+- Expanded the WORLD.X CI test command from the placement adapter file alone to the full apps/worldx/src test directory, so terrain and future editor unit tests are included automatically.
