@@ -24,23 +24,24 @@ export interface NavigationResult {
  issues:string[];
 }
 
-function isBlocked(x:number,z:number,entities:WorldEntity[],clearance:number):boolean{
+function isBlocked(x:number,z:number,entities:WorldEntity[],clearance:number,agentHeight:number):boolean{
  return entities.some(entity=>{
   if(!entity.visible||(entity.kind!=='barrier'&&entity.kind!=='cover'))return false;
+  if(Math.max(.1,entity.transform.sy*3)<agentHeight*.45)return false;
   const dx=x-entity.transform.x,dz=z-entity.transform.z,cos=Math.cos(entity.transform.ry),sin=Math.sin(entity.transform.ry);
   const localX=dx*cos+dz*sin,localZ=-dx*sin+dz*cos;
   const length=Math.max(.1,entity.transform.sx*3),width=Math.max(.1,entity.transform.sz*3);
   return Math.abs(localX)<=length/2+clearance&&Math.abs(localZ)<=width/2+clearance;
  });
 }
-function smoothPath(path:NavigationPoint[],cellSize:number,walkable:Uint8Array,columns:number,rows:number,minX:number,minZ:number,terrain:WorldDocument['terrain']):NavigationPoint[]{
+function smoothPath(path:NavigationPoint[],cellSize:number,walkable:Uint8Array,columns:number,rows:number,minX:number,minZ:number,terrain:WorldDocument['terrain'],maxStep:number):NavigationPoint[]{
  if(path.length<3)return path;
  const clear=(a:NavigationPoint,b:NavigationPoint)=>{
   const distance=Math.hypot(b.x-a.x,b.z-a.z),steps=Math.max(1,Math.ceil(distance/(cellSize*.4)));
   for(let i=1;i<steps;i++){
    const t=i/steps,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t,col=Math.round((x-minX)/cellSize),row=Math.round((z-minZ)/cellSize);
    if(col<0||row<0||col>=columns||row>=rows||!walkable[row*columns+col])return false;
-   if(terrain&&Math.abs(terrainHeightAt(terrain,x,z)-terrainHeightAt(terrain,a.x+(b.x-a.x)*(i-1)/steps,a.z+(b.z-a.z)*(i-1)/steps))>cellSize*.4)return false;
+   if(terrain&&Math.abs(terrainHeightAt(terrain,x,z)-terrainHeightAt(terrain,a.x+(b.x-a.x)*(i-1)/steps,a.z+(b.z-a.z)*(i-1)/steps))>maxStep)return false;
   }
   return true;
  };
@@ -48,11 +49,11 @@ function smoothPath(path:NavigationPoint[],cellSize:number,walkable:Uint8Array,c
  while(anchor<path.length-1){let candidate=path.length-1;while(candidate>anchor+1&&!clear(path[anchor]!,path[candidate]!))candidate--;output.push(path[candidate]!);anchor=candidate}
  return output;
 }
-function rectangleBake(walkable:Uint8Array,columns:number,rows:number,minX:number,minZ:number,size:number,terrain:WorldDocument['terrain']):NavigationPolygon[]{
+function rectangleBake(walkable:Uint8Array,columns:number,rows:number,minX:number,minZ:number,size:number,terrain:WorldDocument['terrain'],maxStep:number):NavigationPolygon[]{
  const visited=new Uint8Array(walkable.length),polygons:NavigationPolygon[]=[];
  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
   const origin=row*columns+col;if(!walkable[origin]||visited[origin])continue;
-  let endCol=col;while(endCol+1<columns&&walkable[row*columns+endCol+1]&&!visited[row*columns+endCol+1])endCol++;
+  let endCol=col;while(endCol+1<columns&&walkable[row*columns+endCol+1]&&!visited[row*columns+endCol+1]&&(!terrain||Math.abs(terrainHeightAt(terrain,minX+(endCol+1)*size,minZ+row*size)-terrainHeightAt(terrain,minX+endCol*size,minZ+row*size))<=maxStep))endCol++;
   let endRow=row;
   rowExpand:while(endRow+1<rows){for(let x=col;x<=endCol;x++){const index=(endRow+1)*columns+x;if(!walkable[index]||visited[index])break rowExpand}endRow++}
   for(let y=row;y<=endRow;y++)for(let x=col;x<=endCol;x++)visited[y*columns+x]=1;
@@ -75,7 +76,7 @@ export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35,m
  const pointAt=(index:number):NavigationPoint=>{const row=Math.floor(index/columns),col=index%columns,x=minX+col*size,z=minZ+row*size;return {x,y:terrain?terrainHeightAt(terrain,x,z):0,z}};
  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
   const index=row*columns+col,point=pointAt(index);
-  if(isBlocked(point.x,point.z,entities,safeClearance)){blockedCount++;continue}
+  if(isBlocked(point.x,point.z,entities,safeClearance,safeAgentHeight)){blockedCount++;continue}
   if(terrain){
    const slopeX=Math.abs(terrainHeightAt(terrain,point.x+size,point.z)-terrainHeightAt(terrain,point.x-size,point.z))/(2*size),slopeZ=Math.abs(terrainHeightAt(terrain,point.x,point.z+size)-terrainHeightAt(terrain,point.x,point.z-size))/(2*size);
    if(Math.max(slopeX,slopeZ)>safeMaxSlope){blockedCount++;continue}
@@ -94,7 +95,7 @@ export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35,m
  if(startIndex>=0&&finishIndex>=0&&walkable[startIndex]&&walkable[finishIndex]){
   gScore[startIndex]=0;push({index:startIndex,f:heuristic(startIndex)});
   const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
-  while(open.length){const current=pop().index;if(closed[current])continue;if(current===finishIndex)break;closed[current]=1;const row=Math.floor(current/columns),col=current%columns;
+  while(open.length){const current=pop().index;if(closed[current])continue;closed[current]=1;const row=Math.floor(current/columns),col=current%columns;
    for(const [dx,dz] of directions){const nx=col+dx,nz=row+dz;if(nx<0||nz<0||nx>=columns||nz>=rows)continue;const next=nz*columns+nx;if(!walkable[next]||closed[next])continue;if(dx!==0&&dz!==0&&(!walkable[row*columns+nx]||!walkable[nz*columns+col]))continue;
     const heightA=terrain?terrainHeightAt(terrain,minX+col*size,minZ+row*size):0,heightB=terrain?terrainHeightAt(terrain,minX+nx*size,minZ+nz*size):0,step=Math.abs(heightB-heightA);if(step>safeMaxStep)continue;
     const distance=size*(dx!==0&&dz!==0?Math.SQRT2:1),slope=distance?step/distance:0,cost=distance*(1+slope*.2),tentative=gScore[current]!+cost;if(tentative>=gScore[next]!)continue;parents[next]=current;gScore[next]=tentative;push({index:next,f:tentative+heuristic(next)});
@@ -103,9 +104,9 @@ export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35,m
  }
  let path:NavigationPoint[]=[];
  if(startIndex>=0&&finishIndex>=0&&parents[finishIndex]!==-1||startIndex===finishIndex&&startIndex>=0&&walkable[startIndex]){
-  const reverse:number[]=[finishIndex];let cursor=finishIndex;while(cursor!==startIndex){cursor=parents[cursor]!;if(cursor<0)break;reverse.push(cursor)}if(reverse[reverse.length-1]===startIndex)path=smoothPath(reverse.reverse().map(pointAt),size,walkable,columns,rows,minX,minZ,terrain);
+  const reverse:number[]=[finishIndex];let cursor=finishIndex;while(cursor!==startIndex){cursor=parents[cursor]!;if(cursor<0)break;reverse.push(cursor)}if(reverse[reverse.length-1]===startIndex)path=smoothPath(reverse.reverse().map(pointAt),size,walkable,columns,rows,minX,minZ,terrain,safeMaxStep);
  }else if(startIndex>=0&&finishIndex>=0&&walkable[startIndex]&&walkable[finishIndex])issues.push('No walkable route connects the start and finish markers under the agent step and slope limits.');
  let pathDistance=0;for(let i=1;i<path.length;i++)pathDistance+=Math.hypot(path[i]!.x-path[i-1]!.x,path[i]!.z-path[i-1]!.z);
- const reachableCount=closed.reduce((total,value)=>total+(value?1:0),0),polygons=rectangleBake(walkable,columns,rows,minX,minZ,size,terrain);
+ const reachableCount=closed.reduce((total,value)=>total+(value?1:0),0),polygons=rectangleBake(walkable,columns,rows,minX,minZ,size,terrain,safeMaxStep);
  return {schema:'worldx-navigation-grid/v3',origin:{x:minX,z:minZ},walkableMask:Array.from(walkable),polygons,agentRadius:safeClearance,agentHeight:safeAgentHeight,maxSlope:safeMaxSlope,maxStep:safeMaxStep,reachable:path.length>0,path,pathDistance,reachablePercent:walkableCount?reachableCount/walkableCount*100:0,walkableCount,blockedCount,columns,rows,cellSize:size,issues};
 }
