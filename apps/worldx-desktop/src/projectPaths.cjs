@@ -110,7 +110,25 @@ async function importProjectAsset(sourceFile, projectFile) {
     }
     await fs.copyFile(realSource, destination);
     const stat = await fs.stat(destination);
-    return { filename, relativePath: 'assets/' + bundleName + '/' + filename, mimeType: assetMimeType(destination), size: stat.size, dependencies };
+    const asset = { id: randomUUID(), filename, relativePath: 'assets/' + bundleName + '/' + filename, mimeType: assetMimeType(destination), size: stat.size, dependencies, importedAt: new Date().toISOString() };
+    const manifestPath = path.join(assetDirectory, 'worldx-assets.json');
+    let manifest = { schema: 'worldx-asset-registry/v1', assets: [] };
+    try {
+      manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+      if (!manifest || manifest.schema !== 'worldx-asset-registry/v1' || !Array.isArray(manifest.assets)) throw new Error('Asset registry has an unsupported or invalid format.');
+    } catch (error) {
+      if (error && error.code !== 'ENOENT') throw error;
+    }
+    manifest.assets.push(asset);
+    const temporaryManifest = manifestPath + '.' + randomUUID() + '.tmp';
+    try {
+      await fs.writeFile(temporaryManifest, JSON.stringify(manifest, null, 2), { flag: 'wx' });
+      await fs.rename(temporaryManifest, manifestPath);
+    } catch (error) {
+      await fs.rm(temporaryManifest, { force: true });
+      throw error;
+    }
+    return asset;
   } catch (error) {
     await fs.rm(bundleRoot, { recursive: true, force: true });
     throw error;
