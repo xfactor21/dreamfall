@@ -170,7 +170,7 @@ export const WEAPON_VOICES:Record<string,WeaponVoiceId>={
   'pulse-rifle':'pulse','scattergun':'scatter','keytar-blaster':'keytar',
   'monolith-lance':'lance','glitch-smg':'smg','echo-burst-rifle':'burst',
   'comet-bazooka':'bazooka','nightmare-sword':'sword','prism-beam':'beam',
-  'chaos-sparkler':'sparkler', 'x-shuriken-launcher':'xshuriken', 'void-needle':'needle', 'gear-repeater':'gear', 'spore-burster':'spore', 'obsidian-shardcaster':'shard', 'dread-talon':'talon', 'dream-popper':'popper', 'heart-lance':'heart', 'starlight-aria':'aria', 'wake-cannon':'wake', 'channel-zapper':'zapper', 'mirror-shard-fan':'mirror', 'x-mic-cannon':'mic','throwable-axes':'axe','chrono-loom':'chrono',
+  'chaos-sparkler':'sparkler', 'x-shuriken-launcher':'xshuriken', 'void-needle':'needle', 'gear-repeater':'gear', 'spore-burster':'spore', 'obsidian-shardcaster':'shard', 'dread-talon':'talon', 'dream-popper':'popper', 'heart-lance':'heart','heart-x-finger-gun':'heart', 'starlight-aria':'aria', 'wake-cannon':'wake', 'channel-zapper':'zapper', 'mirror-shard-fan':'mirror', 'x-mic-cannon':'mic','throwable-axes':'axe','chrono-loom':'chrono',
   'void-aquarium':'aquarium','crown-of-teeth':'crown',
 };
 export function weaponVoiceFor(weaponId?:string):WeaponVoiceId{
