@@ -22,3 +22,5 @@
 .wx-mission-link button{padding:4px 7px}
 
 .wx-nav{overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none}.wx-nav::-webkit-scrollbar{display:none}.wx-nav button{flex:0 0 auto}
+
+.wx-mission-analysis{display:grid;gap:8px;padding:10px;border:1px solid rgba(139,92,246,.28);border-radius:12px;background:rgba(10,14,28,.56)}.wx-mission-preview{display:grid;gap:8px;padding:10px;border-radius:10px;background:rgba(34,211,238,.08);border:1px solid rgba(34,211,238,.28)}.wx-mission-preview>b{font-size:14px}.wx-mission-preview>span{font-size:10px;letter-spacing:.12em;color:#22d3ee}.wx-mission-preview>p{margin:0;color:var(--wx-muted);font-size:12px;line-height:1.45}
