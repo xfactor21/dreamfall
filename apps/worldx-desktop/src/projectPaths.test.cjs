@@ -68,3 +68,11 @@ test('does not copy assets when Save As stays in the same project folder', async
   await fs.mkdir(path.join(root, 'assets'));
   assert.equal(await copyProjectAssets(projectFile, path.join(root, 'world-copy.json')), false);
 });
+
+test('refuses to copy a project assets symlink that escapes the source folder', async () => {
+  const { root, projectFile } = await fixture();
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'worldx-copy-outside-'));
+  await fs.writeFile(path.join(outside, 'escape.glb'), 'glb');
+  await fs.symlink(outside, path.join(root, 'assets'), 'dir');
+  await assert.rejects(copyProjectAssets(projectFile, path.join(root, 'copy', 'world-copy.json')), /outside the project root/);
+});
