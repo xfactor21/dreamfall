@@ -315,3 +315,14 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Added a functional Build tool panel for blockout objects, gameplay markers and terrain creation. Navigation is horizontally scrollable on narrow viewports.
 - Project validation now checks material, lighting, audio and gameplay numeric ranges.
 - These are authored editor systems; DREAMFALL runtime mapping and playtesting remain unverified. Latest CI/desktop packaging is still required.
+
+
+## Build 19 — final runtime round-trip hardening
+
+- WORLD.X runtime JSON import now validates the runtime envelope, imports the placement document, restores the authored terrain (including embedded base/per-layer texture data), audio zones, mission graph and navigation result, and keeps embedded assets out of duplicate placement/source payloads.
+- Runtime export embeds project-local terrain/audio assets, enforces 8 MB per asset, 10 MB combined source assets and a 20 MB complete runtime JSON ceiling, validates the payload, and runs the same DREAMFALL runtime compiler before download.
+- DREAMFALL Campaign runtime import persists bundles in IndexedDB, not localStorage, so the 20 MB import limit is not defeated by localStorage quota.
+- Runtime terrain sampling is bilinear for both height and normalized material weights; the game ground mesh uses the authored heightfield and a five-layer material shader with UV scale, rotation and offset.
+- Audio-zone runtime rotation is degrees; WORLD.X converts to/from its internal radians. Embedded audio is previewable after runtime import.
+- Tests cover terrain sampling/weights, runtime terrain validation/application, editor runtime terrain/audio/mission round-trip, embedded texture clearing/replacement, audio rotation conversion, audio bundle validation, mission graph execution/rejection and AI navigation.
+- Build 19 Linux CI passed on functional head `31e9c6a9` before the final texture-lifecycle/rotation/export-size follow-ups. A fresh CI run on the latest branch head is the release gate; Windows packaging from the prior run is still in progress.
