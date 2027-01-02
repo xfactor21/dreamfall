@@ -7,6 +7,7 @@ export interface NavigationResult {
  schema:'worldx-navigation-grid/v4';
  origin:{x:number;z:number};
  walkableMask:number[];
+ edgeMask:number[];
  polygons:NavigationPolygon[];
  agentRadius:number;
  agentHeight:number;
