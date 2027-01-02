@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {createTerrain,paintTerrain,sculptTerrain,terrainHeightAt} from './terrain';
+import {createTerrain,paintTerrain,sculptTerrain,terrainHeightAt,updateTerrainTexture} from './terrain';
 
 describe('WORLD.X terrain sculpt core',()=>{
  it('creates a valid flat heightfield',()=>{
@@ -47,4 +47,21 @@ describe('WORLD.X terrain sculpt core',()=>{
   expect(layered.weights?.[40]?.[1]).toBeCloseTo(.25);
   expect(layered.weights?.[40]?.[2]).toBeCloseTo(.5);
  });
+ it('stores a safe project-relative terrain texture and UV settings',()=>{
+  const terrain=createTerrain(),textured=updateTerrainTexture(terrain,{textureAsset:'assets/textures/ground.png',textureMimeType:'image/png',uvScale:8,uvRotation:45,uvOffsetX:.25,uvOffsetY:-.5});
+  expect(textured.textureAsset).toBe('assets/textures/ground.png');
+  expect(textured.uvScale).toBe(8);
+  expect(textured.uvRotation).toBe(45);
+  expect(textured.uvOffsetX).toBe(.25);
+  expect(textured.uvOffsetY).toBe(-.5);
+  expect(terrain.textureAsset).toBeUndefined();
+ });
+ it('rejects unsafe texture paths, non-image assets and invalid UV ranges',()=>{
+  const terrain=createTerrain();
+  expect(()=>updateTerrainTexture(terrain,{textureAsset:'../outside.png'})).toThrow('safe project-relative');
+  expect(()=>updateTerrainTexture(terrain,{textureAsset:'assets/ground.mp3',textureMimeType:'audio/mpeg'})).toThrow('image asset');
+  expect(()=>updateTerrainTexture(terrain,{uvScale:0})).toThrow('UV scale');
+  expect(()=>updateTerrainTexture(terrain,{uvRotation:720})).toThrow('UV rotation');
+ });
+
 });
