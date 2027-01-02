@@ -836,7 +836,8 @@ export function buildLinearMap(world:World,level:LinearLevel,geometryOverride?:C
       });
       groundMaterial.onBeforeCompile=shader=>{
         const rotation=THREE.MathUtils.degToRad(terrainOverride.uvRotation??0),cos=Math.cos(rotation),sin=Math.sin(rotation);
-        shader.uniforms.worldxUvRotation={value:new THREE.Matrix2().set(cos,-sin,sin,cos)};
+        shader.uniforms.worldxUvCos={value:cos};
+        shader.uniforms.worldxUvSin={value:sin};
         shader.uniforms.worldxUvOffset={value:new THREE.Vector2(terrainOverride.uvOffsetX??0,terrainOverride.uvOffsetY??0)};
         for(let index=0;index<5;index++){
           const material=layerMaterials[index],scale=Math.max(.1,Number(material?.uvScale??terrainOverride.uvScale??4));
@@ -876,7 +877,8 @@ uniform vec2 worldxUvScale1;
 uniform vec2 worldxUvScale2;
 uniform vec2 worldxUvScale3;
 uniform vec2 worldxUvScale4;
-uniform mat2 worldxUvRotation;
+uniform float worldxUvCos;
+uniform float worldxUvSin;
 uniform vec2 worldxUvOffset;
 varying vec4 vWorldXWeights0;
 varying float vWorldXWeight4;
@@ -884,7 +886,8 @@ varying vec2 vWorldXUv;`);
         shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
 vec4 worldxWeights=vWorldXWeights0;
 float worldxTotal=max(dot(worldxWeights,vec4(1.0))+vWorldXWeight4,0.0001);
-vec2 worldxUv=worldxUvRotation*(vWorldXUv-vec2(0.5))+vec2(0.5)+worldxUvOffset;
+vec2 worldxCentered=vWorldXUv-vec2(0.5);
+vec2 worldxUv=vec2(worldxCentered.x*worldxUvCos-worldxCentered.y*worldxUvSin,worldxCentered.x*worldxUvSin+worldxCentered.y*worldxUvCos)+vec2(0.5)+worldxUvOffset;
 vec3 worldxLayer0=mix(worldxColor0,texture2D(worldxMap0,worldxUv*worldxUvScale0).rgb,worldxHasMap0);
 vec3 worldxLayer1=mix(worldxColor1,texture2D(worldxMap1,worldxUv*worldxUvScale1).rgb,worldxHasMap1);
 vec3 worldxLayer2=mix(worldxColor2,texture2D(worldxMap2,worldxUv*worldxUvScale2).rgb,worldxHasMap2);
