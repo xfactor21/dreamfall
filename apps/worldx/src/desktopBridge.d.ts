@@ -5,6 +5,7 @@ declare global {
    openProject:()=>Promise<WorldDocument|null>;
    saveProject:(document:WorldDocument)=>Promise<{saved:boolean;path?:string}>;
    saveProjectAs:(document:WorldDocument)=>Promise<{saved:boolean;path?:string;message?:string}>;
+   backupProject:()=>Promise<{saved:boolean;path?:string;message?:string}>;
    importAsset:()=>Promise<{saved:boolean;message?:string;id?:string;filename?:string;relativePath?:string;mimeType?:string;size?:number;importedAt?:string}>;
    readAsset:(relativePath:string)=>Promise<Uint8Array|null>;
    writeRecovery:(document:WorldDocument)=>Promise<{saved:boolean}>;
