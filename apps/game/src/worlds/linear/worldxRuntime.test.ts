@@ -67,7 +67,7 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
   const graph={nodes:reversed.map(section=>({id:'node-'+section.id,type:'objective',data:{runtimeSectionId:section.id}})),edges:reversed.slice(1).map((section,index)=>({from:'node-'+reversed[index]!.id,to:'node-'+section.id}))};
   const applied=applyWorldXRuntime(level,{...runtime,missionGraph:graph});
   expect(applied.level.sections.map(section=>section.id)).toEqual(reversed.map(section=>section.id));
-  const branching={nodes:[{id:'a',data:{runtimeSectionId:level.sections[0]!.id}},{id:'b',data:{runtimeSectionId:level.sections[1]!.id}},{id:'c',data:{runtimeSectionId:level.sections[2]!.id}}],edges:[{from:'a',to:'b'},{from:'a',to:'c'}]};
+  const branching={nodes:[{id:'a',type:'objective',data:{runtimeSectionId:level.sections[0]!.id}},{id:'b',type:'objective',data:{runtimeSectionId:level.sections[1]!.id}},{id:'c',type:'objective',data:{runtimeSectionId:level.sections[2]!.id}}],edges:[{from:'a',to:'b'},{from:'a',to:'c'}]};
   expect(()=>applyWorldXRuntime(level,{...runtime,missionGraph:branching})).toThrow('cannot execute branching mission flows yet');
  });
 });
