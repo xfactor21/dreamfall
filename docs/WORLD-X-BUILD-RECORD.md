@@ -135,3 +135,12 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Asset import now verifies that the project assets/ directory resolves inside the selected project folder before copying or writing the registry.
 - Added four Node tests covering directory creation, valid project-relative reads, invalid path rejection and symlink escape rejection. The exact test file was executed locally with Node: 4/4 passed.
 - The CI workflow now includes the desktop path-security test command. No new GitHub Actions run has yet reported for the commits containing this test step; do not treat it as CI-verified.
+
+
+## Orthographic viewport milestone — 01.02
+- Added dedicated perspective and orthographic camera construction/resizing helpers.
+- Perspective remains the default view. Top, Front and Side now use actual THREE.OrthographicCamera projection, not perspective-camera repositioning.
+- Camera switching rebuilds OrbitControls and TransformControls against the active camera, preserving the current orbit target and selected object.
+- Added viewport camera tests for projection type, axis orientation and resize/frustum behaviour.
+- Multi-view split layouts, camera bookmarks and viewport workspace persistence remain open.
+- The new camera tests are included in the WORLD.X Vitest suite but have not yet been executed by a GitHub Actions run for the latest commits.
