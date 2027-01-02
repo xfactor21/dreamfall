@@ -8,7 +8,7 @@ export function MissionGraphPanel({graph,entities,onChange,notify}:Props){
  const [previewStep,setPreviewStep]=useState(0);
  const analysis=useMemo(()=>analyzeMissionGraph(graph),[graph]);
  const runtimeIssues=useMemo(()=>graph.nodes.flatMap(node=>{
-  if(node.data.runtimeSectionId!==undefined||node.type==='start')return [];
+  if(typeof node.data.runtimeSectionId==='string'||node.type==='start')return [];
   const entity=entities.find(item=>item.id===node.entityId),waypoint=node.data.waypoint;
   const hasWaypoint=!!waypoint&&typeof waypoint==='object'&&Number.isFinite((waypoint as {x?:unknown}).x)&&Number.isFinite((waypoint as {z?:unknown}).z);
   if(!entity&&!hasWaypoint)return [node.title+' needs a bound world entity or an authored waypoint before DREAMFALL runtime export.'];
