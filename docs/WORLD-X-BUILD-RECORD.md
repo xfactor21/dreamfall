@@ -127,3 +127,11 @@ Status: P0 foundation in progress; not merged; not deployed.
 - The CI run validates the route editor, terrain foundation, desktop asset-registry code as included at that commit, and all tests then present. It does not validate Electron packaging or hands-on desktop/browser runtime behaviour.
 - Follow-up version-label commits c3fc6f9 and 64ff3c4 are pushed to the same branch after run 37; their own CI run is pending.
 - Current PR remains open/draft and unmerged. No production deployment has been made.
+
+
+## Desktop asset path hardening — 01.02
+- Extracted project asset path handling into a small desktop security module.
+- Persistent asset reads now accept only a single project-relative GLB filename under assets/, resolve real filesystem paths, reject symlink escapes outside the project root, and require a regular file.
+- Asset import now verifies that the project assets/ directory resolves inside the selected project folder before copying or writing the registry.
+- Added four Node tests covering directory creation, valid project-relative reads, invalid path rejection and symlink escape rejection. The exact test file was executed locally with Node: 4/4 passed.
+- The CI workflow now includes the desktop path-security test command. No new GitHub Actions run has yet reported for the commits containing this test step; do not treat it as CI-verified.
