@@ -24,6 +24,11 @@ describe('WORLD.X baked navigation steering',()=>{
     expect(Math.hypot(current.x-8,current.z-2)).toBeLessThan(.6);
   });
 });
+  it('smooths clear runtime routes instead of steering one cell at a time',()=>{
+    const columns=15,rows=15,grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask:Array(columns*rows).fill(1),edgeMask:Array(columns*rows).fill(255),columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    const waypoint=findNavigationWaypoint(grid,{x:1,z:1},{x:10,z:10});
+    expect(waypoint).toEqual({x:10,z:10});
+  });
   it('uses directed baked edges and rejects travel against a one-way link',()=>{
     const columns=3,rows=3,walkableMask=Array(9).fill(1),edgeMask=Array(9).fill(0);
     edgeMask[3]=1<<1;edgeMask[4]=1<<1;
