@@ -36,7 +36,7 @@ export function paintTerrain(terrain:TerrainDocument,x:number,z:number,radius:nu
  const materials=terrain.materials?.length?terrain.materials:defaultTerrainMaterials;
  const selected=Math.max(0,Math.min(materials.length-1,Math.floor(materialIndex)));
  const paint=terrain.paint&&terrain.paint.length===resolution*resolution?[...terrain.paint]:Array(resolution*resolution).fill(0);
- const weights=terrain.weights&&terrain.weights.length===resolution*resolution?terrain.weights.map((row,index)=>Array.isArray(row)&&row.length===materials.length&&row.every(value=>Number.isFinite(value)&&value>=0)?[...row]:materials.map((_,material)=>material===paint[index]?1:0)):paint.map(value=>materials.map((_,material)=>material===value?1:0));
+ const weights=terrain.weights&&terrain.weights.length===resolution*resolution?terrain.weights.map((row,index)=>Array.isArray(row)&&row.length===materials.length&&row.every(value=>Number.isFinite(value)&&value>=0)&&Math.abs(row.reduce((sum,value)=>sum+value,0)-1)<1e-6?[...row]:materials.map((_,material)=>material===paint[index]?1:0)):paint.map(value=>materials.map((_,material)=>material===value?1:0));
  const safeRadius=Math.max(.01,radius),spacingX=width/(resolution-1),spacingZ=depth/(resolution-1),influence=Math.max(0,Math.min(1,strength));
  for(let row=0;row<resolution;row++)for(let col=0;col<resolution;col++){
   const worldX=-width/2+col*spacingX,worldZ=-depth/2+row*spacingZ,distance=Math.hypot(worldX-x,worldZ-z);
