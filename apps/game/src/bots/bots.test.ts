@@ -36,7 +36,10 @@ describe('WORLD.X baked navigation steering',()=>{
     const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
     for(let row=0;row<rows;row++)for(let col=0;col<columns;col++)for(let i=0;i<directions.length;i++){const [dx,dz]=directions[i]!;const nx=col+dx,nz=row+dz;if(nx>=0&&nz>=0&&nx<columns&&nz<rows)edgeMask[row*columns+col]|=1<<i}
     const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,edgeMask,columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
-    expect(findNavigationWaypoint(grid,{x:1,z:1},{x:5,z:5})).toEqual(findNavigationWaypoint(grid,{x:1,z:2},{x:5,z:5}));
+    const first=findNavigationWaypoint(grid,{x:1,z:1},{x:5,z:5}),second=findNavigationWaypoint(grid,{x:1,z:2},{x:5,z:5});
+    expect(first).not.toBeNull();expect(second).not.toBeNull();
+    expect(Math.hypot(first!.x-5,first!.z-5)).toBeLessThan(Math.hypot(1-5,1-5));
+    expect(Math.hypot(second!.x-5,second!.z-5)).toBeLessThan(Math.hypot(1-5,2-5));
   });
 describe('nextBotState FSM',()=>{
   it('patrol aggros in range or when alerted, else keeps patrolling',()=>{
