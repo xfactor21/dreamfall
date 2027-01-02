@@ -1,0 +1,20 @@
+appId: co.planetx.worldx
+productName: WORLD.X
+directories:
+  output: release
+files:
+  - src/**
+  - package.json
+  - from: ../worldx/dist
+    to: worldx/dist
+win:
+  target:
+    - target: portable
+      arch: [x64]
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
