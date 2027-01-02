@@ -12,7 +12,7 @@ export function MissionGraphPanel({graph,entities,onChange,notify}:Props){
   const entity=entities.find(item=>item.id===node.entityId),waypoint=node.data.waypoint;
   const hasWaypoint=!!waypoint&&typeof waypoint==='object'&&Number.isFinite((waypoint as {x?:unknown}).x)&&Number.isFinite((waypoint as {z?:unknown}).z);
   if(!entity&&!hasWaypoint)return [node.title+' needs a bound world entity or an authored waypoint before DREAMFALL runtime export.'];
-  if(node.type==='encounter'&&entity?.kind!=='enemy'&&!(typeof node.data.enemyTypeId==='string'&&node.data.enemyTypeId.trim()))return [node.title+' needs an enemy entity or a DREAMFALL Enemy Type ID.'];
+  if(node.type==='encounter'&&!(typeof node.data.enemyTypeId==='string'&&node.data.enemyTypeId.trim())&&!(entity?.kind==='enemy'&&(typeof entity.source?.typeId==='string'||typeof entity.source?.subtype==='string')))return [node.title+' needs an enemy entity with a DREAMFALL type or an Enemy Type ID.'];
   return [];
  }),[graph,entities]);
  const issues=[...analysis.issues,...runtimeIssues];
