@@ -32,7 +32,7 @@ export function validateWorldDocument(input:unknown):WorldValidationResult {
    if(!isRecord(candidate.transform))issues.push(prefix+' transform must be an object.');
    else for(const key of transformKeys)if(typeof candidate.transform[key]!=='number'||!Number.isFinite(candidate.transform[key]))issues.push(prefix+' transform '+key+' must be a finite number.');
    if(candidate.asset!==undefined&&typeof candidate.asset!=='string')issues.push(prefix+' asset reference must be a string.');
-   if(candidate.source!==undefined&&!isRecord(candidate.source))issues.push(prefix+' source metadata must be an object.');
+   if(candidate.source!==undefined){if(!isRecord(candidate.source))issues.push(prefix+' source metadata must be an object.');else{const source=candidate.source;for(const key of ['health','detectionRadius','attackRange','moveSpeed','aggression','spawnCount','spawnDelay','targetCount','order'])if(source[key]!==undefined&&(typeof source[key]!=='number'||!Number.isFinite(source[key])))issues.push(prefix+' source '+key+' must be a finite number.');if(typeof source.aggression==='number'&&(source.aggression<0||source.aggression>1))issues.push(prefix+' aggression must be between 0 and 1.');if(typeof source.spawnCount==='number'&&(!Number.isInteger(source.spawnCount)||source.spawnCount<1))issues.push(prefix+' spawn count must be a positive integer.');if(typeof source.targetCount==='number'&&(!Number.isInteger(source.targetCount)||source.targetCount<1))issues.push(prefix+' target count must be a positive integer.');if(typeof source.order==='number'&&(!Number.isInteger(source.order)||source.order<0))issues.push(prefix+' checkpoint order must be a non-negative integer.')}}
   });
  }
  if(input.terrain!==undefined){
