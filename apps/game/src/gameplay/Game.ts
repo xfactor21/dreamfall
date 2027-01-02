@@ -19,6 +19,7 @@ import {PromptGate,type PromptCandidate} from './prompts';
 import {Dummies,type DummySpawn,type DummiesOptions} from '../bots/dummies';
 import {BrBots} from '../bots/br';
 import {linearLevelByChapter} from '../worlds/linear/levels';
+import {applyWorldXRuntime} from '../worlds/linear/worldxRuntime';
 import {LinearDirector,type DirectorEvent} from '../worlds/linear/director';
 import {placementsToSpawns} from '../worlds/linear/enemies';
 import {buildLinearMap} from '../worlds/linear/map';
@@ -166,6 +167,8 @@ export interface GameOptions{
    *  keeps the relic). Party-wide in co-op. */
   onRelicGranted?:(relicId:string)=>void;
   onPromptSeen?:(id:string)=>void;
+  /** Optional validated WORLD.X-authored campaign level + geometry export. */
+  worldxRuntime?:unknown;
   kind:SessionKind; chapterId?:number; abilityId?:string;
   difficulty?:'rookie'|'standard'|'nightmare';
   reducedFlash?:boolean; reducedMotion?:boolean;
@@ -281,14 +284,16 @@ export class Game{
     const chapterDef=CAMPAIGN.find(c=>c.id===chapterId)??CAMPAIGN[0]!;
     audio.setChapter(chapterId);
     // Ch.1-3: separate linear maps + director. Ch.4-6: legacy trials.
-    const linear=isCampaign?linearLevelByChapter(chapterId):undefined;
+    const baseLinear=isCampaign?linearLevelByChapter(chapterId):undefined;
+    const authoredRuntime=baseLinear&&opts.worldxRuntime?applyWorldXRuntime(baseLinear,opts.worldxRuntime):null;
+    const linear=authoredRuntime?.level??baseLinear;
     const level=isCampaign&&chapterId===1&&!linear?BETA_LEVEL_1:undefined;
     const renderer=createRenderer(canvas);
     const world=worldById(isCampaign?chapterDef.arena:worldId);
     const difficulty=opts.difficulty??'standard';
     const ability=abilityEffect(opts.abilityId??'ab-nova')??abilityEffect('ab-nova')!;
     let op=operatorById(opts.operatorId);
-    const built=linear?buildLinearMap(world,linear)
+    const built=linear?buildLinearMap(world,linear,authoredRuntime?.geometry)
       :buildWorld(world,level?{campaignLevel:level}:undefined);
     const scene=built.scene;
     // A4 shared solids: linear maps register theirs; arena solids derive
