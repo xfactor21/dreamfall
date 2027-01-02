@@ -22,7 +22,7 @@ on:
       - '.github/workflows/worldx.yml'
 concurrency:
   group: worldx-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   validate:
