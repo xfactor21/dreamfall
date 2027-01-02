@@ -843,7 +843,7 @@ export function buildLinearMap(world:World,level:LinearLevel,geometryOverride?:C
           shader.uniforms['worldxMap'+index]={value:textures[index]??groundTex};
           shader.uniforms['worldxColor'+index]={value:new THREE.Color(material?.color??'#ffffff')};
           shader.uniforms['worldxHasMap'+index]={value:textures[index]?1:0};
-          shader.uniforms['worldxUvScale'+index]={value:new THREE.Vector2(terrainOverride.width/scale,terrainOverride.depth/scale)};
+          shader.uniforms['worldxUvScale'+index]={value:new THREE.Vector2((spanX+10)/scale,(spanZ+18)/scale)};
         }
         shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
 attribute vec4 wxWeights0;
