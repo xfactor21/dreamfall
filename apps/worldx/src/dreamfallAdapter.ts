@@ -1,4 +1,6 @@
 import {createWorld,identityTransform,type EntityKind,type WorldDocument,type WorldEntity} from './worldSchema';
+import type {MissionGraph,MissionNodeType} from './missionGraph';
+import type {DreamfallRuntimeData} from './dreamfallRuntime';
 type PlacementItem={id:string;type:string;label?:string;x?:number;y?:number;z?:number;w?:number;d?:number;rotDeg?:number;layer?:string;canon?:boolean;sectionId?:string;subtype?:string;[key:string]:unknown};
 type PlacementDoc={schema:'dreamfall-level-placement/v1';level:string;title?:string;units?:string;theme?:string;route?:unknown[];items:PlacementItem[];barriers?:PlacementItem[];sections?:Array<{id:string;label?:string;x?:number;z?:number;w?:number;d?:number;rotDeg?:number;color?:string;canon?:boolean;[key:string]:unknown}>;[key:string]:unknown};
 const kinds:Record<string,EntityKind>={asset:'mesh',enemy:'enemy',objective:'objective',trigger:'trigger',pickup:'pickup',cover:'cover',barrier:'barrier',zone:'zone',secret:'secret',start:'start',finish:'finish',light:'light',camera:'camera',checkpoint:'checkpoint',cutscene:'cutscene'};
@@ -23,4 +25,46 @@ export function exportDreamfallPlacement(doc:WorldDocument):PlacementDoc{
  for(const e of doc.entities){if(e.id.startsWith('section:')||seen.has(e.id)||e.kind==='barrier')continue;items.push({id:e.id,type:sourceTypes[e.kind],label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,layer:e.layer,canon:e.canon,sectionId:e.sectionId,...(e.source??{})});}
  const seenBarriers=new Set((payload.barriers??[]).map(item=>item.id));for(const e of doc.entities){if(e.kind!=='barrier'||seenBarriers.has(e.id))continue;barriers.push({id:e.id,type:'barrier',label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,w:e.transform.sx*3,h:e.transform.sy*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,layer:e.layer,canon:e.canon,sectionId:e.sectionId,...(e.source??{})})}
  return {...payload,title:doc.name,sections,items,barriers};
+}
+
+const runtimeSectionMap:Record<string,string>={'hall-of-doors':'sec-hall','mushroom-forest':'sec-mushroom','mad-tea-party':'sec-tea','red-queen-castle':'sec-castle'};
+const runtimeMissionType=(kind:string):MissionNodeType=>kind==='clear'||kind==='defend'||kind==='monument'?'encounter':'objective';
+export function importDreamfallRuntime(raw:PlacementDoc,runtime:DreamfallRuntimeData):WorldDocument{
+ const doc=importDreamfallPlacement(raw);
+ doc.source={...doc.source!,payload:{...doc.source!.payload,runtime:runtime as unknown as Record<string,unknown>}};
+ const nodes:MissionGraph['nodes']=[],edges:MissionGraph['edges']=[];
+ for(const section of runtime.level.sections){
+  const placementSection=runtimeSectionMap[section.id],entityId=placementSection?'section:'+placementSection:undefined;
+  const data:Record<string,unknown>={runtimeSectionId:section.id,runtimeKind:section.kind,label:section.label,hint:section.hint,need:section.need,durationSec:section.durationSec,parTimeSec:section.parTimeSec,waypoint:section.waypoint,checkpoint:section.checkpoint,trigger:section.trigger,gate:section.gate,gateZ:section.gateZ,phases:section.phases,monumentName:section.monumentName,placements:section.placements};
+  nodes.push({id:'runtime-section:'+section.id,type:runtimeMissionType(section.kind),title:section.title,entityId,data});
+  const sectionEntity=entityId?doc.entities.find(entity=>entity.id===entityId):undefined;
+  if(sectionEntity)sectionEntity.source={...(sectionEntity.source??{}),runtimeSection:section,runtimeSectionId:section.id};
+  section.placements.forEach((spawn,index)=>{
+   const match=doc.entities.find(entity=>entity.kind==='enemy'&&!entity.source?.runtimeSpawn&&entity.source?.subtype===spawn.typeId&&Math.hypot(entity.transform.x-spawn.x,entity.transform.z-spawn.z)<.8);
+   if(match){match.transform.x=spawn.x;match.transform.y=spawn.y;match.transform.z=spawn.z;match.source={...(match.source??{}),...spawn,runtimeSpawn:true,runtimeSectionId:section.id,typeId:spawn.typeId};return}
+   const transform=identityTransform(),scale=Number(spawn.scale??1);transform.x=spawn.x;transform.y=spawn.y;transform.z=spawn.z;transform.sx=scale;transform.sy=scale;transform.sz=scale;
+   doc.entities.push({id:'runtime-spawn:'+section.id+':'+index,name:String(spawn.typeId??'Enemy Spawn'),kind:'enemy',transform,visible:true,locked:false,color:'#ff5b76',layer:'Runtime Spawns',sectionId:placementSection,source:{...spawn,runtimeSpawn:true,runtimeSectionId:section.id,typeId:spawn.typeId}});
+  });
+ }
+ for(let index=1;index<nodes.length;index++)edges.push({id:'runtime-link:'+index,from:nodes[index-1].id,to:nodes[index].id,label:'Next section'});
+ doc.mission={nodes,edges};
+ runtime.geometry.walls.forEach((wall,index)=>{const dx=wall.bx-wall.ax,dz=wall.bz-wall.az,length=Math.hypot(dx,dz),transform=identityTransform();transform.x=(wall.ax+wall.bx)/2;transform.y=wall.h/2;transform.z=(wall.az+wall.bz)/2;transform.sx=Math.max(.1,length/3);transform.sy=Math.max(.1,wall.h/3);transform.sz=.12;transform.ry=Math.atan2(-dz,dx);doc.entities.push({id:'runtime-wall:'+index,name:wall.label,kind:'barrier',transform,visible:true,locked:false,color:'#8b5cf6',layer:'Runtime Geometry / Walls',source:{runtimeGeometry:'wall',geometryIndex:index,geometryData:wall}})});
+ return doc;
+}
+export function exportDreamfallRuntime(doc:WorldDocument){
+ const payload=doc.source?.payload as (PlacementDoc&{runtime?:DreamfallRuntimeData})|undefined;
+ if(!payload?.runtime)throw new Error('This project has no imported DREAMFALL runtime data.');
+ const placement=exportDreamfallPlacement(doc),runtime=payload.runtime;
+ const sections=runtime.level.sections.map(section=>{
+  const node=doc.mission?.nodes.find(item=>item.data.runtimeSectionId===section.id);
+  const data=node?.data??{};
+  const placements=doc.entities.filter(entity=>entity.source?.runtimeSpawn&&entity.source.runtimeSectionId===section.id).map(entity=>{const source=entity.source??{};return {...source,x:entity.transform.x,y:entity.transform.y,z:entity.transform.z,typeId:String(source.typeId??source.subtype??'')};});
+  return {...section,title:node?.title??section.title,kind:String(data.runtimeKind??section.kind) as typeof section.kind,label:String(data.label??section.label),hint:String(data.hint??section.hint),need:typeof data.need==='number'?data.need:section.need,durationSec:typeof data.durationSec==='number'?data.durationSec:section.durationSec,parTimeSec:typeof data.parTimeSec==='number'?data.parTimeSec:section.parTimeSec,waypoint:(data.waypoint as typeof section.waypoint)??section.waypoint,checkpoint:(data.checkpoint as typeof section.checkpoint)??section.checkpoint,trigger:(data.trigger as typeof section.trigger)??section.trigger,gate:String(data.gate??section.gate),gateZ:typeof data.gateZ==='number'?data.gateZ:section.gateZ,phases:(data.phases as typeof section.phases)??section.phases,monumentName:String(data.monumentName??section.monumentName??''),placements};
+ });
+ const walls=doc.entities.filter(entity=>entity.source?.runtimeGeometry==='wall').map(entity=>{const source=entity.source??{},original=(source.geometryData??{}) as Record<string,unknown>,length=entity.transform.sx*3,dx=Math.cos(entity.transform.ry)*length/2,dz=-Math.sin(entity.transform.ry)*length/2;return {...original,label:entity.name,ax:entity.transform.x-dx,az:entity.transform.z-dz,bx:entity.transform.x+dx,bz:entity.transform.z+dz,h:entity.transform.sy*3}});
+ const geometry={...runtime.geometry,walls};
+ const route=(placement.route??[]).map(point=>{const p=point as Record<string,unknown>;return {x:Number(p.x??0),z:Number(p.z??0),y:Number(p.y??0)}});
+ const start=doc.entities.find(entity=>entity.kind==='start'),finish=doc.entities.find(entity=>entity.kind==='finish');
+ const level={...runtime.level,title:doc.name,route,sections,start:start?{...runtime.level.start,x:start.transform.x,z:start.transform.z,y:start.transform.y,spawn:{...runtime.level.start.spawn,x:start.transform.x,z:start.transform.z,y:start.transform.y}}:runtime.level.start,finish:finish?{...runtime.level.finish,x:finish.transform.x,z:finish.transform.z,y:finish.transform.y}:runtime.level.finish};
+ return {placement,level:{...level,sections},geometry,schematic:runtime.level.schematic};
 }
