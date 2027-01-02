@@ -4,7 +4,7 @@ export interface MissionEdge {id:string;from:string;to:string;label?:string;cond
 export interface MissionGraph {nodes:MissionNode[];edges:MissionEdge[]}
 export const missionNodeTypes:MissionNodeType[]=['start','objective','encounter','trigger','checkpoint','cutscene','finish'];
 export const createMissionGraph=():MissionGraph=>({nodes:[],edges:[]});
-export function createMissionNode(type:MissionNodeType,id=crypto.randomUUID()):MissionNode{
+export function createMissionNode(type:MissionNodeType,id:string=crypto.randomUUID()):MissionNode{
  const title=type==='start'?'Mission Start':type==='finish'?'Mission Complete':type[0].toUpperCase()+type.slice(1);
  return {id,type,title,data:{}};
 }
