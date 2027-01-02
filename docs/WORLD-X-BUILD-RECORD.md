@@ -69,3 +69,12 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Latest code change: `14244ffd7b0096c68098f9db6025576f040ed482` (live validation panel + section-reference correction).
 - GitHub Actions reports no workflow run for this commit.
 - Compilation, tests, typecheck, Vite production build, Electron packaging and runtime smoke tests remain unverified. No production deployment or PR merge should occur until these gates are green.
+
+
+## Route authoring milestone — 01.02
+- Added a dedicated AI & Nav route-authoring panel for DREAMFALL placement projects.
+- Route waypoints can now be edited in X/Z metres, assigned to section IDs, appended and removed (with a two-waypoint minimum).
+- The cyan viewport route preview refreshes from the edited route document.
+- Export uses the edited route stored in the canonical source payload; unrelated top-level placement metadata and item records remain preserved.
+- Added adapter coverage for edited waypoint round-tripping and source metadata preservation.
+- Still not verified by an executed test/build workflow. The feature is committed to the branch, but compile/test/runtime status remains unverified.
