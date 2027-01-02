@@ -106,3 +106,12 @@ Status: P0 foundation in progress; not merged; not deployed.
 ## Viewport camera presets — 01.02
 - Added perspective camera presets for Perspective, Top, Front and Side, with an active-state indicator in the viewport toolbar.
 - These presets reposition the perspective camera; true orthographic projection and simultaneous multi-view layouts remain open.
+
+
+## Terrain sculpt foundation — 01.02
+- Added a versioned project terrain document with width/depth/resolution and persisted height samples.
+- Added pure non-destructive heightfield operations for raise, lower, flatten and smooth brushes with radial falloff.
+- Added a Three.js heightfield surface and a Terrain inspector with brush mode, radius and strength controls.
+- Clicking the terrain surface applies an undoable sculpt operation; terrain data is included in WORLD.X project JSON.
+- This is the first terrain authoring slice. Paint/material layers, erosion, scatter, tiled terrain, collision and export conditioning remain open.
+- Automated terrain unit tests were added; CI verification is pending.
