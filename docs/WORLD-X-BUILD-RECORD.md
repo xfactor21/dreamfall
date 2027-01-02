@@ -1,3 +1,11 @@
+## Build 15 — baked walkable navigation polygons — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.14-dev; Build 15 (dev).
+- Navigation export is now `worldx-navigation-grid/v2` and includes a rectangular polygon decomposition of contiguous walkable cells, with four world-space vertices and cell coverage per polygon.
+- AI & Nav reports the baked polygon count and exports the walkability mask, polygons, path, agent radius, slope limit, dimensions and metrics as one JSON interchange document.
+- Added tests that polygon cell coverage exactly matches the walkable grid and that every polygon is a quad. This is a coarse rectangular bake, not a production engine navmesh with full agent avoidance/path smoothing.
+- Build 15 has not yet been covered by CI; do not claim validation or Windows package success until a fresh run passes.
+
 ## Build 14 — project-local audio preview — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.13-dev; Build 14 (dev).
