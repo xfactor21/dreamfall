@@ -25,8 +25,10 @@ function isBlocked(x:number,z:number,entities:WorldEntity[],clearance:number):bo
   });
 }
 
-export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35):NavigationResult{
+export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35,maxSlope=.9):NavigationResult{
   const size=Math.max(.5,Math.min(8,Number.isFinite(cellSize)?cellSize:2));
+  const safeClearance=Math.max(0,Math.min(8,Number.isFinite(clearance)?clearance:.35));
+  const safeMaxSlope=Math.max(.05,Math.min(2.5,Number.isFinite(maxSlope)?maxSlope:.9));
   const terrain=world.terrain;
   const entities=world.entities;
   const start=entities.find(entity=>entity.kind==='start');
@@ -44,9 +46,9 @@ export function analyzeNavigation(world:WorldDocument,cellSize=2,clearance=.35):
   let walkableCount=0,blockedCount=0;
   const pointAt=(index:number):NavigationPoint=>{const row=Math.floor(index/columns),col=index%columns,x=minX+col*size,z=minZ+row*size;return {x,y:terrain?terrainHeightAt(terrain,x,z):0,z}};
   for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
-    const index=row*columns+col,point=pointAt(index),blocked=isBlocked(point.x,point.z,entities,clearance);
+    const index=row*columns+col,point=pointAt(index),blocked=isBlocked(point.x,point.z,entities,safeClearance);
     if(blocked){blockedCount++;continue}
-    if(terrain){const slopeX=Math.abs(terrainHeightAt(terrain,point.x+size,point.z)-terrainHeightAt(terrain,point.x-size,point.z))/(2*size),slopeZ=Math.abs(terrainHeightAt(terrain,point.x,point.z+size)-terrainHeightAt(terrain,point.x,point.z-size))/(2*size);if(Math.max(slopeX,slopeZ)>.9){blockedCount++;continue}}
+    if(terrain){const slopeX=Math.abs(terrainHeightAt(terrain,point.x+size,point.z)-terrainHeightAt(terrain,point.x-size,point.z))/(2*size),slopeZ=Math.abs(terrainHeightAt(terrain,point.x,point.z+size)-terrainHeightAt(terrain,point.x,point.z-size))/(2*size);if(Math.max(slopeX,slopeZ)>safeMaxSlope){blockedCount++;continue}}
     walkable[index]=1;walkableCount++;
   }
   const toIndex=(entity:WorldEntity|undefined)=>{if(!entity)return -1;const col=Math.round((entity.transform.x-minX)/size),row=Math.round((entity.transform.z-minZ)/size);return col<0||row<0||col>=columns||row>=rows?-1:row*columns+col};
