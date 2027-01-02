@@ -73,6 +73,15 @@ ipcMain.handle('worldx:open-recent-project',async(_event,projectFile)=>{
  if(!entry)return null;
  try{currentProjectPath=entry.path;const document=JSON.parse(await fs.readFile(currentProjectPath,'utf8'));await recordRecentProject(currentProjectPath,document);return document}catch(error){currentProjectPath=null;dialog.showErrorBox('Could not open recent project',String(error));return null}
 });
+ipcMain.handle('worldx:list-assets',async()=>{
+ if(!currentProjectPath)return [];
+ const manifestPath=path.join(path.dirname(currentProjectPath),'assets','worldx-assets.json');
+ let manifest;try{manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'))}catch{return []}
+ if(manifest.schema!=='worldx-asset-registry/v1'||!Array.isArray(manifest.assets))return [];
+ const available=[];
+ for(const asset of manifest.assets){try{if(!asset||typeof asset.id!=='string'||typeof asset.relativePath!=='string')continue;const target=await resolveProjectAssetPath(currentProjectPath,asset.relativePath);const stat=await fs.stat(target);available.push({...asset,size:stat.size})}catch{}}
+ return available;
+});
 ipcMain.handle('worldx:write-recovery',async(_event,document)=>{
  if(!currentProjectPath||!document||typeof document!=='object')return {saved:false};
  const payload={schema:'worldx-recovery/v1',projectPath:currentProjectPath,savedAt:new Date().toISOString(),document};
