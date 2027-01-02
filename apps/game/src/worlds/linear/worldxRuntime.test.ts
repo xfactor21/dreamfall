@@ -2,6 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {linearLevelByChapter} from './levels';
 import {geometryForChapter} from './geometry';
 import {applyWorldXRuntime,validateWorldXRuntime} from './worldxRuntime';
+import {LinearDirector} from './director';
 
 describe('DREAMFALL WORLD.X runtime adapter',()=>{
  const level=linearLevelByChapter(4)!;
@@ -35,6 +36,25 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
   for(let index=2;index<sectionNodes.length;index++)edges.push({from:sectionNodes[index-1]!.id,to:sectionNodes[index]!.id});
   const applied=applyWorldXRuntime(level,{...runtime,missionGraph:{nodes:[...sectionNodes,extraNode],edges}});
   expect(applied.level.sections.map(section=>section.id)).toEqual(level.sections.map(section=>section.id));
+ });
+ it('executes bound objective, encounter, checkpoint and cutscene nodes in the live linear director',()=>{
+  const sectionNodes=level.sections.map(section=>({id:'node-'+section.id,type:'objective',title:section.title,data:{runtimeSectionId:section.id,runtimeKind:section.kind}}));
+  const encounter={id:'encounter-extra',type:'encounter',title:'Editor Encounter',entityId:'enemy-editor',data:{runtimeEntity:{id:'enemy-editor',kind:'enemy',typeId:'card-knight',x:3,y:0,z:14}}};
+  const cutscene={id:'cutscene-extra',type:'cutscene',title:'The Hatter Speaks',entityId:'tea-table',data:{dialogue:'The tea is ready.',runtimeEntity:{id:'tea-table',kind:'mesh',x:-3,y:0,z:5}}};
+  const nodes=[sectionNodes[0]!,encounter,cutscene,...sectionNodes.slice(1)],edges=nodes.slice(1).map((node,index)=>({from:nodes[index]!.id,to:node.id}));
+  const applied=applyWorldXRuntime(level,{...runtime,missionGraph:{nodes,edges}});
+  const encounterSection=applied.level.sections.find(section=>section.id==='worldx-node-encounter-extra')!;
+  expect(encounterSection.kind).toBe('clear');expect(encounterSection.placements[0]).toMatchObject({typeId:'card-knight',x:3,z:14});
+  const cutsceneSection=applied.level.sections.find(section=>section.id==='worldx-node-cutscene-extra')!;
+  expect(cutsceneSection.kind).toBe('reach');expect(cutsceneSection.beats.enter[0]?.line).toBe('The tea is ready.');
+  expect(applied.level.sections[1]?.id).toBe('worldx-node-encounter-extra');
+  const director=new LinearDirector(applied.level),events=director.start();expect(events[0]?.sectionId).toBe(applied.level.sections[0]?.id);
+ });
+ it('rejects unbound generic mission nodes instead of silently ignoring them',()=>{
+  const sectionNodes=level.sections.map(section=>({id:'node-'+section.id,type:'objective',title:section.title,data:{runtimeSectionId:section.id}}));
+  const generic={id:'unbound',type:'objective',title:'Unbound task',data:{}};
+  const nodes=[sectionNodes[0]!,generic,...sectionNodes.slice(1)],edges=nodes.slice(1).map((node,index)=>({from:nodes[index]!.id,to:node.id}));
+  expect(()=>applyWorldXRuntime(level,{...runtime,missionGraph:{nodes,edges}})).toThrow('must bind a world entity or authored waypoint');
  });
  it('uses the authored mission graph order and rejects branching mission flows',()=>{
   const reversed=[...level.sections].reverse();
