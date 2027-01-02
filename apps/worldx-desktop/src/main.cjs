@@ -2,7 +2,7 @@ const {app,BrowserWindow,dialog,ipcMain}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {randomUUID}=require('node:crypto');
-const {ensureProjectAssetDirectory,resolveProjectAssetPath}=require('./projectPaths.cjs');
+const {ensureProjectAssetDirectory,resolveProjectAssetPath,copyProjectAssets}=require('./projectPaths.cjs');
 let win;
 let currentProjectPath=null;
 const recentProjectsFile=()=>path.join(app.getPath('userData'),'worldx-recent-projects.json');
@@ -35,6 +35,20 @@ ipcMain.handle('worldx:save-project',async(_event,document)=>{
  currentProjectPath=result.filePath;
  await recordRecentProject(currentProjectPath,document);
  return {saved:true,path:result.filePath};
+});
+ipcMain.handle('worldx:save-project-as',async(_event,document)=>{
+ const result=await dialog.showSaveDialog(win,{title:'Save WORLD.X project copy',defaultPath:typeof document?.name==='string'&&document.name.trim()?document.name.replace(/[^a-zA-Z0-9._-]+/g,'-')+'.json':'worldx-project-copy.json',filters:[{name:'WORLD.X project',extensions:['json']}]});
+ if(result.canceled||!result.filePath)return {saved:false};
+ try{
+  const destination=path.resolve(result.filePath);
+  if(currentProjectPath)await copyProjectAssets(currentProjectPath,destination);
+  await fs.mkdir(path.dirname(destination),{recursive:true});
+  await fs.writeFile(destination,JSON.stringify(document,null,2),'utf8');
+  currentProjectPath=destination;
+  await fs.rm(currentProjectPath+'.worldx-recovery.json',{force:true});
+  await recordRecentProject(currentProjectPath,document);
+  return {saved:true,path:destination};
+ }catch(error){dialog.showErrorBox('Save As failed',String(error));return {saved:false,message:String(error)}}
 });
 ipcMain.handle('worldx:import-asset',async()=>{
  if(!currentProjectPath)return {saved:false,message:'Save the project first so the asset can be stored inside it.'};
