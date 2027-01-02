@@ -160,11 +160,47 @@ export function App(){
   const [playing,setPlaying]=useState(DEEP_PLAY||DEEP_CAMPAIGN||DEEP_PRACTICE);
   const [kind,setKind]=useState<SessionKind>(DEEP_CAMPAIGN?'campaign':DEEP_PRACTICE?'practice':'br');
   const [runId,setRunId]=useState(0);
-  const [worldxRuntime,setWorldxRuntime]=useState<unknown>(()=>{try{const raw=localStorage.getItem('dreamfall.worldxRuntime');if(raw){const parsed=JSON.parse(raw);if(validateWorldXRuntime(parsed).length===0)return parsed}}catch{}return undefined});
+  const WORLDX_RUNTIME_DB='dreamfall-worldx-runtime';
+const WORLDX_RUNTIME_STORE='runtime';
+const WORLDX_RUNTIME_KEY='active';
+function openWorldXRuntimeDb():Promise<IDBDatabase>{
+ return new Promise((resolve,reject)=>{
+  if(typeof indexedDB==='undefined'){reject(new Error('IndexedDB is unavailable'));return}
+  const request=indexedDB.open(WORLDX_RUNTIME_DB,1);
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(WORLDX_RUNTIME_STORE))db.createObjectStore(WORLDX_RUNTIME_STORE)};
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error??new Error('Could not open runtime storage'));
+ });
+}
+async function loadPersistedWorldXRuntime():Promise<unknown>{
+ try{
+  const db=await openWorldXRuntimeDb();
+  const value=await new Promise<unknown>((resolve,reject)=>{const request=db.transaction(WORLDX_RUNTIME_STORE,'readonly').objectStore(WORLDX_RUNTIME_STORE).get(WORLDX_RUNTIME_KEY);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error??new Error('Could not read runtime storage'))});
+  db.close();if(value!==undefined)return value;
+ }catch{}
+ try{
+  const raw=localStorage.getItem('dreamfall.worldxRuntime');if(!raw)return undefined;
+  const parsed=JSON.parse(raw);try{await persistWorldXRuntime(parsed);localStorage.removeItem('dreamfall.worldxRuntime')}catch{}
+  return parsed;
+ }catch{return undefined}
+}
+async function persistWorldXRuntime(runtime:unknown):Promise<void>{
+ try{
+  const db=await openWorldXRuntimeDb();
+  try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction(WORLDX_RUNTIME_STORE,'readwrite');tx.objectStore(WORLDX_RUNTIME_STORE).put(runtime,WORLDX_RUNTIME_KEY);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??new Error('Could not store WORLD.X runtime'));tx.onabort=()=>reject(tx.error??new Error('WORLD.X runtime storage was aborted'))})}finally{db.close()}
+ }catch(error){
+  const raw=JSON.stringify(runtime);if(raw.length>4_000_000)throw error;localStorage.setItem('dreamfall.worldxRuntime',raw);
+ }
+}
+async function removePersistedWorldXRuntime():Promise<void>{
+ try{const db=await openWorldXRuntimeDb();try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction(WORLDX_RUNTIME_STORE,'readwrite');tx.objectStore(WORLDX_RUNTIME_STORE).delete(WORLDX_RUNTIME_KEY);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error??new Error('Could not clear runtime storage'))})}finally{db.close()}}catch{}
+}
+const [worldxRuntime,setWorldxRuntime]=useState<unknown>(undefined);
   const [worldxRuntimeName,setWorldxRuntimeName]=useState(()=>{try{return localStorage.getItem('dreamfall.worldxRuntimeName')??''}catch{return ''}});
   const worldxRuntimeInputRef=useRef<HTMLInputElement|null>(null);
-  const importWorldXRuntimeFile=(file?:File)=>{if(!file)return;if(file.size>20*1024*1024){window.alert('WORLD.X runtime JSON is larger than the 20 MB import limit.');return}void file.text().then(raw=>{const parsed=JSON.parse(raw),issues=validateWorldXRuntime(parsed);if(issues.length)throw new Error(issues.join(' '));setWorldxRuntime(parsed);setWorldxRuntimeName(file.name);setChapterId(Number((parsed as {level:{chapter:number}}).level.chapter));localStorage.setItem('dreamfall.worldxRuntime',JSON.stringify(parsed));localStorage.setItem('dreamfall.worldxRuntimeName',file.name)}).catch(error=>{window.alert('WORLD.X import failed: '+(error instanceof Error?error.message:String(error)))})};
-  const clearWorldXRuntime=()=>{setWorldxRuntime(undefined);setWorldxRuntimeName('');localStorage.removeItem('dreamfall.worldxRuntime');localStorage.removeItem('dreamfall.worldxRuntimeName')};
+  const importWorldXRuntimeFile=(file?:File)=>{if(!file)return;if(file.size>20*1024*1024){window.alert('WORLD.X runtime JSON is larger than the 20 MB import limit.');return}void file.text().then(async raw=>{const parsed=JSON.parse(raw),issues=validateWorldXRuntime(parsed);if(issues.length)throw new Error(issues.join(' '));setWorldxRuntime(parsed);setWorldxRuntimeName(file.name);setChapterId(Number((parsed as {level:{chapter:number}}).level.chapter));try{await persistWorldXRuntime(parsed);localStorage.setItem('dreamfall.worldxRuntimeName',file.name);localStorage.removeItem('dreamfall.worldxRuntime')}catch(error){window.alert('WORLD.X runtime loaded for this session, but browser storage could not persist it. Re-import after reload. '+(error instanceof Error?error.message:''))}}).catch(error=>{window.alert('WORLD.X import failed: '+(error instanceof Error?error.message:String(error)))})};
+  const clearWorldXRuntime=()=>{setWorldxRuntime(undefined);setWorldxRuntimeName('');void removePersistedWorldXRuntime();localStorage.removeItem('dreamfall.worldxRuntime');localStorage.removeItem('dreamfall.worldxRuntimeName')};
+  useEffect(()=>{let active=true;void loadPersistedWorldXRuntime().then(parsed=>{if(active&&parsed&&validateWorldXRuntime(parsed).length===0){setWorldxRuntime(parsed);if(!worldxRuntimeName)setWorldxRuntimeName(localStorage.getItem('dreamfall.worldxRuntimeName')??'')}}).catch(()=>{});return()=>{active=false}},[]);
 
   const [chapterId,setChapterId]=useState(()=>Number(PARAMS.get('chapter')??save.campaign.completed.at(-1)??1)||1); // recent level backdrop
   // Wonderland (Ch.4) loading screen: Queen holding Alice's cage keyframe.
