@@ -44,10 +44,10 @@ const parseRegisteredAsset=async(asset:RegisteredAsset,onLoad:(gltf:{scene:THREE
    const dependencyBuffer=new ArrayBuffer(dependencyBytes.byteLength);new Uint8Array(dependencyBuffer).set(dependencyBytes);
    const url=URL.createObjectURL(new Blob([dependencyBuffer],{type:dependency.mimeType||'application/octet-stream'}));
    urls.set(dependency.uri,url);
-   try{urls.set(decodeURIComponent(dependency.uri),url)}catch{}
+   try{const decoded=decodeURIComponent(dependency.uri);urls.set(decoded,url);urls.set(decoded.split('/').filter(part=>part&&part!=='.').join('/'),url)}catch{}
   }
   const manager=new THREE.LoadingManager();
-  manager.setURLModifier(url=>{const direct=urls.get(url);if(direct)return direct;try{return urls.get(decodeURIComponent(url))??url}catch{return url}});
+  manager.setURLModifier(url=>{const direct=urls.get(url);if(direct)return direct;try{const decoded=decodeURIComponent(url);return urls.get(decoded)??urls.get(decoded.split('/').filter(part=>part&&part!=='.').join('/'))??url}catch{return url}});
   new GLTFLoader(manager).parse(buffer,'',gltf=>{cleanup();onLoad(gltf)},error=>{cleanup();onError(error)});
  }catch(error){cleanup();onError(error)}
 };
