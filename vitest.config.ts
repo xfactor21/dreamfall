@@ -6,4 +6,4 @@ export default defineConfig({resolve:{alias:{
   '@dreamfall/content':r('packages/content/src/index.ts'),
   '@dreamfall/protocol':r('packages/protocol/src/index.ts'),
   '@dreamfall/sim':r('packages/sim/src/index.ts')}},
-  test:{include:['packages/**/src/**/*.test.ts','apps/game/src/**/*.test.ts','apps/server/src/**/*.test.ts']}});
+  test:{include:['packages/**/src/**/*.test.ts','apps/game/src/**/*.test.ts','apps/server/src/**/*.test.ts','apps/worldx/src/**/*.test.ts']}});

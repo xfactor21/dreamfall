@@ -17,7 +17,10 @@
     "desktop:portable": "node tools/build-desktop-server.mjs && pnpm --filter @dreamfall/game build && pnpm --filter @dreamfall/desktop dist:portable",
     "desktop:build": "node tools/build-desktop-server.mjs && pnpm --filter @dreamfall/game build && pnpm --filter @dreamfall/desktop dist:win",
     "mp:server": "pnpm --filter @dreamfall/server start",
-    "desktop:server": "node tools/build-desktop-server.mjs"
+    "desktop:server": "node tools/build-desktop-server.mjs",
+    "worldx:dev": "pnpm --filter @planetx/worldx dev",
+    "worldx:build": "pnpm --filter @planetx/worldx build",
+    "worldx:desktop:portable": "pnpm --filter @planetx/worldx build && pnpm --filter @planetx/worldx-desktop exec electron-builder --win portable"
   },
   "devDependencies": {
     "typescript": "^5.9.0",

@@ -27,6 +27,7 @@ import {ALICE_B_SHEET,ALICE_SHADOW_SELF} from './aliceSheet';
 import {CONTROLS_MAP,CONTROLS_TIPS} from '../input/controlsMap';
 import {nextPauseSection,pauseBack,type PauseSection} from '../input/menuPad';
 import {linearLevelByChapter} from '../worlds/linear/levels';
+import {validateWorldXRuntime} from '../worlds/linear/worldxRuntime';
 import {ownedRelics,relicForChapter} from '../worlds/linear/schematic';
 import {DEFAULT_LAYOUT,DEFAULT_SETTINGS,type ControlSettings} from '../input/controls';
 import {MpClient,defaultServerUrl,prewarmMpServer,
@@ -159,6 +160,12 @@ export function App(){
   const [playing,setPlaying]=useState(DEEP_PLAY||DEEP_CAMPAIGN||DEEP_PRACTICE);
   const [kind,setKind]=useState<SessionKind>(DEEP_CAMPAIGN?'campaign':DEEP_PRACTICE?'practice':'br');
   const [runId,setRunId]=useState(0);
+  const [worldxRuntime,setWorldxRuntime]=useState<unknown>(()=>{try{const raw=localStorage.getItem('dreamfall.worldxRuntime');if(raw){const parsed=JSON.parse(raw);if(validateWorldXRuntime(parsed).length===0)return parsed}}catch{}return undefined});
+  const [worldxRuntimeName,setWorldxRuntimeName]=useState(()=>{try{return localStorage.getItem('dreamfall.worldxRuntimeName')??''}catch{return ''}});
+  const worldxRuntimeInputRef=useRef<HTMLInputElement|null>(null);
+  const importWorldXRuntimeFile=(file?:File)=>{if(!file)return;if(file.size>20*1024*1024){window.alert('WORLD.X runtime JSON is larger than the 20 MB import limit.');return}void file.text().then(raw=>{const parsed=JSON.parse(raw),issues=validateWorldXRuntime(parsed);if(issues.length)throw new Error(issues.join(' '));setWorldxRuntime(parsed);setWorldxRuntimeName(file.name);setChapterId(Number((parsed as {level:{chapter:number}}).level.chapter));localStorage.setItem('dreamfall.worldxRuntime',JSON.stringify(parsed));localStorage.setItem('dreamfall.worldxRuntimeName',file.name)}).catch(error=>{window.alert('WORLD.X import failed: '+(error instanceof Error?error.message:String(error)))})};
+  const clearWorldXRuntime=()=>{setWorldxRuntime(undefined);setWorldxRuntimeName('');localStorage.removeItem('dreamfall.worldxRuntime');localStorage.removeItem('dreamfall.worldxRuntimeName')};
+
   const [chapterId,setChapterId]=useState(()=>Number(PARAMS.get('chapter')??save.campaign.completed.at(-1)??1)||1); // recent level backdrop
   // Wonderland (Ch.4) loading screen: Queen holding Alice's cage keyframe.
   const [wonderlandLoading,setWonderlandLoading]=useState(
@@ -361,6 +368,7 @@ export function App(){
     const s=saveRef.current,st=stateRef.current;
     const game=new Game(canvasRef.current,{
       worldId:sessionWorld,operatorId:s.equippedSkin,
+      worldxRuntime:worldxRuntime&&Number((worldxRuntime as {level?:{chapter?:number}}).level?.chapter)===chapterId?worldxRuntime:undefined,
       skinId:s.equippedAvatarSkin[s.equippedSkin]??defaultSkinId(s.equippedSkin),
       weaponLookId:s.equippedWeaponLook,kind:st.kind,
       loadout:s.loadout,seenPrompts:s.seenPrompts,relics:s.relics,
@@ -394,7 +402,7 @@ export function App(){
     if(st.previewLook)game.previewWeaponLook(st.previewLook);
     return()=>{game.dispose();if(gameRef.current===game)gameRef.current=null};
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[sessionKey]);
+  },[sessionKey,worldxRuntime]);
   useEffect(()=>{gameRef.current?.setMode(playing?'play':'menu',kind)},[playing,kind]);
    useEffect(()=>{gameRef.current?.setOverlay(playing&&paused,kind)},[playing,paused,kind]);
   useEffect(()=>{if(playing)audio.duck(paused?0.35:1,paused?9999:0.01,0.4)},[paused,playing]);
@@ -834,6 +842,13 @@ export function App(){
           <small>{op.name} · {WEAPONS.find(w=>w.id===save.loadout.primaryId)?.name}</small>
         </div>
 
+        <div className="worldx-runtime-import">
+          <input ref={worldxRuntimeInputRef} type="file" accept=".json,application/json" hidden
+            onChange={event=>{importWorldXRuntimeFile(event.currentTarget.files?.[0]);event.currentTarget.value=''}}/>
+          <div><b>WORLD.X LEVEL OVERRIDE</b><small>{worldxRuntime!==undefined&&worldxRuntime!==null?'Loaded: '+(worldxRuntimeName||'WORLD.X runtime')+' · Chapter '+Number((worldxRuntime as {level:{chapter:number}}).level.chapter):'Import an authored WORLD.X runtime JSON to play its edited level, geometry and encounters.'}</small></div>
+          <button onClick={()=>worldxRuntimeInputRef.current?.click()}>IMPORT JSON</button>
+          {worldxRuntime!==undefined&&<button onClick={clearWorldXRuntime}>CLEAR</button>}
+        </div>
         <p className="sub">EGO runs tactics · leXy runs comms · {ALL_MAPS_UNLOCKED_FREE
           ?'all chapters unlocked free for now — play in any order'
           :'each chapter unlocks its arena layer'}</p>

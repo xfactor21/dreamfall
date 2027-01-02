@@ -165,12 +165,12 @@ export type SfxKind='fire'|'hit'|'kill'|'checkpoint'|'ability'|'weave'|
  *  the sword voice is the swing whoosh (no gun transient), the bazooka
  *  voice is the launch; detonation is audio.explosion(pos). */
 export type WeaponVoiceId='pulse'|'scatter'|'keytar'|'lance'|'smg'|
-  'burst'|'bazooka'|'sword'|'beam'|'sparkler'|'xshuriken'|'needle'|'gear'|'spore'|'shard'|'talon'|'popper'|'heart'|'aria'|'wake'|'zapper'|'mirror'|'mic'|'axe'|'chrono'|'aquarium'|'crown';
+  'burst'|'bazooka'|'sword'|'beam'|'sparkler'|'xshuriken'|'needle'|'gear'|'spore'|'shard'|'talon'|'popper'|'heart'|'aria'|'wake'|'zapper'|'mirror'|'mic'|'axe'|'chrono'|'aquarium'|'crown'|'finger';
 export const WEAPON_VOICES:Record<string,WeaponVoiceId>={
   'pulse-rifle':'pulse','scattergun':'scatter','keytar-blaster':'keytar',
   'monolith-lance':'lance','glitch-smg':'smg','echo-burst-rifle':'burst',
   'comet-bazooka':'bazooka','nightmare-sword':'sword','prism-beam':'beam',
-  'chaos-sparkler':'sparkler', 'x-shuriken-launcher':'xshuriken', 'void-needle':'needle', 'gear-repeater':'gear', 'spore-burster':'spore', 'obsidian-shardcaster':'shard', 'dread-talon':'talon', 'dream-popper':'popper', 'heart-lance':'heart', 'starlight-aria':'aria', 'wake-cannon':'wake', 'channel-zapper':'zapper', 'mirror-shard-fan':'mirror', 'x-mic-cannon':'mic','throwable-axes':'axe','chrono-loom':'chrono',
+  'chaos-sparkler':'sparkler', 'x-shuriken-launcher':'xshuriken', 'void-needle':'needle', 'gear-repeater':'gear', 'spore-burster':'spore', 'obsidian-shardcaster':'shard', 'dread-talon':'talon', 'dream-popper':'popper', 'heart-lance':'heart','heart-x-finger-gun':'finger', 'starlight-aria':'aria', 'wake-cannon':'wake', 'channel-zapper':'zapper', 'mirror-shard-fan':'mirror', 'x-mic-cannon':'mic','throwable-axes':'axe','chrono-loom':'chrono',
   'void-aquarium':'aquarium','crown-of-teeth':'crown',
 };
 export function weaponVoiceFor(weaponId?:string):WeaponVoiceId{
@@ -515,6 +515,7 @@ export class AudioEngine{
   private _muted=false;
   private _intensity=0.35;
   private _chapter='clock';
+  private zoneReverb:{wet:number;seconds:number}|null=null;
   private listener:Vec3Like&{yaw:number}={x:0,y:1.6,z:0,yaw:0};
   private stepSide=1;           // footstep alternation
   private _musicMode:MusicMode='menu';
@@ -888,6 +889,11 @@ export class AudioEngine{
   setListener(x:number,y:number,z:number,yaw:number){
     this.listener={x,y,z,yaw};
   }
+  /** Override chapter reverb while the listener occupies an authored audio zone. */
+  setZoneReverb(wet:number|null,seconds=2.2){
+    this.zoneReverb=wet===null?null:{wet:clamp01(wet),seconds:clamp(seconds,0.35,8)};
+    this.applyChapter();
+  }
   private applyVolume(){
     if(!this.ctx||!this.master)return;
     this.master.gain.setTargetAtTime(
@@ -904,11 +910,13 @@ export class AudioEngine{
     const ctx=this.ctx,t=ctx.currentTime;
     // regenerate IR for the chapter's space (tower hall vs forest…)
     if(this.reverb&&this.reverbReturn){
-      const [l,r]=impulseData(ctx.sampleRate,prof.reverbSec);
+      const seconds=this.zoneReverb?.seconds??prof.reverbSec;
+      const wet=this.zoneReverb?.wet??prof.reverbWet;
+      const [l,r]=impulseData(ctx.sampleRate,seconds);
       const ir=ctx.createBuffer(2,l.length,ctx.sampleRate);
       ir.copyToChannel(l,0); ir.copyToChannel(r,1);
       this.reverb.buffer=ir;
-      this.reverbReturn.gain.setTargetAtTime(prof.reverbWet,t,0.2);
+      this.reverbReturn.gain.setTargetAtTime(wet,t,0.2);
     }
     if(this.bedFilter&&this.bedGainNode){
       this.bedFilter.type=prof.bedType;
@@ -1661,6 +1669,8 @@ export class AudioEngine{
         this.noise({dur:0.3,gain:0.12*gain,filterType:'bandpass',freq:600,freqEnd:1600,q:2,pan,reverb:0.35}); break;
       case 'crown': this.noise({dur:0.26,gain:0.24*gain,filterType:'bandpass',freq:1800,freqEnd:500,q:2.2,pan,reverb:0.3});
         this.tone({type:'sine',freq:1175,dur:0.3,gain:0.05*gain,pan,reverb:0.5}); break;
+      case 'finger': this.noise({dur:0.045,gain:0.18*gain,filterType:'highpass',freq:1800,freqEnd:6200,q:1.4,pan,reverb:0.12});
+        this.tone({type:'triangle',freq:920,freqEnd:380,dur:0.08,gain:0.09*gain,pan,reverb:0.16}); break;
       case 'mic': gun(700,120,0.13,0.22,0.1,1600,95);
         this.tone({type:'square',freq:220,freqEnd:110,dur:0.14,gain:0.08*gain,filterFreq:900,pan,reverb:0.3}); break;
     }

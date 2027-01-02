@@ -1,12 +1,29 @@
 import {describe,it,expect} from 'vitest';
 import * as THREE from 'three';
 import {Dummies,nextBotState,BOT_DIFFICULTY,BOSS_SCALE,BOSS_HEALTH,
-  BOSS_NOVA_CHARGE_MS,mapRigClips,resolveQueenClip,
+  BOSS_NOVA_CHARGE_MS,mapRigClips,resolveQueenClip,findNavigationWaypoint,
   type BotStateInput} from './dummies';
 
 const inp=(p:Partial<BotStateInput>):BotStateInput=>(
   {state:'patrol',healthFrac:1,distToTarget:50,stateMs:0,...p});
 
+
+describe('WORLD.X baked navigation steering',()=>{
+  it('routes around a sealed wall opening instead of steering through it',()=>{
+    const columns=11,rows=11,walkableMask=Array(columns*rows).fill(1);
+    for(let row=0;row<10;row++)walkableMask[row*columns+5]=0;
+    const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,edgeMask:Array(columns*rows).fill(255),columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    let current={x:2,z:2};const visited=[current];
+    for(let step=0;step<80;step++){
+      const next=findNavigationWaypoint(grid,current,{x:8,z:2});if(!next)break;
+      current=next;visited.push(current);
+      if(Math.hypot(current.x-8,current.z-2)<.6)break;
+    }
+    expect(visited.some(point=>point.z>=9)).toBe(true);
+    expect(visited.every(point=>!(Math.round(point.x)===5&&point.z<9))).toBe(true);
+    expect(Math.hypot(current.x-8,current.z-2)).toBeLessThan(.6);
+  });
+});
 describe('nextBotState FSM',()=>{
   it('patrol aggros in range or when alerted, else keeps patrolling',()=>{
     expect(nextBotState(inp({}))).toBe('patrol');

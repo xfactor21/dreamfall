@@ -25,7 +25,7 @@ import {assets,normalizeToHeight} from '../../assets/loader';
 import {missionFor,secretForSection,secretPickupId,
   type SecretPath} from '../../gameplay/missions';
 import {relicAnchorsForChapter} from './schematic';
-import {geometryForChapter,distToPolyline,distToWall} from './geometry';
+import {geometryForChapter,distToPolyline,distToWall,type ChapterGeometry} from './geometry';
 import {treePathPlan,treePathPushback,interiorForest,
   type PerimeterProp} from './boundary';
 
@@ -171,7 +171,7 @@ const THEMES:Record<TerrainTheme,ThemeKit>={
     particle:CYAN,particleCount:300},
 };
 
-export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
+export function buildLinearMap(world:World,level:LinearLevel,geometryOverride?:ChapterGeometry):BuiltWorld{
   const theme=level.theme,kit=THEMES[theme];
   // Authored bounds (Ch.4 west wing Dec 24); defaults = classic map.
   const B=level.bounds??{minX:-20,maxX:20,minZ:-74,maxZ:60};
@@ -309,7 +309,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   let treeGlowMat:THREE.MeshBasicMaterial|null=null;
   let treeGlowTarget=0,treeGlowLevel=0;
   const buildWonderlandTreePath=()=>{
-    const geo=geometryForChapter(4);
+    const geo=geometryOverride??geometryForChapter(4);
     const plan=treePathPlan(B);
     solids.push(...plan.colliders);
     const anchors:{x:number;z:number}[]=[level.start.spawn,level.finish,
@@ -2193,7 +2193,7 @@ export function buildLinearMap(world:World,level:LinearLevel):BuiltWorld{
   // solids (a rotated long box's AABB would swallow the route).
   // =======================================================================
   const buildGeometryLayer=()=>{
-    const geo=geometryForChapter(level.chapter);
+    const geo=geometryOverride??geometryForChapter(level.chapter);
     // SEC zone plates (terrain-following tint, visual only)
     for(const zone of geo.zones){
       if(theme==='wonderland'&&zone.cz<-30)continue; // castle floor

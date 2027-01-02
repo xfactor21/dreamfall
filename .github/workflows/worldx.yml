@@ -1,0 +1,78 @@
+name: WORLD.X editor CI
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+    paths:
+      - 'apps/worldx/**'
+      - 'apps/worldx-desktop/**'
+      - 'apps/game/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'vitest.config.ts'
+      - '.github/workflows/worldx.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/worldx/**'
+      - 'apps/worldx-desktop/**'
+      - 'apps/game/**'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'package.json'
+      - 'vitest.config.ts'
+      - '.github/workflows/worldx.yml'
+concurrency:
+  group: worldx-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - run: node --test apps/worldx-desktop/src/projectPaths.test.cjs
+      - run: pnpm exec vitest run apps/worldx/src apps/game/src/worlds/linear/worldxRuntime.test.ts apps/game/src/audio/audio.test.ts apps/game/src/bots/bots.test.ts
+      - run: pnpm --filter @planetx/worldx typecheck
+      - run: pnpm --filter @dreamfall/game typecheck
+      - run: pnpm --filter @planetx/worldx build
+      - run: pnpm --filter @dreamfall/game build
+
+  windows-package:
+    needs: validate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm --filter @planetx/worldx build
+      - run: pnpm --filter @planetx/worldx-desktop dist:win
+      - name: Smoke-test packaged WORLD.X desktop app
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD 'apps/worldx-desktop/release/win-unpacked/WORLD.X.exe'
+          if (!(Test-Path $exe)) { throw "Packaged WORLD.X executable missing: $exe" }
+          $process = Start-Process -FilePath $exe -ArgumentList '--worldx-smoke-test' -PassThru -Wait -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw "WORLD.X packaged startup smoke test failed with exit code $($process.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WORLD-X-Windows-Packages
+          path: |
+            apps/worldx-desktop/release/*.exe
+            apps/worldx-desktop/release/*.zip
+          if-no-files-found: error
+          retention-days: 14

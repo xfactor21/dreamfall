@@ -12,6 +12,7 @@ import {proceduralEnemy,enemyVisualSpec,
 import {ASSET_MANIFEST} from '../assets/manifest';
 import {collectEnemyParts,animateEnemyParts,resetEnemyParts,
   disposeEnemySkin,type EnemyAnimPart} from '../characters/enemyRig';
+import type {WorldXNavigationGrid} from '../worlds/linear/worldxRuntime';
 
 /** Bot FSM enemies (upgraded from target dummies; class/exports kept for
  *  Game.ts compatibility). States: patrol → engage → strafe → cover →
@@ -25,9 +26,9 @@ import {collectEnemyParts,animateEnemyParts,resetEnemyParts,
  *  but never walls/gates, and lag frames cannot tunnel thin solids.
  *  A probe-ahead steer turns bots along walls toward their goal
  *  instead of face-planting them; patrol/cover waypoints and boss
- *  teleports are validated against solids before use. Still no
- *  navmesh: a bot whose target is sealed behind geometry will work
- *  the wall line, not solve a maze. */
+ *  teleports are validated against solids before use. When a WORLD.X
+ *  navigation bake is loaded, engage movement follows its step-safe directed
+ *  grid edges around obstacles; legacy maps retain wall-steering fallback. */
 export interface DummyShot{from:THREE.Vector3;to:THREE.Vector3;damage:number;
   /** Who the shot was aimed at: 'player' (local), 'decoy', or a co-op
    *  guest player id (host relays the damage). Decoy damage is 0. */
@@ -77,6 +78,18 @@ export interface DummiesOptions{
   ground?:(x:number,z:number,feetY:number)=>number;
   /** Line-of-sight: blocked shots are never fired. */
   losBlocked?:(a:{x:number;y:number;z:number},b:{x:number;y:number;z:number})=>boolean;
+  /** Optional WORLD.X v3 walkability bake for A* steering around sealed geometry. */
+  navigation?:WorldXNavigationGrid;
+}
+export function findNavigationWaypoint(grid:WorldXNavigationGrid,from:{x:number;z:number},target:{x:number;z:number}):{x:number;z:number}|null{
+ const {columns,rows,cellSize,origin,walkableMask}=grid;if(columns<2||rows<2||walkableMask.length!==columns*rows||cellSize<=0)return null;
+ const cell=(point:{x:number;z:number})=>({col:Math.round((point.x-origin.x)/cellSize),row:Math.round((point.z-origin.z)/cellSize)});
+ const nearest=(point:{x:number;z:number})=>{const base=cell(point);let best=-1,bestDistance=Infinity;for(let radius=0;radius<=5;radius++)for(let row=base.row-radius;row<=base.row+radius;row++)for(let col=base.col-radius;col<=base.col+radius;col++){if(col<0||row<0||col>=columns||row>=rows)continue;const index=row*columns+col;if(walkableMask[index]!==1)continue;const distance=(col-base.col)**2+(row-base.row)**2;if(distance<bestDistance){best=index;bestDistance=distance}}return best};
+ const start=nearest(from),goal=nearest(target);if(start<0||goal<0||start===goal)return null;
+ const parents=new Int32Array(columns*rows).fill(-1),visited=new Uint8Array(columns*rows),queue=new Int32Array(columns*rows);let head=0,tail=0;queue[tail++]=start;visited[start]=1;
+ const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+ while(head<tail&&!visited[goal]){const current=queue[head++]!,row=Math.floor(current/columns),col=current%columns;for(let directionIndex=0;directionIndex<directions.length;directionIndex++){if(!(grid.edgeMask[current]!&(1<<directionIndex)))continue;const direction=directions[directionIndex]!,dx=direction[0]!,dz=direction[1]!,x=col+dx,z=row+dz;if(x<0||z<0||x>=columns||z>=rows)continue;const next=z*columns+x;if(visited[next]||walkableMask[next]!==1)continue;if(dx!==0&&dz!==0&&(walkableMask[row*columns+x]!==1||walkableMask[z*columns+col]!==1))continue;visited[next]=1;parents[next]=current;queue[tail++]=next}}
+ if(!visited[goal])return null;let cursor=goal;while(parents[cursor]!==start&&parents[cursor]!==-1)cursor=parents[cursor]!;const col=cursor%columns,row=Math.floor(cursor/columns);return {x:origin.x+col*cellSize,z:origin.z+row*cellSize};
 }
 export interface BotTuning{speed:number;fireIntervalMs:number;damage:number;
   /** Aim spread multiplier (lower = tighter). */ spread:number;
@@ -142,6 +155,7 @@ interface Dummy{
   dead:boolean; deadMs:number; shootMs:number; telegraph:THREE.Mesh;
   state:BotState; stateMs:number; alertedMs:number;
   waypoint:THREE.Vector3; waypointSeq:number; strafeDir:1|-1;
+  navWaypoint:THREE.Vector3|null;navRefreshMs:number;navTargetX:number;navTargetZ:number;
   crouch:number; novaMs:number;
   /** 0.24.15 bell-stun / seam-exposed: ms of stagger left (no move/fire, exposed damage). */
   stunMs:number;
@@ -353,6 +367,7 @@ export class Dummies{
   private solidsFn?:()=>SolidBox[];
   private groundFn?:(x:number,z:number,feetY:number)=>number;
   private losFn?:DummiesOptions['losBlocked'];
+  private navigation?:WorldXNavigationGrid;
   private disposed=false;
   /** Campaign co-op guest: enemies are host-replicated puppets —
    *  update() only interpolates/animates, never AI/fire. */
@@ -362,7 +377,7 @@ export class Dummies{
     this.difficulty=opts.difficulty??'standard';
     this.slowFactor=clamp(opts.slowFactor??1,0.05,1.5);
     this.defaultBoss=opts.boss??false;
-    this.solidsFn=opts.solids;this.groundFn=opts.ground;this.losFn=opts.losBlocked;
+    this.solidsFn=opts.solids;this.groundFn=opts.ground;this.losFn=opts.losBlocked;this.navigation=opts.navigation;
     this.addSpawns(spawns);
   }
   /** Append spawns live (linear-campaign reinforcements/ambush triggers)
@@ -436,7 +451,7 @@ export class Dummies{
         maxHealth:hp,phase:i*1.7,flashMs:0,dead:false,deadMs:0,
         shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*700,telegraph,mats:[],
         state:'patrol',stateMs:0,alertedMs:0,
-        waypoint:new THREE.Vector3(spawn.x,spawn.y,spawn.z),waypointSeq:i*13+1,
+        waypoint:new THREE.Vector3(spawn.x,spawn.y,spawn.z),waypointSeq:i*13+1,navWaypoint:null,navRefreshMs:0,navTargetX:NaN,navTargetZ:NaN,
         strafeDir:i%2?1:-1,crouch:0,novaMs:0,stunMs:0,
         mul:{speed:spawn.speedMul??1,fire:spawn.fireIntervalMul??1,
           damage:spawn.damageMul??1,aggro:spawn.aggroMul??1},
@@ -1087,6 +1102,19 @@ export class Dummies{
       const dx=target.x-pos.x, dz=target.z-pos.z;
       const dist=Math.hypot(dx,dz);
       const ux=dist>0.001?dx/dist:0, uz=dist>0.001?dz/dist:1;
+      let navWaypoint:THREE.Vector3|null=null;
+      if(this.navigation){
+        d.navRefreshMs-=sdt*1000;
+        const targetMoved=Math.hypot(target.x-d.navTargetX,target.z-d.navTargetZ)>this.navigation.cellSize*1.5;
+        const waypointReached=!!d.navWaypoint&&Math.hypot(d.navWaypoint.x-pos.x,d.navWaypoint.z-pos.z)<this.navigation.cellSize*.55;
+        if(d.navRefreshMs<=0||targetMoved||waypointReached){
+          const point=findNavigationWaypoint(this.navigation,{x:pos.x,z:pos.z},{x:target.x,z:target.z});
+          d.navWaypoint=point?new THREE.Vector3(point.x,pos.y,point.z):null;
+          d.navRefreshMs=420;d.navTargetX=target.x;d.navTargetZ=target.z;
+        }
+        navWaypoint=d.navWaypoint;
+      }
+      const navDx=navWaypoint?navWaypoint.x-pos.x:dx,navDz=navWaypoint?navWaypoint.z-pos.z:dz,navDistance=Math.hypot(navDx,navDz),navUx=navDistance>.001?navDx/navDistance:0,navUz=navDistance>.001?navDz/navDistance:1;
       d.stateMs+=sdt*1000;
       d.alertedMs=Math.max(0,d.alertedMs-sdt*1000);
       const next=nextBotState({state:d.state,healthFrac:d.health/d.maxHealth,
@@ -1125,7 +1153,7 @@ export class Dummies{
           break}
         case 'engage':{ // close to preferred range, back off if crowded
           const want=d.wantRange;
-          if(dist>want+1.5){mx=ux;mz=uz;moveSpeed=speed}
+          if(dist>want+1.5){mx=this.navigation?(navWaypoint?navUx:0):ux;mz=this.navigation?(navWaypoint?navUz:0):uz;moveSpeed=this.navigation&&!navWaypoint?0:speed}
           else if(dist<want-4){mx=-ux;mz=-uz;moveSpeed=speed*0.7}
           break}
         case 'strafe':{ // orbit the target, holding the range band

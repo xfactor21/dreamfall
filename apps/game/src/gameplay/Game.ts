@@ -19,6 +19,7 @@ import {PromptGate,type PromptCandidate} from './prompts';
 import {Dummies,type DummySpawn,type DummiesOptions} from '../bots/dummies';
 import {BrBots} from '../bots/br';
 import {linearLevelByChapter} from '../worlds/linear/levels';
+import {applyWorldXRuntime} from '../worlds/linear/worldxRuntime';
 import {LinearDirector,type DirectorEvent} from '../worlds/linear/director';
 import {placementsToSpawns} from '../worlds/linear/enemies';
 import {buildLinearMap} from '../worlds/linear/map';
@@ -166,6 +167,8 @@ export interface GameOptions{
    *  keeps the relic). Party-wide in co-op. */
   onRelicGranted?:(relicId:string)=>void;
   onPromptSeen?:(id:string)=>void;
+  /** Optional validated WORLD.X-authored campaign level + geometry export. */
+  worldxRuntime?:unknown;
   kind:SessionKind; chapterId?:number; abilityId?:string;
   difficulty?:'rookie'|'standard'|'nightmare';
   reducedFlash?:boolean; reducedMotion?:boolean;
@@ -281,14 +284,17 @@ export class Game{
     const chapterDef=CAMPAIGN.find(c=>c.id===chapterId)??CAMPAIGN[0]!;
     audio.setChapter(chapterId);
     // Ch.1-3: separate linear maps + director. Ch.4-6: legacy trials.
-    const linear=isCampaign?linearLevelByChapter(chapterId):undefined;
+    const baseLinear=isCampaign?linearLevelByChapter(chapterId):undefined;
+    const authoredRuntime=baseLinear&&opts.worldxRuntime?applyWorldXRuntime(baseLinear,opts.worldxRuntime):null;
+    const linear=authoredRuntime?.level??baseLinear;
+    let activeWorldXAudioZoneId='';
     const level=isCampaign&&chapterId===1&&!linear?BETA_LEVEL_1:undefined;
     const renderer=createRenderer(canvas);
     const world=worldById(isCampaign?chapterDef.arena:worldId);
     const difficulty=opts.difficulty??'standard';
     const ability=abilityEffect(opts.abilityId??'ab-nova')??abilityEffect('ab-nova')!;
     let op=operatorById(opts.operatorId);
-    const built=linear?buildLinearMap(world,linear)
+    const built=linear?buildLinearMap(world,linear,authoredRuntime?.geometry)
       :buildWorld(world,level?{campaignLevel:level}:undefined);
     const scene=built.scene;
     // A4 shared solids: linear maps register theirs; arena solids derive
@@ -312,7 +318,7 @@ export class Game{
       b:{x:number;y:number;z:number})=>segmentBlocked(a,b,solids());
     const makeDummies=(spawns:DummySpawn[],o:DummiesOptions={})=>{
       const d=new Dummies(spawns,{...o,solids,
-        ground:linear?groundFn:undefined,losBlocked});
+        ground:linear?groundFn:undefined,losBlocked,navigation:authoredRuntime?.navigation});
       if(coopGuest())d.remoteMode=true;
       return d;
     };
@@ -3068,10 +3074,23 @@ if(monumentObj==='bell'){
         linear.sections[objectiveIndex]?.id==='red-queen-castle'&&
         player.pos.z<-57
         ?Math.hypot(player.pos.x,player.pos.z+64):null);
+      // WORLD.X-authored spatial ambience zones drive the existing DREAMFALL
+      // convolver in real time; player pose is sent every frame in solo + MP.
+      const authoredAudioZone=authoredRuntime?.audioZones.find(zone=>{
+        const dx=player.pos.x-zone.x,dz=player.pos.z-zone.z,cos=Math.cos(zone.rotation),sin=Math.sin(zone.rotation);
+        const localX=dx*cos+dz*sin,localZ=-dx*sin+dz*cos;
+        return Math.abs(localX)<=zone.width/2&&Math.abs(localZ)<=zone.depth/2
+          &&Math.abs(player.pos.y-zone.y)<=zone.height/2;
+      });
+      const nextAudioZoneId=authoredAudioZone?.id??'';
+      if(nextAudioZoneId!==activeWorldXAudioZoneId){
+        activeWorldXAudioZoneId=nextAudioZoneId;
+        audio.setZoneReverb(authoredAudioZone?.reverb??null,authoredAudioZone?.decaySec??2.2);
+      }
+      audio.setListener(player.pos.x,player.pos.y+1.6,player.pos.z,player.yaw);
 
       if(mp){
         updateRemotes(dt);
-        audio.setListener(player.pos.x,player.pos.y+1.6,player.pos.z,player.yaw);
         mpStateMs-=frameMs;
         if(mpStateMs<=0&&mp.connected){
           mpStateMs=66;
