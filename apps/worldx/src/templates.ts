@@ -60,7 +60,7 @@ export function generateMapTemplate(id:MapTemplateId):WorldDocument{
  }else if(id==='boss-arena'){
   push(makeEntity('boss','Boss Anchor','enemy',0,0,2,2,{behavior:'boss',health:2500,aggression:.9,attackRange:18,waveId:'boss-phase-1'}),makeEntity('boss-objective','Defeat the Guardian','objective',0,4,1.2,1.2,{objectiveType:'eliminate',targetEntityId:'boss'}));
   for(let i=0;i<4;i++)push(makeEntity('support-'+(i+1),'Support Spawn '+(i+1),'enemy',Math.cos(i*Math.PI/2)*24,Math.sin(i*Math.PI/2)*24,1,1,{behavior:'ambush',health:140,waveId:'boss-support',spawnCount:1}));
-  push(makeEntity('phase-trigger','Phase Transition Trigger','trigger',0,-18,2,2,{triggerAction:'start-wave',targetId:'boss-phase-2'}),makeEntity('arena-cover','Arena Pillar','cover',18,0,1.2,1.2),makeEntity('boss-exit','Boss Exit','finish',0,-40));
+  push(makeEntity('phase-trigger','Phase Transition Trigger','trigger',0,-18,2,2,{triggerAction:'start-wave',targetId:'boss-phase-2'}),makeEntity('arena-cover','Arena Pillar','cover',18,0,1.2,1.2));
  }else{
   push(makeEntity('hub-center','Central Plaza','mesh',0,0,4,4),makeEntity('north-portal','North Portal','trigger',0,34,1.5,1.5,{triggerAction:'activate',targetId:'north-zone'}),makeEntity('east-portal','East Portal','trigger',34,0,1.5,1.5,{triggerAction:'activate',targetId:'east-zone'}),makeEntity('west-portal','West Portal','trigger',-34,0,1.5,1.5,{triggerAction:'activate',targetId:'west-zone'}),makeEntity('hub-secret','Hidden Discovery','secret',-22,-22),makeEntity('hub-light','Plaza Light','light',0,0,1,1,{lightType:'point',intensity:4,range:50}));
   push(makeEntity('north-zone','North Garden','zone',0,34,5,5),makeEntity('east-zone','East Ruins','zone',34,0,5,5),makeEntity('west-zone','West Workshop','zone',-34,0,5,5));
