@@ -105,6 +105,18 @@ test('imports a glTF model with its external buffers and textures as a self-cont
   assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.dependencies.find(item => item.uri === 'textures/albedo.png').relativePath), 'utf8'), 'texture-data');
 });
 
+test('imports audio files into the project asset registry with an audio MIME type', async () => {
+  const { root, projectFile } = await fixture();
+  const sourceRoot = path.join(root, 'source');
+  await fs.mkdir(sourceRoot);
+  const sourceFile = path.join(sourceRoot, 'ambient.ogg');
+  await fs.writeFile(sourceFile, 'fake-audio-bytes');
+  const asset = await importProjectAsset(sourceFile, projectFile);
+  assert.equal(asset.mimeType, 'audio/ogg');
+  assert.deepEqual(asset.dependencies, []);
+  assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.relativePath), 'utf8'), 'fake-audio-bytes');
+});
+
 test('rejects remote and traversal glTF dependency URIs', async () => {
   const { root, projectFile } = await fixture();
   const sourceRoot = path.join(root, 'source');
