@@ -2,7 +2,7 @@ const {app,BrowserWindow,dialog,ipcMain}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {randomUUID}=require('node:crypto');
-const {ensureProjectAssetDirectory,resolveProjectAssetPath,copyProjectAssets,createProjectBackup}=require('./projectPaths.cjs');
+const {resolveProjectAssetPath,copyProjectAssets,createProjectBackup,importProjectAsset}=require('./projectPaths.cjs');
 let win;
 let currentProjectPath=null;
 const recentProjectsFile=()=>path.join(app.getPath('userData'),'worldx-recent-projects.json');
@@ -61,24 +61,19 @@ ipcMain.handle('worldx:backup-project',async()=>{
 });
 ipcMain.handle('worldx:import-asset',async()=>{
  if(!currentProjectPath)return {saved:false,message:'Save the project first so the asset can be stored inside it.'};
- const result=await dialog.showOpenDialog(win,{title:'Import GLB asset into WORLD.X project',properties:['openFile'],filters:[{name:'Binary glTF asset',extensions:['glb']}]});
+ const result=await dialog.showOpenDialog(win,{title:'Import GLB / glTF model into WORLD.X project',properties:['openFile'],filters:[{name:'3D model',extensions:['glb','gltf']}]});
  if(result.canceled||!result.filePaths[0])return {saved:false,message:'Asset import cancelled.'};
- const assetDir=await ensureProjectAssetDirectory(currentProjectPath);
- const source=result.filePaths[0],extension=path.extname(source).toLowerCase();
- if(extension!=='.glb')return {saved:false,message:'Only self-contained GLB files are supported by the persistent asset importer.'};
- const original=path.basename(source,path.extname(source)).replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')||'asset';
- let filename=original+extension,sequence=1;
- while(true){try{await fs.access(path.join(assetDir,filename));filename=original+'-'+sequence+++extension}catch{break}}
- const destination=path.join(assetDir,filename);
- await fs.copyFile(source,destination);
- const manifestPath=path.join(assetDir,'worldx-assets.json');
- let manifest={schema:'worldx-asset-registry/v1',assets:[]};
- try{manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'))}catch{}
- if(!Array.isArray(manifest.assets))manifest.assets=[];
- const stat=await fs.stat(destination),asset={id:randomUUID(),filename,relativePath:'assets/'+filename,mimeType:'model/gltf-binary',size:stat.size,importedAt:new Date().toISOString()};
- manifest.assets.push(asset);
- await fs.writeFile(manifestPath,JSON.stringify(manifest,null,2),'utf8');
- return {saved:true,...asset};
+ try{
+  const imported=await importProjectAsset(result.filePaths[0],currentProjectPath);
+  const manifestPath=path.join(path.dirname(currentProjectPath),'assets','worldx-assets.json');
+  let manifest={schema:'worldx-asset-registry/v1',assets:[]};
+  try{manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'))}catch{}
+  if(!Array.isArray(manifest.assets))manifest.assets=[];
+  const asset={id:randomUUID(),...imported,importedAt:new Date().toISOString()};
+  manifest.assets.push(asset);
+  await fs.writeFile(manifestPath,JSON.stringify(manifest,null,2),'utf8');
+  return {saved:true,...asset};
+ }catch(error){return {saved:false,message:String(error)}}
 });
 ipcMain.handle('worldx:read-asset',async(_event,relativePath)=>{
  if(!currentProjectPath)return null;
