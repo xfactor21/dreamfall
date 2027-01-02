@@ -19,7 +19,7 @@ export function updateTerrainMaterialTexture(terrain:TerrainDocument,index:numbe
  const materials=(terrain.materials?.length?terrain.materials:defaultTerrainMaterials).map(material=>({...material}));
  if(!Number.isInteger(index)||index<0||index>=materials.length)throw new Error('Terrain material index is out of range.');
  const asset=settings.textureAsset;
- if(asset!==undefined&&asset!==''){const parts=asset.split('/');if(asset.startsWith('/')||asset.includes('\\')||parts.some(part=>!part||part==='.'||part==='..'||part.includes(':')))throw new Error('Terrain material texture must use a safe project-relative asset path.')}
+ if(asset!==undefined&&asset!==''){const parts=asset.split('/');if(!asset.startsWith('assets/')||asset.startsWith('/')||asset.includes('\\')||parts.some(part=>!part||part==='.'||part==='..'||part.includes(':')))throw new Error('Terrain material texture must use a safe project-relative asset path under assets/.' )}
  if(settings.textureMimeType!==undefined&&!settings.textureMimeType.startsWith('image/'))throw new Error('Terrain material texture must be an image asset.');
  const scale=settings.uvScale??materials[index]!.uvScale??terrain.uvScale??4;
  if(!Number.isFinite(scale)||scale<.1||scale>128)throw new Error('Terrain material UV scale must be between 0.1 and 128.');
