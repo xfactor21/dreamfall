@@ -9,7 +9,9 @@ describe('Dreamfall placement adapter',()=>{
   expect(world.entities).toHaveLength(placement.items.length + placement.sections.length);
   expect(world.entities.find(e=>e.id==='section:sec-castle')?.name).toContain('RED QUEEN');
   expect(world.entities.find(e=>e.id==='castle')?.canon).toBe(true);
-  expect(world.entities.find(e=>e.id==='enemy0')?.kind).toBe('enemy');\n  expect(world.entities.find(e=>e.id==='check0')?.kind).toBe('checkpoint');\n  expect(world.entities.find(e=>e.id==='section:sec-tea')?.kind).toBe('zone');
+  expect(world.entities.find(e=>e.id==='enemy0')?.kind).toBe('enemy');
+  expect(world.entities.find(e=>e.id==='check0')?.kind).toBe('checkpoint');
+  expect(world.entities.find(e=>e.id==='section:sec-tea')?.kind).toBe('zone');
   expect(world.entities.find(e=>e.id==='secret1')?.layer).toBe('secrets');
  });
  it('round-trips source-level structure and unknown fields without dropping items',()=>{
@@ -17,7 +19,8 @@ describe('Dreamfall placement adapter',()=>{
   const output=exportDreamfallPlacement(world);
   expect(output.schema).toBe('dreamfall-level-placement/v1');
   expect(output.level).toBe(placement.level);
-  expect(output.route).toEqual(placement.route);\n  expect(output.mapId).toBe(placement.mapId);
+  expect(output.route).toEqual(placement.route);
+  expect(output.mapId).toBe(placement.mapId);
   expect(output.sections?.map(s=>s.id)).toEqual(placement.sections.map(s=>s.id));
   expect(output.items.map(i=>i.id)).toEqual(placement.items.map(i=>i.id));
   expect(output.items.find(i=>i.id==='castle')?.subtype).toBe('gothic-castle');
