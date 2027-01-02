@@ -34,4 +34,17 @@ describe('WORLD.X navigation analysis',()=>{
   expect(result.issues).toContain('Add a start marker before navigation analysis.');
   expect(result.issues).toContain('Add a finish marker before navigation analysis.');
  });
+ it('ignores hidden barriers and cover during reachability analysis',()=>{
+  const world=createWorld();
+  world.terrain=createTerrain(20,20,11);
+  world.entities=[
+   {id:'start',name:'Start',kind:'start',transform:{...identityTransform(),x:-5},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
+   {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:5},visible:true,locked:false,color:'#65e5be',layer:'Markers'},
+   {id:'hidden-wall',name:'Hidden Wall',kind:'barrier',transform:{...identityTransform(),ry:Math.PI/2,sx:7,sz:.1},visible:false,locked:false,color:'#8b5cf6',layer:'Walls'},
+   {id:'hidden-cover',name:'Hidden Cover',kind:'cover',transform:{...identityTransform(),ry:Math.PI/2,sx:7,sz:.1},visible:false,locked:false,color:'#8b5cf6',layer:'Cover'}
+  ];
+  const result=analyzeNavigation(world,1,.4);
+  expect(result.reachable).toBe(true);
+  expect(result.issues).not.toContain('No walkable route connects the start and finish markers.');
+ });
 });
