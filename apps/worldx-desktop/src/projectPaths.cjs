@@ -86,8 +86,10 @@ async function importProjectAsset(sourceFile, projectFile) {
         let decoded;
         try { decoded = decodeURIComponent(uri); } catch { throw new Error('glTF dependency URI is not valid percent-encoding: ' + uri); }
         if (decoded.includes('?') || decoded.includes('#') || decoded.includes('\\') || path.isAbsolute(decoded) || path.win32.isAbsolute(decoded)) throw new Error('Unsafe glTF dependency URI: ' + uri);
-        const segments = decoded.split('/');
-        if (segments.some(part => !part || part === '.' || part === '..' || !/^[\p{L}\p{N}._ ()-]+$/u.test(part))) throw new Error('Unsafe glTF dependency URI: ' + uri);
+        const rawSegments = decoded.split('/');
+        if (rawSegments.some(part => !part || part === '..')) throw new Error('Unsafe glTF dependency URI: ' + uri);
+        const segments = rawSegments.filter(part => part !== '.');
+        if (!segments.length || segments.some(part => !/^[\p{L}\p{N}._ ()-]+$/u.test(part))) throw new Error('Unsafe glTF dependency URI: ' + uri);
         const dependencySource = path.resolve(path.dirname(realSource), ...segments);
         if (!isWithin(sourceDirectory, dependencySource)) throw new Error('glTF dependency escapes the selected model folder: ' + uri);
         const realDependency = await fs.realpath(dependencySource);
