@@ -1223,6 +1223,23 @@ export class Dummies{
           }
         }
       }
+      // Local crowd separation: navigation supplies the global route;
+      // this short-range steering keeps nearby agents from stacking on
+      // the same cell while preserving their shared flow-field target.
+      if(this.navigation&&moveSpeed>0){
+        let separateX=0,separateZ=0;
+        for(const other of this.list){
+          if(other===d||other.dead||other.state==='dead')continue;
+          let ox=pos.x-other.group.position.x,oz=pos.z-other.group.position.z;
+          let distance=Math.hypot(ox,oz);
+          const radius=0.65*(d.scale+other.scale)+0.15;
+          if(distance>=radius)continue;
+          if(distance<0.001){ox=d.group.id<other.group.id?1:-1;oz=0;distance=1}
+          const strength=(radius-distance)/radius;
+          separateX+=ox/distance*strength;separateZ+=oz/distance*strength;
+        }
+        if(separateX||separateZ){mx+=separateX*1.15;mz+=separateZ*1.15;const magnitude=Math.hypot(mx,mz)||1;mx/=magnitude;mz/=magnitude}
+      }
       const leash=Math.max(d.spawn.patrol+14,26);
       if(d.stunMs>0)moveSpeed=0; // staggered: rooted, core exposed
       let destX=pos.x+mx*moveSpeed*sdt, destZ=pos.z+mz*moveSpeed*sdt;
