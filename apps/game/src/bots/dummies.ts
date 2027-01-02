@@ -26,9 +26,9 @@ import type {WorldXNavigationGrid} from '../worlds/linear/worldxRuntime';
  *  but never walls/gates, and lag frames cannot tunnel thin solids.
  *  A probe-ahead steer turns bots along walls toward their goal
  *  instead of face-planting them; patrol/cover waypoints and boss
- *  teleports are validated against solids before use. Still no
- *  navmesh: a bot whose target is sealed behind geometry will work
- *  the wall line, not solve a maze. */
+ *  teleports are validated against solids before use. When a WORLD.X
+ *  navigation bake is loaded, engage movement follows its step-safe directed
+ *  grid edges around obstacles; legacy maps retain wall-steering fallback. */
 export interface DummyShot{from:THREE.Vector3;to:THREE.Vector3;damage:number;
   /** Who the shot was aimed at: 'player' (local), 'decoy', or a co-op
    *  guest player id (host relays the damage). Decoy damage is 0. */
