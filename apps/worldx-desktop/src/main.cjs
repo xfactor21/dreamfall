@@ -94,7 +94,7 @@ ipcMain.handle('worldx:import-audio-asset',async()=>{
 
 ipcMain.handle('worldx:import-texture-asset',async()=>{
  if(!currentProjectPath)return {saved:false,message:'Save the project first so textures can be stored inside it.'};
- const result=await dialog.showOpenDialog(win,{title:'Import terrain texture into WORLD.X project',properties:['openFile'],filters:[{name:'Image textures',extensions:['png','jpg','jpeg','webp','tif','tiff','bmp','ktx2']}]});
+ const result=await dialog.showOpenDialog(win,{title:'Import terrain texture into WORLD.X project',properties:['openFile'],filters:[{name:'Image textures',extensions:['png','jpg','jpeg','webp']}]});
  if(result.canceled||!result.filePaths[0])return {saved:false,message:'Texture import cancelled.'};
  try{
   const imported=await importProjectAsset(result.filePaths[0],currentProjectPath);
