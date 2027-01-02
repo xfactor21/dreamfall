@@ -33,7 +33,8 @@ const runtimeSectionMap:Record<string,string>={'hall-of-doors':'sec-hall','mushr
 const runtimeMissionType=(kind:string):MissionNodeType=>kind==='clear'||kind==='defend'||kind==='monument'?'encounter':'objective';
 export function importDreamfallRuntime(raw:PlacementDoc,runtime:DreamfallRuntimeData):WorldDocument{
  const doc=importDreamfallPlacement(raw);
- doc.source={...doc.source!,payload:{...doc.source!.payload,runtime:runtime as unknown as Record<string,unknown>}};
+ const runtimeSource={...runtime,terrain:runtime.terrain?{...runtime.terrain,textureDataUrl:undefined,materials:runtime.terrain.materials.map(material=>{const {textureDataUrl,...rest}=material;return rest})}:runtime.terrain,audioZones:runtime.audioZones?.map(zone=>{const {audioDataUrl,...rest}=zone;return rest})};
+ doc.source={...doc.source!,payload:{...doc.source!.payload,runtime:runtimeSource as unknown as Record<string,unknown>}};
  const nodes:MissionGraph['nodes']=[],edges:MissionGraph['edges']=[];
  for(const section of runtime.level.sections){
   const placementSection=runtimeSectionMap[section.id],entityId=placementSection?'section:'+placementSection:undefined;
