@@ -374,7 +374,6 @@ describe('WORLD.X embedded spatial ambience',()=>{
   it('decodes a bundled zone loop, spatializes it and fades it on exit',async()=>{
     FakeAudio.instances=[];FakeCtx.instances=[];FakeNode.started=0;FakeNode.stopped=0;
     vi.stubGlobal('AudioContext',FakeCtx);vi.stubGlobal('Audio',FakeAudio);vi.stubGlobal('document',{hidden:false,addEventListener(){}});
-    vi.stubGlobal('fetch',async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)}));
     const engine=new AudioEngine();expect(engine.start()).toBe(true);const before=FakeNode.started;
     engine.setZoneAmbience('data:audio/wav;base64,AAAA',{position:{x:12,y:0,z:-4},volume:.65,rolloff:1.4,refDistance:8,loop:true,reverbSend:.3});
     await Promise.resolve();await Promise.resolve();await Promise.resolve();
