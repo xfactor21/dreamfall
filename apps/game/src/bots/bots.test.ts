@@ -39,7 +39,7 @@ describe('WORLD.X baked navigation steering',()=>{
   it('shares the shortest directed route for multiple agents targeting the same cell',()=>{
     const columns=7,rows=7,walkableMask=Array(49).fill(1),edgeMask=Array(49).fill(0);
     const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
-    for(let row=0;row<rows;row++)for(let col=0;col<columns;col++)for(let i=0;i<directions.length;i++){const [dx,dz]=directions[i]!;const nx=col+dx,nz=row+dz;if(nx>=0&&nz>=0&&nx<columns&&nz<rows)edgeMask[row*columns+col]|=1<<i}
+    for(let row=0;row<rows;row++)for(let col=0;col<columns;col++)for(let i=0;i<directions.length;i++){const dx=directions[i]![0]!,dz=directions[i]![1]!;const nx=col+dx,nz=row+dz;if(nx>=0&&nz>=0&&nx<columns&&nz<rows)edgeMask[row*columns+col]|=1<<i}
     const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,edgeMask,columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
     const first=findNavigationWaypoint(grid,{x:1,z:1},{x:5,z:5}),second=findNavigationWaypoint(grid,{x:1,z:2},{x:5,z:5});
     expect(first).not.toBeNull();expect(second).not.toBeNull();
