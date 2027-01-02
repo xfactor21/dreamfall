@@ -154,3 +154,9 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Browser autosave now runs after unsaved editor changes. The Electron desktop shell writes a project-adjacent recovery journal, prompts before restoring a newer recovery, and clears the journal after a successful save.
 - Desktop Save now writes back to the currently opened project file; first save still uses the native Save dialog. Starting a new world clears the active project path.
 - Recovery and validation code are pushed, but the latest GitHub Actions run still needs to execute against these commits. No desktop package or hands-on runtime verification is claimed.
+
+
+## Editor navigation lifecycle fix — 01.02
+- The Three.js viewport now mounts when the user enters the editor and fully disposes when returning to the project hub.
+- Scene synchronization and terrain rendering are keyed to editor-screen activation, so the initial Home screen no longer prevents viewport initialization.
+- This fixes a structural lifecycle defect found during code review. Browser runtime verification is still pending.
