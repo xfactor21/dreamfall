@@ -145,7 +145,13 @@ test('preserves imported terrain textures and the asset registry through Save As
   await copyProjectAssets(projectFile, copyFile);
   const copiedAsset = await resolveProjectAssetPath(copyFile, asset.relativePath);
   assert.deepEqual(await fs.readFile(copiedAsset), imageBytes);
-  assert.ok(await fs.stat(path.join(copyRoot, 'assets', 'worldx-assets.json')));
+  const registryPath = path.join(copyRoot, 'assets', 'worldx-assets.json');
+  assert.ok(await fs.stat(registryPath));
+  const registry = JSON.parse(await fs.readFile(registryPath, 'utf8'));
+  assert.equal(registry.schema, 'worldx-asset-registry/v1');
+  assert.equal(registry.assets.length, 1);
+  assert.equal(registry.assets[0].relativePath, asset.relativePath);
+  assert.equal(registry.assets[0].mimeType, 'image/webp');
 });
 
 test('rejects remote and traversal glTF dependency URIs', async () => {
