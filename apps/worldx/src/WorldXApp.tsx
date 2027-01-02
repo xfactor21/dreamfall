@@ -213,7 +213,7 @@ export function WorldXApp(){
       const shader=terrainShaderRef.current;(terrain.materials??defaultTerrainMaterials).forEach((layer,index)=>{if(!layer.textureAsset&&!layer.textureDataUrl&&shader){if(shader.uniforms['worldxMap'+index])shader.uniforms['worldxMap'+index]!.value=texture;if(shader.uniforms['worldxHasMap'+index])shader.uniforms['worldxHasMap'+index]!.value=1;if(shader.uniforms['worldxUvMatrix'+index])shader.uniforms['worldxUvMatrix'+index]!.value=texture.matrix}});
       const activeMesh=terrainMeshRef.current;if(activeMesh){const material=activeMesh.material as THREE.MeshStandardMaterial;material.map=terrain.materials?.some(item=>!!item.textureAsset||!!item.textureDataUrl)?terrainWhiteTexture:texture;material.needsUpdate=true}
       if(url){URL.revokeObjectURL(url);url=null}
-    },undefined,error=>{if(url){URL.revokeObjectURL(url);url=null}if(!cancelled)notify('Could not load terrain texture: '+String(error))});
+    },undefined,error=>{if(url){URL.revokeObjectURL(url);url=null}if(!cancelled){reset();notify('Could not load terrain texture: '+String(error))}});
   };
   if(terrain.textureDataUrl)apply(terrain.textureDataUrl);
   else if(terrain.textureAsset&&bridge?.readAsset)void bridge.readAsset(terrain.textureAsset).then(bytes=>{if(cancelled||!bytes)return;const buffer=new ArrayBuffer(bytes.byteLength);new Uint8Array(buffer).set(bytes);url=URL.createObjectURL(new Blob([buffer],{type:String(terrain.textureMimeType??'image/png')}));apply(url)}).catch(()=>{if(!cancelled)notify('Could not read terrain texture from project')});
@@ -236,13 +236,13 @@ export function WorldXApp(){
       if(cancelled){texture.dispose();return}
       loaded.push(texture);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(material.uvScale??terrain?.uvScale??4,material.uvScale??terrain?.uvScale??4);texture.updateMatrix();terrainMaterialTexturesRef.current[index]=texture;
       const shader=terrainShaderRef.current;if(shader){if(shader.uniforms['worldxMap'+index])shader.uniforms['worldxMap'+index]!.value=texture;if(shader.uniforms['worldxHasMap'+index])shader.uniforms['worldxHasMap'+index]!.value=1;if(shader.uniforms['worldxUvMatrix'+index])shader.uniforms['worldxUvMatrix'+index]!.value=texture.matrix}
-    },undefined,error=>{if(!cancelled)notify('Could not load terrain layer '+material.name+': '+String(error))});
+    },undefined,error=>{if(!cancelled){setFallback(index);notify('Could not load terrain layer '+material.name+': '+String(error))}});
   };
   palette.slice(0,5).forEach((material,index)=>{
     if(material.textureDataUrl){loadLayer(index,material,material.textureDataUrl);return}
     if(!material.textureAsset){setFallback(index);return}
     if(!bridge?.readAsset){notify('Terrain layer '+material.name+' needs the desktop asset bridge.');return}
-    void bridge.readAsset(material.textureAsset).then(bytes=>{if(cancelled||!bytes)return;const buffer=new ArrayBuffer(bytes.byteLength);new Uint8Array(buffer).set(bytes);const url=URL.createObjectURL(new Blob([buffer],{type:String(material.textureMimeType??'image/png')}));urls.push(url);loadLayer(index,material,url)}).catch(()=>{if(!cancelled)notify('Could not read terrain layer '+material.name)});
+    void bridge.readAsset(material.textureAsset).then(bytes=>{if(cancelled||!bytes)return;const buffer=new ArrayBuffer(bytes.byteLength);new Uint8Array(buffer).set(bytes);const url=URL.createObjectURL(new Blob([buffer],{type:String(material.textureMimeType??'image/png')}));urls.push(url);loadLayer(index,material,url)}).catch(()=>{if(!cancelled){setFallback(index);notify('Could not read terrain layer '+material.name)}});
   });
   return()=>{cancelled=true;loaded.forEach(texture=>texture.dispose());urls.forEach(url=>URL.revokeObjectURL(url))};
 },[world.terrain?.materials,world.terrain?.textureAsset,world.terrain?.textureDataUrl,world.terrain?.uvScale,screen]);
