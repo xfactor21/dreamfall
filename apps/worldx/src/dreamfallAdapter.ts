@@ -63,7 +63,7 @@ export function exportDreamfallRuntime(doc:WorldDocument){
  });
  const walls=doc.entities.filter(entity=>entity.source?.runtimeGeometry==='wall').map(entity=>{const source=entity.source??{},original=(source.geometryData??{}) as Record<string,unknown>,length=entity.transform.sx*3,dx=Math.cos(entity.transform.ry)*length/2,dz=-Math.sin(entity.transform.ry)*length/2;return {...original,label:entity.name,ax:entity.transform.x-dx,az:entity.transform.z-dz,bx:entity.transform.x+dx,bz:entity.transform.z+dz,h:entity.transform.sy*3}});
  const geometry={...runtime.geometry,walls};
- const route=(placement.route??[]).map(point=>{const p=point as Record<string,unknown>;return {x:Number(p.x??0),z:Number(p.z??0),y:Number(p.y??0)}});
+ const route=runtime.level.route.map(point=>({x:point.x,z:point.z,y:point.y}));
  const start=doc.entities.find(entity=>entity.kind==='start'),finish=doc.entities.find(entity=>entity.kind==='finish');
  const level={...runtime.level,title:doc.name,route,sections,start:start?{...runtime.level.start,x:start.transform.x,z:start.transform.z,y:start.transform.y,spawn:{...runtime.level.start.spawn,x:start.transform.x,z:start.transform.z,y:start.transform.y}}:runtime.level.start,finish:finish?{...runtime.level.finish,x:finish.transform.x,z:finish.transform.z,y:finish.transform.y}:runtime.level.finish};
  return {placement,level:{...level,sections},geometry,schematic:runtime.level.schematic};
