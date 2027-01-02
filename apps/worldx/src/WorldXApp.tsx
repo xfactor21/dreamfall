@@ -126,6 +126,8 @@ const importTerrainTexture=async()=>{const bridge=window.worldxDesktop;if(!bridg
  const exportDreamfallRuntimeWorld=async()=>{
   const validation=validateWorldDocument(world);
   if(!validation.valid){notify('Cannot export: '+validation.issues[0]);return}
+  if(!navResult){notify('Bake navigation and define a connected start-to-finish route before exporting the DREAMFALL runtime.');return}
+  if(!navResult.reachable){notify('Navigation is not runtime-ready: '+(navResult.issues[0]??'start and finish are not connected.'));return}
   try{
     const bridge=window.worldxDesktop,exported=exportDreamfallRuntime(world,navResult??undefined);
     let totalBytes=0;
