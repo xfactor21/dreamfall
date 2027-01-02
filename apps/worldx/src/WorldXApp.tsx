@@ -155,7 +155,7 @@ const importTerrainTexture=async()=>{const bridge=window.worldxDesktop;if(!bridg
       }));
       terrain={...terrain,...(textureDataUrl?{textureDataUrl}:{}),materials};
     }
-    const runtimePayload={...exported,audioZones,terrain};const runtimeIssues=validateWorldXRuntime(runtimePayload);if(runtimeIssues.length)throw new Error(runtimeIssues.join(' '));applyWorldXRuntime(runtimePayload.level as unknown as LinearLevel,runtimePayload);downloadJson(runtimePayload,'WORLD-X-01.02-v0.1.18-DREAMFALL-Runtime.json');
+    const runtimePayload={...exported,audioZones,terrain};const runtimeIssues=validateWorldXRuntime(runtimePayload);if(runtimeIssues.length)throw new Error(runtimeIssues.join(' '));applyWorldXRuntime(runtimePayload.level as unknown as LinearLevel,runtimePayload);if(JSON.stringify(runtimePayload).length>20*1024*1024)throw new Error('DREAMFALL runtime package exceeds the 20 MB game import limit. Reduce bundled assets or map data.');downloadJson(runtimePayload,'WORLD-X-01.02-v0.1.18-DREAMFALL-Runtime.json');
     notify('DREAMFALL runtime + navigation + '+(terrain?'terrain':'')+(totalBytes?' · '+Math.round(totalBytes/1024)+' KB bundled assets':'')+' exported');
   }catch(error){notify(error instanceof Error?error.message:'Import a DREAMFALL runtime first')}
 }; const routePoints=((world.source?.payload.route as Array<{x:number;z:number;sectionId?:string}>|undefined)??[]);
