@@ -37,6 +37,12 @@ describe('audio engine without AudioContext (Node/tests)',()=>{
       a.weave();a.bossNova();a.ui();a.stop()}).not.toThrow();
     expect(a.beatPhase().phase).toBe(0);
   });
+  it('accepts WORLD.X reverb zone overrides before audio starts',()=>{
+    const a=new AudioEngine();
+    expect(()=>a.setZoneReverb(.75,4.5)).not.toThrow();
+    expect(()=>a.setZoneReverb(null)).not.toThrow();
+    expect(a.isStarted).toBe(false);
+  });
   it('volume/mute/intensity clamp and persist pre-start',()=>{
     const a=new AudioEngine();
     a.setVolume(2); expect(a.volume).toBe(1);
