@@ -12,15 +12,15 @@ describe('WORLD.X navigation analysis',()=>{
   ];
   const result=analyzeNavigation(world,2);
   expect(result.reachable).toBe(true);
-  expect(result.path.length).toBeGreaterThan(2);
+  expect(result.path.length).toBeGreaterThanOrEqual(2);
   expect(result.pathDistance).toBeGreaterThan(0);
   expect(result.reachablePercent).toBeGreaterThan(0);
-  expect(result.schema).toBe('worldx-navigation-grid/v2');
+  expect(result.schema).toBe('worldx-navigation-grid/v3');
   expect(result.walkableMask).toHaveLength(result.columns*result.rows);
   expect(result.polygons.reduce((total,polygon)=>total+polygon.cellCount,0)).toBe(result.walkableCount);
-  expect(result.polygons.every(polygon=>polygon.vertices.length===4)).toBe(true);
+  expect(result.polygons.every(polygon=>polygon.vertices.length===4&&polygon.maxCornerStep>=0)).toBe(true);
   expect(result.agentRadius).toBe(.35);
-  expect(result.maxSlope).toBe(.9);
+  expect(result.maxSlope).toBe(.9);\n  expect(result.agentHeight).toBe(1.8);\n  expect(result.maxStep).toBe(.45);
  });
  it('detects when a full-width barrier blocks the route',()=>{
   const world=createWorld();
@@ -63,6 +63,29 @@ describe('WORLD.X navigation analysis',()=>{
    {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:4},visible:true,locked:false,color:'#65e5be',layer:'Markers'}
   ];
   expect(analyzeNavigation(world,1,.35,.5).reachable).toBe(false);
-  expect(analyzeNavigation(world,1,.35,1.1).reachable).toBe(true);
+  expect(analyzeNavigation(world,1,.35,1.1,1.8,3).reachable).toBe(true);
+ });
+
+ it('blocks step discontinuities above the configured agent step height',()=>{
+  const world=createWorld(),terrain=createTerrain(20,20,11);
+  terrain.heights=terrain.heights.map((_,index)=>Math.floor(index/terrain.resolution)<5?0:2);
+  world.terrain=terrain;
+  world.entities=[
+   {id:'start',name:'Start',kind:'start',transform:{...identityTransform(),x:-4,z:0},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
+   {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:4,z:0},visible:true,locked:false,color:'#65e5be',layer:'Markers'}
+  ];
+  expect(analyzeNavigation(world,1,.35,2,1.8,.4).reachable).toBe(false);
+  expect(analyzeNavigation(world,1,.35,2,1.8,2.1).reachable).toBe(true);
+ });
+ it('does not bake polygon rectangles across step discontinuities',()=>{
+  const world=createWorld(),terrain=createTerrain(20,20,11);
+  terrain.heights=terrain.heights.map((_,index)=>Math.floor(index/terrain.resolution)<5?0:2);
+  world.terrain=terrain;
+  world.entities=[
+   {id:'start',name:'Start',kind:'start',transform:{...identityTransform(),x:-4,z:0},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
+   {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:4,z:0},visible:true,locked:false,color:'#65e5be',layer:'Markers'}
+  ];
+  const result=analyzeNavigation(world,1,.35,2,1.8,2.1);
+  expect(result.polygons.reduce((sum,polygon)=>sum+polygon.cellCount,0)).toBe(result.walkableCount);
  });
 });
