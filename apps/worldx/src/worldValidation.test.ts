@@ -68,4 +68,12 @@ describe('WORLD.X project validation',()=>{
   expect(issues).toContain('Entity 0 source range cannot be negative.');
   expect(issues).toContain('Entity 0 material roughness must be between 0 and 1.');
  });
+
+ it('validates each terrain material texture path, MIME and UV scale',()=>{
+  const world=createWorld();world.terrain=createTerrain();
+  world.terrain.materials![1]={...world.terrain.materials![1]!,textureAsset:'assets/grass/albedo.png',textureMimeType:'image/png',uvScale:8};
+  expect(validateWorldDocument(world).valid).toBe(true);
+  world.terrain.materials![1]!.textureAsset='../outside.png';
+  expect(validateWorldDocument(world).issues).toContain('Terrain material 1 has an unsafe texture path.');
+ });
 });
