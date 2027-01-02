@@ -2,7 +2,7 @@
 
 - WORLD.X + desktop shell v0.1.18-dev · Build 19.
 - Five per-material diffuse texture layers remain independently textured and blended from normalized vertex weights in the viewport shader.
-- Navigation adds explicit mesh obstacle flags, gradient-magnitude slope limits, directed polygon adjacency and a shared reverse-Dijkstra flow field with runtime line-of-sight waypoint smoothing for DREAMFALL bots. The editor still bakes a heightfield-derived grid/polygon graph, not a Recast/Detour navmesh; local crowd separation and swept static-solid collision are included; reciprocal-velocity obstacle avoidance and off-mesh links remain future work.
+- Navigation adds explicit mesh obstacle flags, gradient-magnitude slope limits, directed polygon adjacency and a shared reverse-Dijkstra flow field with runtime line-of-sight waypoint smoothing for DREAMFALL bots. The editor still bakes a heightfield-derived grid/polygon graph, not a Recast/Detour navmesh; local crowd separation, swept static-solid collision, and safe no-route hold behavior are included; reciprocal-velocity obstacle avoidance and off-mesh links remain future work.
 - Audio-zone runtime export now embeds project-local clips (8 MB each / 10 MB total) in validated data URLs. DREAMFALL plays the clips with stereo spatialization, distance rolloff, looping, fade transitions and the existing convolver reverb.
 - Mission/AI execution compiles sequential runtime-section nodes and bound objective/encounter/trigger/checkpoint/cutscene/finish nodes into LinearDirector sections. DREAMFALL Dummies consume the shared navigation flow field. Unbound nodes and branching/merged paths are rejected explicitly.
 - Build 19 CI is pending; Build 18 main CI passed Linux validation and Windows package smoke-test.
