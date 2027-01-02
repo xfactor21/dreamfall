@@ -287,6 +287,7 @@ export class Game{
     const baseLinear=isCampaign?linearLevelByChapter(chapterId):undefined;
     const authoredRuntime=baseLinear&&opts.worldxRuntime?applyWorldXRuntime(baseLinear,opts.worldxRuntime):null;
     const linear=authoredRuntime?.level??baseLinear;
+    let activeWorldXAudioZoneId='';
     const level=isCampaign&&chapterId===1&&!linear?BETA_LEVEL_1:undefined;
     const renderer=createRenderer(canvas);
     const world=worldById(isCampaign?chapterDef.arena:worldId);
@@ -3073,10 +3074,23 @@ if(monumentObj==='bell'){
         linear.sections[objectiveIndex]?.id==='red-queen-castle'&&
         player.pos.z<-57
         ?Math.hypot(player.pos.x,player.pos.z+64):null);
+      // WORLD.X-authored spatial ambience zones drive the existing DREAMFALL
+      // convolver in real time; player pose is sent every frame in solo + MP.
+      const authoredAudioZone=authoredRuntime?.audioZones.find(zone=>{
+        const dx=player.pos.x-zone.x,dz=player.pos.z-zone.z,cos=Math.cos(zone.rotation),sin=Math.sin(zone.rotation);
+        const localX=dx*cos+dz*sin,localZ=-dx*sin+dz*cos;
+        return Math.abs(localX)<=zone.width/2&&Math.abs(localZ)<=zone.depth/2
+          &&Math.abs(player.pos.y-zone.y)<=zone.height/2;
+      });
+      const nextAudioZoneId=authoredAudioZone?.id??'';
+      if(nextAudioZoneId!==activeWorldXAudioZoneId){
+        activeWorldXAudioZoneId=nextAudioZoneId;
+        audio.setZoneReverb(authoredAudioZone?.reverb??null,authoredAudioZone?.decaySec??2.2);
+      }
+      audio.setListener(player.pos.x,player.pos.y+1.6,player.pos.z,player.yaw);
 
       if(mp){
         updateRemotes(dt);
-        audio.setListener(player.pos.x,player.pos.y+1.6,player.pos.z,player.yaw);
         mpStateMs-=frameMs;
         if(mpStateMs<=0&&mp.connected){
           mpStateMs=66;
