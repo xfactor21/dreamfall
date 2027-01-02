@@ -1,3 +1,11 @@
+## Build 12 — self-contained glTF dependency bundles — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.11-dev; Build 12 (dev).
+- Persistent asset import now accepts both GLB and glTF. For glTF, it copies external buffer and image dependencies into a project-local bundle while preserving relative URI structure.
+- Import rejects remote dependency URLs, path traversal, unsafe path segments and symlink escapes. Asset reads allow validated nested project-relative bundle paths.
+- The asset registry records dependency URI, project-relative path and MIME type. The editor loads dependencies through a controlled LoadingManager URL map and revokes temporary blob URLs after parsing.
+- Added Node tests for dependency bundle copy, nested paths, traversal/remote rejection and symlink escape. CI has not yet run against Build 12; do not claim these tests or Windows packages pass until the new run completes.
+
 ## Build 11 — grid reachability analysis — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.10-dev; Build 11 (dev).
