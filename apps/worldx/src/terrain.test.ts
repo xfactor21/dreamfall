@@ -41,7 +41,7 @@ describe('WORLD.X terrain sculpt core',()=>{
   expect(painted.weights?.[40]?.[1]).toBeCloseTo(.5);
   expect(painted.weights?.[41]?.[1]).toBeCloseTo(.25);
   expect(painted.weights?.[41]?.[0]).toBeCloseTo(.75);
-  expect(painted.weights?.every(row=>row.reduce((sum,value)=>sum+value,0)===1)).toBe(true);
+  expect(painted.weights?.every(row=>Math.abs(row.reduce((sum,value)=>sum+value,0)-1)<1e-9)).toBe(true);
   const layered=paintTerrain(painted,0,0,2,2,.5);
   expect(layered.weights?.[40]?.[0]).toBeCloseTo(.25);
   expect(layered.weights?.[40]?.[1]).toBeCloseTo(.25);
