@@ -12,7 +12,7 @@ describe('WORLD.X runtime terrain',()=>{
   expect(sampleWorldXTerrainHeight(terrain,3,0)).toBeNull();
  });
  it('interpolates normalized per-material weights for the runtime ground mesh',()=>{
-  const weights=sampleWorldXTerrainWeights(terrain,0,0);
+  const weights=sampleWorldXTerrainWeights(terrain,-1,-1);
   expect(weights).toHaveLength(2);
   expect(weights.reduce((sum,value)=>sum+value,0)).toBeCloseTo(1,8);
   expect(weights[0]).toBeGreaterThan(0);
