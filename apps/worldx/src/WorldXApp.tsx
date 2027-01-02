@@ -5,6 +5,7 @@ import {TransformControls} from 'three/examples/jsm/controls/TransformControls.j
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {createWorld,identityTransform,type EntityKind,type WorldDocument,type WorldEntity} from './worldSchema';
 import {importDreamfallPlacement,exportDreamfallPlacement} from './dreamfallAdapter';
+import wonderlandPlacement from './fixtures/ch4-wonderland-placement.json';
 
 const starter:WorldEntity[]=[
  {id:'start',name:'A · Rabbit Hole',kind:'start',transform:{...identityTransform(),x:6,z:62},visible:true,locked:false,color:'#22d3ee',layer:'Route',canon:true,sectionId:'sec-hall'},
@@ -19,10 +20,12 @@ const icon:Record<string,string>={mesh:'⬡',enemy:'✦',objective:'◎',trigger
 const fresh=(kind:EntityKind,n:number):WorldEntity=>({id:crypto.randomUUID(),name:kind==='mesh'?'Blockout Mesh':kind[0].toUpperCase()+kind.slice(1)+' '+n,kind,transform:identityTransform(),visible:true,locked:false,color:({mesh:'#8c8ca5',enemy:'#ff5b76',objective:'#ffc440',trigger:'#22d3ee',pickup:'#a855f7',cover:'#7f8ea3',zone:'#22d3ee',secret:'#ffc440',start:'#22d3ee',finish:'#ff2d95',light:'#fff1b8',camera:'#a855f7'} as Record<string,string>)[kind],layer:kind==='enemy'?'Enemies':kind==='secret'?'Secrets':'World'});
 export function WorldXApp(){
  const mount=useRef<HTMLDivElement>(null),sceneRef=useRef<THREE.Scene|null>(null),objects=useRef(new Map<string,THREE.Object3D>()),transformRef=useRef<TransformControls|null>(null),fileRef=useRef<HTMLInputElement>(null);
- const [world,setWorld]=useState<WorldDocument>(()=>({...createWorld('Wonderland — Ch.4 Blockout'),entities:starter}));
+ const [world,setWorld]=useState<WorldDocument>(()=>importDreamfallPlacement(wonderlandPlacement as never));
  const [selected,setSelected]=useState('castle'),[tool,setTool]=useState<'select'|'translate'|'rotate'|'scale'>('select'),[tab,setTab]=useState('World'),[saved,setSaved]=useState(true),[toast,setToast]=useState(''),[history,setHistory]=useState<WorldDocument[]>([]),[future,setFuture]=useState<WorldDocument[]>([]);
  const current=world.entities.find(e=>e.id===selected);
- const update=(fn:(w:WorldDocument)=>WorldDocument)=>{setHistory(h=>[...h.slice(-49),world]);setFuture([]);setWorld(w=>({...fn(w),updatedAt:new Date().toISOString()}));setSaved(false)};
+ const worldRef=useRef(world);const selectedRef=useRef(selected);
+ useEffect(()=>{worldRef.current=world},[world]);useEffect(()=>{selectedRef.current=selected},[selected]);
+ const update=(fn:(w:WorldDocument)=>WorldDocument)=>{setHistory(h=>[...h.slice(-49),worldRef.current]);setFuture([]);setWorld(w=>({...fn(w),updatedAt:new Date().toISOString()}));setSaved(false)};
  const notify=(s:string)=>{setToast(s);window.setTimeout(()=>setToast(''),2200)};
  const patchEntity=(id:string,patch:Partial<WorldEntity>|{transform:Partial<WorldEntity['transform']>})=>update(w=>({...w,entities:w.entities.map(e=>e.id===id?({...e,...patch,transform:{...e.transform,...('transform'in patch?patch.transform:{})}} as WorldEntity):e)}));
  const add=(kind:EntityKind)=>{const e=fresh(kind,world.entities.length+1);update(w=>({...w,entities:[...w.entities,e]}));setSelected(e.id);notify(kind+' added to scene')};
@@ -43,7 +46,7 @@ export function WorldXApp(){
  const grid=new THREE.GridHelper(180,90,'#703e88','#28243a');grid.position.y=-.03;scene.add(grid);
  const axes=new THREE.AxesHelper(8);scene.add(axes);
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(180,180),new THREE.MeshStandardMaterial({color:'#11111d',roughness:.92}));floor.rotation.x=-Math.PI/2;floor.position.y=-.08;floor.receiveShadow=true;scene.add(floor);
- const gizmo=new TransformControls(camera,renderer.domElement);gizmo.addEventListener('dragging-changed',e=>{controls.enabled=!(e.value as boolean);if(!(e.value as boolean)){const id=selected;const obj=objects.current.get(id);const ent=world.entities.find(x=>x.id===id);if(obj&&ent){const p=obj.position,r=obj.rotation,s=obj.scale;patchEntity(id,{transform:{x:p.x,y:p.y,z:p.z,rx:r.x,ry:r.y,rz:r.z,sx:s.x,sy:s.y,sz:s.z}})}}});scene.add(gizmo.getHelper());transformRef.current=gizmo;
+ const gizmo=new TransformControls(camera,renderer.domElement);gizmo.addEventListener('dragging-changed',e=>{controls.enabled=!(e.value as boolean);if(!(e.value as boolean)){const id=selectedRef.current;const obj=objects.current.get(id);const ent=worldRef.current.entities.find(x=>x.id===id);if(obj&&ent){const p=obj.position,r=obj.rotation,s=obj.scale;patchEntity(id,{transform:{x:p.x,y:p.y,z:p.z,rx:r.x,ry:r.y,rz:r.z,sx:s.x,sy:s.y,sz:s.z}})}}});scene.add(gizmo.getHelper());transformRef.current=gizmo;
  const build=(e:WorldEntity)=>{const old=objects.current.get(e.id);if(old){scene.remove(old);if((old as THREE.Mesh).geometry)(old as THREE.Mesh).geometry.dispose()}const geo=e.kind==='enemy'?new THREE.ConeGeometry(1.1,3,6):e.kind==='start'||e.kind==='finish'?new THREE.TorusGeometry(2,.22,8,32):e.kind==='secret'?new THREE.OctahedronGeometry(1.4):new THREE.BoxGeometry(3,2,3);const mat=new THREE.MeshStandardMaterial({color:e.color,roughness:.5,metalness:.25,emissive:e.color,emissiveIntensity:.14});const mesh=new THREE.Mesh(geo,mat);mesh.position.set(e.transform.x,e.transform.y+(e.kind==='enemy'?1.5:0),e.transform.z);mesh.rotation.set(e.transform.rx,e.transform.ry,e.transform.rz);mesh.scale.set(e.transform.sx,e.transform.sy,e.transform.sz);mesh.castShadow=true;mesh.userData.worldxId=e.id;mesh.visible=e.visible;scene.add(mesh);objects.current.set(e.id,mesh)};
  world.entities.forEach(build);
  const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();const pick=(ev:PointerEvent)=>{if(gizmo.axis)return;const rect=renderer.domElement.getBoundingClientRect();pointer.set((ev.clientX-rect.left)/rect.width*2-1,-((ev.clientY-rect.top)/rect.height*2-1));ray.setFromCamera(pointer,camera);const hits=ray.intersectObjects([...objects.current.values()],true);if(hits.length){let o:THREE.Object3D|null=hits[0].object;while(o&&!o.userData.worldxId)o=o.parent;if(o?.userData.worldxId)setSelected(o.userData.worldxId as string)}};renderer.domElement.addEventListener('pointerdown',pick);
