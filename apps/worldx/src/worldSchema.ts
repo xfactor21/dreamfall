@@ -1,4 +1,4 @@
-export type EntityKind='mesh'|'enemy'|'objective'|'trigger'|'pickup'|'cover'|'zone'|'secret'|'start'|'finish'|'light'|'camera';
+export type EntityKind='mesh'|'enemy'|'objective'|'trigger'|'pickup'|'cover'|'zone'|'secret'|'start'|'finish'|'light'|'camera'|'checkpoint'|'cutscene';
 export interface Transform {x:number;y:number;z:number;rx:number;ry:number;rz:number;sx:number;sy:number;sz:number}
 export interface WorldEntity {
   id:string;name:string;kind:EntityKind;transform:Transform;visible:boolean;locked:boolean;
