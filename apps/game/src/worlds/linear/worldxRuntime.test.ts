@@ -21,6 +21,15 @@ describe('DREAMFALL WORLD.X runtime adapter',()=>{
   expect(()=>applyWorldXRuntime(level,{...runtime,level:{...level,chapter:3},geometry:{...geometry,chapter:3}})).toThrow('does not match the selected DREAMFALL chapter');
  });
 
+ it('collapses sequential generic mission nodes between runtime sections',()=>{
+  const sectionNodes=level.sections.map(section=>({id:'node-'+section.id,data:{runtimeSectionId:section.id}}));
+  const extraNode={id:'extra-objective',type:'objective',title:'Optional Intel',data:{task:'Collect the intel'}};
+  const edges:Array<{from:string;to:string}>=[];
+  edges.push({from:sectionNodes[0]!.id,to:extraNode.id},{from:extraNode.id,to:sectionNodes[1]!.id});
+  for(let index=2;index<sectionNodes.length;index++)edges.push({from:sectionNodes[index-1]!.id,to:sectionNodes[index]!.id});
+  const applied=applyWorldXRuntime(level,{...runtime,missionGraph:{nodes:[...sectionNodes,extraNode],edges}});
+  expect(applied.level.sections.map(section=>section.id)).toEqual(level.sections.map(section=>section.id));
+ });
  it('uses the authored mission graph order and rejects branching mission flows',()=>{
   const reversed=[...level.sections].reverse();
   const graph={nodes:reversed.map(section=>({id:'node-'+section.id,data:{runtimeSectionId:section.id}})),edges:reversed.slice(1).map((section,index)=>({from:'node-'+reversed[index]!.id,to:'node-'+section.id}))};
