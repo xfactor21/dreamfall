@@ -37,6 +37,29 @@ describe('WORLD.X navigation analysis',()=>{
   expect(result.reachable).toBe(false);
   expect(result.issues).toContain('No walkable route connects the start and finish markers under the agent step and slope limits.');
  });
+ it('bakes directed polygon adjacency across walkable regions',()=>{
+  const world=createWorld(),terrain=createTerrain(12,12,7);world.terrain=terrain;
+  world.entities=[
+   {id:'start',name:'Start',kind:'start',transform:{...identityTransform(),x:-4},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
+   {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:4},visible:true,locked:false,color:'#65e5be',layer:'Markers'}
+  ];
+  const result=analyzeNavigation(world,2);
+  expect(result.polygons.length).toBeGreaterThan(0);
+  expect(result.polygons.every((polygon,index)=>polygon.id===index&&Array.isArray(polygon.neighbors))).toBe(true);
+  expect(result.polygons.some(polygon=>polygon.neighbors.length>0)).toBe(true);
+ });
+ it('blocks explicitly marked mesh obstacles while leaving decorative meshes walkable',()=>{
+  const world=createWorld();world.terrain=createTerrain(20,20,11);
+  const markers=[
+   {id:'start',name:'Start',kind:'start' as const,transform:{...identityTransform(),x:-5},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
+   {id:'finish',name:'Finish',kind:'finish' as const,transform:{...identityTransform(),x:5},visible:true,locked:false,color:'#65e5be',layer:'Markers'}
+  ];
+  const wall={id:'wall',name:'Wall',kind:'mesh' as const,transform:{...identityTransform(),ry:Math.PI/2,sx:7,sz:.1},visible:true,locked:false,color:'#8b5cf6',layer:'Architecture',source:{navObstacle:true}};
+  world.entities=[...markers,{...wall,source:{navObstacle:false}}];
+  expect(analyzeNavigation(world,1,.4).reachable).toBe(true);
+  world.entities=[...markers,wall];
+  expect(analyzeNavigation(world,1,.4).reachable).toBe(false);
+ });
  it('reports missing start and finish markers without crashing',()=>{
   const result=analyzeNavigation(createWorld());
   expect(result.reachable).toBe(false);

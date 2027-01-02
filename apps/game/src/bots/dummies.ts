@@ -81,15 +81,47 @@ export interface DummiesOptions{
   /** Optional WORLD.X v3 walkability bake for A* steering around sealed geometry. */
   navigation?:WorldXNavigationGrid;
 }
+type NavigationFlowField={nextHop:Int32Array;distance:Float64Array};
+const navigationFlowCache=new WeakMap<WorldXNavigationGrid,Map<number,NavigationFlowField>>();
+const NAV_DIRECTIONS=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]] as const;
+function buildNavigationFlowField(grid:WorldXNavigationGrid,goal:number):NavigationFlowField{
+ const count=grid.columns*grid.rows,distance=new Float64Array(count).fill(Infinity),nextHop=new Int32Array(count).fill(-1);
+ const heap:Array<{index:number;cost:number}>=[];
+ const push=(entry:{index:number;cost:number})=>{heap.push(entry);let child=heap.length-1;while(child>0){const parent=(child-1)>>1;if(heap[parent]!.cost<=entry.cost)break;heap[child]=heap[parent]!;child=parent}heap[child]=entry};
+ const pop=()=>{const first=heap[0]!,last=heap.pop()!;if(heap.length){let parent=0;while(true){let child=parent*2+1;if(child>=heap.length)break;if(child+1<heap.length&&heap[child+1]!.cost<heap[child]!.cost)child++;if(heap[child]!.cost>=last.cost)break;heap[parent]=heap[child]!;parent=child}heap[parent]=last}return first};
+ distance[goal]=0;push({index:goal,cost:0});
+ while(heap.length){const current=pop();if(current.cost!==distance[current.index])continue;const row=Math.floor(current.index/grid.columns),col=current.index%grid.columns;
+  for(let directionIndex=0;directionIndex<NAV_DIRECTIONS.length;directionIndex++){
+   const [dx,dz]=NAV_DIRECTIONS[directionIndex]!,fromCol=col-dx,fromRow=row-dz;
+   if(fromCol<0||fromRow<0||fromCol>=grid.columns||fromRow>=grid.rows)continue;
+   const from=fromRow*grid.columns+fromCol;
+   if(grid.walkableMask[from]!==1||!((grid.edgeMask[from]??0)&(1<<directionIndex)))continue;
+   const step=grid.cellSize*(dx!==0&&dz!==0?Math.SQRT2:1),candidate=current.cost+step;
+   if(candidate>=distance[from]!)continue;
+   distance[from]=candidate;nextHop[from]=current.index;push({index:from,cost:candidate});
+  }
+ }
+ return {nextHop,distance};
+}
+function navigationFlowField(grid:WorldXNavigationGrid,goal:number):NavigationFlowField{
+ let cache=navigationFlowCache.get(grid);if(!cache){cache=new Map();navigationFlowCache.set(grid,cache)}
+ const existing=cache.get(goal);if(existing){cache.delete(goal);cache.set(goal,existing);return existing}
+ const field=buildNavigationFlowField(grid,goal);cache.set(goal,field);
+ while(cache.size>8)cache.delete(cache.keys().next().value as number);
+ return field;
+}
+/** Shared reverse-Dijkstra flow field: all bots chasing the same player cell
+ * reuse one directed shortest-path solution instead of running a BFS per bot.
+ * The baked edge mask preserves step limits and diagonal corner constraints. */
 export function findNavigationWaypoint(grid:WorldXNavigationGrid,from:{x:number;z:number},target:{x:number;z:number}):{x:number;z:number}|null{
- const {columns,rows,cellSize,origin,walkableMask}=grid;if(columns<2||rows<2||walkableMask.length!==columns*rows||cellSize<=0)return null;
+ const {columns,rows,cellSize,origin,walkableMask,edgeMask}=grid;
+ if(columns<2||rows<2||walkableMask.length!==columns*rows||edgeMask.length!==columns*rows||!Number.isFinite(cellSize)||cellSize<=0)return null;
  const cell=(point:{x:number;z:number})=>({col:Math.round((point.x-origin.x)/cellSize),row:Math.round((point.z-origin.z)/cellSize)});
  const nearest=(point:{x:number;z:number})=>{const base=cell(point);let best=-1,bestDistance=Infinity;for(let radius=0;radius<=5;radius++)for(let row=base.row-radius;row<=base.row+radius;row++)for(let col=base.col-radius;col<=base.col+radius;col++){if(col<0||row<0||col>=columns||row>=rows)continue;const index=row*columns+col;if(walkableMask[index]!==1)continue;const distance=(col-base.col)**2+(row-base.row)**2;if(distance<bestDistance){best=index;bestDistance=distance}}return best};
  const start=nearest(from),goal=nearest(target);if(start<0||goal<0||start===goal)return null;
- const parents=new Int32Array(columns*rows).fill(-1),visited=new Uint8Array(columns*rows),queue=new Int32Array(columns*rows);let head=0,tail=0;queue[tail++]=start;visited[start]=1;
- const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
- while(head<tail&&!visited[goal]){const current=queue[head++]!,row=Math.floor(current/columns),col=current%columns;for(let directionIndex=0;directionIndex<directions.length;directionIndex++){if(!(grid.edgeMask[current]!&(1<<directionIndex)))continue;const direction=directions[directionIndex]!,dx=direction[0]!,dz=direction[1]!,x=col+dx,z=row+dz;if(x<0||z<0||x>=columns||z>=rows)continue;const next=z*columns+x;if(visited[next]||walkableMask[next]!==1)continue;if(dx!==0&&dz!==0&&(walkableMask[row*columns+x]!==1||walkableMask[z*columns+col]!==1))continue;visited[next]=1;parents[next]=current;queue[tail++]=next}}
- if(!visited[goal])return null;let cursor=goal;while(parents[cursor]!==start&&parents[cursor]!==-1)cursor=parents[cursor]!;const col=cursor%columns,row=Math.floor(cursor/columns);return {x:origin.x+col*cellSize,z:origin.z+row*cellSize};
+ const field=navigationFlowField(grid,goal),next=field.nextHop[start]!;
+ if(next<0||!Number.isFinite(field.distance[start]!))return null;
+ return {x:origin.x+(next%columns)*cellSize,z:origin.z+Math.floor(next/columns)*cellSize};
 }
 export interface BotTuning{speed:number;fireIntervalMs:number;damage:number;
   /** Aim spread multiplier (lower = tighter). */ spread:number;

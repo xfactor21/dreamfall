@@ -24,6 +24,20 @@ describe('WORLD.X baked navigation steering',()=>{
     expect(Math.hypot(current.x-8,current.z-2)).toBeLessThan(.6);
   });
 });
+  it('uses directed baked edges and rejects travel against a one-way link',()=>{
+    const columns=3,rows=3,walkableMask=Array(9).fill(1),edgeMask=Array(9).fill(0);
+    edgeMask[3]=1<<1;edgeMask[4]=1<<1;
+    const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,edgeMask,columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    expect(findNavigationWaypoint(grid,{x:0,z:1},{x:2,z:1})).toEqual({x:1,z:1});
+    expect(findNavigationWaypoint(grid,{x:2,z:1},{x:0,z:1})).toBeNull();
+  });
+  it('shares the shortest directed route for multiple agents targeting the same cell',()=>{
+    const columns=7,rows=7,walkableMask=Array(49).fill(1),edgeMask=Array(49).fill(0);
+    const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+    for(let row=0;row<rows;row++)for(let col=0;col<columns;col++)for(let i=0;i<directions.length;i++){const [dx,dz]=directions[i]!;const nx=col+dx,nz=row+dz;if(nx>=0&&nz>=0&&nx<columns&&nz<rows)edgeMask[row*columns+col]|=1<<i}
+    const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,edgeMask,columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    expect(findNavigationWaypoint(grid,{x:1,z:1},{x:5,z:5})).toEqual(findNavigationWaypoint(grid,{x:1,z:2},{x:5,z:5}));
+  });
 describe('nextBotState FSM',()=>{
   it('patrol aggros in range or when alerted, else keeps patrolling',()=>{
     expect(nextBotState(inp({}))).toBe('patrol');
