@@ -1,3 +1,12 @@
+## Build 10 — blended terrain material painting — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.9-dev; Build 10 (dev).
+- Terrain material paint now stores normalized per-vertex blend weights instead of a single hard material index. The editor renders smoothly blended palette colors using those weights.
+- The existing paint index remains as a backwards-compatible dominant-material field; legacy projects without blend weights initialize from their existing paint values.
+- Terrain validation checks weight-map dimensions, palette alignment, finite/non-negative values and normalized sums.
+- Added blend/falloff/repeated-paint tests and malformed-weight validation. Linux CI on functional-code head 2c4008a passed: 9 desktop path/backup tests, 33 WORLD.X tests, TypeScript typecheck and Vite production build.
+- Windows portable/NSIS/ZIP packaging is running against Build 9 while Build 10 version/documentation commits enter CI; no Build 10 artifact or hands-on runtime acceptance is confirmed yet.
+
 ## Build 9 — project Save As and backups — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.8-dev; Build 9 (dev).
