@@ -847,7 +847,7 @@ export function App(){
             onChange={event=>{importWorldXRuntimeFile(event.currentTarget.files?.[0]);event.currentTarget.value=''}}/>
           <div><b>WORLD.X LEVEL OVERRIDE</b><small>{worldxRuntimeName?'Loaded: '+worldxRuntimeName+' · Chapter '+Number((worldxRuntime as {level:{chapter:number}}).level.chapter):'Import an authored WORLD.X runtime JSON to play its edited level, geometry and encounters.'}</small></div>
           <button onClick={()=>worldxRuntimeInputRef.current?.click()}>IMPORT JSON</button>
-          {worldxRuntime&&<button onClick={clearWorldXRuntime}>CLEAR</button>}
+          {worldxRuntime!==undefined&&<button onClick={clearWorldXRuntime}>CLEAR</button>}
         </div>
         <p className="sub">EGO runs tactics · leXy runs comms · {ALL_MAPS_UNLOCKED_FREE
           ?'all chapters unlocked free for now — play in any order'
