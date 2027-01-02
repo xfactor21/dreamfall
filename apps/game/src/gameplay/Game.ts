@@ -294,7 +294,7 @@ export class Game{
     const difficulty=opts.difficulty??'standard';
     const ability=abilityEffect(opts.abilityId??'ab-nova')??abilityEffect('ab-nova')!;
     let op=operatorById(opts.operatorId);
-    const built=linear?buildLinearMap(world,linear,authoredRuntime?.geometry)
+    const built=linear?buildLinearMap(world,linear,authoredRuntime?.geometry,authoredRuntime?.terrain)
       :buildWorld(world,level?{campaignLevel:level}:undefined);
     const scene=built.scene;
     // A4 shared solids: linear maps register theirs; arena solids derive
