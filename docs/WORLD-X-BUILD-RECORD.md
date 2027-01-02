@@ -169,3 +169,5 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Desktop asset listing revalidates every manifest path against the project root and ignores missing, malformed or symlink-escaping files.
 - Recent project indexing and asset browser code are pushed; latest GitHub Actions/TypeScript/build verification has not yet run for these commits.
 - Remaining asset work includes thumbnails, search/collections, replacement, dependency bundles, reference repair and asset provenance.
+
+- Follow-up: the Project Assets panel now filters by filename and can replace the selected mesh's GLB asset reference, or place a new instance when no mesh is selected.
