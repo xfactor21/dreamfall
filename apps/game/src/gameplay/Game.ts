@@ -3077,7 +3077,7 @@ if(monumentObj==='bell'){
       // WORLD.X-authored spatial ambience zones drive the existing DREAMFALL
       // convolver in real time; player pose is sent every frame in solo + MP.
       const authoredAudioZone=authoredRuntime?.audioZones.find(zone=>{
-        const dx=player.pos.x-zone.x,dz=player.pos.z-zone.z,cos=Math.cos(zone.rotation),sin=Math.sin(zone.rotation);
+        const dx=player.pos.x-zone.x,dz=player.pos.z-zone.z,angle=zone.rotation*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle);
         const localX=dx*cos+dz*sin,localZ=-dx*sin+dz*cos;
         return Math.abs(localX)<=zone.width/2&&Math.abs(localZ)<=zone.depth/2
           &&Math.abs(player.pos.y-zone.y)<=zone.height/2;
