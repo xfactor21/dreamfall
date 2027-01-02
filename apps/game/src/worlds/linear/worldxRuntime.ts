@@ -1,4 +1,5 @@
-import type {LinearLevel} from './levels';
+import type {LinearLevel,LinearSection,SectionKind,Vec} from './levels';
+import type {EnemyPlacement} from './enemies';
 import type {ChapterGeometry} from './geometry';
 
 export interface WorldXAudioZone {id:string;name:string;x:number;y:number;z:number;rotation:number;width:number;depth:number;height:number;reverb:number;decaySec:number;rolloff:number;ambience:string;audioAsset:string;audioFilename:string;audioMimeType?:string;audioDataUrl?:string;volume?:number;loop?:boolean}
@@ -47,30 +48,73 @@ export function validateWorldXRuntime(raw:unknown):string[]{
  if(record(raw.level)&&record(raw.geometry)&&Number(raw.level.chapter)!==Number(raw.geometry.chapter))issues.push('Runtime level and geometry chapters do not match.');
  return issues;
 }
+function missionPoint(node:Record<string,unknown>,placementItems:Record<string,unknown>[]):{x:number;y:number;z:number;kind:string;typeId?:string;name?:string}|null{
+ const data=record(node.data)?node.data:{},runtimeEntity=record(data.runtimeEntity)?data.runtimeEntity:null;
+ if(runtimeEntity&&finite(runtimeEntity.x)&&finite(runtimeEntity.z))return {x:Number(runtimeEntity.x),y:finite(runtimeEntity.y)?Number(runtimeEntity.y):0,z:Number(runtimeEntity.z),kind:String(runtimeEntity.kind??''),typeId:typeof runtimeEntity.typeId==='string'?runtimeEntity.typeId:undefined,name:typeof runtimeEntity.name==='string'?runtimeEntity.name:undefined};
+ const entityId=typeof node.entityId==='string'?node.entityId:'',item=placementItems.find(candidate=>candidate.id===entityId);
+ if(item&&finite(item.x)&&finite(item.z))return {x:Number(item.x),y:finite(item.y)?Number(item.y):0,z:Number(item.z),kind:String(item.type??''),typeId:typeof item.subtype==='string'?item.subtype:typeof item.typeId==='string'?item.typeId:undefined,name:typeof item.label==='string'?item.label:undefined};
+ const waypoint=record(data.waypoint)?data.waypoint:null;
+ if(waypoint&&finite(waypoint.x)&&finite(waypoint.z))return {x:Number(waypoint.x),y:finite(waypoint.y)?Number(waypoint.y):0,z:Number(waypoint.z),kind:'waypoint'};
+ return null;
+}
+function authoredMissionSection(node:Record<string,unknown>,point:{x:number;y:number;z:number;kind:string;typeId?:string;name?:string},checkpoint:Vec):LinearSection{
+ const type=String(node.type??''),data=record(node.data)?node.data:{},title=typeof node.title==='string'&&node.title.trim()?node.title:'WORLD.X Mission Step';
+ const isEncounter=type==='encounter',placements:EnemyPlacement[]=[];
+ if(isEncounter){
+  const typeId=typeof data.enemyTypeId==='string'&&data.enemyTypeId.trim()?data.enemyTypeId:point.typeId;
+  if(!typeId)throw new Error('Encounter node "'+title+'" needs an enemy entity with a DREAMFALL enemy type, or an Enemy Type ID.');
+  placements.push({typeId,x:point.x,y:point.y,z:point.z,wave:0});
+ }
+ const radius=finite(data.radius)?Math.max(1,Math.min(30,Number(data.radius))):5;
+ const kind:SectionKind=isEncounter?'clear':'reach';
+ const trigger=type==='trigger'?{x:point.x,z:point.z,radius:finite(data.triggerRadius)?Math.max(1,Math.min(30,Number(data.triggerRadius))):3}:undefined;
+ const enterBeats=type==='cutscene'?[{speaker:'leXy' as const,line:String(data.dialogue??data.task??title).slice(0,500)}]:[];
+ const nextCheckpoint=type==='checkpoint'?{x:point.x,y:point.y,z:point.z}:{...checkpoint};
+ return {id:'worldx-node-'+String(node.id).replace(/[^a-zA-Z0-9_-]/g,'-'),title,kind,label:title,hint:String(data.task??data.hint??title),waypoint:{x:point.x,y:point.y,z:point.z,radius},parTimeSec:finite(data.parTimeSec)?Math.max(5,Math.min(1800,Number(data.parTimeSec))):60,checkpoint:nextCheckpoint,trigger,placements,beats:{enter:enterBeats},gate:'WORLD.X authored mission graph'};
+}
 export function applyWorldXRuntime(base:LinearLevel,raw:unknown):AppliedWorldXRuntime{
  const issues=validateWorldXRuntime(raw);
  if(issues.length)throw new Error('Invalid WORLD.X runtime export: '+issues.join(' '));
  const data=raw as WorldXRuntimeExport;
  if(data.level.chapter!==base.chapter)throw new Error('WORLD.X runtime chapter '+data.level.chapter+' does not match the selected DREAMFALL chapter '+base.chapter+'.');
- let sections=data.level.sections;
- if(record(data.missionGraph)&&Array.isArray(data.missionGraph.nodes)&&Array.isArray(data.missionGraph.edges)){
+ let level:LinearLevel={...data.level,sections:[...data.level.sections]};
+ if(record(data.missionGraph)&&Array.isArray(data.missionGraph.nodes)&&Array.isArray(data.missionGraph.edges)&&data.missionGraph.nodes.length){
   const nodes=data.missionGraph.nodes.filter((node):node is Record<string,unknown>=>record(node)&&typeof node.id==='string');
-  const sectionNodes=nodes.filter(node=>record(node.data)&&typeof node.data.runtimeSectionId==='string');
-  if(sectionNodes.length){
-   const nodeToSection=new Map<string,string>(),sectionNodeIds=new Set<string>(),outgoingNodes=new Map<string,string[]>();
-   for(const node of sectionNodes){const sectionId=String((node.data as Record<string,unknown>).runtimeSectionId);if(nodeToSection.has(String(node.id)))throw new Error('DREAMFALL mission graph contains duplicate section node IDs.');nodeToSection.set(String(node.id),sectionId);sectionNodeIds.add(String(node.id))}
-   for(const edge of data.missionGraph.edges){if(!record(edge)||typeof edge.from!=='string'||typeof edge.to!=='string')continue;const list=outgoingNodes.get(edge.from)??[];list.push(edge.to);outgoingNodes.set(edge.from,list)}
-   const nextSectionIds=(nodeId:string,visited:Set<string>):string[]=>{const found=new Set<string>();for(const target of outgoingNodes.get(nodeId)??[]){if(sectionNodeIds.has(target)){const sectionId=nodeToSection.get(target);if(sectionId)found.add(sectionId)}else if(!visited.has(target)){visited.add(target);for(const sectionId of nextSectionIds(target,visited))found.add(sectionId)}}return [...found]};
-   const outgoing=new Map<string,string>(),incoming=new Map<string,string>();
-   for(const [nodeId,sectionId] of nodeToSection){const next=nextSectionIds(nodeId,new Set([nodeId]));if(next.length>1)throw new Error('DREAMFALL linear campaign runtime cannot execute branching mission flows yet.');if(next.length===1){const nextId=next[0]!;if(outgoing.has(sectionId)||incoming.has(nextId))throw new Error('DREAMFALL linear campaign runtime requires a single sequential mission path.');outgoing.set(sectionId,nextId);incoming.set(nextId,sectionId)}}
-   const ids=new Set(nodeToSection.values());if(ids.size!==sectionNodes.length)throw new Error('DREAMFALL mission graph maps multiple nodes to the same runtime section.');
-   const roots=[...ids].filter(id=>!incoming.has(id));if(roots.length!==1)throw new Error('DREAMFALL runtime requires one mission entry section.');
-   const order:string[]=[];let cursor=roots[0]!;while(cursor&&!order.includes(cursor)){order.push(cursor);cursor=outgoing.get(cursor)??''}
-   if(order.length!==ids.size)throw new Error('DREAMFALL runtime mission graph contains a cycle or disconnected section.');
-   const byId=new Map(sections.map(section=>[section.id,section]));if(order.some(id=>!byId.has(id)))throw new Error('DREAMFALL mission graph references a missing runtime section.');
-   if(order.length!==sections.length)throw new Error('DREAMFALL mission graph must map every runtime section before export.');
-   sections=order.map(id=>byId.get(id)!);
+  if(nodes.length!==data.missionGraph.nodes.length)throw new Error('DREAMFALL mission graph contains a malformed node.');
+  const byId=new Map<string,Record<string,unknown>>();
+  for(const node of nodes){if(byId.has(String(node.id)))throw new Error('DREAMFALL mission graph contains duplicate node IDs.');byId.set(String(node.id),node)}
+  const outgoing=new Map<string,string[]>(),incoming=new Map<string,number>();
+  for(const node of nodes){outgoing.set(String(node.id),[]);incoming.set(String(node.id),0)}
+  for(const rawEdge of data.missionGraph.edges){if(!record(rawEdge)||typeof rawEdge.from!=='string'||typeof rawEdge.to!=='string'||!byId.has(rawEdge.from)||!byId.has(rawEdge.to)||rawEdge.from===rawEdge.to)throw new Error('DREAMFALL mission graph contains an invalid connection.');outgoing.get(rawEdge.from)!.push(rawEdge.to);incoming.set(rawEdge.to,(incoming.get(rawEdge.to)??0)+1)}
+  if([...outgoing.values()].some(targets=>targets.length>1))throw new Error('DREAMFALL linear campaign runtime cannot execute branching mission flows yet.');
+  if([...incoming.values()].some(count=>count>1))throw new Error('DREAMFALL linear campaign runtime cannot execute merged mission branches yet.');
+  const roots=nodes.filter(node=>(incoming.get(String(node.id))??0)===0);
+  if(roots.length!==1)throw new Error('DREAMFALL runtime requires exactly one mission entry node.');
+  const ordered:Record<string,unknown>[]=[],visited=new Set<string>();let cursor=String(roots[0]!.id);
+  while(cursor){if(visited.has(cursor))throw new Error('DREAMFALL mission graph contains a cycle.');visited.add(cursor);const node=byId.get(cursor);if(!node)throw new Error('DREAMFALL mission graph references a missing node.');ordered.push(node);cursor=outgoing.get(cursor)?.[0]??''}
+  if(ordered.length!==nodes.length)throw new Error('DREAMFALL mission graph contains disconnected nodes.');
+  const sectionById=new Map(level.sections.map(section=>[section.id,section])),includedSections=new Set<string>(),sections:LinearSection[]=[];
+  const placement=record(data.placement)?data.placement:{},placementItems=[...(Array.isArray(placement.items)?placement.items:[]),...(Array.isArray(placement.barriers)?placement.barriers:[])].filter(record);
+  let checkpoint={...level.start.spawn};
+  for(const node of ordered){
+   const nodeData=record(node.data)?node.data:{},runtimeSectionId=typeof nodeData.runtimeSectionId==='string'?nodeData.runtimeSectionId:null;
+   if(runtimeSectionId){
+    if(includedSections.has(runtimeSectionId))throw new Error('DREAMFALL mission graph maps multiple nodes to section '+runtimeSectionId+'.');
+    const original=sectionById.get(runtimeSectionId);if(!original)throw new Error('DREAMFALL mission graph references missing runtime section '+runtimeSectionId+'.');
+    includedSections.add(runtimeSectionId);
+    const section:LinearSection={...original,title:typeof node.title==='string'?node.title:original.title,kind:(typeof nodeData.runtimeKind==='string'?nodeData.runtimeKind:original.kind) as SectionKind,label:nodeData.label!==undefined?String(nodeData.label):original.label,hint:nodeData.hint!==undefined?String(nodeData.hint):nodeData.task!==undefined?String(nodeData.task):original.hint,need:finite(nodeData.need)?Number(nodeData.need):original.need,durationSec:finite(nodeData.durationSec)?Number(nodeData.durationSec):original.durationSec,parTimeSec:finite(nodeData.parTimeSec)?Number(nodeData.parTimeSec):original.parTimeSec,waypoint:record(nodeData.waypoint)?nodeData.waypoint as unknown as LinearSection['waypoint']:original.waypoint,checkpoint:record(nodeData.checkpoint)?nodeData.checkpoint as unknown as Vec:original.checkpoint,trigger:record(nodeData.trigger)?nodeData.trigger as unknown as LinearSection['trigger']:original.trigger,gate:nodeData.gate!==undefined?String(nodeData.gate):original.gate,gateZ:finite(nodeData.gateZ)?Number(nodeData.gateZ):original.gateZ,phases:Array.isArray(nodeData.phases)?nodeData.phases as LinearSection['phases']:original.phases,monumentName:nodeData.monumentName!==undefined?String(nodeData.monumentName):original.monumentName};
+    sections.push(section);checkpoint={...section.checkpoint};continue;
+   }
+   const type=String(node.type??'');
+   if(type==='start'){const point=missionPoint(node,placementItems);if(point)level.start={...level.start,x:point.x,y:point.y,z:point.z,spawn:{x:point.x,y:point.y,z:point.z}};checkpoint={...level.start.spawn};continue}
+   const point=missionPoint(node,placementItems);
+   if(!point)throw new Error('Mission node "'+String(node.title??node.id)+'" must bind a world entity or authored waypoint before it can run in DREAMFALL.');
+   if(type==='finish')level.finish={...level.finish,x:point.x,y:point.y,z:point.z};
+   if(!['objective','encounter','trigger','checkpoint','cutscene','finish'].includes(type))throw new Error('Unsupported executable DREAMFALL mission node type: '+type+'.');
+   const section=authoredMissionSection(node,point,checkpoint);sections.push(section);checkpoint={...section.checkpoint};
   }
+  if(includedSections.size!==level.sections.length)throw new Error('DREAMFALL mission graph must include every imported runtime section exactly once.');
+  level={...level,sections};
  }
- return {level:{...data.level,sections},geometry:data.geometry,audioZones:data.audioZones??[],navigation:data.navigation??undefined};
+ return {level,geometry:data.geometry,audioZones:data.audioZones??[],navigation:data.navigation??undefined};
 }
