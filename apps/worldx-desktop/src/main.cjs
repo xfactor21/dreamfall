@@ -2,7 +2,7 @@ const {app,BrowserWindow,dialog,ipcMain}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {randomUUID}=require('node:crypto');
-const {ensureProjectAssetDirectory,resolveProjectAssetPath,copyProjectAssets}=require('./projectPaths.cjs');
+const {ensureProjectAssetDirectory,resolveProjectAssetPath,copyProjectAssets,createProjectBackup}=require('./projectPaths.cjs');
 let win;
 let currentProjectPath=null;
 const recentProjectsFile=()=>path.join(app.getPath('userData'),'worldx-recent-projects.json');
@@ -49,6 +49,15 @@ ipcMain.handle('worldx:save-project-as',async(_event,document)=>{
   await recordRecentProject(currentProjectPath,document);
   return {saved:true,path:destination};
  }catch(error){dialog.showErrorBox('Save As failed',String(error));return {saved:false,message:String(error)}}
+});
+ipcMain.handle('worldx:backup-project',async()=>{
+ if(!currentProjectPath)return {saved:false,message:'Save the project before creating a backup.'};
+ try{
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+  const backupDirectory=path.join(path.dirname(currentProjectPath),'backups','WORLD-X-'+stamp);
+  const backupFile=await createProjectBackup(currentProjectPath,backupDirectory);
+  return {saved:true,path:backupFile};
+ }catch(error){return {saved:false,message:String(error)}}
 });
 ipcMain.handle('worldx:import-asset',async()=>{
  if(!currentProjectPath)return {saved:false,message:'Save the project first so the asset can be stored inside it.'};
