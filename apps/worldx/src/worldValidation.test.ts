@@ -2,6 +2,7 @@ import {describe,it,expect} from 'vitest';
 import placement from './fixtures/ch4-wonderland-placement.json';
 import {importDreamfallPlacement} from './dreamfallAdapter';
 import {createWorld} from './worldSchema';
+import {createTerrain} from './terrain';
 import {assertWorldDocument,validateWorldDocument} from './worldValidation';
 
 describe('WORLD.X project validation',()=>{
@@ -43,7 +44,8 @@ describe('WORLD.X project validation',()=>{
  });
  it('rejects malformed blended terrain weights',()=>{
   const world=createWorld();
-  if(world.terrain?.weights?.[0])world.terrain.weights[0]=[.4,0,0,0,0];
+  world.terrain=createTerrain();
+  if(world.terrain.weights?.[0])world.terrain.weights[0]=[.4,0,0,0,0];
   expect(validateWorldDocument(world).issues).toContain('Terrain material weights must be finite, non-negative and sum to one.');
  });
  it('rejects mission nodes bound to missing world entities',()=>{
