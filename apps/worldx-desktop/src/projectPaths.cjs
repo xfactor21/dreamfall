@@ -73,6 +73,7 @@ async function copyProjectAssets(sourceProjectFile, destinationProjectFile) {
 async function createProjectBackup(projectFile, backupDirectory) {
   const sourceFile = await fs.realpath(projectFile);
   const backupRoot = path.resolve(backupDirectory);
+  await fs.mkdir(path.dirname(backupRoot), { recursive: true });
   await fs.mkdir(backupRoot, { recursive: false });
   try {
     const backupFile = path.join(backupRoot, path.basename(sourceFile));
