@@ -1,8 +1,10 @@
 export type TerrainBrushMode='raise'|'lower'|'flatten'|'smooth';
-export interface TerrainDocument {width:number;depth:number;resolution:number;heights:number[];baseHeight:number}
+export interface TerrainMaterial {id:string;name:string;color:string}
+export const defaultTerrainMaterials:TerrainMaterial[]=[{id:'base',name:'Slate',color:'#31455c'},{id:'grass',name:'Grass',color:'#397a5b'},{id:'rock',name:'Rock',color:'#8a7b77'},{id:'sand',name:'Sand',color:'#b89a66'},{id:'ice',name:'Ice',color:'#7bc5d8'}];
+export interface TerrainDocument {width:number;depth:number;resolution:number;heights:number[];baseHeight:number;paint?:number[];materials?:TerrainMaterial[]}
 export function createTerrain(width=96,depth=96,resolution=49):TerrainDocument{
  const size=Math.max(3,Math.floor(resolution));
- return {width,depth,resolution:size,baseHeight:0,heights:Array(size*size).fill(0)};
+ return {width,depth,resolution:size,baseHeight:0,heights:Array(size*size).fill(0),paint:Array(size*size).fill(0),materials:defaultTerrainMaterials.map(material=>({...material}))};
 }
 export function sculptTerrain(terrain:TerrainDocument,x:number,z:number,radius:number,strength:number,mode:TerrainBrushMode):TerrainDocument{
  const {resolution,width,depth}=terrain;
@@ -27,6 +29,21 @@ export function sculptTerrain(terrain:TerrainDocument,x:number,z:number,radius:n
   }
  }
  return {...terrain,heights:next};
+}
+export function paintTerrain(terrain:TerrainDocument,x:number,z:number,radius:number,materialIndex:number,strength=1):TerrainDocument{
+ const {resolution,width,depth}=terrain;
+ if(resolution<3||terrain.heights.length!==resolution*resolution)throw new Error('Invalid terrain heightfield.');
+ const materials=terrain.materials?.length?terrain.materials:defaultTerrainMaterials;
+ const selected=Math.max(0,Math.min(materials.length-1,Math.floor(materialIndex)));
+ const paint=terrain.paint&&terrain.paint.length===resolution*resolution?[...terrain.paint]:Array(resolution*resolution).fill(0);
+ const safeRadius=Math.max(.01,radius),spacingX=width/(resolution-1),spacingZ=depth/(resolution-1),influence=Math.max(0,Math.min(1,strength));
+ for(let row=0;row<resolution;row++)for(let col=0;col<resolution;col++){
+  const worldX=-width/2+col*spacingX,worldZ=-depth/2+row*spacingZ,distance=Math.hypot(worldX-x,worldZ-z);
+  if(distance>safeRadius)continue;
+  const falloff=1-distance/safeRadius;
+  if(falloff*influence>=.25)paint[row*resolution+col]=selected;
+ }
+ return {...terrain,paint,materials};
 }
 export function terrainHeightAt(terrain:TerrainDocument,x:number,z:number):number{
  const col=Math.max(0,Math.min(terrain.resolution-1,Math.round((x+terrain.width/2)/(terrain.width/(terrain.resolution-1)))));
