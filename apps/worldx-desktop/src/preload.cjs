@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld('worldxDesktop',{
   openProject:()=>ipcRenderer.invoke('worldx:open-project'),
   saveProject:(document)=>ipcRenderer.invoke('worldx:save-project',document),
   saveProjectAs:(document)=>ipcRenderer.invoke('worldx:save-project-as',document),
+  backupProject:()=>ipcRenderer.invoke('worldx:backup-project'),
   importAsset:()=>ipcRenderer.invoke('worldx:import-asset'),
   readAsset:(relativePath)=>ipcRenderer.invoke('worldx:read-asset',relativePath),
   writeRecovery:(document)=>ipcRenderer.invoke('worldx:write-recovery',document),
