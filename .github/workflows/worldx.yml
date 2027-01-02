@@ -1,7 +1,7 @@
 name: WORLD.X editor CI
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'apps/worldx/**'
       - 'apps/worldx-desktop/**'
