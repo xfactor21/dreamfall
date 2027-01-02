@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { ensureProjectAssetDirectory, resolveProjectAssetPath, copyProjectAssets, createProjectBackup } = require('./projectPaths.cjs');
+const { ensureProjectAssetDirectory, resolveProjectAssetPath, copyProjectAssets, createProjectBackup, importProjectAsset } = require('./projectPaths.cjs');
 
 async function fixture() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'worldx-paths-'));
@@ -27,7 +27,7 @@ test('resolves an existing project-relative GLB asset', async () => {
 
 test('rejects paths outside the asset registry shape', async () => {
   const { projectFile } = await fixture();
-  await assert.rejects(resolveProjectAssetPath(projectFile, '../secret.txt'), /Only registered project-relative GLB assets/);
+  await assert.rejects(resolveProjectAssetPath(projectFile, '../secret.txt'), /Only safe project-relative asset paths/);
   await assert.rejects(resolveProjectAssetPath(projectFile, 'world.json'), /Only registered project-relative GLB assets/);
 });
 
@@ -75,6 +75,57 @@ test('refuses to copy a project assets symlink that escapes the source folder', 
   await fs.writeFile(path.join(outside, 'escape.glb'), 'glb');
   await fs.symlink(outside, path.join(root, 'assets'), 'dir');
   await assert.rejects(copyProjectAssets(projectFile, path.join(root, 'copy', 'world-copy.json')), /outside the project root/);
+});
+
+test('imports a glTF model with its external buffers and textures as a self-contained bundle', async () => {
+  const { root, projectFile } = await fixture();
+  const sourceRoot = path.join(root, 'source');
+  await fs.mkdir(path.join(sourceRoot, 'buffers'), { recursive: true });
+  await fs.mkdir(path.join(sourceRoot, 'textures'), { recursive: true });
+  await fs.writeFile(path.join(sourceRoot, 'buffers', 'mesh.bin'), 'buffer-data');
+  await fs.writeFile(path.join(sourceRoot, 'textures', 'albedo.png'), 'texture-data');
+  await fs.writeFile(path.join(sourceRoot, 'scene.gltf'), JSON.stringify({
+    asset: { version: '2.0' },
+    buffers: [{ uri: 'buffers/mesh.bin', byteLength: 11 }],
+    images: [{ uri: 'textures/albedo.png' }]
+  }));
+  const asset = await importProjectAsset(path.join(sourceRoot, 'scene.gltf'), projectFile);
+  assert.equal(asset.mimeType, 'model/gltf+json');
+  assert.equal(asset.dependencies.length, 2);
+  assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.relativePath), 'utf8'), JSON.stringify({
+    asset: { version: '2.0' },
+    buffers: [{ uri: 'buffers/mesh.bin', byteLength: 11 }],
+    images: [{ uri: 'textures/albedo.png' }]
+  }));
+  for (const dependency of asset.dependencies) {
+    const copied = await resolveProjectAssetPath(projectFile, dependency.relativePath);
+    assert.ok((await fs.stat(copied)).isFile());
+  }
+  assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.dependencies.find(item => item.uri === 'buffers/mesh.bin').relativePath), 'utf8'), 'buffer-data');
+  assert.equal(await fs.readFile(await resolveProjectAssetPath(projectFile, asset.dependencies.find(item => item.uri === 'textures/albedo.png').relativePath), 'utf8'), 'texture-data');
+});
+
+test('rejects remote and traversal glTF dependency URIs', async () => {
+  const { root, projectFile } = await fixture();
+  const sourceRoot = path.join(root, 'source');
+  await fs.mkdir(sourceRoot);
+  const sourceFile = path.join(sourceRoot, 'unsafe.gltf');
+  await fs.writeFile(sourceFile, JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri: '../outside.bin' }] }));
+  await assert.rejects(importProjectAsset(sourceFile, projectFile), /Unsafe glTF dependency URI/);
+  await fs.writeFile(sourceFile, JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri: 'https://example.invalid/model.bin' }] }));
+  await assert.rejects(importProjectAsset(sourceFile, projectFile), /Remote glTF dependencies are not supported/);
+});
+
+test('rejects glTF dependency symlinks that escape the selected model folder', async () => {
+  const { root, projectFile } = await fixture();
+  const sourceRoot = path.join(root, 'source');
+  const outside = path.join(root, 'outside.bin');
+  await fs.mkdir(sourceRoot);
+  await fs.writeFile(outside, 'secret');
+  await fs.symlink(outside, path.join(sourceRoot, 'escape.bin'), 'file');
+  const sourceFile = path.join(sourceRoot, 'unsafe.gltf');
+  await fs.writeFile(sourceFile, JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri: 'escape.bin' }] }));
+  await assert.rejects(importProjectAsset(sourceFile, projectFile), /symlink escapes the selected model folder/);
 });
 
 test('creates a self-contained backup with the project JSON and assets', async () => {
