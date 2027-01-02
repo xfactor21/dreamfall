@@ -4,6 +4,8 @@ declare global {
   worldxDesktop?: {
    openProject:()=>Promise<WorldDocument|null>;
    saveProject:(document:WorldDocument)=>Promise<{saved:boolean;path?:string}>;
+   importAsset:()=>Promise<{saved:boolean;message?:string;id?:string;filename?:string;relativePath?:string;mimeType?:string;size?:number;importedAt?:string}>;
+   readAsset:(relativePath:string)=>Promise<Uint8Array|null>;
   };
  }
 }
