@@ -2,6 +2,7 @@ const {app,BrowserWindow,dialog,ipcMain}=require('electron');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {randomUUID}=require('node:crypto');
+const {ensureProjectAssetDirectory,resolveProjectAssetPath}=require('./projectPaths.cjs');
 let win;
 let currentProjectPath=null;
 function createWindow(){
@@ -26,8 +27,7 @@ ipcMain.handle('worldx:import-asset',async()=>{
  if(!currentProjectPath)return {saved:false,message:'Save the project first so the asset can be stored inside it.'};
  const result=await dialog.showOpenDialog(win,{title:'Import GLB asset into WORLD.X project',properties:['openFile'],filters:[{name:'Binary glTF asset',extensions:['glb']}]});
  if(result.canceled||!result.filePaths[0])return {saved:false,message:'Asset import cancelled.'};
- const projectDir=path.dirname(currentProjectPath),assetDir=path.join(projectDir,'assets');
- await fs.mkdir(assetDir,{recursive:true});
+ const assetDir=await ensureProjectAssetDirectory(currentProjectPath);
  const source=result.filePaths[0],extension=path.extname(source).toLowerCase();
  if(extension!=='.glb')return {saved:false,message:'Only self-contained GLB files are supported by the persistent asset importer.'};
  const original=path.basename(source,path.extname(source)).replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/^-+|-+$/g,'')||'asset';
@@ -45,9 +45,8 @@ ipcMain.handle('worldx:import-asset',async()=>{
  return {saved:true,...asset};
 });
 ipcMain.handle('worldx:read-asset',async(_event,relativePath)=>{
- if(!currentProjectPath||typeof relativePath!=='string')return null;
- const root=path.resolve(path.dirname(currentProjectPath)),target=path.resolve(root,relativePath);
- if(!target.startsWith(root+path.sep))throw new Error('Asset path is outside the current project.');
+ if(!currentProjectPath)return null;
+ const target=await resolveProjectAssetPath(currentProjectPath,relativePath);
  const bytes=await fs.readFile(target);
  return new Uint8Array(bytes);
 });
