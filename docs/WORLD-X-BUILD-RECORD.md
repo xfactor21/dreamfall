@@ -1,3 +1,14 @@
+## Build 18 — terrain layer blending, navigation and runtime integration — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.17-dev; Build 18 (dev).
+- Terrain materials now support independent project-local texture references and UV tile scale. The terrain shader blends up to five diffuse layers using normalized per-vertex material weights, preserving vertex-color palette fallback for untextured layers.
+- Navigation upgraded to A* with agent radius, agent height, slope and step-height constraints, no diagonal corner cutting, path smoothing, and a step-aware rectangular polygon bake. Export schema is now `worldx-navigation-grid/v3`.
+- Added starter map generators (arena, linear shooter, stealth, boss arena, exploration hub), editable prop/blockout kits (cover, gothic gate, sci-fi control point, bridge, crate stack, lamp post), and versioned HUD layout JSON generators (arena shooter, tactical, objective, boss, minimal).
+- DREAMFALL runtime interchange is versioned as `worldx-dreamfall-runtime/v1` and now includes the authored mission graph and audio-zone metadata. DREAMFALL's campaign builder accepts the authored chapter geometry, and the game imports the runtime JSON from the Campaign screen for the matching chapter. Sequential mission graph order is applied; branching graphs are rejected because the current DREAMFALL campaign director is linear.
+- DREAMFALL's existing spatial audio engine now receives listener position every frame in solo and multiplayer. WORLD.X audio-zone reverb/decay metadata changes the runtime convolver while the player occupies an authored zone.
+- Fixed asset-registry persistence so imported texture/audio/model assets are registered at import time and survive Save As and project backups; removed duplicate registry writes from the Electron handler. Added a regression test for terrain texture registry preservation.
+- Build 18 has not yet passed CI. Windows packaging and hands-on runtime acceptance are pending. Imported custom audio file playback is not yet bundled into DREAMFALL; the runtime integration currently applies spatial listener and procedural reverb-zone behavior.
+
 ## Build 17 — terrain texture and UV authoring — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.16-dev; Build 17 (dev).
