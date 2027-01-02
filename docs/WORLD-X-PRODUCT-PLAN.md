@@ -43,7 +43,7 @@ The Dreamworld product bible describes a mobile-first, short-session, directed r
 1. Do not compete with Unreal/Houdini/Gaea on every advanced system in v1. Win on a coherent, approachable workflow spanning level layout, asset library, gameplay authoring and validation.
 2. Adopt proven editor ergonomics: persistent scene hierarchy, context-sensitive inspector, transform gizmos, snapping, multi-view/orthographic modes, command search, unlimited undo/redo, layers, isolation, grouping and autosave/recovery.
 3. Terrain should be non-destructive and layered. Begin with sculpt/paint and rule-based scatter; later add node graphs and tiled streaming.
-4. Asset import must be explicit and robust: source file, preview, scale/origin, materials, texture dependencies, collision, LOD, licensing/provenance, optimized runtime derivative and validation report.
+4. Asset import must be explicit and robust: source file, preview, scale/origin, materials, texture dependencies, collision, LOD, licensing/provenance, optimized runtime derivative and validation report. The first desktop slice now copies self-contained GLB files into a project-relative assets folder and records them in assets/worldx-assets.json; dependency bundles, thumbnails, conditioning and complete validation remain open.
 5. Gameplay is a first-class layer, not metadata hidden in a generic object inspector: routes, sections, objectives, waves, enemies, patrols, spawn volumes, triggers, checkpoints, boss gates and mission graphs.
 6. Validation should be continuous and actionable: broken references, out-of-bounds placement, unreachable objectives, navmesh holes, missing collision, overlap/occlusion, excessive draw calls/triangles, texture budgets and target-platform constraints.
 
