@@ -25,7 +25,7 @@ function validateRuntimeTerrain(raw:unknown):{issues:string[];embeddedChars:numb
  const issues:string[]=[],data=record(raw)?raw:null;if(!data)return {issues:['Runtime terrain must be an object.'],embeddedChars:0};
  const resolution=Number(data.resolution),cellCount=resolution*resolution;
  if(!finite(data.width)||Number(data.width)<=0||!finite(data.depth)||Number(data.depth)<=0||!Number.isInteger(resolution)||resolution<3||resolution>512||!finite(data.baseHeight)||!Array.isArray(data.heights)||data.heights.length!==cellCount||data.heights.some(value=>!finite(value)))issues.push('Runtime terrain dimensions or height samples are invalid.');
- if(!Array.isArray(data.materials)||data.materials.length<1||data.materials.length>8)issues.push('Runtime terrain needs between one and eight material layers.');
+ if(!Array.isArray(data.materials)||data.materials.length<1||data.materials.length>5)issues.push('Runtime terrain needs between one and five material layers.');
  const materials=Array.isArray(data.materials)?data.materials:[],validImage=(value:unknown)=>typeof value==='string'&&value.length<=15_000_000&&/^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]*={0,2}$/i.test(value);
  let embeddedChars=0;
  if(data.textureAsset!==undefined&&typeof data.textureAsset!=='string')issues.push('Runtime base terrain texture path is invalid.');
