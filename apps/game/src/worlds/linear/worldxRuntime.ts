@@ -1,6 +1,7 @@
 import type {LinearLevel} from './levels';
 import type {ChapterGeometry} from './geometry';
 
+export interface WorldXAudioZone {id:string;name:string;x:number;y:number;z:number;rotation:number;width:number;depth:number;height:number;reverb:number;decaySec:number;rolloff:number;ambience:string;audioAsset:string;audioFilename:string}
 export interface WorldXRuntimeExport {
  schema:'worldx-dreamfall-runtime/v1';
  version:1;
@@ -10,7 +11,7 @@ export interface WorldXRuntimeExport {
  relicAnchors?:unknown[];
  placement?:unknown;
 }
-export interface AppliedWorldXRuntime {level:LinearLevel;geometry:ChapterGeometry}
+export interface AppliedWorldXRuntime {level:LinearLevel;geometry:ChapterGeometry;audioZones:WorldXAudioZone[]}
 const record=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
 const finite=(value:unknown)=>typeof value==='number'&&Number.isFinite(value);
 export function validateWorldXRuntime(raw:unknown):string[]{
@@ -36,6 +37,8 @@ export function validateWorldXRuntime(raw:unknown):string[]{
   for(const key of ['walls','bridges','flanks','zones','landmarks'])if(!Array.isArray(geometry[key]))issues.push('Runtime geometry '+key+' must be an array.');
   if(Array.isArray(geometry.walls))geometry.walls.forEach((wall,index)=>{if(!record(wall)||!['ax','az','bx','bz','h'].every(key=>finite(wall[key])))issues.push('Runtime wall '+index+' is malformed.')});
  }
+ if(raw.audioZones!==undefined){if(!Array.isArray(raw.audioZones))issues.push('Runtime audio zones must be an array.');else raw.audioZones.forEach((zone,index)=>{if(!record(zone)||typeof zone.id!=='string'||!['x','y','z','rotation','width','depth','height','reverb','decaySec','rolloff'].every(key=>finite(zone[key])))issues.push('Runtime audio zone '+index+' is malformed.');else if(Number(zone.width)<=0||Number(zone.depth)<=0||Number(zone.height)<=0||Number(zone.reverb)<0||Number(zone.reverb)>1||Number(zone.decaySec)<.35||Number(zone.decaySec)>8)issues.push('Runtime audio zone '+index+' has invalid dimensions or reverb settings.')})}
+ if(raw.missionGraph!==undefined){if(!record(raw.missionGraph)||!Array.isArray(raw.missionGraph.nodes)||!Array.isArray(raw.missionGraph.edges))issues.push('Runtime mission graph must contain node and edge arrays.');}
  if(record(raw.level)&&record(raw.geometry)&&Number(raw.level.chapter)!==Number(raw.geometry.chapter))issues.push('Runtime level and geometry chapters do not match.');
  return issues;
 }
@@ -44,5 +47,18 @@ export function applyWorldXRuntime(base:LinearLevel,raw:unknown):AppliedWorldXRu
  if(issues.length)throw new Error('Invalid WORLD.X runtime export: '+issues.join(' '));
  const data=raw as WorldXRuntimeExport;
  if(data.level.chapter!==base.chapter)throw new Error('WORLD.X runtime chapter '+data.level.chapter+' does not match the selected DREAMFALL chapter '+base.chapter+'.');
- return {level:data.level,geometry:data.geometry};
+ let sections=data.level.sections;
+ if(record(data.missionGraph)&&Array.isArray(data.missionGraph.nodes)&&Array.isArray(data.missionGraph.edges)){
+  const nodes=data.missionGraph.nodes.filter((node):node is Record<string,unknown>=>record(node)&&record(node.data)&&typeof node.data.runtimeSectionId==='string');
+  if(nodes.length){
+   const ids=new Set(nodes.map(node=>String((node.data as Record<string,unknown>).runtimeSectionId))),outgoing=new Map<string,string>(),incoming=new Map<string,string>(),nodeIds=new Map(nodes.map(node=>[String(node.id),String((node.data as Record<string,unknown>).runtimeSectionId)]));
+   for(const edge of data.missionGraph.edges){if(!record(edge))continue;const from=nodeIds.get(String(edge.from)),to=nodeIds.get(String(edge.to));if(from&&to){if(outgoing.has(from)||incoming.has(to))throw new Error('DREAMFALL runtime requires a single sequential mission path; branching graphs must be flattened before export.');outgoing.set(from,to);incoming.set(to,from)}}
+   const roots=[...ids].filter(id=>!incoming.has(id));if(roots.length!==1)throw new Error('DREAMFALL runtime requires one mission entry section.');
+   const order:string[]=[];let cursor=roots[0]!;while(cursor&&!order.includes(cursor)){order.push(cursor);cursor=outgoing.get(cursor)??''}
+   if(order.length!==ids.size)throw new Error('DREAMFALL runtime mission graph contains a cycle or disconnected section.');
+   const byId=new Map(sections.map(section=>[section.id,section]));if(order.some(id=>!byId.has(id)))throw new Error('DREAMFALL mission graph references a missing runtime section.');
+   sections=order.map(id=>byId.get(id)!);
+  }
+ }
+ return {level:{...data.level,sections},geometry:data.geometry,audioZones:data.audioZones??[]};
 }
