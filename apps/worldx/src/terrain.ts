@@ -1,5 +1,5 @@
 export type TerrainBrushMode='raise'|'lower'|'flatten'|'smooth';
-export interface TerrainMaterial {id:string;name:string;color:string}
+export interface TerrainMaterial {id:string;name:string;color:string;textureAsset?:string;textureMimeType?:string;uvScale?:number}
 export const defaultTerrainMaterials:TerrainMaterial[]=[{id:'base',name:'Slate',color:'#31455c'},{id:'grass',name:'Grass',color:'#397a5b'},{id:'rock',name:'Rock',color:'#8a7b77'},{id:'sand',name:'Sand',color:'#b89a66'},{id:'ice',name:'Ice',color:'#7bc5d8'}];
 export interface TerrainDocument {width:number;depth:number;resolution:number;heights:number[];baseHeight:number;paint?:number[];weights?:number[][];materials?:TerrainMaterial[];textureAsset?:string;textureMimeType?:string;uvScale?:number;uvRotation?:number;uvOffsetX?:number;uvOffsetY?:number}
 export function updateTerrainTexture(terrain:TerrainDocument,settings:Pick<TerrainDocument,'textureAsset'|'textureMimeType'|'uvScale'|'uvRotation'|'uvOffsetX'|'uvOffsetY'>):TerrainDocument{
@@ -14,6 +14,17 @@ export function updateTerrainTexture(terrain:TerrainDocument,settings:Pick<Terra
  if(!Number.isFinite(rotation)||rotation< -360||rotation>360)throw new Error('Terrain UV rotation must be between -360 and 360 degrees.');
  if(!Number.isFinite(offsetX)||offsetX< -10||offsetX>10||!Number.isFinite(offsetY)||offsetY< -10||offsetY>10)throw new Error('Terrain UV offsets must be between -10 and 10.');
  return {...terrain,...settings,uvScale:scale,uvRotation:rotation,uvOffsetX:offsetX,uvOffsetY:offsetY};
+}
+export function updateTerrainMaterialTexture(terrain:TerrainDocument,index:number,settings:Pick<TerrainMaterial,'textureAsset'|'textureMimeType'|'uvScale'>):TerrainDocument{
+ const materials=(terrain.materials?.length?terrain.materials:defaultTerrainMaterials).map(material=>({...material}));
+ if(!Number.isInteger(index)||index<0||index>=materials.length)throw new Error('Terrain material index is out of range.');
+ const asset=settings.textureAsset;
+ if(asset!==undefined&&asset!==''){const parts=asset.split('/');if(asset.startsWith('/')||asset.includes('\\')||parts.some(part=>!part||part==='.'||part==='..'||part.includes(':')))throw new Error('Terrain material texture must use a safe project-relative asset path.')}
+ if(settings.textureMimeType!==undefined&&!settings.textureMimeType.startsWith('image/'))throw new Error('Terrain material texture must be an image asset.');
+ const scale=settings.uvScale??materials[index]!.uvScale??terrain.uvScale??4;
+ if(!Number.isFinite(scale)||scale<.1||scale>128)throw new Error('Terrain material UV scale must be between 0.1 and 128.');
+ materials[index]={...materials[index]!,...settings,uvScale:scale};
+ return {...terrain,materials};
 }
 export function createTerrain(width=96,depth=96,resolution=49):TerrainDocument{
  const size=Math.max(3,Math.floor(resolution));
