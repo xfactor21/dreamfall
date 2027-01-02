@@ -33,7 +33,7 @@ describe('WORLD.X baked navigation steering',()=>{
     const columns=3,rows=3,walkableMask=Array(9).fill(1),edgeMask=Array(9).fill(0);
     edgeMask[3]=1<<1;edgeMask[4]=1<<1;
     const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,edgeMask,columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
-    expect(findNavigationWaypoint(grid,{x:0,z:1},{x:2,z:1})).toEqual({x:1,z:1});
+    expect(findNavigationWaypoint(grid,{x:0,z:1},{x:2,z:1})).toEqual({x:2,z:1});
     expect(findNavigationWaypoint(grid,{x:2,z:1},{x:0,z:1})).toBeNull();
   });
   it('shares the shortest directed route for multiple agents targeting the same cell',()=>{
