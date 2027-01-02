@@ -1,6 +1,6 @@
 {
   "name": "@planetx/worldx",
-  "version": "0.1.17-dev",
+  "version": "0.1.18-dev",
   "private": true,
   "type": "module",
   "scripts": {
