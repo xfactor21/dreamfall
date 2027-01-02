@@ -39,4 +39,35 @@ async function resolveProjectAssetPath(projectFile, relativePath) {
   return realTarget;
 }
 
-module.exports = { ensureProjectAssetDirectory, resolveProjectAssetPath };
+async function copyProjectAssets(sourceProjectFile, destinationProjectFile) {
+  const sourceRoot = await fs.realpath(path.dirname(path.resolve(sourceProjectFile)));
+  const destinationRootPath = path.resolve(path.dirname(destinationProjectFile));
+  await fs.mkdir(destinationRootPath, { recursive: true });
+  const destinationRoot = await fs.realpath(destinationRootPath);
+  if (sourceRoot === destinationRoot) return false;
+
+  const sourceAssetsPath = path.join(sourceRoot, 'assets');
+  let sourceAssets;
+  try {
+    sourceAssets = await fs.realpath(sourceAssetsPath);
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return false;
+    throw error;
+  }
+  if (!isWithin(sourceRoot, sourceAssets)) {
+    throw new Error('Source project assets resolve outside the project root.');
+  }
+
+  const destinationAssets = path.join(destinationRoot, 'assets');
+  try {
+    await fs.access(destinationAssets);
+    throw new Error('Destination already contains an assets directory. Choose an empty project folder to avoid overwriting assets.');
+  } catch (error) {
+    if (error && error.code !== 'ENOENT') throw error;
+  }
+
+  await fs.cp(sourceAssets, destinationAssets, { recursive: true, force: false, errorOnExist: true, dereference: false });
+  return true;
+}
+
+module.exports = { ensureProjectAssetDirectory, resolveProjectAssetPath, copyProjectAssets };
