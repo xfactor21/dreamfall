@@ -1,3 +1,11 @@
+## Build 14 — project-local audio preview — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.13-dev; Build 14 (dev).
+- Added native project-local audio import for MP3, WAV, OGG, FLAC and M4A assets.
+- Audio zones can attach a registered audio file and preview/stop it locally; preview respects zone volume and loop settings. The audio asset remains project-relative and is preserved by Save As and backup.
+- Added a desktop test for audio import and MIME registration. Spatial playback, transition triggers and reverb processing in the actual game runtime remain outstanding.
+- Build 14 has not yet been covered by CI; do not claim test or Windows package success until the new run passes.
+
 ## Build 13 — engine-neutral navigation grid export — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.12-dev; Build 13 (dev).
