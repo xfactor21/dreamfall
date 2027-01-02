@@ -1,6 +1,7 @@
 import {createWorld,identityTransform,type EntityKind,type WorldDocument,type WorldEntity} from './worldSchema';
 import type {MissionGraph,MissionNodeType} from './missionGraph';
 import type {NavigationResult} from './navigation';
+import {defaultTerrainMaterials,type TerrainDocument} from './terrain';
 import type {DreamfallRuntimeData} from './dreamfallRuntime';
 type PlacementItem={id:string;type:string;label?:string;x?:number;y?:number;z?:number;w?:number;d?:number;rotDeg?:number;layer?:string;canon?:boolean;sectionId?:string;subtype?:string;[key:string]:unknown};
 type PlacementDoc={schema:'dreamfall-level-placement/v1';level:string;title?:string;units?:string;theme?:string;route?:unknown[];items:PlacementItem[];barriers?:PlacementItem[];sections?:Array<{id:string;label?:string;x?:number;z?:number;w?:number;d?:number;rotDeg?:number;color?:string;canon?:boolean;[key:string]:unknown}>;[key:string]:unknown};
@@ -14,16 +15,17 @@ export function importDreamfallPlacement(raw:PlacementDoc):WorldDocument{
  doc.entities.push(...(raw.sections??[]).map((section:any)=>({id:'section:'+section.id,name:section.label??section.id,kind:'zone' as EntityKind,transform:{...identityTransform(),x:Number(section.x??0),z:Number(section.z??0),sx:Math.max(.1,Number(section.w??1)/3),sz:Math.max(.1,Number(section.d??1)/3),ry:Number(section.rotDeg??0)*Math.PI/180},visible:true,locked:false,color:section.color??'#5b3d79',layer:'Sections',canon:!!section.canon,sectionId:section.id,source:section as Record<string,unknown>})));
  return doc;
 }
+const exportPlacementSource=(source?:Record<string,unknown>)=>{const {audioDataUrl,textureDataUrl,...rest}=source??{};return rest};
 export function exportDreamfallPlacement(doc:WorldDocument):PlacementDoc{
  const payload=doc.source?.payload as PlacementDoc|undefined;if(!payload)throw new Error('This project has no Dreamfall placement source.');
  const current=new Map(doc.entities.map(e=>[e.id,e]));
  const seen=new Set<string>();
  const sectionEntities=doc.entities.filter(e=>e.id.startsWith('section:'));
- const sections=sectionEntities.map(e=>({...((e.source??{}) as Record<string,unknown>),id:e.id.slice(8),label:e.name,x:e.transform.x,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,color:e.color,canon:e.canon}));
+ const sections=sectionEntities.map(e=>({...exportPlacementSource(e.source),id:e.id.slice(8),label:e.name,x:e.transform.x,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,color:e.color,canon:e.canon}));
  const items=payload.items.flatMap(item=>{const e=current.get(item.id);if(!e)return [];seen.add(item.id);return [{...item,label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,rotDeg:e.transform.ry*180/Math.PI,w:e.transform.sx*3,d:e.transform.sz*3,layer:e.layer,canon:e.canon,sectionId:e.sectionId}];});
  const barriers=(payload.barriers??[]).flatMap(item=>{const e=current.get(item.id);if(!e)return [];return [{...item,label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,rotDeg:e.transform.ry*180/Math.PI,w:e.transform.sx*3,h:e.transform.sy*3,d:e.transform.sz*3,layer:e.layer,canon:e.canon,sectionId:e.sectionId}]});
  const sourceTypes:Record<EntityKind,string>={mesh:'asset',enemy:'enemy',objective:'objective',trigger:'trigger',pickup:'pickup',cover:'cover',zone:'zone',secret:'secret',start:'start',finish:'finish',light:'asset',camera:'asset',checkpoint:'checkpoint',cutscene:'cutscene',barrier:'barrier'};
- for(const e of doc.entities){if(e.id.startsWith('section:')||seen.has(e.id)||e.kind==='barrier'||e.source?.runtimeSpawn||e.source?.runtimeGeometry)continue;items.push({id:e.id,type:sourceTypes[e.kind],label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,layer:e.layer,canon:e.canon,sectionId:e.sectionId,...(e.source??{})});}
+ for(const e of doc.entities){if(e.id.startsWith('section:')||seen.has(e.id)||e.kind==='barrier'||e.source?.runtimeSpawn||e.source?.runtimeGeometry)continue;items.push({id:e.id,type:sourceTypes[e.kind],label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,w:e.transform.sx*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,layer:e.layer,canon:e.canon,sectionId:e.sectionId,...exportPlacementSource(e.source)});}
  const seenBarriers=new Set((payload.barriers??[]).map(item=>item.id));for(const e of doc.entities){if(e.kind!=='barrier'||seenBarriers.has(e.id)||e.source?.runtimeGeometry)continue;barriers.push({id:e.id,type:'barrier',label:e.name,x:e.transform.x,y:e.transform.y,z:e.transform.z,w:e.transform.sx*3,h:e.transform.sy*3,d:e.transform.sz*3,rotDeg:e.transform.ry*180/Math.PI,layer:e.layer,canon:e.canon,sectionId:e.sectionId,...(e.source??{})})}
  return {...payload,title:doc.name,sections,items,barriers};
 }
@@ -32,7 +34,8 @@ const runtimeSectionMap:Record<string,string>={'hall-of-doors':'sec-hall','mushr
 const runtimeMissionType=(kind:string):MissionNodeType=>kind==='clear'||kind==='defend'||kind==='monument'?'encounter':'objective';
 export function importDreamfallRuntime(raw:PlacementDoc,runtime:DreamfallRuntimeData):WorldDocument{
  const doc=importDreamfallPlacement(raw);
- doc.source={...doc.source!,payload:{...doc.source!.payload,runtime:runtime as unknown as Record<string,unknown>}};
+ const runtimeSource={...runtime,terrain:runtime.terrain?{...runtime.terrain,textureDataUrl:undefined,materials:runtime.terrain.materials.map(material=>{const {textureDataUrl,...rest}=material;return rest})}:runtime.terrain,audioZones:runtime.audioZones?.map(zone=>{const {audioDataUrl,...rest}=zone;return rest})};
+ doc.source={...doc.source!,payload:{...doc.source!.payload,runtime:runtimeSource as unknown as Record<string,unknown>}};
  const nodes:MissionGraph['nodes']=[],edges:MissionGraph['edges']=[];
  for(const section of runtime.level.sections){
   const placementSection=runtimeSectionMap[section.id],entityId=placementSection?'section:'+placementSection:undefined;
@@ -48,7 +51,25 @@ export function importDreamfallRuntime(raw:PlacementDoc,runtime:DreamfallRuntime
   });
  }
  for(let index=1;index<nodes.length;index++)edges.push({id:'runtime-link:'+index,from:nodes[index-1].id,to:nodes[index].id,label:'Next section'});
- doc.mission={nodes,edges};
+ if(runtime.missionGraph){
+  runtime.missionGraph.nodes.forEach(node=>{
+   if(!node.entityId||doc.entities.some(entity=>entity.id===node.entityId))return;
+   const runtimeEntity=node.data.runtimeEntity&&typeof node.data.runtimeEntity==='object'?node.data.runtimeEntity as Record<string,unknown>:null;
+   if(!runtimeEntity||typeof runtimeEntity.x!=='number'||typeof runtimeEntity.z!=='number')return;
+   const transform=identityTransform();transform.x=runtimeEntity.x;transform.y=typeof runtimeEntity.y==='number'?runtimeEntity.y:0;transform.z=runtimeEntity.z;
+   const kindValue=String(runtimeEntity.kind??'mesh'),kind=kinds[kindValue]??(kindValue==='enemy'?'enemy':'mesh'),typeId=typeof runtimeEntity.typeId==='string'?runtimeEntity.typeId:undefined;
+   doc.entities.push({id:node.entityId,name:typeof runtimeEntity.name==='string'?runtimeEntity.name:node.title,kind,transform,visible:true,locked:false,color:colors[kind],layer:'Runtime Mission Bindings',source:{...(typeId?{typeId}:{})}});
+  });
+  doc.mission=runtime.missionGraph;
+ }else doc.mission={nodes,edges};
+ if(runtime.terrain)doc.terrain=runtime.terrain as TerrainDocument;
+ runtime.audioZones?.forEach(zone=>{
+  const transform=identityTransform();transform.x=zone.x;transform.y=zone.y;transform.z=zone.z;transform.ry=zone.rotation*Math.PI/180;transform.sx=Math.max(.1,zone.width/3);transform.sy=Math.max(.1,zone.height/3);transform.sz=Math.max(.1,zone.depth/3);
+  const source={audioZone:true,reverb:zone.reverb,decaySec:zone.decaySec,reverbDecaySec:zone.decaySec,rolloff:zone.rolloff,audioRolloff:zone.rolloff,ambience:zone.ambience,audioAsset:zone.audioAsset,audioFilename:zone.audioFilename,audioMimeType:zone.audioMimeType,audioDataUrl:zone.audioDataUrl,volume:zone.volume,loop:zone.loop};
+  const existing=doc.entities.find(entity=>entity.id===zone.id);
+  if(existing){existing.kind='zone';existing.transform=transform;existing.source={...(existing.source??{}),...source}}
+  else doc.entities.push({id:zone.id,name:zone.name,kind:'zone',transform,visible:true,locked:false,color:'#22d3ee',layer:'Runtime Audio Zones',source});
+ });
  const unlockable=runtime.level.schematic.unlockable,shrine=unlockable.grant.shrine,shrineTransform=identityTransform();shrineTransform.x=shrine.x;shrineTransform.y=shrine.y;shrineTransform.z=shrine.z;doc.entities.push({id:'runtime-unlockable:'+unlockable.id,name:unlockable.name,kind:'pickup',transform:shrineTransform,visible:true,locked:false,color:'#ffc440',layer:'Runtime Gameplay / Unlockables',source:{runtimeSchematic:'unlockable',schematicData:unlockable}});
  runtime.relicAnchors.forEach((anchor,index)=>{const transform=identityTransform();transform.x=anchor.x;transform.y=anchor.y;transform.z=anchor.z;doc.entities.push({id:'runtime-relic-anchor:'+anchor.id,name:anchor.label,kind:'trigger',transform,visible:true,locked:false,color:'#22d3ee',layer:'Runtime Gameplay / Relic Anchors',source:{runtimeSchematic:'relicAnchor',anchorKind:anchor.kind,geometryData:anchor,geometryIndex:index}})});
  runtime.geometry.walls.forEach((wall,index)=>{const dx=wall.bx-wall.ax,dz=wall.bz-wall.az,length=Math.hypot(dx,dz),transform=identityTransform();transform.x=(wall.ax+wall.bx)/2;transform.y=wall.h/2;transform.z=(wall.az+wall.bz)/2;transform.sx=Math.max(.1,length/3);transform.sy=Math.max(.1,wall.h/3);transform.sz=.12;transform.ry=Math.atan2(-dz,dx);doc.entities.push({id:'runtime-wall:'+index,name:wall.label,kind:'barrier',transform,visible:true,locked:false,color:'#8b5cf6',layer:'Runtime Geometry / Walls',source:{runtimeGeometry:'wall',geometryIndex:index,geometryData:wall}})});
@@ -86,6 +107,6 @@ export function exportDreamfallRuntime(doc:WorldDocument,navigation?:NavigationR
  const schematicUnlockable={...baseSchematic.unlockable,name:grantData.unlockableName!==undefined?String(grantData.unlockableName):shrineEntity?.name??baseSchematic.unlockable.name,kind:grantData.unlockableKind!==undefined?String(grantData.unlockableKind):baseSchematic.unlockable.kind,effect:grantData.unlockableEffect!==undefined?String(grantData.unlockableEffect):baseSchematic.unlockable.effect,grant:{...baseSchematic.unlockable.grant,label:grantData.grantLabel!==undefined?String(grantData.grantLabel):baseSchematic.unlockable.grant.label,teach:grantData.grantTeach!==undefined?String(grantData.grantTeach):baseSchematic.unlockable.grant.teach,require:grantData.grantRequire!==undefined?String(grantData.grantRequire):baseSchematic.unlockable.grant.require,fallback:grantData.grantFallback!==undefined?String(grantData.grantFallback):baseSchematic.unlockable.grant.fallback,shrine:shrineEntity?{x:shrineEntity.transform.x,y:shrineEntity.transform.y,z:shrineEntity.transform.z}:baseSchematic.unlockable.grant.shrine}};
  const schematic={...baseSchematic,sections:schematicSections,unlockable:schematicUnlockable};
  const relicAnchors=doc.entities.filter(entity=>entity.source?.runtimeSchematic==='relicAnchor').map(entity=>{const original=(entity.source?.geometryData??{}) as typeof runtime.relicAnchors[number];return {...original,id:original.id,label:entity.name,kind:(entity.source?.anchorKind??original.kind) as typeof original.kind,x:entity.transform.x,y:entity.transform.y,z:entity.transform.z}});
- const audioZones=doc.entities.filter(entity=>(entity.kind==='zone'||entity.kind==='trigger')&&(entity.source?.audioProfile||entity.source?.ambience||entity.source?.audioAsset||Number(entity.source?.reverb??0)>0)).map(entity=>({id:entity.id,name:entity.name,x:entity.transform.x,y:entity.transform.y,z:entity.transform.z,rotation:entity.transform.ry,width:Math.max(.5,entity.transform.sx*3),depth:Math.max(.5,entity.transform.sz*3),height:Math.max(3,entity.transform.sy*3),reverb:Math.max(0,Math.min(1,Number(entity.source?.reverb??0))),decaySec:Math.max(.35,Math.min(8,Number(entity.source?.reverbDecaySec??2.2))),rolloff:Math.max(0,Math.min(4,Number(entity.source?.audioRolloff??1))),ambience:String(entity.source?.ambience??''),audioAsset:String(entity.source?.audioAsset??''),audioFilename:String(entity.source?.audioFilename??''),audioMimeType:String(entity.source?.audioMimeType??''),volume:Math.max(0,Math.min(1,Number(entity.source?.volume??1))),loop:Boolean(entity.source?.loop??true)}));
- return {schema:'worldx-dreamfall-runtime/v1',version:1,placement,level:{...level,sections,schematic},geometry,schematic,relicAnchors,audioZones,missionGraph:doc.mission??{nodes:[],edges:[]},navigation:navigation??null};
+ const audioZones=doc.entities.filter(entity=>(entity.kind==='zone'||entity.kind==='trigger')&&(entity.source?.audioProfile||entity.source?.ambience||entity.source?.audioAsset||entity.source?.audioDataUrl||entity.source?.audioZone||Number(entity.source?.reverb??0)>0)).map(entity=>({id:entity.id,name:entity.name,x:entity.transform.x,y:entity.transform.y,z:entity.transform.z,rotation:entity.transform.ry,width:Math.max(.5,entity.transform.sx*3),depth:Math.max(.5,entity.transform.sz*3),height:Math.max(3,entity.transform.sy*3),reverb:Math.max(0,Math.min(1,Number(entity.source?.reverb??0))),decaySec:Math.max(.35,Math.min(8,Number(entity.source?.reverbDecaySec??2.2))),rolloff:Math.max(0,Math.min(4,Number(entity.source?.audioRolloff??1))),ambience:String(entity.source?.ambience??''),audioAsset:String(entity.source?.audioAsset??''),audioFilename:String(entity.source?.audioFilename??''),audioMimeType:String(entity.source?.audioMimeType??''),...(typeof entity.source?.audioDataUrl==='string'?{audioDataUrl:entity.source.audioDataUrl}:{}),volume:Math.max(0,Math.min(1,Number(entity.source?.volume??1))),loop:Boolean(entity.source?.loop??true)}));
+ const missionGraph={nodes:(doc.mission?.nodes??[]).map(node=>{const entity=node.entityId?doc.entities.find(item=>item.id===node.entityId):undefined;const typeId=entity?.source?.typeId??entity?.source?.subtype;return {...node,data:{...node.data,...(entity?{runtimeEntity:{id:entity.id,kind:entity.kind,name:entity.name,x:entity.transform.x,y:entity.transform.y,z:entity.transform.z,...(typeof typeId==='string'?{typeId}:{})}}:{})}}}),edges:doc.mission?.edges??[]};const terrain=doc.terrain?{...doc.terrain,materials:doc.terrain.materials?.length?doc.terrain.materials:defaultTerrainMaterials.map(material=>({...material}))}:null;return {schema:'worldx-dreamfall-runtime/v1',version:1,placement,level:{...level,sections,schematic},geometry,schematic,relicAnchors,audioZones,missionGraph,navigation:navigation??null,terrain};
 }

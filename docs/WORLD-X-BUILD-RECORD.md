@@ -1,3 +1,14 @@
+## Current implementation status — Build 19 — 01.02
+
+**Build 19 implementation is committed; release validation is pending.** WORLD.X and its Windows desktop shell are v0.1.18-dev. Changes are on `worldx-build19-release-gates` for CI and review before merge.
+
+- **Per-material terrain:** five independent diffuse texture slots, project-local assets, independent UV tile scale, and normalized per-vertex paint weights are rendered by the editor and DREAMFALL runtime terrain shaders. Runtime export embeds the heightfield, blend weights and local texture assets; DREAMFALL builds its ground mesh from the authored heights and blends all five layers with UV rotation/offset support. Existing colour-palette fallback remains for untextured layers.
+- **Navigation:** editor bake now uses gradient-magnitude slope checks, explicit mesh `navObstacle` blocking, step-safe directed edges, A* path generation, path smoothing, rectangular polygon adjacency and per-polygon neighbor links. DREAMFALL AI now uses a cached reverse-Dijkstra flow field shared by agents pursuing the same target cell instead of one BFS per bot, line-of-sight waypoint smoothing, short-range local crowd separation, and swept collision against static solids. Agents now hold position when the baked graph reports no route rather than reverting to direct wall-seeking movement. Current production scope is single-layer heightfield navigation; stacked multi-level surfaces, off-mesh links and reciprocal-velocity avoidance are not included.
+- **Spatial audio:** runtime JSON embeds project-local terrain textures and audio clips (8 MB per file / 10 MB combined) as validated data URLs. WORLD.X can import the runtime file, preserve the heightfield, material layers, audio zones and mission graph, and re-export without duplicating base64 payloads in placement data. DREAMFALL's Campaign importer stores large runtime bundles in IndexedDB, avoiding localStorage quota limits. The game decodes audio locally and plays it through a spatial stereo panner, distance attenuation and the existing convolver reverb bus; listener pose updates each frame and zone transitions fade clips.
+- **Mission / AI runtime:** WORLD.X runtime import feeds edited sections, geometry, spawn placements, navigation and audio zones into DREAMFALL's LinearDirector, Dummies and audio engine. Mission graph now executes sequential runtime-section nodes plus bound objective/encounter/trigger/checkpoint/cutscene/finish nodes as real LinearDirector sections. Bound encounters create enemy placements; cutscenes emit entry beats; trigger/checkpoint steps use bound world coordinates. Unbound nodes, branches and merged paths are rejected explicitly.
+- **CI:** Build 19 Linux validation passed on run 206: WORLD.X + DREAMFALL unit tests, TypeScript typechecks and production builds. Windows NSIS/portable/ZIP packaging and packaged startup smoke-test are running on run 206; the artifact still needs inspection. Two follow-up changes (embedded-texture removal tests and degree-based audio-zone rotation) are queued for a final CI run.
+- **Release gates:** validate the Build 19 CI, inspect the Windows artifact, verify the latest runtime JSON import with embedded terrain/audio, test navigation and mission execution in a real DREAMFALL session, and complete final data-preservation/security review. No production deployment is included.
+
 ## Build 18 — terrain layer blending, navigation and runtime integration — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.17-dev; Build 18 (dev).
@@ -304,3 +315,14 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Added a functional Build tool panel for blockout objects, gameplay markers and terrain creation. Navigation is horizontally scrollable on narrow viewports.
 - Project validation now checks material, lighting, audio and gameplay numeric ranges.
 - These are authored editor systems; DREAMFALL runtime mapping and playtesting remain unverified. Latest CI/desktop packaging is still required.
+
+
+## Build 19 — final runtime round-trip hardening
+
+- WORLD.X runtime JSON import now validates the runtime envelope, imports the placement document, restores the authored terrain (including embedded base/per-layer texture data), audio zones, mission graph and navigation result, and keeps embedded assets out of duplicate placement/source payloads.
+- Runtime export embeds project-local terrain/audio assets, enforces 8 MB per asset, 10 MB combined source assets and a 20 MB complete runtime JSON ceiling, validates the payload, and runs the same DREAMFALL runtime compiler before download.
+- DREAMFALL Campaign runtime import persists bundles in IndexedDB, not localStorage, so the 20 MB import limit is not defeated by localStorage quota.
+- Runtime terrain sampling is bilinear for both height and normalized material weights; the game ground mesh uses the authored heightfield and a five-layer material shader with UV scale, rotation and offset.
+- Audio-zone runtime rotation is degrees; WORLD.X converts to/from its internal radians. Embedded audio is previewable after runtime import.
+- Tests cover terrain sampling/weights, runtime terrain validation/application, editor runtime terrain/audio/mission round-trip, embedded texture clearing/replacement, audio rotation conversion, audio bundle validation, mission graph execution/rejection and AI navigation.
+- Build 19 Linux CI passed on functional head `31e9c6a9` before the final texture-lifecycle/rotation/export-size follow-ups. A fresh CI run on the latest branch head is the release gate; Windows packaging from the prior run is still in progress.

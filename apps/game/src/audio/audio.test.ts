@@ -374,7 +374,6 @@ describe('WORLD.X embedded spatial ambience',()=>{
   it('decodes a bundled zone loop, spatializes it and fades it on exit',async()=>{
     FakeAudio.instances=[];FakeCtx.instances=[];FakeNode.started=0;FakeNode.stopped=0;
     vi.stubGlobal('AudioContext',FakeCtx);vi.stubGlobal('Audio',FakeAudio);vi.stubGlobal('document',{hidden:false,addEventListener(){}});
-    vi.stubGlobal('fetch',async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(8)}));
     const engine=new AudioEngine();expect(engine.start()).toBe(true);const before=FakeNode.started;
     engine.setZoneAmbience('data:audio/wav;base64,AAAA',{position:{x:12,y:0,z:-4},volume:.65,rolloff:1.4,refDistance:8,loop:true,reverbSend:.3});
     await Promise.resolve();await Promise.resolve();await Promise.resolve();
@@ -416,11 +415,11 @@ describe('0.24.19 audio audit: pure helpers',()=>{
 
 // Fake WebAudio + media elements: enough surface for start/crossfade/
 // visibility/stop paths, which pure tests cannot reach.
-class FakeParam{value=0;setValueAtTime(){}linearRampToValueAtTime(){}
-  exponentialRampToValueAtTime(){}setTargetAtTime(){}
+class FakeParam{value=0;lastTarget=0;setValueAtTime(value:number){this.value=value}linearRampToValueAtTime(){}
+  exponentialRampToValueAtTime(){}setTargetAtTime(value:number){this.lastTarget=value}
   cancelScheduledValues(){}}
 class FakeNode{static started=0;static stopped=0;gain=new FakeParam();frequency=new FakeParam();
-  pan=new FakeParam();
+  pan=new FakeParam();positionX=new FakeParam();positionY=new FakeParam();positionZ=new FakeParam();panningModel='';distanceModel='';refDistance=1;maxDistance=100;rolloffFactor=1;coneInnerAngle=360;coneOuterAngle=360;
   Q=new FakeParam();threshold=new FakeParam();ratio=new FakeParam();
   type='';buffer:unknown=null;loop=false;onended:unknown=null;
   connect(){}disconnect(){}start(){FakeNode.started++}stop(){FakeNode.stopped++}}
@@ -437,13 +436,13 @@ class FakeAudio{
 }
 class FakeCtx{
   static instances:FakeCtx[]=[];
-  currentTime=0;state='running';sampleRate=48000;destination={};
+  currentTime=0;state='running';sampleRate=48000;destination={};listener={positionX:new FakeParam(),positionY:new FakeParam(),positionZ:new FakeParam(),forwardX:new FakeParam(),forwardY:new FakeParam(),forwardZ:new FakeParam(),upX:new FakeParam(),upY:new FakeParam(),upZ:new FakeParam()};panners:FakeNode[]=[];
   oscillators=0;
   constructor(){FakeCtx.instances.push(this)}
   private node(){return new FakeNode()}
   createGain(){return this.node()} createDynamicsCompressor(){return this.node()}
   createConvolver(){return this.node()} createBiquadFilter(){return this.node()}
-  createStereoPanner(){return this.node()}
+  createStereoPanner(){return this.node()} createPanner(){const panner=this.node();this.panners.push(panner);return panner}
   createMediaElementSource(){return this.node()}
   createOscillator(){this.oscillators++;return this.node()}
   createBufferSource(){return this.node()}
@@ -454,6 +453,23 @@ class FakeCtx{
   resume(){this.state='running';return Promise.resolve()}
   suspend(){this.state='suspended';return Promise.resolve()}
 }
+describe('WORLD.X authored 3D ambience',()=>{
+ afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()});
+ it('uses HRTF panning, inverse-distance rolloff and listener elevation/orientation',async()=>{
+  FakeAudio.instances=[];FakeCtx.instances=[];vi.useFakeTimers();vi.stubGlobal('AudioContext',FakeCtx);vi.stubGlobal('Audio',FakeAudio);vi.stubGlobal('document',{hidden:false,addEventListener(){}});
+  const audio=new AudioEngine();expect(audio.start()).toBe(true);
+  audio.setListener(1,2,3,Math.PI/2);
+  audio.setZoneAmbience('data:audio/wav;base64,AAAA',{position:{x:10,y:4,z:8},volume:.7,rolloff:1.3,refDistance:5});
+  await Promise.resolve();await Promise.resolve();
+  const ctx=FakeCtx.instances[0]!,panner=ctx.panners[0]!;
+  expect(panner.panningModel).toBe('HRTF');expect(panner.distanceModel).toBe('inverse');
+  expect(panner.refDistance).toBe(5);expect(panner.rolloffFactor).toBe(1.3);
+  expect(panner.positionX.value).toBe(10);expect(panner.positionY.value).toBe(4);expect(panner.positionZ.value).toBe(8);
+  expect(ctx.listener.positionX.lastTarget).toBe(1);expect(ctx.listener.positionY.lastTarget).toBe(2);expect(ctx.listener.positionZ.lastTarget).toBe(3);
+  expect(ctx.listener.forwardX.lastTarget).toBeCloseTo(-1);expect(ctx.listener.forwardZ.lastTarget).toBeCloseTo(0);
+  audio.stop();
+ });
+});
 describe('0.24.19 audio audit: deck/visibility/stop behaviour',()=>{
   let visHandler:(()=>void)|null=null;
   const doc={hidden:false,addEventListener:(t:string,fn:()=>void)=>{

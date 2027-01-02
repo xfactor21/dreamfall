@@ -41,7 +41,8 @@ describe('WORLD.X navigation analysis',()=>{
   const world=createWorld(),terrain=createTerrain(12,12,7);world.terrain=terrain;
   world.entities=[
    {id:'start',name:'Start',kind:'start',transform:{...identityTransform(),x:-4},visible:true,locked:false,color:'#22d3ee',layer:'Markers'},
-   {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:4},visible:true,locked:false,color:'#65e5be',layer:'Markers'}
+   {id:'finish',name:'Finish',kind:'finish',transform:{...identityTransform(),x:4},visible:true,locked:false,color:'#65e5be',layer:'Markers'},
+   {id:'obstacle',name:'Blockout obstacle',kind:'barrier',transform:{...identityTransform(),sx:1,sz:1},visible:true,locked:false,color:'#8b5cf6',layer:'Architecture'}
   ];
   const result=analyzeNavigation(world,2);
   expect(result.polygons.length).toBeGreaterThan(0);

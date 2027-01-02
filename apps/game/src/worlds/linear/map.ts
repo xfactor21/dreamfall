@@ -3,6 +3,8 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import type {World} from '@dreamfall/content';
 import type {BuiltWorld} from '../buildWorld';
 import type {LinearLevel} from './levels';
+import type {WorldXRuntimeTerrain} from './worldxTerrain';
+import {sampleWorldXTerrainHeight,sampleWorldXTerrainWeights} from './worldxTerrain';
 import {gateZBetween} from './topology';
 import {terrainHeight,RIVER_Z,RIVER_HALF,WATER_Y,solid,makeDestructible,
   makePickup,chainReaction,
@@ -171,7 +173,7 @@ const THEMES:Record<TerrainTheme,ThemeKit>={
     particle:CYAN,particleCount:300},
 };
 
-export function buildLinearMap(world:World,level:LinearLevel,geometryOverride?:ChapterGeometry):BuiltWorld{
+export function buildLinearMap(world:World,level:LinearLevel,geometryOverride?:ChapterGeometry,terrainOverride?:WorldXRuntimeTerrain):BuiltWorld{
   const theme=level.theme,kit=THEMES[theme];
   // Authored bounds (Ch.4 west wing Dec 24); defaults = classic map.
   const B=level.bounds??{minX:-20,maxX:20,minZ:-74,maxZ:60};
@@ -183,7 +185,7 @@ export function buildLinearMap(world:World,level:LinearLevel,geometryOverride?:C
   const solids:SolidBox[]=[];
   const spinners:THREE.Object3D[]=[];
   const pulsers:{m:THREE.MeshStandardMaterial;phase:number}[]=[];
-  const terrain=(x:number,z:number)=>terrainHeight(theme,x,z);
+  const terrain=(x:number,z:number)=>terrainOverride?(sampleWorldXTerrainHeight(terrainOverride,x,z)??terrainHeight(theme,x,z)):terrainHeight(theme,x,z);
   // 0.24.26 buried-item audit: generic scatter/lanterns/landmark
   // pillars/signposts were terrain-based and landed INSIDE the
   // castle (hall/arena floors at 0.1/0.81) — black poles and
@@ -808,13 +810,94 @@ export function buildLinearMap(world:World,level:LinearLevel,geometryOverride?:C
       colors[i*3]=tmp.r;colors[i*3+1]=tmp.g;colors[i*3+2]=tmp.b;
     }
     geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+    if(terrainOverride){
+      const weights0=new Float32Array(posA.count*4),weight4=new Float32Array(posA.count);
+      for(let i=0;i<posA.count;i++){
+        const x=posA.getX(i),z=posA.getZ(i),weights=sampleWorldXTerrainWeights(terrainOverride,x,z);
+        for(let layer=0;layer<4;layer++)weights0[i*4+layer]=weights[layer]??0;
+        weight4[i]=weights[4]??0;
+      }
+      geo.setAttribute('wxWeights0',new THREE.BufferAttribute(weights0,4));
+      geo.setAttribute('wxWeight4',new THREE.BufferAttribute(weight4,1));
+    }
     geo.computeVertexNormals();
     const groundTex=theme==='clock'?plateTex('#ffffff',14)
       :theme==='void'||theme==='monolith'?codeTex(10)
       :theme==='burrow'||theme==='weave'?mossTex('#ffffff',12)
       :checkerTex(6); // wonderland: calmer ground, path tiles pop
-    const ground=new THREE.Mesh(geo,std({vertexColors:true,map:groundTex,
-      roughness:0.92,metalness:theme==='clock'?0.35:0.05}));
+    const groundMaterial=std({vertexColors:true,map:groundTex,
+      roughness:0.92,metalness:theme==='clock'?0.35:0.05});
+    if(terrainOverride){
+      const layerMaterials=terrainOverride.materials.slice(0,5),loader=new THREE.TextureLoader();
+      const textures=Array.from({length:5},(_,index)=>{
+        const source=layerMaterials[index]?.textureDataUrl??(index===0?terrainOverride.textureDataUrl:undefined);
+        if(!source)return null;
+        const texture=loader.load(source);texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;texture.colorSpace=THREE.SRGBColorSpace;return texture;
+      });
+      groundMaterial.onBeforeCompile=shader=>{
+        const rotation=THREE.MathUtils.degToRad(terrainOverride.uvRotation??0),cos=Math.cos(rotation),sin=Math.sin(rotation);
+        shader.uniforms.worldxUvCos={value:cos};
+        shader.uniforms.worldxUvSin={value:sin};
+        shader.uniforms.worldxUvOffset={value:new THREE.Vector2(terrainOverride.uvOffsetX??0,terrainOverride.uvOffsetY??0)};
+        for(let index=0;index<5;index++){
+          const material=layerMaterials[index],scale=Math.max(.1,Number(material?.uvScale??terrainOverride.uvScale??4));
+          shader.uniforms['worldxMap'+index]={value:textures[index]??groundTex};
+          shader.uniforms['worldxColor'+index]={value:new THREE.Color(material?.color??'#ffffff')};
+          shader.uniforms['worldxHasMap'+index]={value:textures[index]?1:0};
+          shader.uniforms['worldxUvScale'+index]={value:new THREE.Vector2((spanX+10)/scale,(spanZ+18)/scale)};
+        }
+        shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+attribute vec4 wxWeights0;
+attribute float wxWeight4;
+varying vec4 vWorldXWeights0;
+varying float vWorldXWeight4;
+varying vec2 vWorldXUv;`);
+        shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+vWorldXWeights0=wxWeights0;
+vWorldXWeight4=wxWeight4;
+vWorldXUv=uv;`);
+        shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+uniform sampler2D worldxMap0;
+uniform sampler2D worldxMap1;
+uniform sampler2D worldxMap2;
+uniform sampler2D worldxMap3;
+uniform sampler2D worldxMap4;
+uniform vec3 worldxColor0;
+uniform vec3 worldxColor1;
+uniform vec3 worldxColor2;
+uniform vec3 worldxColor3;
+uniform vec3 worldxColor4;
+uniform float worldxHasMap0;
+uniform float worldxHasMap1;
+uniform float worldxHasMap2;
+uniform float worldxHasMap3;
+uniform float worldxHasMap4;
+uniform vec2 worldxUvScale0;
+uniform vec2 worldxUvScale1;
+uniform vec2 worldxUvScale2;
+uniform vec2 worldxUvScale3;
+uniform vec2 worldxUvScale4;
+uniform float worldxUvCos;
+uniform float worldxUvSin;
+uniform vec2 worldxUvOffset;
+varying vec4 vWorldXWeights0;
+varying float vWorldXWeight4;
+varying vec2 vWorldXUv;`);
+        shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+vec4 worldxWeights=vWorldXWeights0;
+float worldxTotal=max(dot(worldxWeights,vec4(1.0))+vWorldXWeight4,0.0001);
+vec2 worldxCentered=vWorldXUv-vec2(0.5);
+vec2 worldxUv=vec2(worldxCentered.x*worldxUvCos-worldxCentered.y*worldxUvSin,worldxCentered.x*worldxUvSin+worldxCentered.y*worldxUvCos)+vec2(0.5)+worldxUvOffset;
+vec3 worldxLayer0=mix(worldxColor0,texture2D(worldxMap0,worldxUv*worldxUvScale0).rgb,worldxHasMap0);
+vec3 worldxLayer1=mix(worldxColor1,texture2D(worldxMap1,worldxUv*worldxUvScale1).rgb,worldxHasMap1);
+vec3 worldxLayer2=mix(worldxColor2,texture2D(worldxMap2,worldxUv*worldxUvScale2).rgb,worldxHasMap2);
+vec3 worldxLayer3=mix(worldxColor3,texture2D(worldxMap3,worldxUv*worldxUvScale3).rgb,worldxHasMap3);
+vec3 worldxLayer4=mix(worldxColor4,texture2D(worldxMap4,worldxUv*worldxUvScale4).rgb,worldxHasMap4);
+diffuseColor.rgb=(worldxLayer0*worldxWeights.x+worldxLayer1*worldxWeights.y+worldxLayer2*worldxWeights.z+worldxLayer3*worldxWeights.w+worldxLayer4*vWorldXWeight4)/worldxTotal;`);
+      };
+      groundMaterial.customProgramCacheKey=()=>`worldx-terrain-five-layer-${layerMaterials.length}`;
+    }
+    const ground=new THREE.Mesh(geo,groundMaterial);
     ground.receiveShadow=true;scene.add(ground);colliders.push(ground);
   }
   // route ribbon (glowing A→B spine, follows elevation)

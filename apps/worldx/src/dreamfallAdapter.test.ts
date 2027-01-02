@@ -116,4 +116,20 @@ describe('Dreamfall placement adapter',()=>{
   expect(output.schematic.unlockable.grant.shrine.x).toBeCloseTo(DREAMFALL_CH4_RUNTIME.level.schematic.unlockable.grant.shrine.x+2.25);
   expect(output.relicAnchors.find(anchor=>anchor.id===String(relicAnchor.source?.geometryData && (relicAnchor.source.geometryData as {id:string}).id))?.y).toBeCloseTo(relicAnchor.transform.y);
  });
+ it('round-trips embedded terrain, audio zones and the authored mission graph',()=>{
+  const terrain={width:24,depth:24,resolution:3,baseHeight:0,heights:Array(9).fill(2),weights:Array.from({length:9},()=>[.2,.2,.2,.2,.2]),materials:Array.from({length:5},(_,index)=>({id:'layer-'+index,name:'Layer '+index,color:'#668855',uvScale:4})),textureDataUrl:'data:image/png;base64,AAAA'};
+  const audioZones=[{id:'runtime-zone-ambience',name:'Rabbit Hole Ambience',x:2,y:1,z:3,width:12,height:6,depth:10,rotation:15,reverb:.55,decaySec:2.2,rolloff:1.1,ambience:'forest',audioMimeType:'audio/wav',audioDataUrl:'data:audio/wav;base64,AAAA',volume:.7,loop:true}];
+  const missionGraph={nodes:[{id:'mission-start',type:'start',title:'Start',data:{}}],edges:[]};
+  const runtime={...DREAMFALL_CH4_RUNTIME,terrain,audioZones,missionGraph} as never;
+  const world=importDreamfallRuntime(placement as never,runtime);
+  expect(world.terrain?.textureDataUrl).toBe(terrain.textureDataUrl);
+  expect(world.entities.find(entity=>entity.id==='runtime-zone-ambience')?.source?.audioDataUrl).toBe(audioZones[0]!.audioDataUrl);
+  expect(world.entities.find(entity=>entity.id==='runtime-zone-ambience')?.transform.ry).toBeCloseTo(Math.PI/12);
+  expect(world.mission).toEqual(missionGraph);
+  const exported=exportDreamfallRuntime(world);
+  expect(exported.terrain?.textureDataUrl).toBe(terrain.textureDataUrl);
+  expect(exported.audioZones?.find(zone=>zone.id==='runtime-zone-ambience')?.audioDataUrl).toBe(audioZones[0]!.audioDataUrl);
+  expect(exported.missionGraph).toEqual(missionGraph);
+ });
+
 });

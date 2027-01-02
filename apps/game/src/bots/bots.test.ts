@@ -24,17 +24,22 @@ describe('WORLD.X baked navigation steering',()=>{
     expect(Math.hypot(current.x-8,current.z-2)).toBeLessThan(.6);
   });
 });
+  it('smooths clear runtime routes instead of steering one cell at a time',()=>{
+    const columns=15,rows=15,grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask:Array(columns*rows).fill(1),edgeMask:Array(columns*rows).fill(255),columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    const waypoint=findNavigationWaypoint(grid,{x:1,z:1},{x:10,z:10});
+    expect(waypoint).toEqual({x:10,z:10});
+  });
   it('uses directed baked edges and rejects travel against a one-way link',()=>{
     const columns=3,rows=3,walkableMask=Array(9).fill(1),edgeMask=Array(9).fill(0);
     edgeMask[3]=1<<1;edgeMask[4]=1<<1;
     const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,edgeMask,columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
-    expect(findNavigationWaypoint(grid,{x:0,z:1},{x:2,z:1})).toEqual({x:1,z:1});
+    expect(findNavigationWaypoint(grid,{x:0,z:1},{x:2,z:1})).toEqual({x:2,z:1});
     expect(findNavigationWaypoint(grid,{x:2,z:1},{x:0,z:1})).toBeNull();
   });
   it('shares the shortest directed route for multiple agents targeting the same cell',()=>{
     const columns=7,rows=7,walkableMask=Array(49).fill(1),edgeMask=Array(49).fill(0);
     const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
-    for(let row=0;row<rows;row++)for(let col=0;col<columns;col++)for(let i=0;i<directions.length;i++){const [dx,dz]=directions[i]!;const nx=col+dx,nz=row+dz;if(nx>=0&&nz>=0&&nx<columns&&nz<rows)edgeMask[row*columns+col]|=1<<i}
+    for(let row=0;row<rows;row++)for(let col=0;col<columns;col++)for(let i=0;i<directions.length;i++){const dx=directions[i]![0]!,dz=directions[i]![1]!;const nx=col+dx,nz=row+dz;if(nx>=0&&nz>=0&&nx<columns&&nz<rows)edgeMask[row*columns+col]|=1<<i}
     const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:0,z:0},walkableMask,edgeMask,columns,rows,cellSize:1,agentRadius:.4,agentHeight:1.8,maxSlope:.9,maxStep:.45};
     const first=findNavigationWaypoint(grid,{x:1,z:1},{x:5,z:5}),second=findNavigationWaypoint(grid,{x:1,z:2},{x:5,z:5});
     expect(first).not.toBeNull();expect(second).not.toBeNull();
@@ -106,6 +111,26 @@ function run(d:Dummies,seconds:number,target=player){
   return shots;
 }
 
+describe('WORLD.X crowd avoidance',()=>{
+  it('holds position when the baked navigation graph has no route to the target',()=>{
+    const columns=11,rows=11,walkableMask=Array(columns*rows).fill(1),edgeMask=Array(columns*rows).fill(255);
+    for(let row=0;row<rows;row++)walkableMask[row*columns+5]=0;
+    const grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:-5,z:-5},walkableMask,edgeMask,columns,rows,cellSize:1,agentRadius:.45,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    const d=new Dummies([{x:-3,z:0,y:0,patrol:5}],{respawn:false,navigation:grid});
+    run(d,1.5,new THREE.Vector3(3,1.6,0));
+    expect(d.positions()[0]!.x).toBeCloseTo(-3,1);
+    d.dispose();
+  });
+  it('separates nearby agents while they share a baked navigation flow field',()=>{
+    const columns=31,rows=31,grid={schema:'worldx-navigation-grid/v4' as const,origin:{x:-15,z:-15},walkableMask:Array(columns*rows).fill(1),edgeMask:Array(columns*rows).fill(255),columns,rows,cellSize:1,agentRadius:.45,agentHeight:1.8,maxSlope:.9,maxStep:.45};
+    const d=new Dummies([{x:0,z:0,y:0,patrol:5},{x:.15,z:0,y:0,patrol:5}],{respawn:false,navigation:grid});
+    run(d,3,new THREE.Vector3(10,1.6,0));
+    const positions=d.positions();
+    expect(positions).toHaveLength(2);
+    expect(Math.hypot(positions[0]!.x-positions[1]!.x,positions[0]!.z-positions[1]!.z)).toBeGreaterThan(1);
+    d.dispose();
+  });
+});
 describe('Dummies integration behaviour',()=>{
   it('bots stay on the spawn ground plane (y never changes)',()=>{
     const d=new Dummies([{x:0,z:0,y:4.8,patrol:6}],{respawn:false});

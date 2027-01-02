@@ -84,6 +84,25 @@ export interface DummiesOptions{
 type NavigationFlowField={nextHop:Int32Array;distance:Float64Array};
 const navigationFlowCache=new WeakMap<WorldXNavigationGrid,Map<number,NavigationFlowField>>();
 const NAV_DIRECTIONS=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]] as const;
+function directNavigationSegment(grid:WorldXNavigationGrid,from:number,to:number):boolean{
+ const {columns,rows}=grid,startCol=from%columns,startRow=Math.floor(from/columns),endCol=to%columns,endRow=Math.floor(to/columns);
+ const deltaCol=endCol-startCol,deltaRow=endRow-startRow,steps=Math.max(1,Math.ceil(Math.max(Math.abs(deltaCol),Math.abs(deltaRow))*4));
+ let previous=from,previousCol=startCol,previousRow=startRow;
+ for(let sample=1;sample<=steps;sample++){
+  const col=Math.round(startCol+deltaCol*sample/steps),row=Math.round(startRow+deltaRow*sample/steps);
+  if(col===previousCol&&row===previousRow)continue;
+  const dx=Math.sign(col-previousCol),dz=Math.sign(row-previousRow),direction=NAV_DIRECTIONS.findIndex(([x,z])=>x===dx&&z===dz);
+  if(direction<0||col<0||row<0||col>=columns||row>=rows)return false;
+  const next=row*columns+col;
+  if(grid.walkableMask[next]!==1||!((grid.edgeMask[previous]??0)&(1<<direction)))return false;
+  if(dx!==0&&dz!==0){
+   const sideX=previousRow*columns+(previousCol+dx),sideZ=(previousRow+dz)*columns+previousCol;
+   if(grid.walkableMask[sideX]!==1||grid.walkableMask[sideZ]!==1)return false;
+  }
+  previous=next;previousCol=col;previousRow=row;
+ }
+ return true;
+}
 function buildNavigationFlowField(grid:WorldXNavigationGrid,goal:number):NavigationFlowField{
  const count=grid.columns*grid.rows,distance=new Float64Array(count).fill(Infinity),nextHop=new Int32Array(count).fill(-1);
  const heap:Array<{index:number;cost:number}>=[];
@@ -96,6 +115,10 @@ function buildNavigationFlowField(grid:WorldXNavigationGrid,goal:number):Navigat
    if(fromCol<0||fromRow<0||fromCol>=grid.columns||fromRow>=grid.rows)continue;
    const from=fromRow*grid.columns+fromCol;
    if(grid.walkableMask[from]!==1||!((grid.edgeMask[from]??0)&(1<<directionIndex)))continue;
+   if(dx!==0&&dz!==0){
+    const sideX=fromRow*grid.columns+(fromCol+dx),sideZ=(fromRow+dz)*grid.columns+fromCol;
+    if(grid.walkableMask[sideX]!==1||grid.walkableMask[sideZ]!==1)continue;
+   }
    const step=grid.cellSize*(dx!==0&&dz!==0?Math.SQRT2:1),candidate=current.cost+step;
    if(candidate>=distance[from]!)continue;
    distance[from]=candidate;nextHop[from]=current.index;push({index:from,cost:candidate});
@@ -119,9 +142,15 @@ export function findNavigationWaypoint(grid:WorldXNavigationGrid,from:{x:number;
  const cell=(point:{x:number;z:number})=>({col:Math.round((point.x-origin.x)/cellSize),row:Math.round((point.z-origin.z)/cellSize)});
  const nearest=(point:{x:number;z:number})=>{const base=cell(point);let best=-1,bestDistance=Infinity;for(let radius=0;radius<=5;radius++)for(let row=base.row-radius;row<=base.row+radius;row++)for(let col=base.col-radius;col<=base.col+radius;col++){if(col<0||row<0||col>=columns||row>=rows)continue;const index=row*columns+col;if(walkableMask[index]!==1)continue;const distance=(col-base.col)**2+(row-base.row)**2;if(distance<bestDistance){best=index;bestDistance=distance}}return best};
  const start=nearest(from),goal=nearest(target);if(start<0||goal<0||start===goal)return null;
- const field=navigationFlowField(grid,goal),next=field.nextHop[start]!;
- if(next<0||!Number.isFinite(field.distance[start]!))return null;
- return {x:origin.x+(next%columns)*cellSize,z:origin.z+Math.floor(next/columns)*cellSize};
+ const field=navigationFlowField(grid,goal),first=field.nextHop[start]!;
+ if(first<0||!Number.isFinite(field.distance[start]!))return null;
+ let cursor=start,best=first;
+ for(let step=0;step<12;step++){
+  const candidate=field.nextHop[cursor]!;
+  if(candidate<0||!directNavigationSegment(grid,start,candidate))break;
+  best=candidate;cursor=candidate;
+ }
+ return {x:origin.x+(best%columns)*cellSize,z:origin.z+Math.floor(best/columns)*cellSize};
 }
 export interface BotTuning{speed:number;fireIntervalMs:number;damage:number;
   /** Aim spread multiplier (lower = tighter). */ spread:number;
@@ -187,7 +216,7 @@ interface Dummy{
   dead:boolean; deadMs:number; shootMs:number; telegraph:THREE.Mesh;
   state:BotState; stateMs:number; alertedMs:number;
   waypoint:THREE.Vector3; waypointSeq:number; strafeDir:1|-1;
-  navWaypoint:THREE.Vector3|null;navRefreshMs:number;navTargetX:number;navTargetZ:number;
+  navWaypoint:THREE.Vector3|null;navBlocked:boolean;navRefreshMs:number;navTargetX:number;navTargetZ:number;
   crouch:number; novaMs:number;
   /** 0.24.15 bell-stun / seam-exposed: ms of stagger left (no move/fire, exposed damage). */
   stunMs:number;
@@ -483,7 +512,7 @@ export class Dummies{
         maxHealth:hp,phase:i*1.7,flashMs:0,dead:false,deadMs:0,
         shootMs:BOT_DIFFICULTY[this.difficulty].reactionMs+i*700,telegraph,mats:[],
         state:'patrol',stateMs:0,alertedMs:0,
-        waypoint:new THREE.Vector3(spawn.x,spawn.y,spawn.z),waypointSeq:i*13+1,navWaypoint:null,navRefreshMs:0,navTargetX:NaN,navTargetZ:NaN,
+        waypoint:new THREE.Vector3(spawn.x,spawn.y,spawn.z),waypointSeq:i*13+1,navWaypoint:null,navBlocked:false,navRefreshMs:0,navTargetX:NaN,navTargetZ:NaN,
         strafeDir:i%2?1:-1,crouch:0,novaMs:0,stunMs:0,
         mul:{speed:spawn.speedMul??1,fire:spawn.fireIntervalMul??1,
           damage:spawn.damageMul??1,aggro:spawn.aggroMul??1},
@@ -1142,6 +1171,8 @@ export class Dummies{
         if(d.navRefreshMs<=0||targetMoved||waypointReached){
           const point=findNavigationWaypoint(this.navigation,{x:pos.x,z:pos.z},{x:target.x,z:target.z});
           d.navWaypoint=point?new THREE.Vector3(point.x,pos.y,point.z):null;
+          const fromCol=Math.round((pos.x-this.navigation.origin.x)/this.navigation.cellSize),fromRow=Math.round((pos.z-this.navigation.origin.z)/this.navigation.cellSize),toCol=Math.round((target.x-this.navigation.origin.x)/this.navigation.cellSize),toRow=Math.round((target.z-this.navigation.origin.z)/this.navigation.cellSize);
+          d.navBlocked=!point&&(fromCol!==toCol||fromRow!==toRow);
           d.navRefreshMs=420;d.navTargetX=target.x;d.navTargetZ=target.z;
         }
         navWaypoint=d.navWaypoint;
@@ -1223,6 +1254,24 @@ export class Dummies{
           }
         }
       }
+      // Local crowd separation: navigation supplies the global route;
+      // this short-range steering keeps nearby agents from stacking on
+      // the same cell while preserving their shared flow-field target.
+      if(this.navigation&&moveSpeed>0){
+        let separateX=0,separateZ=0;
+        for(const other of this.list){
+          if(other===d||other.dead||other.state==='dead')continue;
+          let ox=pos.x-other.group.position.x,oz=pos.z-other.group.position.z;
+          let distance=Math.hypot(ox,oz);
+          const radius=0.65*(d.scale+other.scale)+0.15;
+          if(distance>=radius)continue;
+          if(distance<0.001){ox=d.group.id<other.group.id?1:-1;oz=0;distance=1}
+          const strength=(radius-distance)/radius;
+          separateX+=ox/distance*strength;separateZ+=oz/distance*strength;
+        }
+        if(separateX||separateZ){mx+=separateX*1.15;mz+=separateZ*1.15;const magnitude=Math.hypot(mx,mz)||1;mx/=magnitude;mz/=magnitude}
+      }
+      if(this.navigation&&d.navBlocked){moveSpeed=0;mx=0;mz=0}
       const leash=Math.max(d.spawn.patrol+14,26);
       if(d.stunMs>0)moveSpeed=0; // staggered: rooted, core exposed
       let destX=pos.x+mx*moveSpeed*sdt, destZ=pos.z+mz*moveSpeed*sdt;
