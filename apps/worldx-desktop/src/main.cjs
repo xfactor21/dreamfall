@@ -17,6 +17,7 @@ ipcMain.handle('worldx:open-project',async()=>{
  try{currentProjectPath=result.filePaths[0];return JSON.parse(await fs.readFile(currentProjectPath,'utf8'))}catch(error){dialog.showErrorBox('Could not open project',String(error));return null}
 });
 ipcMain.handle('worldx:save-project',async(_event,document)=>{
+ if(currentProjectPath){await fs.writeFile(currentProjectPath,JSON.stringify(document,null,2),'utf8');await fs.rm(currentProjectPath+'.worldx-recovery.json',{force:true});return {saved:true,path:currentProjectPath}}
  const result=await dialog.showSaveDialog(win,{title:'Save WORLD.X project',defaultPath:'worldx-project.json',filters:[{name:'WORLD.X project',extensions:['json']}]});
  if(result.canceled||!result.filePath)return {saved:false};
  await fs.writeFile(result.filePath,JSON.stringify(document,null,2),'utf8');
@@ -50,5 +51,22 @@ ipcMain.handle('worldx:read-asset',async(_event,relativePath)=>{
  const bytes=await fs.readFile(target);
  return new Uint8Array(bytes);
 });
+ipcMain.handle('worldx:write-recovery',async(_event,document)=>{
+ if(!currentProjectPath||!document||typeof document!=='object')return {saved:false};
+ const payload={schema:'worldx-recovery/v1',projectPath:currentProjectPath,savedAt:new Date().toISOString(),document};
+ await fs.writeFile(currentProjectPath+'.worldx-recovery.json',JSON.stringify(payload,null,2),'utf8');
+ return {saved:true};
+});
+ipcMain.handle('worldx:read-recovery',async()=>{
+ if(!currentProjectPath)return null;
+ try{const payload=JSON.parse(await fs.readFile(currentProjectPath+'.worldx-recovery.json','utf8'));if(payload.schema==='worldx-recovery/v1'&&payload.projectPath===currentProjectPath)return payload}catch{}
+ return null;
+});
+ipcMain.handle('worldx:clear-recovery',async()=>{
+ if(!currentProjectPath)return false;
+ await fs.rm(currentProjectPath+'.worldx-recovery.json',{force:true});
+ return true;
+});
+ipcMain.handle('worldx:new-project',()=>{currentProjectPath=null;return true});
 app.whenReady().then(()=>{createWindow();app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow()})});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});
