@@ -1,3 +1,12 @@
+## Build 9 — project Save As and backups — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.8-dev; Build 9 (dev).
+- Added native Save As. When moving a project to a different folder, the desktop shell copies the project-local assets directory and manifest while preserving relative asset paths.
+- Save As refuses to overwrite an existing destination assets directory, preventing silent asset collisions; symlink escapes are rejected.
+- Added a self-contained Backup action. It saves the current document first, then creates a timestamped backup folder containing the project JSON and its assets.
+- Added filesystem tests for asset copying, destination collisions, same-folder saves, symlink escapes and complete backups. Latest Linux CI on commit a85f1a9 passed: 9 desktop path/backup tests, 31 WORLD.X tests, TypeScript typecheck and Vite production build.
+- Windows packaging is running against Build 8/Build 9 commits; no Build 9 artifact or hands-on runtime acceptance is confirmed yet.
+
 ## Build 8 — DREAMFALL schematic authoring — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.7-dev; Build 8 (dev).
