@@ -877,14 +877,14 @@ varying vec4 vWorldXWeights0;
 varying float vWorldXWeight4;
 varying vec2 vWorldXUv;`);
         shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-vec4 worldxWeights=vec4(vWorldXWeights0,vWorldXWeight4);
-float worldxTotal=max(dot(worldxWeights,vec4(1.0)),0.0001);
+vec4 worldxWeights=vWorldXWeights0;
+float worldxTotal=max(dot(worldxWeights,vec4(1.0))+vWorldXWeight4,0.0001);
 vec3 worldxLayer0=mix(worldxColor0,texture2D(worldxMap0,vWorldXUv*worldxUvScale0).rgb,worldxHasMap0);
 vec3 worldxLayer1=mix(worldxColor1,texture2D(worldxMap1,vWorldXUv*worldxUvScale1).rgb,worldxHasMap1);
 vec3 worldxLayer2=mix(worldxColor2,texture2D(worldxMap2,vWorldXUv*worldxUvScale2).rgb,worldxHasMap2);
 vec3 worldxLayer3=mix(worldxColor3,texture2D(worldxMap3,vWorldXUv*worldxUvScale3).rgb,worldxHasMap3);
 vec3 worldxLayer4=mix(worldxColor4,texture2D(worldxMap4,vWorldXUv*worldxUvScale4).rgb,worldxHasMap4);
-diffuseColor.rgb=(worldxLayer0*worldxWeights.x+worldxLayer1*worldxWeights.y+worldxLayer2*worldxWeights.z+worldxLayer3*worldxWeights.w+worldxLayer4*worldxWeights.v)/worldxTotal;`);
+diffuseColor.rgb=(worldxLayer0*worldxWeights.x+worldxLayer1*worldxWeights.y+worldxLayer2*worldxWeights.z+worldxLayer3*worldxWeights.w+worldxLayer4*vWorldXWeight4)/worldxTotal;`);
       };
       groundMaterial.customProgramCacheKey=()=>`worldx-terrain-five-layer-${layerMaterials.length}`;
     }
