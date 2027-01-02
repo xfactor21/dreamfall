@@ -119,3 +119,11 @@ Status: P0 foundation in progress; not merged; not deployed.
 
 ## CI test coverage update — 01.02
 - Expanded the WORLD.X CI test command from the placement adapter file alone to the full apps/worldx/src test directory, so terrain and future editor unit tests are included automatically.
+
+
+## Build 2 — 01.02
+- Version identity is now explicit in both the project hub and editor footer: v0.1.1-dev · Build 2 (dev), following the 01 Welcome build-number standard.
+- GitHub Actions run 37 passed on commit 48de40c: dependency install, the full WORLD.X Vitest source suite, WORLD.X TypeScript typecheck and Vite production build all completed successfully.
+- The CI run validates the route editor, terrain foundation, desktop asset-registry code as included at that commit, and all tests then present. It does not validate Electron packaging or hands-on desktop/browser runtime behaviour.
+- Follow-up version-label commits c3fc6f9 and 64ff3c4 are pushed to the same branch after run 37; their own CI run is pending.
+- Current PR remains open/draft and unmerged. No production deployment has been made.
