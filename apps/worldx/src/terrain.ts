@@ -13,7 +13,7 @@ export function updateTerrainTexture(terrain:TerrainDocument,settings:Pick<Terra
  if(!Number.isFinite(scale)||scale<.1||scale>128)throw new Error('Terrain UV scale must be between 0.1 and 128.');
  if(!Number.isFinite(rotation)||rotation< -360||rotation>360)throw new Error('Terrain UV rotation must be between -360 and 360 degrees.');
  if(!Number.isFinite(offsetX)||offsetX< -10||offsetX>10||!Number.isFinite(offsetY)||offsetY< -10||offsetY>10)throw new Error('Terrain UV offsets must be between -10 and 10.');
- const textureChanged=settings.textureAsset!==undefined&&settings.textureAsset!==terrain.textureAsset;return {...terrain,...settings,...(textureChanged?{textureDataUrl:undefined}:{}),uvScale:scale,uvRotation:rotation,uvOffsetX:offsetX,uvOffsetY:offsetY};
+ const textureChanged=Object.prototype.hasOwnProperty.call(settings,'textureAsset')&&settings.textureAsset!==terrain.textureAsset;return {...terrain,...settings,...(textureChanged?{textureDataUrl:undefined}:{}),uvScale:scale,uvRotation:rotation,uvOffsetX:offsetX,uvOffsetY:offsetY};
 }
 export function updateTerrainMaterialTexture(terrain:TerrainDocument,index:number,settings:Pick<TerrainMaterial,'textureAsset'|'textureMimeType'|'uvScale'>):TerrainDocument{
  const materials=(terrain.materials?.length?terrain.materials:defaultTerrainMaterials).map(material=>({...material}));
@@ -23,7 +23,7 @@ export function updateTerrainMaterialTexture(terrain:TerrainDocument,index:numbe
  if(settings.textureMimeType!==undefined&&!settings.textureMimeType.startsWith('image/'))throw new Error('Terrain material texture must be an image asset.');
  const scale=settings.uvScale??materials[index]!.uvScale??terrain.uvScale??4;
  if(!Number.isFinite(scale)||scale<.1||scale>128)throw new Error('Terrain material UV scale must be between 0.1 and 128.');
- const textureChanged=settings.textureAsset!==undefined&&settings.textureAsset!==materials[index]!.textureAsset;materials[index]={...materials[index]!,...settings,...(textureChanged?{textureDataUrl:undefined}:{}),uvScale:scale};
+ const textureChanged=Object.prototype.hasOwnProperty.call(settings,'textureAsset')&&settings.textureAsset!==materials[index]!.textureAsset;materials[index]={...materials[index]!,...settings,...(textureChanged?{textureDataUrl:undefined}:{}),uvScale:scale};
  return {...terrain,materials};
 }
 export function createTerrain(width=96,depth=96,resolution=49):TerrainDocument{
