@@ -180,3 +180,18 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Terrain panel adds a material-paint mode, palette selection and paint-specific strength controls while retaining raise/lower/flatten/smooth sculpt brushes.
 - Added tests for material palette creation, brush-radius painting and preservation of height data; project validation now checks paint sample count and material-index integrity.
 - This is an initial vertex-paint layer. Multiple blended material weights, texture authoring, UV/tiling, terrain chunking and export conditioning remain open.
+
+
+## Build 6 — mission and environment authoring — 01.02
+- App and Windows desktop package versions are v0.1.5-dev; Build 6 (dev) is visible in the hub and editor footer.
+- Added a persisted typed mission graph with Start, Objective, Encounter, Trigger, Checkpoint, Cutscene and Finish nodes; node/entity binding, explicit connections, labels, selection and node deletion.
+- Mission graph validation checks node IDs/types/titles, bound entity references, duplicate links and missing/self-linked edges.
+- Expanded enemy authoring with behavior presets, health, detection radius, attack range, movement speed, aggression, wave spawn count/delay and patrol route reference.
+- Expanded objective and trigger authoring with typed action selectors and target references.
+- Added environment theme presets that update viewport atmosphere, fog, grid, ground and key/ambient lighting.
+- Added PBR-style material authoring for mesh entities: base color, roughness, metalness, emissive color/intensity and opacity; presets include metal, stone, wood, ceramic, neon and glass.
+- Added real point, spot and directional scene lights with intensity, color, range, spot angle/penumbra and shadow settings.
+- Added audio-zone metadata authoring for ambience, volume, reverb, enter/exit cues and looping. This is data-only; audio playback integration remains open.
+- Added a functional Build tool panel for blockout objects, gameplay markers and terrain creation. Navigation is horizontally scrollable on narrow viewports.
+- Project validation now checks material, lighting, audio and gameplay numeric ranges.
+- These are authored editor systems; DREAMFALL runtime mapping and playtesting remain unverified. Latest CI/desktop packaging is still required.
