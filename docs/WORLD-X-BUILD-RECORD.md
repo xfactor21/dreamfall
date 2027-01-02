@@ -1,3 +1,13 @@
+## Build 11 — grid reachability analysis — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.10-dev; Build 11 (dev).
+- Added a grid-based walkability analyzer between Start and Finish markers with a selectable cell size.
+- The analyzer treats visible barriers and cover as obstacles, samples terrain elevation/slope, uses diagonal-safe breadth-first path search, and reports path distance, reachable percentage, blocked cells and actionable issues.
+- Added a cyan 3D path overlay in the AI & Nav panel with show/hide and clear controls. The UI labels this as grid analysis; it is not yet a baked engine navmesh.
+- Added tests for open-path reachability, full-width barrier blocking and missing start/finish markers.
+- Latest Linux CI on functional-code head 2eb3d57 passed: 9 desktop path/backup tests, 37 WORLD.X tests, TypeScript typecheck and Vite production build.
+- Windows portable EXE packaging is queued against Build 10 while Build 11 version/documentation commits enter CI; no Build 11 artifact or hands-on runtime acceptance is confirmed yet.
+
 ## Build 10 — blended terrain material painting — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.9-dev; Build 10 (dev).
