@@ -64,14 +64,7 @@ ipcMain.handle('worldx:import-asset',async()=>{
  const result=await dialog.showOpenDialog(win,{title:'Import GLB / glTF model into WORLD.X project',properties:['openFile'],filters:[{name:'3D model',extensions:['glb','gltf']}]});
  if(result.canceled||!result.filePaths[0])return {saved:false,message:'Asset import cancelled.'};
  try{
-  const imported=await importProjectAsset(result.filePaths[0],currentProjectPath);
-  const manifestPath=path.join(path.dirname(currentProjectPath),'assets','worldx-assets.json');
-  let manifest={schema:'worldx-asset-registry/v1',assets:[]};
-  try{manifest=JSON.parse(await fs.readFile(manifestPath,'utf8'))}catch{}
-  if(!Array.isArray(manifest.assets))manifest.assets=[];
-  const asset={id:randomUUID(),...imported,importedAt:new Date().toISOString()};
-  manifest.assets.push(asset);
-  await fs.writeFile(manifestPath,JSON.stringify(manifest,null,2),'utf8');
+  const asset=await importProjectAsset(result.filePaths[0],currentProjectPath);
   return {saved:true,...asset};
  }catch(error){return {saved:false,message:String(error)}}
 });
