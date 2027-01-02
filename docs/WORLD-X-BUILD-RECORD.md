@@ -4,7 +4,7 @@
 - Persistent asset import now accepts both GLB and glTF. For glTF, it copies external buffer and image dependencies into a project-local bundle while preserving relative URI structure.
 - Import rejects remote dependency URLs, path traversal, unsafe path segments and symlink escapes. Asset reads allow validated nested project-relative bundle paths.
 - The asset registry records dependency URI, project-relative path and MIME type. The editor loads dependencies through a controlled LoadingManager URL map and revokes temporary blob URLs after parsing.
-- Added Node tests for dependency bundle copy, nested paths, traversal/remote rejection and symlink escape. CI run 135 on functional-code head f32189f passed: 12 desktop path/backup tests, 38 WORLD.X tests, TypeScript typecheck and Vite production build. The subsequent workflow-only commit 0a13a00 expands packaging to NSIS + portable + ZIP and still needs a fresh run; no Build 12 Windows artifact or hands-on runtime acceptance is confirmed.
+- Added Node tests for dependency bundle copy, nested paths, traversal/remote rejection and symlink escape. CI run 135 passed on functional-code head f32189f: 12 desktop path/dependency tests, 38 WORLD.X tests, TypeScript typecheck and Vite production build. Run 139 also passed Linux validation on latest head cddf368. Its Windows job is now building NSIS + portable + ZIP; no artifact or hands-on runtime acceptance is confirmed yet.
 
 ## Build 11 — grid reachability analysis — 01.02
 
