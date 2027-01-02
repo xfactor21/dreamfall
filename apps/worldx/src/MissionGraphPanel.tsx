@@ -1,10 +1,15 @@
-import {useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import type {WorldEntity} from './worldSchema';
-import {addMissionNode,connectMissionNodes,createMissionNode,missionNodeTypes,removeMissionNode,updateMissionNode,type MissionGraph,type MissionNodeType} from './missionGraph';
+import {addMissionNode,analyzeMissionGraph,connectMissionNodes,createMissionNode,missionNodeTypes,removeMissionNode,updateMissionNode,type MissionGraph,type MissionNodeType} from './missionGraph';
 
 interface Props {graph:MissionGraph;entities:WorldEntity[];onChange:(graph:MissionGraph)=>void;notify:(message:string)=>void}
 export function MissionGraphPanel({graph,entities,onChange,notify}:Props){
  const [selected,setSelected]=useState<string[]>([]);
+ const [previewStep,setPreviewStep]=useState(0);
+ const analysis=useMemo(()=>analyzeMissionGraph(graph),[graph]);
+ const previewNode=previewStep>0?graph.nodes.find(node=>node.id===analysis.previewPath[previewStep-1]):undefined;
+ useEffect(()=>setPreviewStep(0),[graph]);
+ const startPreview=()=>{if(analysis.issues.length||!analysis.previewPath.length){notify(analysis.issues[0]??'Mission flow is empty');return}setPreviewStep(1);notify('Mission flow preview started')};
  const add=(type:MissionNodeType)=>{try{const node=createMissionNode(type);onChange(addMissionNode(graph,node));setSelected([node.id])}catch(error){notify(error instanceof Error?error.message:'Could not add mission node')}};
  const toggle=(id:string)=>setSelected(items=>items.includes(id)?items.filter(item=>item!==id):items.length<2?[...items,id]:[items[1],id]);
  const connect=()=>{if(selected.length!==2)return;try{onChange(connectMissionNodes(graph,selected[0],selected[1]));notify('Mission connection added')}catch(error){notify(error instanceof Error?error.message:'Could not connect mission nodes')}};
@@ -13,6 +18,7 @@ export function MissionGraphPanel({graph,entities,onChange,notify}:Props){
  const title=(id:string)=>graph.nodes.find(node=>node.id===id)?.title??'Missing node';
  return <section className="wx-mission-panel">
   <div className="panel-head"><b>MISSION GRAPH</b><span>{graph.nodes.length} NODES · {graph.edges.length} LINKS</span></div>
+  <div className="wx-mission-analysis"><div className="panel-head"><b>FLOW VALIDATION</b><span>{analysis.issues.length?'NEEDS FIXES':'READY'}</span></div><div className="outliner-meta">{analysis.reachableNodeIds.length}/{graph.nodes.length} NODES REACHABLE · {analysis.previewPath.length} PREVIEW STEPS</div>{analysis.issues.map((issue,index)=><div className="empty-inspector" key={'issue-'+index}>{issue}</div>)}{analysis.warnings.map((warning,index)=><div className="outliner-meta" key={'warning-'+index}>{warning}</div>)}<button className="wide" disabled={analysis.issues.length>0||!analysis.previewPath.length} onClick={startPreview}>PREVIEW MISSION FLOW</button>{previewNode?<div className="wx-mission-preview"><div className="outliner-meta">STEP {previewStep} / {analysis.previewPath.length} · {previewStep===analysis.previewPath.length?'FLOW COMPLETE':'IN PROGRESS'}</div><b>{previewNode.title}</b><span>{previewNode.type.toUpperCase()}</span>{typeof previewNode.data.task==='string'?<p>{previewNode.data.task}</p>:null}<div className="route-actions"><button disabled={previewStep<=1} onClick={()=>setPreviewStep(step=>Math.max(1,step-1))}>PREVIOUS</button><button disabled={previewStep>=analysis.previewPath.length} onClick={()=>setPreviewStep(step=>Math.min(analysis.previewPath.length,step+1))}>NEXT STEP</button><button onClick={()=>setPreviewStep(0)}>RESET</button></div></div>:null}</div>
   <div className="route-actions">{missionNodeTypes.map(type=><button key={type} onClick={()=>add(type)}>＋ {type.toUpperCase()}</button>)}</div>
   {graph.nodes.length===0?<div className="empty-inspector">Add a start, objective, encounter or other mission node. Select two nodes to connect the flow.</div>:null}
   {graph.nodes.map((node,index)=><div className={'wx-mission-node '+(selected.includes(node.id)?'selected':'')} key={node.id}>
