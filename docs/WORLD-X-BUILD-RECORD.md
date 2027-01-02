@@ -78,3 +78,13 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Export uses the edited route stored in the canonical source payload; unrelated top-level placement metadata and item records remain preserved.
 - Added adapter coverage for edited waypoint round-tripping and source metadata preservation.
 - Still not verified by an executed test/build workflow. The feature is committed to the branch, but compile/test/runtime status remains unverified.
+
+
+## Persistent GLB asset registry milestone — 01.02
+- Added a native desktop GLB import action that copies selected self-contained .glb files into the current project's assets/ directory.
+- Added assets/worldx-assets.json registry entries with stable IDs, relative paths, MIME type, file size and import timestamp.
+- Added a constrained preload bridge for asset import and readback. The main process rejects paths outside the current project directory.
+- Project reopen now reads registered GLB files and reconstructs their scene objects in the viewport.
+- The browser-only path remains session preview; persistent project asset storage is currently a desktop capability.
+- External .gltf dependency bundles are not yet supported by the persistent importer; the native asset registry currently accepts self-contained GLB.
+- These changes are committed but not yet verified by a successful CI/build or hands-on Windows runtime test.
