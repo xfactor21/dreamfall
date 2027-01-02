@@ -1,3 +1,11 @@
+## Build 16 — synchronized quad viewport — 01.02
+
+- WORLD.X and the Windows desktop package are now v0.1.15-dev; Build 16 (dev).
+- Added a four-pane viewport: Perspective, Top, Front and Side render simultaneously from the same scene.
+- Clicking a pane focuses its camera for picking, terrain interaction and transform controls; panning the active camera synchronizes the other views around the same world target.
+- The existing single-view presets remain available and switch out of quad mode. Added camera projection/orientation and resize tests.
+- Build 16 has not yet been covered by CI; do not claim typecheck, browser build or Windows packaging success until a fresh run passes.
+
 ## Build 15 — baked walkable navigation polygons — 01.02
 
 - WORLD.X and the Windows desktop package are now v0.1.14-dev; Build 15 (dev).
