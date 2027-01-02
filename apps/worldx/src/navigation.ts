@@ -56,7 +56,7 @@ function rectangleBake(walkable:Uint8Array,columns:number,rows:number,minX:numbe
   const origin=row*columns+col;if(!walkable[origin]||visited[origin])continue;
   let endCol=col;while(endCol+1<columns&&walkable[row*columns+endCol+1]&&!visited[row*columns+endCol+1]&&(!terrain||Math.abs(terrainHeightAt(terrain,minX+(endCol+1)*size,minZ+row*size)-terrainHeightAt(terrain,minX+endCol*size,minZ+row*size))<=maxStep))endCol++;
   let endRow=row;
-  rowExpand:while(endRow+1<rows){for(let x=col;x<=endCol;x++){const index=(endRow+1)*columns+x,previous=endRow*columns+x;if(!walkable[index]||visited[index]||(terrain&&Math.abs(terrainHeightAt(terrain,minX+x*size,minZ+(endRow+1)*size)-terrainHeightAt(terrain,minX+x*size,minZ+endRow*size))>maxStep))break rowExpand}endRow++}
+  rowExpand:while(endRow+1<rows){for(let x=col;x<=endCol;x++){const index=(endRow+1)*columns+x;if(!walkable[index]||visited[index]||(terrain&&Math.abs(terrainHeightAt(terrain,minX+x*size,minZ+(endRow+1)*size)-terrainHeightAt(terrain,minX+x*size,minZ+endRow*size))>maxStep))break rowExpand}endRow++}
   const polygonId=polygons.length;for(let y=row;y<=endRow;y++)for(let x=col;x<=endCol;x++){const index=y*columns+x;visited[index]=1;polygonForCell[index]=polygonId;}
   const left=minX+(col-.5)*size,right=minX+(endCol+.5)*size,top=minZ+(row-.5)*size,bottom=minZ+(endRow+.5)*size;
   const height=(x:number,z:number)=>terrain?terrainHeightAt(terrain,x,z):0;
