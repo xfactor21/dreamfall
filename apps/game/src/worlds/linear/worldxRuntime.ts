@@ -54,14 +54,21 @@ export function applyWorldXRuntime(base:LinearLevel,raw:unknown):AppliedWorldXRu
  if(data.level.chapter!==base.chapter)throw new Error('WORLD.X runtime chapter '+data.level.chapter+' does not match the selected DREAMFALL chapter '+base.chapter+'.');
  let sections=data.level.sections;
  if(record(data.missionGraph)&&Array.isArray(data.missionGraph.nodes)&&Array.isArray(data.missionGraph.edges)){
-  const nodes=data.missionGraph.nodes.filter((node):node is Record<string,unknown>=>record(node)&&record(node.data)&&typeof node.data.runtimeSectionId==='string');
-  if(nodes.length){
-   const ids=new Set(nodes.map(node=>String((node.data as Record<string,unknown>).runtimeSectionId))),outgoing=new Map<string,string>(),incoming=new Map<string,string>(),nodeIds=new Map(nodes.map(node=>[String(node.id),String((node.data as Record<string,unknown>).runtimeSectionId)]));
-   for(const edge of data.missionGraph.edges){if(!record(edge))continue;const from=nodeIds.get(String(edge.from)),to=nodeIds.get(String(edge.to));if(from&&to){if(outgoing.has(from)||incoming.has(to))throw new Error('DREAMFALL runtime requires a single sequential mission path; branching graphs must be flattened before export.');outgoing.set(from,to);incoming.set(to,from)}}
+  const nodes=data.missionGraph.nodes.filter((node):node is Record<string,unknown>=>record(node)&&typeof node.id==='string');
+  const sectionNodes=nodes.filter(node=>record(node.data)&&typeof node.data.runtimeSectionId==='string');
+  if(sectionNodes.length){
+   const nodeToSection=new Map<string,string>(),sectionNodeIds=new Set<string>(),outgoingNodes=new Map<string,string[]>();
+   for(const node of sectionNodes){const sectionId=String((node.data as Record<string,unknown>).runtimeSectionId);if(nodeToSection.has(String(node.id)))throw new Error('DREAMFALL mission graph contains duplicate section node IDs.');nodeToSection.set(String(node.id),sectionId);sectionNodeIds.add(String(node.id))}
+   for(const edge of data.missionGraph.edges){if(!record(edge)||typeof edge.from!=='string'||typeof edge.to!=='string')continue;const list=outgoingNodes.get(edge.from)??[];list.push(edge.to);outgoingNodes.set(edge.from,list)}
+   const nextSectionIds=(nodeId:string,visited:Set<string>):string[]=>{const found=new Set<string>();for(const target of outgoingNodes.get(nodeId)??[]){if(sectionNodeIds.has(target)){const sectionId=nodeToSection.get(target);if(sectionId)found.add(sectionId)}else if(!visited.has(target)){visited.add(target);for(const sectionId of nextSectionIds(target,visited))found.add(sectionId)}}return [...found]};
+   const outgoing=new Map<string,string>(),incoming=new Map<string,string>();
+   for(const [nodeId,sectionId] of nodeToSection){const next=nextSectionIds(nodeId,new Set([nodeId]));if(next.length>1)throw new Error('DREAMFALL linear campaign runtime cannot execute branching mission flows yet.');if(next.length===1){const nextId=next[0]!;if(outgoing.has(sectionId)||incoming.has(nextId))throw new Error('DREAMFALL linear campaign runtime requires a single sequential mission path.');outgoing.set(sectionId,nextId);incoming.set(nextId,sectionId)}}
+   const ids=new Set(nodeToSection.values());if(ids.size!==sectionNodes.length)throw new Error('DREAMFALL mission graph maps multiple nodes to the same runtime section.');
    const roots=[...ids].filter(id=>!incoming.has(id));if(roots.length!==1)throw new Error('DREAMFALL runtime requires one mission entry section.');
    const order:string[]=[];let cursor=roots[0]!;while(cursor&&!order.includes(cursor)){order.push(cursor);cursor=outgoing.get(cursor)??''}
    if(order.length!==ids.size)throw new Error('DREAMFALL runtime mission graph contains a cycle or disconnected section.');
    const byId=new Map(sections.map(section=>[section.id,section]));if(order.some(id=>!byId.has(id)))throw new Error('DREAMFALL mission graph references a missing runtime section.');
+   if(order.length!==sections.length)throw new Error('DREAMFALL mission graph must map every runtime section before export.');
    sections=order.map(id=>byId.get(id)!);
   }
  }
