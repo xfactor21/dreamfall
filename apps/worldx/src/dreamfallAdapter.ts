@@ -1,5 +1,6 @@
 import {createWorld,identityTransform,type EntityKind,type WorldDocument,type WorldEntity} from './worldSchema';
 import type {MissionGraph,MissionNodeType} from './missionGraph';
+import type {NavigationResult} from './navigation';
 import type {DreamfallRuntimeData} from './dreamfallRuntime';
 type PlacementItem={id:string;type:string;label?:string;x?:number;y?:number;z?:number;w?:number;d?:number;rotDeg?:number;layer?:string;canon?:boolean;sectionId?:string;subtype?:string;[key:string]:unknown};
 type PlacementDoc={schema:'dreamfall-level-placement/v1';level:string;title?:string;units?:string;theme?:string;route?:unknown[];items:PlacementItem[];barriers?:PlacementItem[];sections?:Array<{id:string;label?:string;x?:number;z?:number;w?:number;d?:number;rotDeg?:number;color?:string;canon?:boolean;[key:string]:unknown}>;[key:string]:unknown};
@@ -59,7 +60,7 @@ export function importDreamfallRuntime(raw:PlacementDoc,runtime:DreamfallRuntime
  runtime.geometry.landmarks.forEach((landmark,index)=>{const transform=identityTransform();transform.x=landmark.x;transform.y=landmark.y;transform.z=landmark.z;doc.entities.push({id:'runtime-landmark:'+index,name:landmark.label,kind:'secret',transform,visible:true,locked:false,color:'#ffc440',layer:'Runtime Geometry / Landmarks',source:{runtimeGeometry:'landmark',geometryIndex:index,geometryData:landmark}})});
  return doc;
 }
-export function exportDreamfallRuntime(doc:WorldDocument){
+export function exportDreamfallRuntime(doc:WorldDocument,navigation?:NavigationResult){
  const payload=doc.source?.payload as (PlacementDoc&{runtime?:DreamfallRuntimeData})|undefined;
  if(!payload?.runtime)throw new Error('This project has no imported DREAMFALL runtime data.');
  const placement=exportDreamfallPlacement(doc),runtime=payload.runtime;
@@ -86,5 +87,5 @@ export function exportDreamfallRuntime(doc:WorldDocument){
  const schematic={...baseSchematic,sections:schematicSections,unlockable:schematicUnlockable};
  const relicAnchors=doc.entities.filter(entity=>entity.source?.runtimeSchematic==='relicAnchor').map(entity=>{const original=(entity.source?.geometryData??{}) as typeof runtime.relicAnchors[number];return {...original,id:original.id,label:entity.name,kind:(entity.source?.anchorKind??original.kind) as typeof original.kind,x:entity.transform.x,y:entity.transform.y,z:entity.transform.z}});
  const audioZones=doc.entities.filter(entity=>(entity.kind==='zone'||entity.kind==='trigger')&&(entity.source?.audioProfile||entity.source?.ambience||entity.source?.audioAsset||Number(entity.source?.reverb??0)>0)).map(entity=>({id:entity.id,name:entity.name,x:entity.transform.x,y:entity.transform.y,z:entity.transform.z,rotation:entity.transform.ry,width:Math.max(.5,entity.transform.sx*3),depth:Math.max(.5,entity.transform.sz*3),height:Math.max(3,entity.transform.sy*3),reverb:Math.max(0,Math.min(1,Number(entity.source?.reverb??0))),decaySec:Math.max(.35,Math.min(8,Number(entity.source?.reverbDecaySec??2.2))),rolloff:Math.max(0,Math.min(4,Number(entity.source?.audioRolloff??1))),ambience:String(entity.source?.ambience??''),audioAsset:String(entity.source?.audioAsset??''),audioFilename:String(entity.source?.audioFilename??'')}));
- return {schema:'worldx-dreamfall-runtime/v1',version:1,placement,level:{...level,sections,schematic},geometry,schematic,relicAnchors,audioZones,missionGraph:doc.mission??{nodes:[],edges:[]}};
+ return {schema:'worldx-dreamfall-runtime/v1',version:1,placement,level:{...level,sections,schematic},geometry,schematic,relicAnchors,audioZones,missionGraph:doc.mission??{nodes:[],edges:[]},navigation:navigation??null};
 }
