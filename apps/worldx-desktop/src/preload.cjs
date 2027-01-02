@@ -2,6 +2,7 @@ const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('worldxDesktop',{
   openProject:()=>ipcRenderer.invoke('worldx:open-project'),
   saveProject:(document)=>ipcRenderer.invoke('worldx:save-project',document),
+  saveProjectAs:(document)=>ipcRenderer.invoke('worldx:save-project-as',document),
   importAsset:()=>ipcRenderer.invoke('worldx:import-asset'),
   readAsset:(relativePath)=>ipcRenderer.invoke('worldx:read-asset',relativePath),
   writeRecovery:(document)=>ipcRenderer.invoke('worldx:write-recovery',document),
