@@ -780,3 +780,5 @@ html,body{overflow-x:hidden;max-width:100dvw}
 .demo-badge span{opacity:.92}
 .demo-btns{display:flex;gap:6px;margin-top:3px}
 .demo-btns button{background:#2a1030;color:#ffd7ee;border:1px solid #ff2d95;border-radius:6px;padding:4px 10px;font-weight:900;cursor:pointer}
+
+.worldx-runtime-import{clear:both;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 18px;padding:13px 15px;border:1px solid rgba(168,85,247,.55);border-radius:12px;background:linear-gradient(110deg,rgba(236,72,153,.10),rgba(124,58,237,.13),rgba(34,211,238,.07))}.worldx-runtime-import>div{display:flex;flex:1 1 240px;flex-direction:column;gap:5px}.worldx-runtime-import b{font:800 11px 'DM Mono',monospace;letter-spacing:1.3px;color:#f5d9ff}.worldx-runtime-import small{font-size:11px;line-height:1.45;color:#b9b0c9}.worldx-runtime-import button{border:1px solid #a855f7;border-radius:7px;padding:9px 12px;background:#21102f;color:#f5eaff;font:800 10px 'DM Mono',monospace;letter-spacing:.7px;cursor:pointer}.worldx-runtime-import button:hover{border-color:#22d3ee;background:#25113a}
