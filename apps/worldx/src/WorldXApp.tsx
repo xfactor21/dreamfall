@@ -152,7 +152,7 @@ export function WorldXApp(){
       }));
       terrain={...terrain,...(textureDataUrl?{textureDataUrl}:{}),materials};
     }
-    downloadJson({...exported,audioZones,terrain},'dreamfall-ch4-runtime-edited.json');
+    const runtimePayload={...exported,audioZones,terrain};const runtimeIssues=validateWorldXRuntime(runtimePayload);if(runtimeIssues.length)throw new Error(runtimeIssues.join(' '));downloadJson(runtimePayload,'dreamfall-ch4-runtime-edited.json');
     notify('DREAMFALL runtime + navigation + '+(terrain?'terrain':'')+(totalBytes?' · '+Math.round(totalBytes/1024)+' KB bundled assets':'')+' exported');
   }catch(error){notify(error instanceof Error?error.message:'Import a DREAMFALL runtime first')}
 }; const routePoints=((world.source?.payload.route as Array<{x:number;z:number;sectionId?:string}>|undefined)??[]);
