@@ -5,7 +5,8 @@
 - Audio zones can attach a registered audio file and preview/stop it locally; preview respects zone volume and loop settings. The audio asset remains project-relative and is preserved by Save As and backup.
 - Reopening a project now resolves registered GLB and glTF assets from the project asset manifest, including external glTF dependencies, instead of attempting to reload only standalone GLB files.
 - Added a desktop test for audio import and MIME registration. Spatial playback, transition triggers and reverb processing in the actual game runtime remain outstanding.
-- CI run 156 on Build 14 head 882d960 passed: 13 desktop path/asset tests, 41 WORLD.X tests, TypeScript typecheck and Vite production build. Windows all-target packaging is still running; no artifact or hands-on runtime acceptance is confirmed.
+- CI run 156 on Build 14 head 882d960 passed: 13 desktop path/asset tests, 41 WORLD.X tests, TypeScript typecheck and Vite production build. A later project-reopen asset-loader fix and artifact-filter change are on head 61304f1; run 163 is in progress.
+- Run 139 successfully built NSIS + portable + ZIP and uploaded a 548 MB bundle, but the artifact download connector could not retrieve that archive, so its contents were not inspected. The workflow now uploads only distributable .exe and .zip files to reduce archive size.
 
 ## Build 13 — engine-neutral navigation grid export — 01.02
 
