@@ -49,3 +49,23 @@ Status: P0 foundation in progress; not merged; not deployed.
 - Imported GLB models can be previewed in the current session, but the model file is not yet copied into a persistent project asset folder or reloaded from disk when reopening a project. Asset registry and project-relative asset management are still required.
 - The native desktop bridge currently supports project JSON open/save only. Asset folder management, project creation wizard, autosave journal, backups and recovery are not yet complete.
 - The landing page's recent-project entry is a sample fixture, not a dynamic project index.
+
+
+## Validation milestone — 01.02
+- Added a live WORLD.X validation panel with checks for document schema, duplicate entity IDs, unresolved section references, start/finish marker presence and empty asset paths.
+- Corrected section validation to resolve section IDs against the imported section-volume entities rather than treating sections as ordinary gameplay entities.
+- The validation panel is a first structural pass only. It does not yet validate bounds, route continuity, mission graph completeness, asset existence, collision, navigation, overlaps or runtime reachability.
+
+## Remaining phase status — 01.02
+- P0: editor foundation and placement adapter exist, but P0 is not release-gated until tests, typecheck, production build, desktop package and runtime smoke tests are executed successfully.
+- P1: partially implemented (placement editing, section volumes, gameplay marker primitives, export and basic structural validation). Orthographic multi-view, route spline editing, full semantic gameplay forms, semantic diff and comprehensive round-trip proof remain open.
+- P2: incomplete. GLB/glTF viewport preview exists, but persistent project asset registry, copied project-relative assets, dependency tracking, thumbnailing, conditioning and image-to-3D adapter are not delivered.
+- P3: incomplete. Terrain sculpt/paint, procedural scatter, materials, water, lighting authoring, weather/audio zones and streaming/LOD workflows remain open.
+- P4: incomplete. Mission graph, encounter/wave authoring, AI behavior tools, navmesh and reachability analysis remain open.
+- P5: incomplete. Recovery journal, project-folder management, performance profiling, accessibility audit, docs/tutorials, reproducible Windows package and release QA remain open.
+- P6: incomplete. DREAMFALL procedural geometry and runtime gameplay integration have not been reconciled; placement JSON export alone is not a complete game-level integration.
+
+## Current release gate
+- Latest code change: `14244ffd7b0096c68098f9db6025576f040ed482` (live validation panel + section-reference correction).
+- GitHub Actions reports no workflow run for this commit.
+- Compilation, tests, typecheck, Vite production build, Electron packaging and runtime smoke tests remain unverified. No production deployment or PR merge should occur until these gates are green.
